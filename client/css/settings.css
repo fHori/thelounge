@@ -101,7 +101,17 @@
 	pointer-events: none;
 }
 
+.settings-search input::placeholder {
+	color: var(--body-color-muted);
+	opacity: 1;
+}
+
+/* Reset the keycap look kbd has elsewhere (and darker still in Morning) */
 .settings-search kbd {
+	min-width: 0;
+	margin: 0;
+	text-shadow: none;
+	box-shadow: none;
 	position: absolute;
 	right: 8px;
 	top: 50%;

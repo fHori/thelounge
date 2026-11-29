@@ -368,8 +368,22 @@
 	cursor: not-allowed;
 }
 
-.setting-row:has(.setting-toggle input:disabled) .setting-row-text {
+.setting-row:has(.setting-toggle input:disabled) .setting-row-label {
 	opacity: 0.5;
+}
+
+/* Why a setting can't be used here: an expected limit, not an error */
+.setting-note {
+	font-size: 13px;
+	color: var(--body-color-muted);
+	line-height: 1.4;
+	margin-top: 2px;
+}
+
+.setting-note::before {
+	content: "\f05a"; /* circle info */
+	font: normal normal 900 12px/1 "Font Awesome 7 Pro";
+	margin-right: 6px;
 }
 
 /* Segmented choice */

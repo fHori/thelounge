@@ -47,7 +47,7 @@
 			<span class="from"><span class="only-copy">*&nbsp;</span></span>
 			<span class="content" dir="auto">
 				<ReplyContext
-					v-if="message.replyTo"
+					v-if="message.replyTo && !sameReplyAsPrevious"
 					:message="message"
 					:parent-in-history="parentInHistory"
 					:parent="replyParent"
@@ -93,7 +93,7 @@
 			</span>
 			<span class="content" dir="auto">
 				<ReplyContext
-					v-if="message.replyTo"
+					v-if="message.replyTo && !sameReplyAsPrevious"
 					:message="message"
 					:parent-in-history="parentInHistory"
 					:parent="replyParent"
@@ -251,6 +251,7 @@ export default defineComponent({
 		network: {type: Object as PropType<ClientNetwork>, required: true},
 		keepScrollPosition: Function as PropType<() => void>,
 		isPreviousSource: Boolean,
+		sameReplyAsPrevious: Boolean,
 		isFocused: Boolean,
 	},
 	setup(props) {
@@ -338,9 +339,14 @@ export default defineComponent({
 			return shoutboxParser(props.message, props.network, props.channel);
 		});
 
-		// Quote-style reply button (fork setting), separate from IRCv3 +reply
+		// Quote-style reply button (fork setting), for messages the IRCv3
+		// reply button doesn't cover: two reply buttons side by side was confusing
 		const canQuoteReply = computed(() => {
 			if (store.state.settings.enableReplyToMessage === false) {
+				return false;
+			}
+
+			if (canReply.value && props.message.msgid) {
 				return false;
 			}
 

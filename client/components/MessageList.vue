@@ -42,6 +42,7 @@
 					:message="row.entry"
 					:keep-scroll-position="keepScrollPosition"
 					:is-previous-source="row.previousSource"
+					:same-reply-as-previous="row.sameReply"
 					:is-focused="row.focused"
 					@toggle-link-preview="onLinkPreviewToggle"
 				/>
@@ -803,6 +804,18 @@ export default defineComponent({
 				currentMessage.from.nick === previousMessage.from.nick
 			);
 
+		// A reply split over several lines (a bouncer without multiline sends
+		// each line with the same +reply tag) shows its context once
+		const repliesToSameParent = (currentMessage: ListEntry, previousMessage?: ListEntry) =>
+			Boolean(
+				"replyTo" in currentMessage &&
+				currentMessage.replyTo &&
+				previousMessage &&
+				"replyTo" in previousMessage &&
+				previousMessage.replyTo === currentMessage.replyTo &&
+				previousMessage.from?.nick === currentMessage.from?.nick
+			);
+
 		// What each rendered row shows, worked out in one go: the template
 		// reads plain fields instead of calling helpers for each row on every
 		// render. Date and unread markers depend on the entry before a row in
@@ -818,6 +831,7 @@ export default defineComponent({
 				dateMarker: startsNewDay(all, start + idx),
 				unreadMarker: start + idx === unread,
 				previousSource: isPreviousSource(entry, shown[idx - 1]),
+				sameReply: repliesToSameParent(entry, shown[idx - 1]),
 				focused: isMessageFocused(entry),
 			}));
 		});

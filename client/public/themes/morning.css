@@ -202,12 +202,13 @@ kbd {
 	opacity: 0.75;
 }
 
-.setting-card input::placeholder,
-.setting-card textarea::placeholder {
+.setting-section input::placeholder,
+.setting-section textarea::placeholder {
 	color: var(--body-color-muted);
 }
 
-.setting-card .input {
+.setting-section .input,
+.settings-search input {
 	background-color: #28333d;
 	color: var(--body-color);
 	border: 1px solid #28333d;

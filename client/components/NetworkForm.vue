@@ -1,524 +1,542 @@
 <template>
-	<div id="connect" ref="windowEl" class="window" role="tabpanel" aria-label="Connect">
-		<div class="header">
+	<div id="connect" class="window" role="tabpanel" aria-label="Connect">
+		<div class="header settings-header">
 			<SidebarToggle />
+			<span class="title">{{ defaults.uuid ? "Edit network" : "Connect" }}</span>
 		</div>
-		<nav v-if="sectioned" class="settings-menu network-menu" aria-label="Network sections">
-			<ul>
-				<li v-for="section in sections" :key="section.id">
-					<button
-						type="button"
-						:class="[
-							'icon',
-							'network-section-' + section.id,
-							{active: activeSection === section.id},
-						]"
-						:aria-current="activeSection === section.id ? 'true' : undefined"
-						@click="jumpTo(section.id)"
-					>
-						{{ section.name }}
-					</button>
-				</li>
-			</ul>
-		</nav>
-		<form class="container" method="post" action="" @submit.prevent="onSubmit">
-			<h1 class="title">
-				<template v-if="defaults.uuid">
-					<input v-model="defaults.uuid" type="hidden" name="uuid" />
-					Edit {{ defaults.name }}
-				</template>
-				<template v-else>
-					Connect
-					<template v-if="config?.lockNetwork"> to {{ defaults.name }} </template>
-				</template>
-			</h1>
-			<section v-bind="sectionAttrs('connection')">
-				<template v-if="!config?.lockNetwork">
-					<h2>{{ heading("connection") }}</h2>
-					<div class="connect-row">
-						<label for="connect:name">Name</label>
-						<input
-							id="connect:name"
-							v-model.trim="defaults.name"
-							class="input"
-							name="name"
-							maxlength="100"
-						/>
-					</div>
-					<div class="connect-row">
-						<label for="connect:host">Server</label>
-						<div class="input-wrap">
-							<input
-								id="connect:host"
-								v-model.trim="defaults.host"
-								class="input"
-								name="host"
-								aria-label="Server address"
-								maxlength="255"
-								required
-							/>
-							<span id="connect:portseparator">:</span>
-							<input
-								id="connect:port"
-								v-model="defaults.port"
-								class="input"
-								type="number"
-								min="1"
-								max="65535"
-								name="port"
-								aria-label="Server port"
-							/>
-						</div>
-					</div>
-					<div class="connect-row">
-						<label for="connect:password">Password</label>
-						<RevealPassword
-							v-slot:default="slotProps"
-							class="input-wrap password-container"
+		<div class="settings-shell">
+			<nav v-if="sectioned" class="settings-nav network-menu" aria-label="Network sections">
+				<ul>
+					<li v-for="section in sections" :key="section.id">
+						<button
+							type="button"
+							:class="[
+								'network-section-' + section.id,
+								{active: activeSection === section.id},
+							]"
+							:aria-current="activeSection === section.id ? 'true' : undefined"
+							@click="jumpTo(section.id)"
 						>
-							<input
-								id="connect:password"
-								v-model="defaults.password"
-								class="input"
-								:type="slotProps.isVisible ? 'text' : 'password'"
-								placeholder="Server password (optional)"
-								name="password"
-								maxlength="300"
-							/>
-						</RevealPassword>
-					</div>
-					<div class="connect-row">
-						<label></label>
-						<div class="input-wrap">
-							<label class="tls">
+							{{ section.name }}
+						</button>
+					</li>
+				</ul>
+			</nav>
+			<div ref="windowEl" class="settings-page">
+				<form
+					class="settings-page-inner network-form"
+					method="post"
+					action=""
+					@submit.prevent="onSubmit"
+				>
+					<h1 class="title settings-page-title">
+						<template v-if="defaults.uuid">
+							<input v-model="defaults.uuid" type="hidden" name="uuid" />
+							Edit {{ defaults.name }}
+						</template>
+						<template v-else>
+							Connect
+							<template v-if="config?.lockNetwork"> to {{ defaults.name }} </template>
+						</template>
+					</h1>
+					<section v-bind="sectionAttrs('connection')">
+						<template v-if="!config?.lockNetwork">
+							<h2>{{ heading("connection") }}</h2>
+							<div class="connect-row">
+								<label for="connect:name">Name</label>
 								<input
-									v-model="defaults.tls"
-									type="checkbox"
-									name="tls"
-									:disabled="defaults.hasSTSPolicy"
-								/>
-								Use secure connection (TLS)
-								<span
-									v-if="defaults.hasSTSPolicy"
-									class="tooltipped tooltipped-n tooltipped-no-delay"
-									aria-label="This network has a strict transport security policy, you will be unable to disable TLS"
-									>🔒 STS</span
-								>
-							</label>
-							<label class="tls">
-								<input
-									v-model="defaults.rejectUnauthorized"
-									type="checkbox"
-									name="rejectUnauthorized"
-								/>
-								Only allow trusted certificates
-							</label>
-						</div>
-					</div>
-
-					<h3 v-if="sectioned">Proxy</h3>
-					<h2 v-else>Proxy Settings</h2>
-					<div class="connect-row">
-						<label></label>
-						<div class="input-wrap">
-							<label for="connect:proxyEnabled">
-								<input
-									id="connect:proxyEnabled"
-									v-model="defaults.proxyEnabled"
-									type="checkbox"
-									name="proxyEnabled"
-								/>
-								Enable Proxy
-							</label>
-						</div>
-					</div>
-					<template v-if="defaults.proxyEnabled">
-						<div class="connect-row">
-							<label for="connect:proxyHost">SOCKS Address</label>
-							<div class="input-wrap">
-								<input
-									id="connect:proxyHost"
-									v-model.trim="defaults.proxyHost"
+									id="connect:name"
+									v-model.trim="defaults.name"
 									class="input"
-									name="proxyHost"
-									aria-label="Proxy host"
-									maxlength="255"
-								/>
-								<span id="connect:proxyPortSeparator">:</span>
-								<input
-									id="connect:proxyPort"
-									v-model="defaults.proxyPort"
-									class="input"
-									type="number"
-									min="1"
-									max="65535"
-									name="proxyPort"
-									aria-label="SOCKS port"
+									name="name"
+									maxlength="100"
 								/>
 							</div>
-						</div>
+							<div class="connect-row">
+								<label for="connect:host">Server</label>
+								<div class="input-wrap">
+									<input
+										id="connect:host"
+										v-model.trim="defaults.host"
+										class="input"
+										name="host"
+										aria-label="Server address"
+										maxlength="255"
+										required
+									/>
+									<span id="connect:portseparator">:</span>
+									<input
+										id="connect:port"
+										v-model="defaults.port"
+										class="input"
+										type="number"
+										min="1"
+										max="65535"
+										name="port"
+										aria-label="Server port"
+									/>
+								</div>
+							</div>
+							<div class="connect-row">
+								<label for="connect:password">Password</label>
+								<RevealPassword
+									v-slot:default="slotProps"
+									class="input-wrap password-container"
+								>
+									<input
+										id="connect:password"
+										v-model="defaults.password"
+										class="input"
+										:type="slotProps.isVisible ? 'text' : 'password'"
+										placeholder="Server password (optional)"
+										name="password"
+										maxlength="300"
+									/>
+								</RevealPassword>
+							</div>
+							<div class="connect-row">
+								<label></label>
+								<div class="input-wrap">
+									<label class="tls">
+										<input
+											v-model="defaults.tls"
+											type="checkbox"
+											name="tls"
+											:disabled="defaults.hasSTSPolicy"
+										/>
+										Use secure connection (TLS)
+										<span
+											v-if="defaults.hasSTSPolicy"
+											class="tooltipped tooltipped-n tooltipped-no-delay"
+											aria-label="This network has a strict transport security policy, you will be unable to disable TLS"
+											>🔒 STS</span
+										>
+									</label>
+									<label class="tls">
+										<input
+											v-model="defaults.rejectUnauthorized"
+											type="checkbox"
+											name="rejectUnauthorized"
+										/>
+										Only allow trusted certificates
+									</label>
+								</div>
+							</div>
 
+							<h3 v-if="sectioned">Proxy</h3>
+							<h2 v-else>Proxy Settings</h2>
+							<div class="connect-row">
+								<label></label>
+								<div class="input-wrap">
+									<label for="connect:proxyEnabled">
+										<input
+											id="connect:proxyEnabled"
+											v-model="defaults.proxyEnabled"
+											type="checkbox"
+											name="proxyEnabled"
+										/>
+										Enable Proxy
+									</label>
+								</div>
+							</div>
+							<template v-if="defaults.proxyEnabled">
+								<div class="connect-row">
+									<label for="connect:proxyHost">SOCKS Address</label>
+									<div class="input-wrap">
+										<input
+											id="connect:proxyHost"
+											v-model.trim="defaults.proxyHost"
+											class="input"
+											name="proxyHost"
+											aria-label="Proxy host"
+											maxlength="255"
+										/>
+										<span id="connect:proxyPortSeparator">:</span>
+										<input
+											id="connect:proxyPort"
+											v-model="defaults.proxyPort"
+											class="input"
+											type="number"
+											min="1"
+											max="65535"
+											name="proxyPort"
+											aria-label="SOCKS port"
+										/>
+									</div>
+								</div>
+
+								<div class="connect-row">
+									<label for="connect:proxyUsername">Proxy username</label>
+									<input
+										id="connect:proxyUsername"
+										ref="proxyUsernameInput"
+										v-model.trim="defaults.proxyUsername"
+										class="input username"
+										name="proxyUsername"
+										maxlength="100"
+										placeholder="Proxy username"
+									/>
+								</div>
+
+								<div class="connect-row">
+									<label for="connect:proxyPassword">Proxy password</label>
+									<RevealPassword
+										v-slot:default="slotProps"
+										class="input-wrap password-container"
+									>
+										<input
+											id="connect:proxyPassword"
+											ref="proxyPassword"
+											v-model="defaults.proxyPassword"
+											class="input"
+											:type="slotProps.isVisible ? 'text' : 'password'"
+											placeholder="Proxy password"
+											name="proxyPassword"
+											maxlength="300"
+										/>
+									</RevealPassword>
+								</div>
+							</template>
+						</template>
+						<template
+							v-else-if="
+								config.lockNetwork && !store.state.serverConfiguration?.public
+							"
+						>
+							<h2>{{ heading("connection") }}</h2>
+							<div class="connect-row">
+								<label for="connect:name">Name</label>
+								<input
+									id="connect:name"
+									v-model.trim="defaults.name"
+									class="input"
+									name="name"
+									maxlength="100"
+								/>
+							</div>
+							<div class="connect-row">
+								<label for="connect:password">Password</label>
+								<RevealPassword
+									v-slot:default="slotProps"
+									class="input-wrap password-container"
+								>
+									<input
+										id="connect:password"
+										v-model="defaults.password"
+										class="input"
+										:type="slotProps.isVisible ? 'text' : 'password'"
+										placeholder="Server password (optional)"
+										name="password"
+										maxlength="300"
+									/>
+								</RevealPassword>
+							</div>
+						</template>
+					</section>
+
+					<section v-bind="sectionAttrs('identity')">
+						<h2>{{ heading("identity") }}</h2>
 						<div class="connect-row">
-							<label for="connect:proxyUsername">Proxy username</label>
+							<label for="connect:nick">Nick</label>
 							<input
-								id="connect:proxyUsername"
-								ref="proxyUsernameInput"
-								v-model.trim="defaults.proxyUsername"
-								class="input username"
-								name="proxyUsername"
+								id="connect:nick"
+								v-model="defaults.nick"
+								class="input nick"
+								name="nick"
+								pattern="[^\s:!@]+"
 								maxlength="100"
-								placeholder="Proxy username"
+								required
+								@input="onNickChanged"
 							/>
 						</div>
-
-						<div class="connect-row">
-							<label for="connect:proxyPassword">Proxy password</label>
-							<RevealPassword
-								v-slot:default="slotProps"
-								class="input-wrap password-container"
-							>
+						<template v-if="!config?.useHexIp">
+							<div class="connect-row">
+								<label for="connect:username">Username</label>
 								<input
-									id="connect:proxyPassword"
-									ref="proxyPassword"
-									v-model="defaults.proxyPassword"
-									class="input"
-									:type="slotProps.isVisible ? 'text' : 'password'"
-									placeholder="Proxy password"
-									name="proxyPassword"
-									maxlength="300"
+									id="connect:username"
+									ref="usernameInput"
+									v-model.trim="defaults.username"
+									class="input username"
+									name="username"
+									maxlength="100"
 								/>
-							</RevealPassword>
-						</div>
-					</template>
-				</template>
-				<template
-					v-else-if="config.lockNetwork && !store.state.serverConfiguration?.public"
-				>
-					<h2>{{ heading("connection") }}</h2>
-					<div class="connect-row">
-						<label for="connect:name">Name</label>
-						<input
-							id="connect:name"
-							v-model.trim="defaults.name"
-							class="input"
-							name="name"
-							maxlength="100"
-						/>
-					</div>
-					<div class="connect-row">
-						<label for="connect:password">Password</label>
-						<RevealPassword
-							v-slot:default="slotProps"
-							class="input-wrap password-container"
-						>
+							</div>
+						</template>
+						<div class="connect-row">
+							<label for="connect:realname">Real name</label>
 							<input
-								id="connect:password"
-								v-model="defaults.password"
+								id="connect:realname"
+								v-model.trim="defaults.realname"
 								class="input"
-								:type="slotProps.isVisible ? 'text' : 'password'"
-								placeholder="Server password (optional)"
-								name="password"
+								name="realname"
 								maxlength="300"
 							/>
-						</RevealPassword>
-					</div>
-				</template>
-			</section>
-
-			<section v-bind="sectionAttrs('identity')">
-				<h2>{{ heading("identity") }}</h2>
-				<div class="connect-row">
-					<label for="connect:nick">Nick</label>
-					<input
-						id="connect:nick"
-						v-model="defaults.nick"
-						class="input nick"
-						name="nick"
-						pattern="[^\s:!@]+"
-						maxlength="100"
-						required
-						@input="onNickChanged"
-					/>
-				</div>
-				<template v-if="!config?.useHexIp">
-					<div class="connect-row">
-						<label for="connect:username">Username</label>
-						<input
-							id="connect:username"
-							ref="usernameInput"
-							v-model.trim="defaults.username"
-							class="input username"
-							name="username"
-							maxlength="100"
-						/>
-					</div>
-				</template>
-				<div class="connect-row">
-					<label for="connect:realname">Real name</label>
-					<input
-						id="connect:realname"
-						v-model.trim="defaults.realname"
-						class="input"
-						name="realname"
-						maxlength="300"
-					/>
-				</div>
-				<div class="connect-row">
-					<label for="connect:leaveMessage">Leave message</label>
-					<input
-						id="connect:leaveMessage"
-						v-model.trim="defaults.leaveMessage"
-						autocomplete="off"
-						class="input"
-						name="leaveMessage"
-						placeholder="The Lounge - https://thelounge.chat"
-					/>
-				</div>
-				<template v-if="defaults.uuid && !store.state.serverConfiguration?.public">
-					<div class="connect-row">
-						<label for="connect:commands">
-							Commands
-							<span
-								class="tooltipped tooltipped-ne tooltipped-no-delay"
-								aria-label="One /command per line.
+						</div>
+						<div class="connect-row">
+							<label for="connect:leaveMessage">Leave message</label>
+							<input
+								id="connect:leaveMessage"
+								v-model.trim="defaults.leaveMessage"
+								autocomplete="off"
+								class="input"
+								name="leaveMessage"
+								placeholder="The Lounge - https://thelounge.chat"
+							/>
+						</div>
+						<template v-if="defaults.uuid && !store.state.serverConfiguration?.public">
+							<div class="connect-row">
+								<label for="connect:commands">
+									Commands
+									<span
+										class="tooltipped tooltipped-ne tooltipped-no-delay"
+										aria-label="One /command per line.
 Each command will be executed in
 the server tab on new connection"
-							>
-								<button class="extra-help" />
-							</span>
-						</label>
-						<textarea
-							id="connect:commands"
-							ref="commandsInput"
-							autocomplete="off"
-							:value="defaults.commands ? defaults.commands.join('\n') : ''"
-							class="input"
-							name="commands"
-							@input="resizeCommandsInput"
-						/>
-					</div>
-				</template>
-				<template v-else-if="!defaults.uuid">
-					<div class="connect-row">
-						<label for="connect:channels">Channels</label>
-						<input
-							id="connect:channels"
-							v-model.trim="defaults.join"
-							class="input"
-							name="join"
-						/>
-					</div>
-				</template>
+									>
+										<button class="extra-help" />
+									</span>
+								</label>
+								<textarea
+									id="connect:commands"
+									ref="commandsInput"
+									autocomplete="off"
+									:value="defaults.commands ? defaults.commands.join('\n') : ''"
+									class="input"
+									name="commands"
+									@input="resizeCommandsInput"
+								/>
+							</div>
+						</template>
+						<template v-else-if="!defaults.uuid">
+							<div class="connect-row">
+								<label for="connect:channels">Channels</label>
+								<input
+									id="connect:channels"
+									v-model.trim="defaults.join"
+									class="input"
+									name="join"
+								/>
+							</div>
+						</template>
 
-				<template v-if="store.state.serverConfiguration?.public">
-					<template v-if="config?.lockNetwork">
+						<template v-if="store.state.serverConfiguration?.public">
+							<template v-if="config?.lockNetwork">
+								<div class="connect-row">
+									<label></label>
+									<div class="input-wrap">
+										<label class="tls">
+											<input v-model="displayPasswordField" type="checkbox" />
+											I have a password
+										</label>
+									</div>
+								</div>
+								<div v-if="displayPasswordField" class="connect-row">
+									<label for="connect:password">Password</label>
+									<RevealPassword
+										v-slot:default="slotProps"
+										class="input-wrap password-container"
+									>
+										<input
+											id="connect:password"
+											ref="publicPassword"
+											v-model="defaults.password"
+											class="input"
+											:type="slotProps.isVisible ? 'text' : 'password'"
+											placeholder="Server password (optional)"
+											name="password"
+											maxlength="300"
+										/>
+									</RevealPassword>
+								</div>
+							</template>
+						</template>
+					</section>
+					<section
+						v-if="!store.state.serverConfiguration?.public"
+						v-bind="sectionAttrs('auth')"
+					>
+						<h2 id="label-auth">{{ heading("auth") }}</h2>
+						<div
+							class="connect-row connect-auth"
+							role="group"
+							aria-labelledby="label-auth"
+						>
+							<label class="opt">
+								<input
+									:checked="!defaults.sasl"
+									type="radio"
+									name="sasl"
+									value=""
+									@change="setSaslAuth('')"
+								/>
+								No authentication
+							</label>
+							<label class="opt">
+								<input
+									:checked="defaults.sasl === 'plain'"
+									type="radio"
+									name="sasl"
+									value="plain"
+									@change="setSaslAuth('plain')"
+								/>
+								Username + password (SASL PLAIN)
+							</label>
+							<label
+								v-if="!store.state.serverConfiguration?.public && defaults.tls"
+								class="opt"
+							>
+								<input
+									:checked="defaults.sasl === 'external'"
+									type="radio"
+									name="sasl"
+									value="external"
+									@change="setSaslAuth('external')"
+								/>
+								Client certificate (SASL EXTERNAL)
+							</label>
+						</div>
+
+						<template v-if="defaults.sasl === 'plain'">
+							<div class="connect-row">
+								<label for="connect:username">Account</label>
+								<input
+									id="connect:saslAccount"
+									v-model.trim="defaults.saslAccount"
+									class="input"
+									name="saslAccount"
+									maxlength="100"
+									required
+								/>
+							</div>
+							<div class="connect-row">
+								<label for="connect:password">Password</label>
+								<RevealPassword
+									v-slot:default="slotProps"
+									class="input-wrap password-container"
+								>
+									<input
+										id="connect:saslPassword"
+										v-model="defaults.saslPassword"
+										class="input"
+										:type="slotProps.isVisible ? 'text' : 'password'"
+										name="saslPassword"
+										maxlength="300"
+										required
+									/>
+								</RevealPassword>
+							</div>
+						</template>
+						<div v-else-if="defaults.sasl === 'external'" class="connect-sasl-external">
+							<p>
+								The Lounge automatically generates and manages the client
+								certificate.
+							</p>
+							<p>
+								On the IRC server, you will need to tell the services to attach the
+								certificate fingerprint (certfp) to your account, for example:
+							</p>
+							<pre><code>/msg NickServ CERT ADD</code></pre>
+						</div>
+					</section>
+
+					<section v-if="sectioned" v-bind="sectionAttrs('highlights')">
+						<h2>{{ heading("highlights") }}</h2>
+						<div class="connect-row">
+							<label for="connect:highlights">
+								Words
+								<span
+									class="tooltipped tooltipped-ne tooltipped-no-delay"
+									aria-label="Comma-separated. Messages on this network
+containing any of these are highlighted."
+								>
+									<button type="button" class="extra-help" />
+								</span>
+							</label>
+							<input
+								id="connect:highlights"
+								v-model="defaults.highlights"
+								autocomplete="off"
+								class="input"
+								name="highlights"
+								maxlength="2000"
+								placeholder="e.g. deploy, on call"
+							/>
+						</div>
+						<div class="connect-row">
+							<label for="connect:highlightExceptions">
+								Exceptions
+								<span
+									class="tooltipped tooltipped-ne tooltipped-no-delay"
+									aria-label="Comma-separated. Messages containing any
+of these are never highlighted, even if
+they mention your nick."
+								>
+									<button type="button" class="extra-help" />
+								</span>
+							</label>
+							<input
+								id="connect:highlightExceptions"
+								v-model="defaults.highlightExceptions"
+								autocomplete="off"
+								class="input"
+								name="highlightExceptions"
+								maxlength="2000"
+							/>
+						</div>
+						<div class="connect-row">
+							<label for="connect:globalHighlights">
+								Global
+								<span
+									class="tooltipped tooltipped-ne tooltipped-no-delay"
+									aria-label="Your highlights from Settings → Notifications.
+Global exceptions always apply."
+								>
+									<button type="button" class="extra-help" />
+								</span>
+							</label>
+							<input
+								id="connect:globalHighlights"
+								:class="[
+									'input',
+									'global-highlights',
+									{ignored: defaults.ignoreGlobalHighlights},
+								]"
+								:value="globalHighlights"
+								placeholder="None"
+								readonly
+							/>
+						</div>
 						<div class="connect-row">
 							<label></label>
 							<div class="input-wrap">
 								<label class="tls">
-									<input v-model="displayPasswordField" type="checkbox" />
-									I have a password
+									<input
+										v-model="defaults.ignoreGlobalHighlights"
+										type="checkbox"
+										name="ignoreGlobalHighlights"
+										value="true"
+									/>
+									Ignore global highlights
 								</label>
 							</div>
 						</div>
-						<div v-if="displayPasswordField" class="connect-row">
-							<label for="connect:password">Password</label>
-							<RevealPassword
-								v-slot:default="slotProps"
-								class="input-wrap password-container"
-							>
-								<input
-									id="connect:password"
-									ref="publicPassword"
-									v-model="defaults.password"
-									class="input"
-									:type="slotProps.isVisible ? 'text' : 'password'"
-									placeholder="Server password (optional)"
-									name="password"
-									maxlength="300"
-								/>
-							</RevealPassword>
-						</div>
-					</template>
-				</template>
-			</section>
-			<section v-if="!store.state.serverConfiguration?.public" v-bind="sectionAttrs('auth')">
-				<h2 id="label-auth">{{ heading("auth") }}</h2>
-				<div class="connect-row connect-auth" role="group" aria-labelledby="label-auth">
-					<label class="opt">
-						<input
-							:checked="!defaults.sasl"
-							type="radio"
-							name="sasl"
-							value=""
-							@change="setSaslAuth('')"
-						/>
-						No authentication
-					</label>
-					<label class="opt">
-						<input
-							:checked="defaults.sasl === 'plain'"
-							type="radio"
-							name="sasl"
-							value="plain"
-							@change="setSaslAuth('plain')"
-						/>
-						Username + password (SASL PLAIN)
-					</label>
-					<label
-						v-if="!store.state.serverConfiguration?.public && defaults.tls"
-						class="opt"
-					>
-						<input
-							:checked="defaults.sasl === 'external'"
-							type="radio"
-							name="sasl"
-							value="external"
-							@change="setSaslAuth('external')"
-						/>
-						Client certificate (SASL EXTERNAL)
-					</label>
-				</div>
+					</section>
 
-				<template v-if="defaults.sasl === 'plain'">
-					<div class="connect-row">
-						<label for="connect:username">Account</label>
-						<input
-							id="connect:saslAccount"
-							v-model.trim="defaults.saslAccount"
-							class="input"
-							name="saslAccount"
-							maxlength="100"
-							required
-						/>
+					<div class="network-form-actions">
+						<button type="submit" class="btn" :disabled="disabled ? true : false">
+							<template v-if="defaults.uuid">Save</template>
+							<template v-else>Connect</template>
+						</button>
 					</div>
-					<div class="connect-row">
-						<label for="connect:password">Password</label>
-						<RevealPassword
-							v-slot:default="slotProps"
-							class="input-wrap password-container"
-						>
-							<input
-								id="connect:saslPassword"
-								v-model="defaults.saslPassword"
-								class="input"
-								:type="slotProps.isVisible ? 'text' : 'password'"
-								name="saslPassword"
-								maxlength="300"
-								required
-							/>
-						</RevealPassword>
-					</div>
-				</template>
-				<div v-else-if="defaults.sasl === 'external'" class="connect-sasl-external">
-					<p>The Lounge automatically generates and manages the client certificate.</p>
-					<p>
-						On the IRC server, you will need to tell the services to attach the
-						certificate fingerprint (certfp) to your account, for example:
-					</p>
-					<pre><code>/msg NickServ CERT ADD</code></pre>
-				</div>
-			</section>
-
-			<section v-if="sectioned" v-bind="sectionAttrs('highlights')">
-				<h2>{{ heading("highlights") }}</h2>
-				<div class="connect-row">
-					<label for="connect:highlights">
-						Words
-						<span
-							class="tooltipped tooltipped-ne tooltipped-no-delay"
-							aria-label="Comma-separated. Messages on this network
-containing any of these are highlighted."
-						>
-							<button type="button" class="extra-help" />
-						</span>
-					</label>
-					<input
-						id="connect:highlights"
-						v-model="defaults.highlights"
-						autocomplete="off"
-						class="input"
-						name="highlights"
-						maxlength="2000"
-						placeholder="e.g. deploy, on call"
-					/>
-				</div>
-				<div class="connect-row">
-					<label for="connect:highlightExceptions">
-						Exceptions
-						<span
-							class="tooltipped tooltipped-ne tooltipped-no-delay"
-							aria-label="Comma-separated. Messages containing any
-of these are never highlighted, even if
-they mention your nick."
-						>
-							<button type="button" class="extra-help" />
-						</span>
-					</label>
-					<input
-						id="connect:highlightExceptions"
-						v-model="defaults.highlightExceptions"
-						autocomplete="off"
-						class="input"
-						name="highlightExceptions"
-						maxlength="2000"
-					/>
-				</div>
-				<div class="connect-row">
-					<label for="connect:globalHighlights">
-						Global
-						<span
-							class="tooltipped tooltipped-ne tooltipped-no-delay"
-							aria-label="Your highlights from Settings → Notifications.
-Global exceptions always apply."
-						>
-							<button type="button" class="extra-help" />
-						</span>
-					</label>
-					<input
-						id="connect:globalHighlights"
-						:class="[
-							'input',
-							'global-highlights',
-							{ignored: defaults.ignoreGlobalHighlights},
-						]"
-						:value="globalHighlights"
-						placeholder="None"
-						readonly
-					/>
-				</div>
-				<div class="connect-row">
-					<label></label>
-					<div class="input-wrap">
-						<label class="tls">
-							<input
-								v-model="defaults.ignoreGlobalHighlights"
-								type="checkbox"
-								name="ignoreGlobalHighlights"
-								value="true"
-							/>
-							Ignore global highlights
-						</label>
-					</div>
-				</div>
-			</section>
-
-			<div>
-				<button type="submit" class="btn" :disabled="disabled ? true : false">
-					<template v-if="defaults.uuid">Save network</template>
-					<template v-else>Connect</template>
-				</button>
+				</form>
 			</div>
-		</form>
+		</div>
 	</div>
 </template>
 
 <style>
-#connect .settings-menu .icon::before {
-	font: normal normal 900 14px/1 "Font Awesome 7 Pro";
-	font-size: inherit;
-	-webkit-font-smoothing: antialiased;
-	-moz-osx-font-smoothing: grayscale;
+#connect .network-menu button::before {
+	font: normal normal 900 13px/1 "Font Awesome 7 Pro";
 }
 
 #connect .network-section-connection::before {
@@ -537,15 +555,90 @@ Global exceptions always apply."
 	content: "\f1fa"; /* at */
 }
 
-/* The menu only earns its place beside the form; on narrow screens just scroll */
-@media screen and (max-width: calc(768px + 320px)) {
-	#connect .network-menu {
-		display: none;
-	}
+/* Sections drawn like the settings pages: a heading, then a box of rows */
+
+#connect .network-form > section {
+	margin-bottom: 30px;
 }
 
-#connect .container > section {
-	margin-bottom: 25px;
+#connect .network-form section > h2,
+#connect .network-form section > h3 {
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--body-color);
+	border: 0;
+	margin: 0 0 10px;
+	padding: 0;
+	line-height: 1.4;
+}
+
+#connect .network-form section > h3 {
+	margin-top: 22px;
+}
+
+#connect .network-form .connect-row {
+	align-items: center;
+	gap: 16px;
+	margin: 0;
+	padding: 10px 16px;
+	border: 1px solid var(--settings-line);
+	border-top-width: 0;
+	background: var(--window-bg-color);
+}
+
+#connect .network-form :is(h2, h3) + .connect-row {
+	border-top-width: 1px;
+	border-top-left-radius: 8px;
+	border-top-right-radius: 8px;
+}
+
+#connect .network-form .connect-row:not(:has(+ .connect-row)) {
+	border-bottom-left-radius: 8px;
+	border-bottom-right-radius: 8px;
+}
+
+#connect .network-form .connect-row > label {
+	width: 150px;
+	margin: 0;
+	font-weight: 500;
+}
+
+#connect .network-form .connect-row .input {
+	margin: 0;
+}
+
+#connect .network-form .connect-row .tls {
+	margin: 4px 0;
+}
+
+#connect .network-form-actions {
+	display: flex;
+	justify-content: flex-end;
+}
+
+#connect .network-form-actions .btn {
+	width: auto;
+	min-width: 120px;
+	margin: 0;
+}
+
+@media screen and (width <= 768px) {
+	#connect .network-form .connect-row {
+		align-items: stretch;
+		gap: 6px;
+	}
+
+	#connect .network-form .connect-row > label {
+		width: auto;
+	}
+
+	#connect .network-form .connect-row > label:empty {
+		display: none;
+	}
+
+	#connect .network-form-actions .btn {
+		width: 100%;
+	}
 }
 
 #section-highlights label {

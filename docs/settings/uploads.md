@@ -21,7 +21,7 @@ maskFileHost: false,
 | `fileUpload.enable`               | `false` | Enables drag-and-drop and the upload dialog for authenticated users.                                                                              |
 | `fileUpload.maxFileSize`          | `10240` | Maximum upload size in KB (`-1` for unlimited).                                                                                                   |
 | `fileUpload.baseUrl`              | `null`  | Rewrites generated upload URLs (for example `"https://files.example.com/"`). Ensure your reverse proxy forwards that path back to Horizon Lounge. |
-| `allowFileUploadBackendSelection` | `true`  | Allows users to pick an external upload provider in **Settings → General**. Set to `false` to restrict users to local hosting.                    |
+| `allowFileUploadBackendSelection` | `true`  | Allows users to pick an external upload provider in **Settings → Uploads**. Set to `false` to restrict users to local hosting.                    |
 | `maskFileHost`                    | `false` | Replaces the hostname of external upload URLs with `fileUpload.baseUrl` if you proxy external hosts yourself.                                     |
 
 ::: info Authentication requirement
@@ -30,7 +30,7 @@ Unlike older builds where upload URLs could be probed unauthenticated, Horizon L
 
 ## Choosing a backend (Client settings)
 
-Open **Settings → General → File uploads** to configure how your browser uploads files:
+Open **Settings → Uploads** to configure how your browser uploads files:
 
 1. **Strip image metadata** (`uploadCanvas`): Re-renders images onto a `<canvas>` before upload to strip EXIF metadata (may affect orientation on some browsers).
 2. **Upload Backend**: Choose local storage or an external provider.

@@ -48,14 +48,14 @@ Settings open on this tab.
 
 ## General
 
-| Setting                     | Default        | Description                                                                                                                                |
-| --------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Native app**              |                | Install as a standalone app, or handle `irc://` links, where the browser supports it.                                                      |
-| **File uploads**            | Local          | **Strip image metadata** (`uploadCanvas`), upload host, API URL/key, and TTL. See [File uploads](/settings/uploads).                       |
-| **Rainbow hotkey**          | On             | Toggle rainbow text formatting with `Ctrl+R` (`enableRainbowHotkey`). `/rainbow` and `/rgb` always work.                                   |
-| **Reply to message button** | On             | A reply action on messages (`enableReplyToMessage`); **Plain text quote in reply** (`replyToMessagePlainText`) drops IRC formatting codes. |
-| **Typing indicators**       | Send & receive | Show who is typing and tell others when you are (`typing`): send & receive, receive only, or off. Needs IRCv3 `+typing` on the network.    |
-| **Away message**            | Empty          | Away status sent automatically when no Horizon Lounge browser sessions are open (`awayMessage`).                                           |
+| Setting                     | Default      | Description                                                                                                                                |
+| --------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Native app**              |              | Install as a standalone app, or handle `irc://` links, where the browser supports it.                                                      |
+| **File uploads**            | Local        | **Strip image metadata** (`uploadCanvas`), upload host, API URL/key, and TTL. See [File uploads](/settings/uploads).                       |
+| **Rainbow hotkey**          | On           | Toggle rainbow text formatting with `Ctrl+R` (`enableRainbowHotkey`). `/rainbow` and `/rgb` always work.                                   |
+| **Reply to message button** | On           | A reply action on messages (`enableReplyToMessage`); **Plain text quote in reply** (`replyToMessagePlainText`) drops IRC formatting codes. |
+| **Typing indicators**       | Receive only | Show who is typing (`typing`), and with send & receive also tell others when you are, or off. Needs IRCv3 `+typing` on the network.        |
+| **Away message**            | Empty        | Away status sent automatically when no Horizon Lounge browser sessions are open (`awayMessage`).                                           |
 
 ## Trackers & Account
 

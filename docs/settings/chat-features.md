@@ -22,13 +22,14 @@ Horizon Lounge adds dedicated controls to keep busy tracker networks manageable:
 
 ## Inline message replies
 
-- Hover or open the menu on a message and click **Reply** (controlled by **Enable reply to message button** in **Settings → General**).
-- By default, replies preserve IRC formatting codes; enable **Use plain text quote in reply** (`replyToMessagePlainText`) to strip bold/color/italic formatting from the quoted preview.
+- Hover or open the menu on a message and click **Reply**, or long-press it on a phone (controlled by **Reply to message button** in **Settings → General**).
+- On networks with IRCv3 message ids and `+reply`, replies are threaded: a reply shows the start of the message it answers, and clicking that jumps to it, loading older history if needed.
+- Elsewhere a reply quotes the message instead. By default the quote keeps IRC formatting codes; enable **Plain text quote in reply** (`replyToMessagePlainText`) to strip them.
 
 ## Custom slash commands & shortcuts
 
-| Command / Shortcut                 | What it does                                                                                                                                                  |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/rainbow <text>` or `/rgb <text>` | Sends `<text>` formatted with cycling IRC color codes.                                                                                                        |
-| `Ctrl+R`                           | Applies rainbow formatting directly to the current compose draft (toggleable via **Enable rainbow messages with 'Ctrl+R' hotkey** in **Settings → General**). |
-| `/cleartopic`                      | Clears the topic of the current channel (if you have channel operator permissions).                                                                           |
+| Command / Shortcut                 | What it does                                                                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `/rainbow <text>` or `/rgb <text>` | Sends `<text>` formatted with cycling IRC color codes.                                                                          |
+| `Ctrl+R`                           | Applies rainbow formatting directly to the current compose draft (toggleable via **Rainbow hotkey** in **Settings → General**). |
+| `/cleartopic`                      | Clears the topic of the current channel (if you have channel operator permissions).                                             |

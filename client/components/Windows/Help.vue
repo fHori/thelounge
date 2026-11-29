@@ -778,6 +778,10 @@
 				</div>
 				<div class="description">
 					<p>Search for messages in the current channel / user</p>
+					<p>
+						Narrow it down with <code>from:nick</code>,
+						<code>before:2026-11-01</code> and <code>after:2026-11-01</code>.
+					</p>
 				</div>
 			</div>
 

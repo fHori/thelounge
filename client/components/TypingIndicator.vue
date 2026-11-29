@@ -1,8 +1,14 @@
 <template>
 	<div class="typing-indicator">
-		<template v-if="typingText">
+		<template v-if="typing">
 			<span class="typing-dots"><span /><span /><span /></span>
-			{{ typingText }}
+			<span v-if="typing.several">Several people are typing...</span>
+			<span v-else
+				><template v-for="(nick, i) in typing.nicks" :key="nick"
+					>{{ separator(i, typing.nicks.length) }}<strong>{{ nick }}</strong></template
+				>
+				{{ typing.nicks.length === 1 ? "is" : "are" }} typing...</span
+			>
 		</template>
 	</div>
 </template>
@@ -10,15 +16,22 @@
 <style>
 .typing-indicator {
 	flex: 0 0 auto;
-	padding: 0 10px 4px 11px;
+	/* Above the input like Discord's; always takes its height so the
+	   messages don't move when someone starts typing */
+	padding: 2px 10px 2px 11px;
 	font-size: 0.65em;
 	line-height: 1.2;
 	min-height: calc(1.2em + 4px);
-	background: var(--form-bg-color);
+	background: var(--window-bg-color);
 	color: var(--body-color-muted);
 	display: flex;
 	align-items: center;
 	gap: 4px;
+}
+
+.typing-indicator strong {
+	font-weight: bold;
+	color: var(--body-color);
 }
 
 .typing-dots {
@@ -72,29 +85,30 @@ export default defineComponent({
 	setup(props) {
 		const store = useStore();
 
-		const typingText = computed(() => {
+		// Discord's wording: up to three names, then "several people"
+		const typing = computed(() => {
 			if (store.state.settings.typing === "off") {
-				return "";
+				return null;
 			}
 
 			const nicks = props.channel.typingNicks;
 
 			if (nicks.length === 0) {
+				return null;
+			}
+
+			return nicks.length > 3 ? {several: true, nicks: []} : {several: false, nicks};
+		});
+
+		const separator = (i: number, count: number) => {
+			if (i === 0) {
 				return "";
 			}
 
-			if (nicks.length === 1) {
-				return `${nicks[0]} is typing...`;
-			}
+			return i === count - 1 ? " and " : ", ";
+		};
 
-			if (nicks.length === 2) {
-				return `${nicks[0]} and ${nicks[1]} are typing...`;
-			}
-
-			return `${nicks[0]} and ${nicks.length - 1} others are typing...`;
-		});
-
-		return {typingText};
+		return {typing, separator};
 	},
 });
 </script>

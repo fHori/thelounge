@@ -121,8 +121,8 @@
 		>
 			{{ store.state.currentUserVisibleError }}
 		</div>
-		<ChatInput :network="network" :channel="channel" />
 		<TypingIndicator :channel="channel" />
+		<ChatInput :network="network" :channel="channel" />
 	</div>
 </template>
 

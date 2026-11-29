@@ -36,8 +36,10 @@ describe("Settings pages", function () {
 		setConfig({public: false, fileUpload: false});
 		expect(searchSettings("away").map((e) => e.label)).toEqual([
 			"Online status dots",
+			"Status style",
 			"Away message",
 		]);
+		expect(searchSettings("zzz").map((e) => e.setting)).toEqual(["statusStyle"]);
 		expect(searchSettings("12-hour")[0].setting).toBe("use12hClock");
 		expect(searchSettings("exif")).toEqual([]);
 		expect(searchSettings("  ")).toEqual([]);

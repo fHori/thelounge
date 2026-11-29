@@ -16,7 +16,7 @@ Settings open on this page.
 - **Theme** (`theme`): Built-in and installed themes.
 - **Layout**: **Compact sidebar** (`compactSidebar`), **Show your nick in the input box** (`showInputNick`), **Jump to box in the sidebar** (`jumpToEnabled`), **Filter box for direct messages** (`filterDmsEnabled`), **List every direct message** (`showAllDMs`), **Hide unread counts on muted channels** (`disableMutedUnread`), **Enhanced user list** (`enhancedUserListEnabled`, from an active theme module) and **Enhanced menus for users and channels** (`enhancedContextMenuEnabled`, adds actions such as **Tracker Profile**).
 - **Coloured nicknames** (`coloredNicks`).
-- **Online status dots**: **Off**, **Live only** (the default: no user list dots on servers without IRCv3 `away-notify`, where they would go stale; also lighter in big channels) or **Always**. Stored as `statusIndicators` and `statusIndicatorsLiveOnly`.
+- **Online status dots**: **Off**, **Live only** (the default: no user list dots on servers without IRCv3 `away-notify`, where they would go stale; also lighter in big channels) or **Always**. Stored as `statusIndicators` and `statusIndicatorsLiveOnly`. **Status style** (`statusStyle`): **Dots** (green online, grey away, red offline) or **zzz when away** (nothing while someone's online, a small zzz when they're away, a faint ring when offline).
 - **App**: Install as a standalone app, or open `irc://` links, where the browser supports it.
 - **Custom stylesheet** (`userStyles`): Per-user CSS, applied live. If broken CSS ever locks you out, append `?nocss` to your Horizon Lounge URL to load without it.
 

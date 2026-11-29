@@ -10,14 +10,17 @@
 				:checked="store.state.settings.desktopNotifications"
 				:disabled="store.state.desktopNotificationState === 'nohttps'"
 			>
-				<div v-if="store.state.desktopNotificationState === 'unsupported'" class="error">
-					This browser doesn't support notifications.
+				<div
+					v-if="store.state.desktopNotificationState === 'unsupported'"
+					class="setting-note"
+				>
+					Not supported in this browser
 				</div>
-				<div v-if="store.state.desktopNotificationState === 'nohttps'" class="error">
-					Notifications need an HTTPS connection.
+				<div v-if="store.state.desktopNotificationState === 'nohttps'" class="setting-note">
+					Needs an HTTPS connection
 				</div>
-				<div v-if="store.state.desktopNotificationState === 'blocked'" class="error">
-					This browser is blocking notifications.
+				<div v-if="store.state.desktopNotificationState === 'blocked'" class="setting-note">
+					Blocked in this browser's site settings
 				</div>
 			</SettingToggle>
 			<SettingToggle
@@ -49,14 +52,24 @@
 				<div class="setting-row-text">
 					<div class="setting-row-label">Push notifications</div>
 					<div class="setting-row-description">Even when The Lounge isn't open</div>
-					<div v-if="store.state.pushNotificationState === 'nohttps'" class="error">
-						Push notifications need an HTTPS connection.
+					<div
+						v-if="store.state.pushNotificationState === 'nohttps'"
+						class="setting-note"
+					>
+						Needs an HTTPS connection
 					</div>
-					<div v-if="store.state.pushNotificationState === 'unsupported'" class="error">
-						This browser doesn't support push notifications.
+					<div
+						v-if="store.state.pushNotificationState === 'unsupported'"
+						class="setting-note"
+					>
+						Not supported in this browser
 					</div>
 				</div>
 				<button
+					v-if="
+						store.state.pushNotificationState !== 'nohttps' &&
+						store.state.pushNotificationState !== 'unsupported'
+					"
 					id="pushNotifications"
 					type="button"
 					class="btn btn-small"

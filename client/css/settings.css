@@ -657,8 +657,32 @@ p.upload-note {
 	margin: -12px 0 24px;
 }
 
-.setting-row-action {
-	margin-top: 6px;
+/* A small secondary action next to a row's control, such as testing the sound */
+.setting-quiet-button {
+	flex: none;
+	height: 28px;
+	padding: 0 10px;
+	border: 1px solid var(--settings-line);
+	border-radius: 6px;
+	background: var(--window-bg-color);
+	color: var(--body-color-muted);
+	font-size: 13px;
+	line-height: 26px;
+}
+
+.setting-quiet-button:hover,
+.setting-quiet-button:focus-visible {
+	color: var(--body-color);
+	border-color: color-mix(in srgb, var(--body-color) 25%, var(--window-bg-color));
+}
+
+#settings .setting-quiet-button#play::before {
+	margin-right: 6px;
+	font-size: 12px;
+}
+
+.setting-row:has(> .setting-quiet-button) {
+	gap: 12px;
 }
 
 .settings-nav .icon-appearance::before {

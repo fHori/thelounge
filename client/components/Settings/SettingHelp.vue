@@ -1,7 +1,7 @@
 <template>
 	<button
 		type="button"
-		class="setting-help tooltipped tooltipped-n tooltipped-no-touch"
+		class="setting-help tooltipped tooltipped-ne tooltipped-multiline tooltipped-no-touch"
 		:aria-label="text"
 		:aria-expanded="open"
 		@click.prevent="$emit('toggle')"

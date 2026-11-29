@@ -5,6 +5,7 @@
 			v-if="showStatusIcon"
 			:online="channel.isOnline ?? undefined"
 			:away="channel.userAway !== null && channel.userAway !== undefined"
+			tooltip-dir="e"
 		/>
 		<span class="name">{{ channel.name }}</span>
 		<span

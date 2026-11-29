@@ -1,39 +1,52 @@
 // The search box shows filters as chips, but the query sent to the server
-// stays plain text ("from:nick datebefore:2026-11-01 words"), which the
+// stays plain text ("from:nick has:link datebefore:… words"), which the
 // server's storage parses the same way: the first of each filter counts, a
 // later one is just a search word.
 
-export type SearchFilterKey = "from" | "before" | "after";
+export type SearchFilterKey = "from" | "has" | "before" | "after" | "on";
 
 export type SearchFilter = {key: SearchFilterKey; value: string};
 
 // What each chip key is called in the query text
 const queryKeys: Record<SearchFilterKey, string> = {
 	from: "from",
+	has: "has",
 	before: "datebefore",
 	after: "dateafter",
+	on: "on",
 };
 
 export const filterKeys = Object.keys(queryKeys) as SearchFilterKey[];
 
-const isValidDate = (value: string) => !Number.isNaN(new Date(value).getTime());
+export const dateKeys: SearchFilterKey[] = ["before", "after", "on"];
+
+// What has: can look for
+export const hasValues = ["link"];
+
+const datePattern = /^(\d{4}-\d{2}-\d{2})(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
 
 /** The filter a word sets, if it's one; "before:" and "datebefore:" both work */
 export function filterFromWord(word: string): SearchFilter | null {
-	const match = /^(from|before|after|datebefore|dateafter):(.+)$/i.exec(word);
+	const match = /^(from|has|before|after|on|datebefore|dateafter):(.+)$/i.exec(word);
 
 	if (!match) {
 		return null;
 	}
 
-	const name = match[1].toLowerCase().replace(/^date/, "") as SearchFilterKey;
+	const key = match[1].toLowerCase().replace(/^date/, "") as SearchFilterKey;
 	const value = match[2];
 
-	if (name !== "from" && !isValidDate(value)) {
-		return null;
+	if (key === "has") {
+		return hasValues.includes(value.toLowerCase()) ? {key, value: value.toLowerCase()} : null;
 	}
 
-	return {key: name, value};
+	if (dateKeys.includes(key)) {
+		// The chip shows the day; the time and offset are added when sending
+		const date = datePattern.exec(value);
+		return date && !Number.isNaN(new Date(date[1]).getTime()) ? {key, value: date[1]} : null;
+	}
+
+	return {key, value};
 }
 
 export function parseSearch(query: string): {filters: SearchFilter[]; text: string} {
@@ -53,15 +66,35 @@ export function parseSearch(query: string): {filters: SearchFilter[]; text: stri
 	return {filters, text: words.join(" ")};
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** "+01:00" for where the browser is, on that day (summer time included) */
+export function utcOffset(day: string): string {
+	const [y, m, d] = day.split("-").map(Number);
+	const minutes = -new Date(y, m - 1, d).getTimezoneOffset();
+	const sign = minutes < 0 ? "-" : "+";
+	const abs = Math.abs(minutes);
+	return `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+}
+
+// Dates go out as local midnight, so a day means the searcher's day
+const queryValue = (filter: SearchFilter) =>
+	dateKeys.includes(filter.key)
+		? `${filter.value}T00:00:00${utcOffset(filter.value)}`
+		: filter.value;
+
 export function serializeSearch(filters: SearchFilter[], text: string): string {
-	return [...filters.map((f) => `${queryKeys[f.key]}:${f.value}`), text.trim()]
+	return [...filters.map((f) => `${queryKeys[f.key]}:${queryValue(f)}`), text.trim()]
 		.filter(Boolean)
 		.join(" ");
 }
 
+/** YYYY-MM-DD in local time */
+export function formatDay(d: Date): string {
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 /** YYYY-MM-DD for a day this many days ago, in local time */
 export function daysAgo(days: number, now = new Date()): string {
-	const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
-	const pad = (n: number) => String(n).padStart(2, "0");
-	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+	return formatDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days));
 }

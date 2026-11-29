@@ -25,14 +25,16 @@
 				label="Play a sound"
 				:checked="store.state.settings.notification"
 			>
-				<button
-					id="play"
-					type="button"
-					class="btn btn-small setting-row-action"
-					@click.prevent="playNotification"
-				>
-					Test sound
-				</button>
+				<template v-slot:action>
+					<button
+						id="play"
+						type="button"
+						class="setting-quiet-button"
+						@click.prevent="playNotification"
+					>
+						Test
+					</button>
+				</template>
 			</SettingToggle>
 			<SettingToggle
 				name="notifyAllMessages"

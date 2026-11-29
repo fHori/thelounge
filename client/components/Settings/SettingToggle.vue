@@ -12,6 +12,7 @@
 			<div v-if="helpOpen" class="setting-row-description">{{ description }}</div>
 			<slot />
 		</div>
+		<slot name="action" />
 		<div class="setting-toggle">
 			<input
 				:id="'setting-' + name"

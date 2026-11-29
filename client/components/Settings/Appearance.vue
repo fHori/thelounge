@@ -64,11 +64,13 @@
 			<SettingToggle
 				name="enhancedUserListEnabled"
 				label="Enhanced user list"
+				description="Group people in the user list by the roles the server sends (SPGROUPS), on servers that support it"
 				:checked="store.state.settings.enhancedUserListEnabled"
 			/>
 			<SettingToggle
 				name="enhancedContextMenuEnabled"
 				label="Enhanced menus for users and channels"
+				description="Adds Tracker Profile links, the person's group and extras such as Slap to the right-click menus"
 				:checked="store.state.settings.enhancedContextMenuEnabled"
 			/>
 		</SettingCard>

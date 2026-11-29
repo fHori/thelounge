@@ -25,7 +25,7 @@ Horizon Lounge adds dedicated controls to keep busy tracker networks manageable:
 
 - Hover or open the menu on a message and click **Reply**, or long-press it on a phone.
 - On networks with IRCv3 message ids and `+reply`, replies are threaded: a reply shows the start of the message it answers, and clicking that jumps to it, loading older history if needed.
-- Elsewhere a reply quotes the message instead, if **Quote-reply button** is on in **Settings → Input and typing**. By default the quote keeps IRC formatting codes; turn on **Quote without formatting** (`replyToMessagePlainText`) to strip them.
+- Elsewhere a reply quotes the message instead, if **Quote-reply button** is on in **Settings → Input and typing**. A quoted reply shows the quote as a preview above the reply, like a threaded one; clicking it jumps to the quoted message, or searches for it when it isn't loaded. By default the quote keeps IRC formatting codes; turn on **Quote without formatting** (`replyToMessagePlainText`) to strip them.
 
 ## Custom slash commands & shortcuts
 

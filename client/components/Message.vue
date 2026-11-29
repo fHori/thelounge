@@ -224,7 +224,7 @@ import ParsedMessage from "./ParsedMessage.vue";
 import ReplyContext from "./ReplyContext.vue";
 import {askForParent, lookedUpParent, msgidsOf} from "../js/replyParents";
 import {router, switchToChannel} from "../js/router";
-import {findQuoted, parseQuoteReply} from "../js/helpers/quoteReply";
+import {findQuoted, parseQuoteReply, withoutQuote} from "../js/helpers/quoteReply";
 import {serializeSearch} from "../js/helpers/searchQuery";
 import {cleanIrcMessage} from "../../shared/irc";
 import MessageTypes from "./MessageTypes";
@@ -375,7 +375,9 @@ export default defineComponent({
 						id: 0,
 						time: 0,
 						nick: quoteReply.value.nick,
-						text: cleanIrcMessage(quoteReply.value.quote),
+						// The quoted message as it shows here: its own reply, not
+						// a quote it carried in turn
+						text: cleanIrcMessage(withoutQuote(quoteReply.value.quote)),
 					}
 				: null
 		);
@@ -417,7 +419,8 @@ export default defineComponent({
 
 		const replyToMessage = () => {
 			const nick = prettyMessage.value.from?.nick;
-			const content = prettyMessage.value.text;
+			// Quoting a quote reply quotes its reply, not the whole chain
+			const content = prettyMessage.value.text && withoutQuote(prettyMessage.value.text);
 
 			if (!nick || !content) {
 				return;
@@ -487,7 +490,10 @@ export default defineComponent({
 				return;
 			}
 
-			const words = cleanIrcMessage(quote.quote).split(/\s+/).slice(0, 8).join(" ");
+			const words = cleanIrcMessage(withoutQuote(quote.quote))
+				.split(/\s+/)
+				.slice(0, 8)
+				.join(" ");
 
 			void router.push({
 				name: "SearchResults",

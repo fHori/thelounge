@@ -37,6 +37,7 @@
 					method="post"
 					action=""
 					@submit.prevent="onSubmit"
+					@invalid.capture="onInvalid"
 				>
 					<h1 class="title settings-page-title">
 						<template v-if="defaults.uuid">
@@ -583,6 +584,12 @@
 	content: "\f1fa"; /* at */
 }
 
+@media screen and (width > 768px) {
+	#connect .network-section-inactive {
+		display: none;
+	}
+}
+
 /* Sections drawn like the settings pages: a heading, then a box of rows */
 
 #connect .network-form > section {
@@ -843,7 +850,19 @@ export default defineComponent({
 			return sectioned.value ? section.name : section.connectName;
 		};
 
-		const sectionAttrs = (id: string) => ({id: "section-" + id});
+		// Each menu group is a page you click to, and the sections in a group
+		// scroll, like the settings pages. Sections of the other groups stay
+		// in the form (hidden by CSS), so saving still sends every field.
+		// Phones have no menu and show everything on one page.
+		const groupOf = (id: string) => sections.find((s) => s.id === id)?.group;
+		const activeGroup = ref(sections[0].group);
+
+		const sectionAttrs = (id: string) => ({
+			id: "section-" + id,
+			class: {
+				"network-section-inactive": sectioned.value && groupOf(id) !== activeGroup.value,
+			},
+		});
 
 		const globalHighlights = computed(() =>
 			String(store.state.settings.highlights || "")
@@ -866,7 +885,10 @@ export default defineComponent({
 				return;
 			}
 
-			const present = sections.filter((s) => document.getElementById("section-" + s.id));
+			// Only the sections on screen: the active group's, or all on a phone
+			const present = sections.filter(
+				(s) => document.getElementById("section-" + s.id)?.offsetParent
+			);
 
 			if (present.length === 0) {
 				return;
@@ -891,7 +913,21 @@ export default defineComponent({
 			activeSection.value = current;
 		};
 
-		const jumpTo = (id: string) => {
+		const jumpTo = async (id: string) => {
+			const group = groupOf(id);
+
+			if (group && group !== activeGroup.value) {
+				activeGroup.value = group;
+				activeSection.value = id;
+				await nextTick();
+
+				// A new page starts at the top
+				if (sections.find((s) => s.group === group)?.id === id) {
+					windowEl.value?.scrollTo(0, 0);
+					return;
+				}
+			}
+
 			const root = windowEl.value;
 			const el = document.getElementById("section-" + id);
 
@@ -910,6 +946,22 @@ export default defineComponent({
 					10,
 				behavior: "smooth",
 			});
+		};
+
+		// A required field left empty on the other page would stop the save
+		// without saying why: bring up its page and point at it
+		const onInvalid = (event: Event) => {
+			const field = event.target as HTMLInputElement;
+			const id = field.closest("section")?.id.replace("section-", "");
+			const group = id && groupOf(id);
+
+			if (!sectioned.value || !group || group === activeGroup.value) {
+				return;
+			}
+
+			activeGroup.value = group;
+			activeSection.value = id;
+			void nextTick(() => field.reportValidity());
 		};
 
 		onMounted(() => {
@@ -1010,6 +1062,7 @@ export default defineComponent({
 			windowEl,
 			activeSection,
 			jumpTo,
+			onInvalid,
 			globalHighlights,
 			displayPasswordField,
 			publicPassword,

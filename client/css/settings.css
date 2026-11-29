@@ -759,3 +759,15 @@ p.upload-note {
 	font-weight: 400;
 	line-height: 1.45;
 }
+
+/* Password boxes: the input fills the box and the eye sits in its middle */
+.setting-section .password-container .input,
+#connect .network-form .password-container .input {
+	margin: 0;
+}
+
+.setting-section .password-container .reveal-password,
+#connect .network-form .password-container .reveal-password {
+	top: 50%;
+	transform: translateY(-50%);
+}

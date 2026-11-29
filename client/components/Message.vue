@@ -339,14 +339,16 @@ export default defineComponent({
 			return shoutboxParser(props.message, props.network, props.channel);
 		});
 
-		// Quote-style reply button (fork setting), for messages the IRCv3
-		// reply button doesn't cover: two reply buttons side by side was confusing
+		// Quote-style reply button (fork setting), for networks without IRCv3
+		// replies. Not mixed with the threaded one: a bouncer that splits a
+		// multiline message gives only its first line a msgid, so lines next
+		// to each other would get different reply buttons.
 		const canQuoteReply = computed(() => {
 			if (store.state.settings.enableReplyToMessage === false) {
 				return false;
 			}
 
-			if (canReply.value && props.message.msgid) {
+			if (canReply.value) {
 				return false;
 			}
 

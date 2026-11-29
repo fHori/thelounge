@@ -1,11 +1,10 @@
 <template>
 	<div id="tracker-settings">
-		<SettingCard title="Trackers">
-			<div class="setting-card-intro">
-				Trackers give users a "Tracker Profile" link in their context menu. Changes here
-				only apply to you.
-			</div>
-		</SettingCard>
+		<h1 class="settings-page-title">Trackers</h1>
+		<p class="settings-page-intro">
+			Trackers give users a "Tracker Profile" link in their context menu. Changes here only
+			apply to you.
+		</p>
 
 		<SettingCard v-if="serverTrackers.length > 0" title="From the server">
 			<div v-for="item in serverTrackers" :key="item.key" class="setting-row">
@@ -45,7 +44,7 @@
 		</SettingCard>
 
 		<SettingCard title="Your trackers">
-			<div v-if="ownTrackers.length === 0" class="setting-card-intro">
+			<div v-if="ownTrackers.length === 0" class="setting-section-intro">
 				You have not added any trackers.
 			</div>
 			<div v-for="entry in ownTrackers" :key="entry.network + entry.id" class="setting-row">
@@ -214,13 +213,18 @@
 	margin: 0;
 }
 
-/* Same separators as other label + input groups in settings cards */
-#tracker-settings .tracker-form > .input + .setting-row-text {
+#tracker-settings .tracker-form {
+	padding: 4px 0 14px;
+}
+
+#tracker-settings .tracker-form .setting-row-text {
 	display: block;
-	border-top: 1px solid #f0f1f2;
-	border-top-color: color-mix(in srgb, var(--body-color) 6%, var(--window-bg-color));
-	padding-top: 12px;
-	margin-top: 10px;
+	padding-top: 10px;
+}
+
+#tracker-settings .tracker-form .input {
+	width: 100%;
+	margin: 6px 0 0;
 }
 
 #tracker-settings .tracker-form-btns {

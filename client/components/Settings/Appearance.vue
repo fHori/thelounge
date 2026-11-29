@@ -1,261 +1,232 @@
 <template>
 	<div>
+		<h1 class="settings-page-title">Appearance</h1>
+
 		<SettingCard title="Theme">
-			<label for="theme-select" class="sr-only">Theme</label>
-			<select
-				id="theme-select"
-				:value="store.state.settings.theme"
-				name="theme"
-				class="input"
-			>
-				<option
+			<div class="theme-tiles" role="radiogroup" aria-label="Theme">
+				<label
 					v-for="theme in store.state.serverConfiguration?.themes"
 					:key="theme.name"
-					:value="theme.name"
+					class="theme-tile"
+					data-setting="theme"
 				>
+					<input
+						type="radio"
+						name="theme"
+						:value="theme.name"
+						:checked="store.state.settings.theme === theme.name"
+					/>
+					<span class="theme-preview" aria-hidden="true">
+						<b :style="{background: palette(theme).side}" />
+						<i :style="{background: palette(theme).window}">
+							<u :style="{width: '80%', background: palette(theme).line}" />
+							<u :style="{width: '60%', background: palette(theme).line}" />
+							<u style="width: 40%; background: var(--button-color)" />
+						</i>
+					</span>
 					{{ theme.displayName }}
-				</option>
-			</select>
-		</SettingCard>
-
-		<SettingCard title="Messages">
-			<SettingToggle
-				name="motd"
-				label="Show MOTD"
-				description="Display the server's Message of the Day when connecting"
-				:checked="store.state.settings.motd"
-			/>
-			<SettingToggle
-				name="showSeconds"
-				label="Include seconds in timestamps"
-				description="Show seconds alongside hours and minutes in message timestamps"
-				:checked="store.state.settings.showSeconds"
-			/>
-			<SettingToggle
-				name="use12hClock"
-				label="Use 12-hour clock"
-				description="Display timestamps in 12-hour format instead of 24-hour"
-				:checked="store.state.settings.use12hClock"
-			/>
-			<SettingToggle
-				name="disableMutedUnread"
-				label="Hide unread badges on muted channels"
-				description="Don't show unread counts for channels you have muted"
-				:checked="store.state.settings.disableMutedUnread"
-			/>
-		</SettingCard>
-
-		<SettingCard title="Bridged shoutbox messages">
-			<SettingToggle
-				name="beautifyBridgedMessages"
-				label="Beautify bridged messages"
-				description="Show messages relayed by supported shoutbox bridge bots as if the original user sent them"
-				:checked="store.state.settings.beautifyBridgedMessages"
-			/>
-			<div class="setting-card-intro">How bridged nicknames are shown</div>
-			<div class="setting-radio-pills" role="group" aria-label="Bridged nickname style">
-				<label class="setting-radio-pill">
-					<input
-						:disabled="!store.state.settings.beautifyBridgedMessages || undefined"
-						:checked="store.state.settings.bridgedMessageNicksStyle === 'parentheses'"
-						type="radio"
-						name="bridgedMessageNicksStyle"
-						value="parentheses"
-					/>
-					<span class="pill-label">In parentheses: (nick)</span>
-				</label>
-				<label class="setting-radio-pill">
-					<input
-						:disabled="!store.state.settings.beautifyBridgedMessages || undefined"
-						:checked="store.state.settings.bridgedMessageNicksStyle === 'normal'"
-						type="radio"
-						name="bridgedMessageNicksStyle"
-						value="normal"
-					/>
-					<span class="pill-label">Like a normal user: nick</span>
-				</label>
-			</div>
-		</SettingCard>
-
-		<SettingCard v-if="store.state.serverConfiguration?.prefetch" title="Link previews">
-			<SettingToggle
-				name="media"
-				label="Auto-expand media"
-				description="Automatically show inline previews for images and videos"
-				:checked="store.state.settings.media"
-			/>
-			<SettingToggle
-				name="links"
-				label="Auto-expand websites"
-				description="Automatically show link previews for URLs"
-				:checked="store.state.settings.links"
-			/>
-		</SettingCard>
-
-		<SettingCard title="Status messages">
-			<div class="setting-card-intro">
-				Control how joins, parts, quits, kicks, nick changes, and mode changes appear
-			</div>
-			<div class="setting-radio-pills" role="group" aria-label="Status messages">
-				<label class="setting-radio-pill">
-					<input
-						:checked="store.state.settings.statusMessages === 'shown'"
-						type="radio"
-						name="statusMessages"
-						value="shown"
-					/>
-					<span class="pill-label">Show</span>
-				</label>
-				<label class="setting-radio-pill">
-					<input
-						:checked="store.state.settings.statusMessages === 'condensed'"
-						type="radio"
-						name="statusMessages"
-						value="condensed"
-					/>
-					<span class="pill-label">Condense</span>
-				</label>
-				<label class="setting-radio-pill">
-					<input
-						:checked="store.state.settings.statusMessages === 'hidden'"
-						type="radio"
-						name="statusMessages"
-						value="hidden"
-					/>
-					<span class="pill-label">Hide</span>
 				</label>
 			</div>
 		</SettingCard>
 
 		<SettingCard title="Layout">
 			<SettingToggle
-				name="enhancedUserListEnabled"
-				label="Enhanced user list"
-				description="Use the enhanced user list when available"
-				:checked="store.state.settings.enhancedUserListEnabled"
-			/>
-			<SettingToggle
-				name="enhancedContextMenuEnabled"
-				label="Enhanced context menu"
-				description="Use the enhanced context menu for users and channels"
-				:checked="store.state.settings.enhancedContextMenuEnabled"
+				name="compactSidebar"
+				label="Compact sidebar"
+				:checked="store.state.settings.compactSidebar"
 			/>
 			<SettingToggle
 				name="showInputNick"
-				label="Show nick in input box"
-				description="Display your current nickname next to the message input"
+				label="Show your nick in the input box"
 				:checked="store.state.settings.showInputNick"
 			/>
 			<SettingToggle
 				name="jumpToEnabled"
-				label="Jump to"
-				description='Show the "Jump to" button in the sidebar'
+				label="Jump to box in the sidebar"
 				:checked="store.state.settings.jumpToEnabled"
 			/>
 			<SettingToggle
 				name="filterDmsEnabled"
-				label="Filter DMs"
-				description='Show the "Filter DMs" box in the DM section'
+				label="Filter box for direct messages"
 				:checked="store.state.settings.filterDmsEnabled"
 			/>
 			<SettingToggle
 				name="showAllDMs"
-				label="Always show all DMs"
-				description="Always list every DM channel in the sidebar"
+				label="List every direct message"
+				description="Always list every direct message in the sidebar, not only recent ones"
 				:checked="store.state.settings.showAllDMs"
 			/>
 			<SettingToggle
-				name="compactSidebar"
-				label="Compact sidebar"
-				description="Use a compact sidebar on desktop"
-				:checked="store.state.settings.compactSidebar"
+				name="disableMutedUnread"
+				label="Hide unread counts on muted channels"
+				:checked="store.state.settings.disableMutedUnread"
+			/>
+			<SettingToggle
+				name="enhancedUserListEnabled"
+				label="Enhanced user list"
+				:checked="store.state.settings.enhancedUserListEnabled"
+			/>
+			<SettingToggle
+				name="enhancedContextMenuEnabled"
+				label="Enhanced menus for users and channels"
+				:checked="store.state.settings.enhancedContextMenuEnabled"
 			/>
 		</SettingCard>
 
-		<SettingCard title="Visual aids">
+		<SettingCard title="Names and status">
 			<SettingToggle
 				name="coloredNicks"
-				label="Colored nicknames"
-				description="Assign a unique color to each nickname in chat"
+				label="Coloured nicknames"
 				:checked="store.state.settings.coloredNicks"
 			/>
-			<SettingToggle
-				name="statusIndicators"
-				label="Online status indicators"
-				description="Show a dot for whether people are online or away, in query windows and the user list"
-				:checked="store.state.settings.statusIndicators"
+			<SettingChoice
+				name="statusDots"
+				label="Online status dots"
+				description="Dots for whether people are online or away, in direct messages and the user list. Live only skips the user list on servers that don't report away changes as they happen (IRCv3 away-notify), where the dots would go stale."
+				:options="[
+					{value: 'off', label: 'Off'},
+					{value: 'live', label: 'Live only'},
+					{value: 'always', label: 'Always'},
+				]"
+				:model-value="statusDots"
+				@select="setStatusDots"
 			/>
-			<SettingToggle
-				name="statusIndicatorsLiveOnly"
-				label="Only show away status the server keeps up to date"
-				description="Hide user list dots on servers without live away updates (IRCv3 away-notify), where they would go stale. Also makes big channels lighter."
-				:checked="store.state.settings.statusIndicatorsLiveOnly"
-				:disabled="!store.state.settings.statusIndicators"
-			/>
-			<SettingToggle
-				name="autocomplete"
-				label="Autocomplete"
-				description="Suggest nicknames, channels, and commands as you type"
-				:checked="store.state.settings.autocomplete"
-			/>
-			<label for="nickPostfix" class="setting-row-text">
-				<div class="setting-row-label">Nick autocomplete postfix</div>
-				<div class="setting-row-description">
-					Character added after a completed nickname (e.g. a comma)
+		</SettingCard>
+
+		<SettingCard v-if="canRegisterProtocol || hasInstallPromptEvent" title="App">
+			<div v-if="hasInstallPromptEvent" class="setting-action-row">
+				<div class="setting-row-text">
+					<div class="setting-row-label">Install as an app</div>
 				</div>
-			</label>
-			<input
-				id="nickPostfix"
-				:value="store.state.settings.nickPostfix"
-				type="text"
-				name="nickPostfix"
-				class="input"
-				placeholder="e.g. , "
-			/>
+				<button type="button" class="btn btn-small" @click.prevent="nativeInstallPrompt">
+					Install
+				</button>
+			</div>
+			<div v-if="canRegisterProtocol" class="setting-action-row">
+				<div class="setting-row-text">
+					<div class="setting-row-label">Open irc:// links here</div>
+				</div>
+				<button type="button" class="btn btn-small" @click.prevent="registerProtocol">
+					Register
+				</button>
+			</div>
 		</SettingCard>
 
 		<SettingCard title="Custom stylesheet">
-			<div class="setting-card-intro">Override any style with your own CSS</div>
-			<label for="user-specified-css-input" class="sr-only"> Custom stylesheet </label>
-			<textarea
-				id="user-specified-css-input"
-				:value="store.state.settings.userStyles"
-				class="input"
-				name="userStyles"
-				placeholder="/* Add your custom CSS here */"
-			/>
+			<div class="setting-block" data-setting="userStyles">
+				<label for="user-specified-css-input" class="sr-only">Custom stylesheet</label>
+				<textarea
+					id="user-specified-css-input"
+					:value="store.state.settings.userStyles"
+					class="input"
+					name="userStyles"
+					placeholder="/* CSS for this device */"
+				/>
+			</div>
 		</SettingCard>
 	</div>
 </template>
 
-<style>
-textarea#user-specified-css-input {
-	height: 100px;
-}
-
-.setting-radio-pill input:disabled + .pill-label {
-	opacity: 0.5;
-	cursor: not-allowed;
-}
-</style>
-
 <script lang="ts">
-import {defineComponent} from "vue";
+import {computed, defineComponent, onMounted, ref} from "vue";
 import {useStore} from "../../js/store";
+import {BeforeInstallPromptEvent} from "../../js/types";
 import SettingCard from "./SettingCard.vue";
+import SettingChoice from "./SettingChoice.vue";
 import SettingToggle from "./SettingToggle.vue";
+
+type ThemeInfo = {name: string; themeColor: string | null};
+
+// Colours for the preview tiles. Themes only say what colour they give the
+// browser's toolbar, so the built-in ones are spelled out and the rest
+// show that colour on a light window.
+const builtInPalettes: Record<string, {side: string; window: string; line: string}> = {
+	default: {side: "#415364", window: "#ffffff", line: "#dde2e6"},
+	morning: {side: "#415364", window: "#303e4a", line: "#52616e"},
+};
+
+const palette = (theme: ThemeInfo) =>
+	builtInPalettes[theme.name] ?? {
+		side: theme.themeColor || "#415364",
+		window: "#ffffff",
+		line: "#dde2e6",
+	};
+
+let installPromptEvent: BeforeInstallPromptEvent | null = null;
+
+window.addEventListener("beforeinstallprompt", (e) => {
+	e.preventDefault();
+	installPromptEvent = e as BeforeInstallPromptEvent;
+});
 
 export default defineComponent({
 	name: "AppearanceSettings",
 	components: {
 		SettingCard,
+		SettingChoice,
 		SettingToggle,
 	},
 	setup() {
 		const store = useStore();
+		const canRegisterProtocol = ref(false);
+		const hasInstallPromptEvent = ref(installPromptEvent !== null);
+
+		onMounted(() => {
+			canRegisterProtocol.value =
+				!!window.navigator.registerProtocolHandler &&
+				!store.state.serverConfiguration?.lockNetwork;
+		});
+
+		const save = (name: string, value: boolean) =>
+			store.dispatch("settings/update", {name, value, sync: true});
+
+		// Two settings behind one control
+		const statusDots = computed(() => {
+			if (!store.state.settings.statusIndicators) {
+				return "off";
+			}
+
+			return store.state.settings.statusIndicatorsLiveOnly ? "live" : "always";
+		});
+
+		const setStatusDots = async (value: string) => {
+			await save("statusIndicators", value !== "off");
+
+			if (value !== "off") {
+				await save("statusIndicatorsLiveOnly", value === "live");
+			}
+		};
+
+		const nativeInstallPrompt = () => {
+			if (!installPromptEvent) {
+				return;
+			}
+
+			installPromptEvent.prompt().catch((e) => {
+				// eslint-disable-next-line no-console
+				console.error(e);
+			});
+
+			installPromptEvent = null;
+			hasInstallPromptEvent.value = false;
+		};
+
+		const registerProtocol = () => {
+			const uri = document.location.origin + document.location.pathname + "?uri=%s";
+			// The third argument was deprecated and has been removed from the spec
+			window.navigator.registerProtocolHandler("irc", uri);
+			window.navigator.registerProtocolHandler("ircs", uri);
+		};
 
 		return {
 			store,
+			palette,
+			statusDots,
+			setStatusDots,
+			canRegisterProtocol,
+			hasInstallPromptEvent,
+			nativeInstallPrompt,
+			registerProtocol,
 		};
 	},
 });

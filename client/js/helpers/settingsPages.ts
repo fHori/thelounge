@@ -1,0 +1,165 @@
+import {store} from "../store";
+
+export type SettingsPage = {
+	name: string;
+	// Route path under /settings
+	path: string;
+	group: string;
+	// Menu icon, a class in settings.css
+	icon: string;
+};
+
+const config = () => store.state.serverConfiguration;
+
+export function settingsPages(): SettingsPage[] {
+	const pages: SettingsPage[] = [
+		{name: "Appearance", path: "", group: "Look", icon: "appearance"},
+		{name: "Messages", path: "messages", group: "Look", icon: "messages"},
+		{name: "Input and typing", path: "input", group: "Behaviour", icon: "input"},
+		{name: "Notifications", path: "notifications", group: "Behaviour", icon: "notifications"},
+	];
+
+	if (config()?.fileUpload) {
+		pages.push({name: "Uploads", path: "uploads", group: "Behaviour", icon: "uploads"});
+	}
+
+	pages.push({name: "Trackers", path: "trackers", group: "Integrations", icon: "trackers"});
+
+	if (!config()?.public) {
+		pages.push({name: "Account", path: "account", group: "You", icon: "account"});
+	}
+
+	return pages;
+}
+
+export type SettingsEntry = {
+	label: string;
+	// The page's path, and the row's data-setting to scroll to
+	page: string;
+	setting: string;
+	// Other words people might search for
+	words?: string;
+};
+
+// Every row, for the search box. A row a server option hides (uploads,
+// link previews) is left in: its page shows why it's not there.
+export const settingsIndex: SettingsEntry[] = [
+	{label: "Theme", page: "", setting: "theme", words: "dark light colours"},
+	{label: "Compact sidebar", page: "", setting: "compactSidebar"},
+	{label: "Show your nick in the input box", page: "", setting: "showInputNick"},
+	{label: "Jump to box in the sidebar", page: "", setting: "jumpToEnabled", words: "search"},
+	{label: "Filter box for direct messages", page: "", setting: "filterDmsEnabled", words: "dm"},
+	{label: "List every direct message", page: "", setting: "showAllDMs", words: "dm query"},
+	{
+		label: "Hide unread counts on muted channels",
+		page: "",
+		setting: "disableMutedUnread",
+		words: "badge mute",
+	},
+	{label: "Enhanced user list", page: "", setting: "enhancedUserListEnabled", words: "nicklist"},
+	{
+		label: "Enhanced menus for users and channels",
+		page: "",
+		setting: "enhancedContextMenuEnabled",
+		words: "context right click",
+	},
+	{label: "Coloured nicknames", page: "", setting: "coloredNicks", words: "colored nick"},
+	{
+		label: "Online status dots",
+		page: "",
+		setting: "statusDots",
+		words: "away presence indicator",
+	},
+	{label: "Custom stylesheet", page: "", setting: "userStyles", words: "css"},
+	{label: "Clock", page: "messages", setting: "use12hClock", words: "12-hour 24-hour time am pm"},
+	{label: "Show seconds", page: "messages", setting: "showSeconds", words: "timestamp time"},
+	{
+		label: "Status messages",
+		page: "messages",
+		setting: "statusMessages",
+		words: "joins parts quits condense hide",
+	},
+	{label: "Server message of the day", page: "messages", setting: "motd", words: "motd"},
+	{label: "Expand images and videos", page: "messages", setting: "media", words: "preview"},
+	{label: "Expand website previews", page: "messages", setting: "links", words: "preview link"},
+	{
+		label: "Show bridged messages as the original sender",
+		page: "messages",
+		setting: "beautifyBridgedMessages",
+		words: "shoutbox bridge",
+	},
+	{
+		label: "Bridged nickname style",
+		page: "messages",
+		setting: "bridgedMessageNicksStyle",
+		words: "shoutbox bridge",
+	},
+	{label: "Typing indicators", page: "input", setting: "typing"},
+	{
+		label: "Suggest nicks, channels and commands",
+		page: "input",
+		setting: "autocomplete",
+		words: "autocomplete tab",
+	},
+	{
+		label: "Text after a completed nick",
+		page: "input",
+		setting: "nickPostfix",
+		words: "autocomplete postfix comma",
+	},
+	{label: "Quote-reply button", page: "input", setting: "enableReplyToMessage", words: "reply"},
+	{
+		label: "Quote without formatting",
+		page: "input",
+		setting: "replyToMessagePlainText",
+		words: "reply plain",
+	},
+	{label: "Rainbow text with Ctrl+R", page: "input", setting: "enableRainbowHotkey"},
+	{
+		label: "Browser notifications",
+		page: "notifications",
+		setting: "desktopNotifications",
+		words: "desktop",
+	},
+	{label: "Play a sound", page: "notifications", setting: "notification", words: "audio"},
+	{label: "Notify for every message", page: "notifications", setting: "notifyAllMessages"},
+	{label: "Push notifications", page: "notifications", setting: "pushNotifications"},
+	{label: "Also highlight", page: "notifications", setting: "highlights", words: "mention"},
+	{
+		label: "Never highlight",
+		page: "notifications",
+		setting: "highlightExceptions",
+		words: "mention exception",
+	},
+	{label: "Strip image metadata", page: "uploads", setting: "uploadCanvas", words: "exif"},
+	{label: "Upload to", page: "uploads", setting: "uploadTo", words: "backend host"},
+	{label: "Trackers", page: "trackers", setting: "", words: "profile link"},
+	{label: "Change password", page: "account", setting: "password"},
+	{label: "Away message", page: "account", setting: "awayMessage"},
+	{
+		label: "Same settings on all your devices",
+		page: "account",
+		setting: "syncSettings",
+		words: "sync",
+	},
+	{label: "Sessions", page: "account", setting: "", words: "devices sign out logout"},
+];
+
+export function searchSettings(query: string): SettingsEntry[] {
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+
+	if (words.length === 0) {
+		return [];
+	}
+
+	const pages = new Set(settingsPages().map((p) => p.path));
+
+	return settingsIndex.filter((entry) => {
+		if (!pages.has(entry.page)) {
+			return false;
+		}
+
+		const haystack = `${entry.label} ${entry.words ?? ""}`.toLowerCase();
+		return words.every((w) => haystack.includes(w));
+	});
+}

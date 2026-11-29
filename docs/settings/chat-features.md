@@ -18,18 +18,18 @@ Horizon Lounge adds dedicated controls to keep busy tracker networks manageable:
 - **Filter DMs** (`filterDmsEnabled`): Quickly filter direct messages by nick right in the DM header.
 - **Show all DMs** (`showAllDMs`): Toggle whether inactive DMs stay visible or collapse away.
 - **Jump to** (`jumpToEnabled`): Quick-jump input in the sidebar to switch channels or DMs from the keyboard.
-- **Pinning & compact mode**: Pin priority channels or DMs, enable **Compact sidebar on Desktop** (`compactSidebar`), and optionally hide unread badges on muted channels (`disableMutedUnread`).
+- **Pinning & compact mode**: Pin priority channels or DMs, enable **Compact sidebar** (`compactSidebar`), and optionally hide unread badges on muted channels (`disableMutedUnread`).
 
 ## Inline message replies
 
-- Hover or open the menu on a message and click **Reply**, or long-press it on a phone (controlled by **Reply to message button** in **Settings → General**).
+- Hover or open the menu on a message and click **Reply**, or long-press it on a phone.
 - On networks with IRCv3 message ids and `+reply`, replies are threaded: a reply shows the start of the message it answers, and clicking that jumps to it, loading older history if needed.
-- Elsewhere a reply quotes the message instead. By default the quote keeps IRC formatting codes; enable **Plain text quote in reply** (`replyToMessagePlainText`) to strip them.
+- Elsewhere a reply quotes the message instead, if **Quote-reply button** is on in **Settings → Input and typing**. By default the quote keeps IRC formatting codes; turn on **Quote without formatting** (`replyToMessagePlainText`) to strip them.
 
 ## Custom slash commands & shortcuts
 
-| Command / Shortcut                 | What it does                                                                                                                    |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `/rainbow <text>` or `/rgb <text>` | Sends `<text>` formatted with cycling IRC color codes.                                                                          |
-| `Ctrl+R`                           | Applies rainbow formatting directly to the current compose draft (toggleable via **Rainbow hotkey** in **Settings → General**). |
-| `/cleartopic`                      | Clears the topic of the current channel (if you have channel operator permissions).                                             |
+| Command / Shortcut                 | What it does                                                                                                                                       |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/rainbow <text>` or `/rgb <text>` | Sends `<text>` formatted with cycling IRC color codes.                                                                                             |
+| `Ctrl+R`                           | Applies rainbow formatting directly to the current compose draft (toggleable via **Rainbow text with Ctrl+R** in **Settings → Input and typing**). |
+| `/cleartopic`                      | Clears the topic of the current channel (if you have channel operator permissions).                                                                |

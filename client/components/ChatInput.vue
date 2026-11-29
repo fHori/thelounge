@@ -5,7 +5,7 @@
 				Replying to <strong>{{ channel.replyingTo.nick }}</strong><span
 					v-if="channel.replyingTo.text"
 					class="reply-bar-snippet"
-					>{{ channel.replyingTo.text }}</span
+					>"{{ channel.replyingTo.text }}"</span
 				>
 			</span>
 			<button

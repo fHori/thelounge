@@ -18,7 +18,7 @@
 			{'is-muted': channel.muted},
 		]"
 		:aria-label="getAriaLabel()"
-		:title="getAriaLabel()"
+		:title="channel.name"
 		:data-name="channel.name"
 		:data-type="channel.type"
 		:aria-controls="'#chan-' + channel.id"
@@ -34,6 +34,7 @@
 
 <script lang="ts">
 import eventbus from "../js/eventbus";
+import {ChanType} from "../../shared/types/chan";
 import isChannelCollapsed from "../js/helpers/isChannelCollapsed";
 import {ClientNetwork, ClientChan} from "../js/types";
 import {computed, defineComponent, PropType} from "vue";
@@ -81,7 +82,15 @@ export default defineComponent({
 				}
 			}
 
-			return `${type}: ${props.channel.name} ${extra.length ? `(${extra.join(", ")})` : ""}`;
+			// Readable names instead of the internal types ("query", "lobby")
+			const what =
+				type === ChanType.QUERY
+					? `Direct message with ${props.channel.name}`
+					: type === ChanType.LOBBY
+						? `Network ${props.channel.name}`
+						: props.channel.name;
+
+			return extra.length ? `${what} (${extra.join(", ")})` : what;
 		};
 
 		const click = () => {

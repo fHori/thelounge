@@ -36,8 +36,14 @@
 					@keyup.esc="closeSearch"
 				/>
 			</div>
+			<SearchDatePicker
+				v-if="dateKey"
+				:active-day="calendarDay"
+				@pick="pickDate"
+				@hover="calendarDay = $event"
+			/>
 			<ul
-				v-if="suggestions.length"
+				v-else-if="suggestions.length"
 				id="search-suggestions"
 				class="search-suggestions"
 				role="listbox"
@@ -227,13 +233,15 @@ import eventbus from "../js/eventbus";
 import {ClientNetwork, ClientChan} from "../js/types";
 import {ChanType} from "../../shared/types/chan";
 import {
-	daysAgo,
 	filterFromWord,
+	formatDay,
+	hasValues,
 	parseSearch,
 	serializeSearch,
 	type SearchFilter,
 	type SearchFilterKey,
 } from "../js/helpers/searchQuery";
+import SearchDatePicker from "./SearchDatePicker.vue";
 
 type Suggestion =
 	| {kind: "key"; key: SearchFilterKey; label: string; hint: string}
@@ -241,12 +249,17 @@ type Suggestion =
 
 const keyHints: Record<SearchFilterKey, string> = {
 	from: "a person",
+	has: "a link",
 	before: "a date",
 	after: "a date",
+	on: "a date",
 };
+
+const keyOrder: SearchFilterKey[] = ["from", "has", "before", "after", "on"];
 
 export default defineComponent({
 	name: "MessageSearchForm",
+	components: {SearchDatePicker},
 	props: {
 		network: {type: Object as PropType<ClientNetwork>, required: true},
 		channel: {type: Object as PropType<ClientChan>, required: true},
@@ -312,40 +325,49 @@ export default defineComponent({
 			return props.channel.users.map((u) => u.nick);
 		});
 
+		// Typing a date filter's value shows the calendar
+		const dateKey = computed(() => {
+			const typed = /^(before|after|on):/i.exec(currentWord.value);
+			return focused.value && typed ? (typed[1].toLowerCase() as SearchFilterKey) : null;
+		});
+
+		const calendarDay = ref(formatDay(new Date()));
+
+		watch(dateKey, (key, before) => {
+			if (key && !before) {
+				calendarDay.value = formatDay(new Date());
+			}
+		});
+
 		const suggestions = computed<Suggestion[]>(() => {
-			if (!focused.value) {
+			if (!focused.value || dateKey.value) {
 				return [];
 			}
 
 			const word = currentWord.value;
-			const typed = /^(from|before|after):(.*)$/i.exec(word);
+			const typed = /^(from|has):(.*)$/i.exec(word);
 
 			if (typed) {
 				const key = typed[1].toLowerCase() as SearchFilterKey;
 				const partial = typed[2].toLowerCase();
 
-				if (key === "from") {
-					return nicks.value
-						.filter((n) => n.toLowerCase().startsWith(partial))
-						.sort((a, b) => a.localeCompare(b))
-						.slice(0, 8)
-						.map((n) => ({kind: "value", key, value: n, label: n}));
+				if (key === "has") {
+					return hasValues
+						.filter((v) => v.startsWith(partial))
+						.map((v) => ({
+							kind: "value",
+							key,
+							value: v,
+							label: v,
+							hint: "messages with a link",
+						}));
 				}
 
-				return [
-					{days: 0, hint: "today"},
-					{days: 1, hint: "yesterday"},
-					{days: 7, hint: "a week ago"},
-					{days: 30, hint: "a month ago"},
-				]
-					.map(({days, hint}) => ({
-						kind: "value" as const,
-						key,
-						value: daysAgo(days),
-						label: daysAgo(days),
-						hint,
-					}))
-					.filter((s) => s.value.startsWith(partial));
+				return nicks.value
+					.filter((n) => n.toLowerCase().startsWith(partial))
+					.sort((a, b) => a.localeCompare(b))
+					.slice(0, 8)
+					.map((n) => ({kind: "value", key, value: n, label: n}));
 			}
 
 			// Filters that could start here: all of them in an empty box,
@@ -353,7 +375,7 @@ export default defineComponent({
 			const used = new Set(filters.value.map((f) => f.key));
 			const lower = word.toLowerCase();
 
-			return (["from", "before", "after"] as SearchFilterKey[])
+			return keyOrder
 				.filter((key) => !used.has(key) && (lower === "" || key.startsWith(lower)))
 				.filter(() => lower !== "" || text.value === "")
 				.map((key) => ({kind: "key", key, label: key + ":", hint: keyHints[key]}));
@@ -401,6 +423,22 @@ export default defineComponent({
 			}
 		};
 
+		const pickDate = (day: string) => {
+			if (!dateKey.value) {
+				return;
+			}
+
+			addFilter({key: dateKey.value, value: day});
+			replaceCurrentWord("");
+			text.value = text.value.trimEnd();
+			searchInputField.value?.focus();
+		};
+
+		const moveDay = (by: number) => {
+			const [y, m, d] = calendarDay.value.split("-").map(Number);
+			calendarDay.value = formatDay(new Date(y, m - 1, d + by));
+		};
+
 		const removeFilter = (index: number) => {
 			filters.value = filters.value.filter((_, i) => i !== index);
 			searchInputField.value?.focus();
@@ -408,6 +446,29 @@ export default defineComponent({
 
 		const onKeydown = (event: KeyboardEvent) => {
 			const list = suggestions.value;
+
+			if (dateKey.value) {
+				const moves: Record<string, number> = {
+					ArrowLeft: -1,
+					ArrowRight: 1,
+					ArrowUp: -7,
+					ArrowDown: 7,
+				};
+
+				if (event.key in moves) {
+					event.preventDefault();
+					moveDay(moves[event.key]);
+					return;
+				}
+
+				if (event.key === "Enter" || event.key === "Tab") {
+					event.preventDefault();
+					// A date typed in full wins over the calendar's
+					const typed = filterFromWord(currentWord.value);
+					pickDate(typed ? typed.value : calendarDay.value);
+					return;
+				}
+			}
 
 			if (event.key === "ArrowDown" && list.length) {
 				event.preventDefault();
@@ -488,8 +549,11 @@ export default defineComponent({
 			focused,
 			highlighted,
 			suggestions,
+			dateKey,
+			calendarDay,
 			searchInputField,
 			pick,
+			pickDate,
 			onInput,
 			onKeydown,
 			onBlur,

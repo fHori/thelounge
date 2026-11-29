@@ -1662,6 +1662,55 @@ describe("SQLite Message Storage", function () {
 		}
 	});
 
+	it("should filter search by has:link and on:", async function () {
+		const net = {uuid: "filter-network"} as Network;
+		const chan = {name: "#filters"} as Channel;
+		const day = Date.UTC(2026, 10, 1); // 2026-11-01 00:00 UTC
+		const hour = 60 * 60 * 1000;
+
+		const lines: [number, string][] = [
+			[day - hour / 2, "word before the day"],
+			[day + hour, "word https://example.com on the day"],
+			[day + 5 * hour, "word www.example.org also on the day"],
+			[day + 23 * hour, "word late on the day"],
+			[day + 25 * hour, "word http://next.example the day after"],
+		];
+
+		for (const [time, text] of lines) {
+			await store.index(net, chan, new Msg({time: new Date(time), text}));
+		}
+
+		const searchFor = async (searchTerm: string) =>
+			(
+				await store.search({searchTerm, networkUuid: net.uuid, channelName: "", offset: 0})
+			).results
+				.map((m) => m.text)
+				.sort();
+
+		expect(await searchFor("word has:link")).to.deep.equal([
+			"word http://next.example the day after",
+			"word https://example.com on the day",
+			"word www.example.org also on the day",
+		]);
+		expect(await searchFor("word on:2026-11-01T00:00:00Z")).to.deep.equal([
+			"word https://example.com on the day",
+			"word late on the day",
+			"word www.example.org also on the day",
+		]);
+		// Where the searcher lives: their 2026-11-01 starts an hour earlier
+		expect(await searchFor("word on:2026-11-01T00:00:00+01:00")).to.deep.equal([
+			"word before the day",
+			"word https://example.com on the day",
+			"word www.example.org also on the day",
+		]);
+		expect(await searchFor("has:link on:2026-11-01T00:00:00Z")).to.deep.equal([
+			"word https://example.com on the day",
+			"word www.example.org also on the day",
+		]);
+		// Only "link" is a has: filter; anything else is searched for
+		expect(await searchFor("has:image")).to.deep.equal([]);
+	});
+
 	it("should serve channel history from the composite index", function () {
 		const plan = store.database
 			.prepare(

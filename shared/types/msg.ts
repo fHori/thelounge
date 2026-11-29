@@ -129,3 +129,11 @@ export type SharedMsg = {
 	replyToText?: string;
 	multiline?: boolean;
 };
+
+// What a reply shows of the message it answers, and where to find it
+export type ReplyParent = {
+	id: number;
+	time: number;
+	nick?: string;
+	text?: string;
+};

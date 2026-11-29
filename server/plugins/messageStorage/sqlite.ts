@@ -104,6 +104,12 @@ export const namedSchemaVersions = {
 	tetra: 1703322560448,
 } as const;
 
+// One row per IRCv3 message id in a channel: a message a bouncer plays back
+// again is ignored when stored (INSERT OR IGNORE), and a reply looks its
+// parent up here. Most messages have no id, so they are left out.
+const msgidIndex =
+	"CREATE UNIQUE INDEX IF NOT EXISTS msgid_unique ON messages (network, channel, msgid) WHERE msgid IS NOT NULL";
+
 // Desired schema, adapt to the newest version and add migrations to the array below
 const schema = [
 	"CREATE TABLE options (name TEXT, value TEXT, CONSTRAINT name_unique UNIQUE (name))",
@@ -125,7 +131,7 @@ const schema = [
 	"CREATE INDEX time ON messages (time)",
 	// The storage cleaner's queries: the oldest rows of the given types
 	"CREATE INDEX msg_type_time_idx ON messages (type, time)",
-	"CREATE INDEX msgid_idx ON messages (msgid)", // IRCv3 message ids
+	msgidIndex,
 	ftsTable,
 	ftsDeleteTrigger,
 ];
@@ -223,10 +229,17 @@ export const migrations: Migration[] = [
 		// upgraded: 1784073600000 is below their version, so they skip it.
 		// Databases that ran 1784073600000 already have both. Numbered after
 		// 1795708469925, which 2026.12.0 shipped, so those databases run it too.
+		//
+		// Stock 4.6's plain index on msgid becomes msgidIndex, which needs any
+		// message stored twice (only stock 4.6 stored ids) down to one row.
 		version: 1795976150103,
 		stmts: [
 			addColumnIfMissing("messages", "msgid", "TEXT"),
-			"CREATE INDEX IF NOT EXISTS msgid_idx ON messages (msgid)",
+			`DELETE FROM messages WHERE msgid IS NOT NULL AND id NOT IN (
+				SELECT min(id) FROM messages WHERE msgid IS NOT NULL GROUP BY network, channel, msgid
+			)`,
+			"DROP INDEX IF EXISTS msgid_idx",
+			msgidIndex,
 		],
 	},
 ];
@@ -291,7 +304,11 @@ export const rollbacks: Rollback[] = [
 	},
 	{
 		version: 1795976150103,
-		stmts: ["DROP INDEX IF EXISTS msgid_idx", "ALTER TABLE messages DROP COLUMN msgid"],
+		stmts: [
+			"DROP INDEX IF EXISTS msgid_unique",
+			"DROP INDEX IF EXISTS msgid_idx",
+			"ALTER TABLE messages DROP COLUMN msgid",
+		],
 	},
 ];
 
@@ -438,7 +455,8 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 			// Prepare insert statement for batching
 			this.insertStmt = this.database.prepare(
-				"INSERT INTO messages(network, channel, time, type, msg, msgid) VALUES(?, ?, ?, ?, ?, ?)"
+				// A message whose msgid the channel already has is ignored (msgidIndex)
+				"INSERT OR IGNORE INTO messages(network, channel, time, type, msg, msgid) VALUES(?, ?, ?, ?, ?, ?)"
 			);
 			this.ftsInsertStmt = this.database.prepare(
 				"INSERT INTO messages_fts(rowid, text) VALUES(?, ?)"
@@ -856,8 +874,13 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 					);
 
 					// Same transaction, so the index can't get ahead of or
-					// fall behind the messages table
-					if (msg.searchText !== null && this.hasSearchIndexTable) {
+					// fall behind the messages table. Nothing to index for
+					// a message that was already stored.
+					if (
+						inserted.changes > 0 &&
+						msg.searchText !== null &&
+						this.hasSearchIndexTable
+					) {
 						this.ftsInsertStmt!.run(inserted.lastInsertRowid, msg.searchText);
 					}
 				}
@@ -1357,6 +1380,37 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		);
 
 		return rows.reverse().map(rowToMessage);
+	}
+
+	/**
+	 * The stored message of a channel with this IRCv3 msgid, or null. For a
+	 * reply whose parent is older than the history in memory.
+	 */
+	async getMessageByMsgid(
+		networkUuid: string,
+		channelName: string,
+		msgid: string
+	): Promise<Message | null> {
+		await this.initDone.promise;
+
+		if (!this.isEnabled) {
+			return null;
+		}
+
+		await this.flushBatch();
+
+		// Through msgidIndex. A cleared channel hides its rows up to the clear,
+		// checked on the one row found rather than with hideCleared's table.
+		const clear = this.clears.get(clearKey(networkUuid, channelName.toLowerCase()));
+		const rows = await this.serialize_fetchall(
+			`SELECT id, msg, type, time, msgid FROM messages INDEXED BY msgid_unique WHERE network = ? AND channel = ? AND msgid = ?${clear ? " AND id > ?" : ""}`,
+			networkUuid,
+			channelName.toLowerCase(),
+			msgid,
+			...(clear ? [clear.upto] : [])
+		);
+
+		return rows.length ? rowToMessage(rows[0]) : null;
 	}
 
 	/**

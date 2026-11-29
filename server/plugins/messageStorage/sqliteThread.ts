@@ -264,6 +264,17 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 		return this.read<number>(0, "getMaxMessageId");
 	}
 
+	async getMessageByMsgid(networkUuid: string, channelName: string, msgid: string) {
+		const message = await this.read<Message | null>(
+			null,
+			"getMessageByMsgid",
+			networkUuid,
+			channelName,
+			msgid
+		);
+		return message ? toMsg(message) : null;
+	}
+
 	/**
 	 * Searches newest first a batch at a time, handing each batch's results
 	 * to `onResults` as soon as it has them, until a page is full or nothing

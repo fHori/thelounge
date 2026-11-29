@@ -1,6 +1,6 @@
 import Msg from "../../models/msg.js";
 import LinkPrefetch from "./link.js";
-import {cleanIrcMessage} from "../../../shared/irc.js";
+import {cleanIrcMessage, replyPreviewText} from "../../../shared/irc.js";
 import Client, {IrcEventHandler} from "../../client.js";
 import Chan from "../../models/chan.js";
 import User from "../../models/user.js";
@@ -37,7 +37,8 @@ function convertForHandle(type: MessageType, data: MessageEventArgs): HandleInpu
 		type: type,
 		msgid: data.tags?.msgid,
 		channelContext: data.tags?.["+channel-context"],
-		replyTo: data.tags?.["+reply"],
+		// +draft/reply is the tag's name from before the spec was ratified
+		replyTo: data.tags?.["+reply"] ?? data.tags?.["+draft/reply"],
 		multiline: data.multiline,
 	};
 }
@@ -145,6 +146,13 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 			}
 		}
 
+		// A message we already have, played back again by a bouncer after a
+		// reconnect. Storage ignores these too, for channels whose history
+		// isn't in memory yet.
+		if (data.msgid && chan.findByMsgid(data.msgid)) {
+			return;
+		}
+
 		// https://ircv3.net/specs/extensions/bot-mode
 		if (data.tags && "bot" in data.tags) {
 			from.isBot = true;
@@ -165,14 +173,11 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 		});
 
 		if (data.replyTo && chan) {
-			const parentMsg = chan.messages.find((m) => m.msgid === data.replyTo);
+			const parentMsg = chan.findByMsgid(data.replyTo);
 
 			if (parentMsg) {
 				msg.replyToNick = parentMsg.from?.nick;
-				const cleanReplyToText = parentMsg.text
-					? cleanIrcMessage(parentMsg.text)
-					: parentMsg.text;
-				msg.replyToText = cleanReplyToText?.substring(0, 200);
+				msg.replyToText = replyPreviewText(parentMsg.text);
 
 				// Replies to our own messages should highlight like a mention
 				if (parentMsg.self && !msg.self) {

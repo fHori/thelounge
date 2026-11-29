@@ -78,6 +78,8 @@ const methods = {
 	getChannelHistory: (store: number, networkUuid: string, channelName: string, limit: number) =>
 		get(store).getChannelHistory(networkUuid, channelName, limit),
 	getMaxMessageId: (store: number) => get(store).getMaxMessageId(),
+	getMessageByMsgid: (store: number, networkUuid: string, channelName: string, msgid: string) =>
+		get(store).getMessageByMsgid(networkUuid, channelName, msgid),
 	searchBatch: (store: number, query: SearchBatchQuery) => get(store).searchBatch(query),
 	getMessagesBefore: (
 		store: number,

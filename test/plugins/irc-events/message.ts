@@ -2,6 +2,7 @@ import {EventEmitter} from "events";
 import {expect} from "chai";
 import type Client from "../../../server/client.js";
 import Chan from "../../../server/models/chan.js";
+import Config from "../../../server/config.js";
 import Network from "../../../server/models/network.js";
 import message from "../../../server/plugins/irc-events/message.js";
 import {compileHighlightRegex} from "../../../server/highlights.js";
@@ -191,5 +192,61 @@ describe("message event custom highlights", function () {
 				"deploy dry run",
 			])
 		).to.deep.equal(["deploy now"]);
+	});
+});
+
+describe("message event msgid", function () {
+	// Public mode, as the test config has it, keeps no messages in memory
+	let wasPublic: boolean;
+
+	beforeEach(function () {
+		wasPublic = Config.values.public;
+		Config.values.public = false;
+	});
+
+	afterEach(function () {
+		Config.values.public = wasPublic;
+	});
+
+	const tagged = (msgid: string, tags: Record<string, string> = {}) => ({
+		tags: {msgid, ...tags},
+	});
+
+	it("drops a message played back with a msgid the channel already has", function () {
+		const {network, pushed, say} = setup(true);
+		const chan = network.getChannel("#test")!;
+
+		say("hello", tagged("a"));
+		say("hello", tagged("a"));
+		say("hello", tagged("b"));
+
+		expect(chan.messages.map((m) => m.msgid)).to.deep.equal(["a", "b"]);
+		expect(pushed).to.have.lengthOf(2);
+	});
+
+	it("fills in the parent of a reply", function () {
+		const {network, say} = setup();
+		const chan = network.getChannel("#test")!;
+
+		say("the question", {...tagged("parent"), nick: "me"});
+		say("the answer", tagged("reply", {"+reply": "parent"}));
+
+		const reply = chan.messages[1];
+		expect(reply.replyTo).to.equal("parent");
+		expect(reply.replyToNick).to.equal("me");
+		expect(reply.replyToText).to.equal("the question");
+		// A reply to one of ours highlights
+		expect(reply.highlight).to.equal(true);
+	});
+
+	it("reads the pre-ratification +draft/reply tag too", function () {
+		const {network, say} = setup();
+		const chan = network.getChannel("#test")!;
+
+		say("the question", tagged("parent"));
+		say("the answer", tagged("reply", {"+draft/reply": "parent"}));
+
+		expect(chan.messages[1].replyTo).to.equal("parent");
+		expect(chan.messages[1].replyToText).to.equal("the question");
 	});
 });

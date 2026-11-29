@@ -4,6 +4,7 @@ import drafts, {DRAFT_PREFIX, draftKey} from "../drafts";
 import {toClientChan, markMsgsRaw} from "../chan";
 import {router, switchToChannel, navigate} from "../router";
 import {store} from "../store";
+import {forgetParents} from "../replyParents";
 import parseIrcUri from "../helpers/parseIrcUri";
 import {ClientNetwork, ClientChan} from "../types";
 import {SharedNetwork, SharedNetworkChan} from "../../../shared/types/network";
@@ -38,6 +39,7 @@ window.addEventListener("storage", (e) => {
 
 socket.on("init", async function (data) {
 	socket.emit("window:visible", isWindowVisible());
+	forgetParents();
 
 	store.commit("networks", mergeNetworkData(data.networks));
 	drafts.prune(store.state.networks);

@@ -44,6 +44,12 @@ export interface SearchableMessageStorage extends MessageStorage {
 export interface MessageProvider extends SearchableMessageStorage {
 	getMaxMessageId(): Promise<number>;
 
+	getMessageByMsgid(
+		networkUuid: string,
+		channelName: string,
+		msgid: string
+	): Promise<Message | null>;
+
 	getMessagesBefore(
 		networkUuid: string,
 		channelName: string,

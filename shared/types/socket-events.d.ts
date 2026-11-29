@@ -2,7 +2,7 @@ import type {TypingStatus} from "./typing";
 import {SharedMention} from "./mention";
 import {ChanState, SharedChan, UserGroup} from "./chan";
 import {SharedNetwork, SharedServerOptions} from "./network";
-import {SharedMsg, LinkPreview} from "./msg";
+import {SharedMsg, LinkPreview, ReplyParent} from "./msg";
 import {SharedUser} from "./user";
 import {SharedChangelogData} from "./changelog";
 import {SharedConfiguration, LockedSharedConfiguration} from "./config";
@@ -109,6 +109,14 @@ interface ServerToClientEvents {
 		messages: SharedMsg[];
 		totalMessages: number;
 		hasMore: boolean;
+	}>;
+
+	// The message a reply answers, looked up by its msgid: null when the
+	// server doesn't have it
+	"msg:parent": EventHandler<{
+		chan: number;
+		msgid: string;
+		parent: ReplyParent | null;
 	}>;
 
 	"messages:around": EventHandler<{
@@ -221,6 +229,7 @@ interface ClientToServerEvents {
 	}>;
 
 	"messages:around": EventHandler<{target: number; time: number}>;
+	"msg:parent": EventHandler<{target: number; msgid: string}>;
 
 	"messages:after": EventHandler<{target: number; afterTime: number}>;
 

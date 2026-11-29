@@ -648,7 +648,12 @@ describe("SQLite databases from other builds", function () {
 						)
 						.pluck()
 						.all()
-				).to.deep.equal(["msg_type_time_idx", "msgid_idx", "network_channel_time", "time"]);
+				).to.deep.equal([
+					"msg_type_time_idx",
+					"msgid_unique",
+					"network_channel_time",
+					"time",
+				]);
 
 				// The existing history is searchable through the new index
 				const found = await store.search({
@@ -714,13 +719,14 @@ describe("SQLite msgid column", function () {
 			(c) => c.name
 		);
 
-	const hasIndex = (store: MessageStorage) =>
+	// msgid_unique is this build's, msgid_idx stock 4.6's
+	const hasIndex = (store: MessageStorage, name = "msgid_unique") =>
 		store.database
-			.prepare(
-				"SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'msgid_idx'"
-			)
+			.prepare("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = ?")
 			.pluck()
-			.get() === 1;
+			.get(name) === 1;
+
+	const hasAnyIndex = (store: MessageStorage) => hasIndex(store) || hasIndex(store, "msgid_idx");
 
 	// Stores a message with a msgid and reads it back
 	async function roundTrip(store: MessageStorage) {
@@ -802,7 +808,8 @@ describe("SQLite msgid column", function () {
 		await store.finishSearchIndex();
 		await store.downgrade_to(1784073600000);
 		expect(columns(store)).to.include("msgid");
-		expect(hasIndex(store)).to.equal(true);
+		expect(hasIndex(store, "msgid_idx")).to.equal(true);
+		expect(hasIndex(store)).to.equal(false);
 		expect(
 			store.database
 				.prepare("SELECT count(*) FROM sqlite_master WHERE name = 'messages_fts'")
@@ -813,7 +820,7 @@ describe("SQLite msgid column", function () {
 		// Going further back, past it, drops the column once, without failing
 		await store.downgrade_to(1780272000000);
 		expect(columns(store)).to.not.include("msgid");
-		expect(hasIndex(store)).to.equal(false);
+		expect(hasAnyIndex(store)).to.equal(false);
 	});
 
 	it("should keep the column when a stock 4.5 database is rolled back to stock 4.6", async function () {
@@ -825,12 +832,13 @@ describe("SQLite msgid column", function () {
 
 		await store.downgrade_to(1784073600000);
 		expect(columns(store)).to.include("msgid");
-		expect(hasIndex(store)).to.equal(true);
+		expect(hasIndex(store, "msgid_idx")).to.equal(true);
+		expect(hasIndex(store)).to.equal(false);
 		expect(await store.getMessages(net, chan, () => undefined)).to.have.lengthOf(20);
 
 		await store.downgrade_to(1780272000000);
 		expect(columns(store)).to.not.include("msgid");
-		expect(hasIndex(store)).to.equal(false);
+		expect(hasAnyIndex(store)).to.equal(false);
 	});
 
 	it("should remove the column when rolled back, and add it again", async function () {
@@ -841,7 +849,7 @@ describe("SQLite msgid column", function () {
 		await store.downgrade_to(previous);
 
 		expect(columns(store)).to.not.include("msgid");
-		expect(hasIndex(store)).to.equal(false);
+		expect(hasAnyIndex(store)).to.equal(false);
 		// The migrations before it are untouched
 		expect(
 			store.database
@@ -858,6 +866,80 @@ describe("SQLite msgid column", function () {
 		expect(await store.current_version()).to.equal(currentSchemaVersion);
 		expect(columns(store)).to.include("msgid");
 		expect(hasIndex(store)).to.equal(true);
+	});
+
+	const withId = (msgid: string, text: string, time = 1800000000000) => {
+		const msg = new Msg({time: new Date(time), text});
+		msg.msgid = msgid;
+		return msg;
+	};
+
+	it("should store a message once per channel, however often it comes", async function () {
+		const store = await open();
+		const other = testChan("#other");
+
+		// Played back by a bouncer: same id, same channel
+		await store.index(net, chan, withId("dup", "played back twice"));
+		await store.index(net, chan, withId("dup", "played back twice"));
+		// The same id in another channel is another message
+		await store.index(net, other, withId("dup", "played back twice"));
+		// As are messages without an id
+		await store.index(net, chan, new Msg({time: new Date(1800000000001), text: "no id"}));
+		await store.index(net, chan, new Msg({time: new Date(1800000000001), text: "no id"}));
+
+		expect(await store.getMessages(net, chan, () => undefined)).to.have.lengthOf(3);
+		expect(await store.getMessages(net, other, () => undefined)).to.have.lengthOf(1);
+
+		// The search index holds the stored rows only
+		await store.finishSearchIndex();
+
+		for (const channelName of [chan.name, other.name]) {
+			const found = await store.search({
+				searchTerm: "played back",
+				networkUuid: net.uuid,
+				channelName,
+				offset: 0,
+			});
+			expect(found.results).to.have.lengthOf(1);
+		}
+	});
+
+	it("should look a stored message up by its msgid", async function () {
+		const store = await open();
+
+		await store.index(net, chan, withId("parent", "the question"));
+		await store.index(net, chan, withId("reply", "the answer", 1800000000005));
+
+		const parent = await store.getMessageByMsgid(net.uuid, "#CHAN", "parent");
+		expect(parent?.text).to.equal("the question");
+		expect(parent?.msgid).to.equal("parent");
+
+		expect(await store.getMessageByMsgid(net.uuid, "#chan", "missing")).to.equal(null);
+		expect(await store.getMessageByMsgid(net.uuid, "#other", "parent")).to.equal(null);
+
+		// A cleared history hides it
+		await store.deleteChannel(net, chan);
+		expect(await store.getMessageByMsgid(net.uuid, "#chan", "parent")).to.equal(null);
+	});
+
+	it("should keep one of each message stock 4.6 stored twice", async function () {
+		createOtherBuildDb(file, otherBuilds[2]);
+
+		const db = new Database(file);
+		db.prepare(
+			"INSERT INTO messages (network, channel, time, type, msg, msgid) VALUES ('net', '#chan', 1700000000003, 'message', ?, 'old-msgid-3')"
+		).run(JSON.stringify({text: "old message 3"}));
+		db.close();
+
+		const store = await open();
+
+		expect(hasIndex(store)).to.equal(true);
+		expect(hasIndex(store, "msgid_idx")).to.equal(false);
+
+		const old = await store.getMessages(net, chan, () => undefined);
+		expect(old.map((m) => m.msgid)).to.deep.equal(
+			Array.from({length: 20}, (_, i) => `old-msgid-${i}`)
+		);
 	});
 });
 

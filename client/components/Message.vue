@@ -50,6 +50,7 @@
 					v-if="message.replyTo"
 					:message="message"
 					:parent-in-history="parentInHistory"
+					:parent="replyParent"
 					@scroll-to-parent="scrollToParent"
 				/>
 				<StatusmsgMarker :group="prettyMessage.statusmsgGroup" />
@@ -95,6 +96,7 @@
 					v-if="message.replyTo"
 					:message="message"
 					:parent-in-history="parentInHistory"
+					:parent="replyParent"
 					@scroll-to-parent="scrollToParent"
 				/>
 				<span
@@ -195,7 +197,7 @@
 </style>
 
 <script lang="ts">
-import {computed, defineComponent, onBeforeUnmount, PropType} from "vue";
+import {computed, defineComponent, onBeforeUnmount, PropType, watch} from "vue";
 import dayjs from "dayjs";
 
 import constants from "../js/constants";
@@ -205,6 +207,8 @@ import Username from "./Username.vue";
 import LinkPreview from "./LinkPreview.vue";
 import ParsedMessage from "./ParsedMessage.vue";
 import ReplyContext from "./ReplyContext.vue";
+import {askForParent, lookedUpParent, msgidsOf} from "../js/replyParents";
+import {switchToChannel} from "../js/router";
 import MessageTypes from "./MessageTypes";
 import StatusmsgMarker from "./StatusmsgMarker.vue";
 
@@ -285,13 +289,32 @@ export default defineComponent({
 			);
 		});
 
-		const parentInHistory = computed(() => {
-			if (!props.message.replyTo || !props.channel) {
-				return false;
-			}
+		const parentLoaded = computed(
+			() =>
+				!!props.message.replyTo &&
+				!!props.channel &&
+				msgidsOf(props.channel).has(props.message.replyTo)
+		);
 
-			return props.channel.messages.some((m) => m.msgid === props.message.replyTo);
-		});
+		// The parent as the server found it, for one that isn't loaded
+		const replyParent = computed(() =>
+			props.message.replyTo && props.channel && !parentLoaded.value
+				? (lookedUpParent(props.channel.id, props.message.replyTo) ?? null)
+				: null
+		);
+
+		// Somewhere to jump to
+		const parentInHistory = computed(() => parentLoaded.value || replyParent.value !== null);
+
+		watch(
+			parentLoaded,
+			(loaded) => {
+				if (!loaded && props.message.replyTo && props.channel) {
+					askForParent(props.channel.id, props.message.replyTo);
+				}
+			},
+			{immediate: true}
+		);
 
 		const isAction = () => {
 			if (!props.message.type) {
@@ -371,25 +394,37 @@ export default defineComponent({
 				`.msg[data-msgid="${CSS.escape(props.message.replyTo)}"]`
 			);
 
-			if (el) {
-				const wasHighlighted = el.classList.contains("highlight");
+			if (!el) {
+				// Not drawn: loaded but out of view, or not loaded at all. The
+				// message list jumps to it, fetching it from storage if needed.
+				const replyTo = props.message.replyTo;
+				const target =
+					props.channel?.messages.find((m) => m.msgid === replyTo) ?? replyParent.value;
 
-				el.scrollIntoView({block: "center", behavior: "smooth"});
-				el.classList.add("highlight");
-
-				if (highlightTimer !== null) {
-					clearTimeout(highlightTimer);
+				if (props.channel && target) {
+					switchToChannel(props.channel, target.id, new Date(target.time).getTime());
 				}
 
-				highlightTimer = setTimeout(() => {
-					highlightTimer = null;
-
-					// We don't want to reset e.g. pings/keyword matches
-					if (!wasHighlighted) {
-						el.classList.remove("highlight");
-					}
-				}, 2000);
+				return;
 			}
+
+			const wasHighlighted = el.classList.contains("highlight");
+
+			el.scrollIntoView({block: "center", behavior: "smooth"});
+			el.classList.add("highlight");
+
+			if (highlightTimer !== null) {
+				clearTimeout(highlightTimer);
+			}
+
+			highlightTimer = setTimeout(() => {
+				highlightTimer = null;
+
+				// We don't want to reset e.g. pings/keyword matches
+				if (!wasHighlighted) {
+					el.classList.remove("highlight");
+				}
+			}, 2000);
 		};
 
 		const onTouchStart = () => {
@@ -436,6 +471,7 @@ export default defineComponent({
 			messageComponent,
 			canReply,
 			parentInHistory,
+			replyParent,
 			isAction,
 			canQuoteReply,
 			messageActions,

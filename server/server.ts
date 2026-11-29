@@ -630,6 +630,16 @@ function initializeClient(
 		}
 	});
 
+	socket.on("msg:parent", async (data) => {
+		if (_.isPlainObject(data) && typeof data.msgid === "string") {
+			socket.emit("msg:parent", {
+				chan: data.target,
+				msgid: data.msgid,
+				parent: await client.getReplyParent(data),
+			});
+		}
+	});
+
 	socket.on("messages:after", async (data) => {
 		if (_.isPlainObject(data)) {
 			const result = await client.getMessagesAfter(data);

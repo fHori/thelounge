@@ -751,3 +751,11 @@ p.upload-note {
 .settings-nav .icon-account::before {
 	content: "\f007"; /* user */
 }
+
+/* Help bubbles wrap, and open to the right of the "?" so they stay on screen */
+.setting-help.tooltipped::after {
+	max-width: 300px;
+	text-align: left;
+	font-weight: 400;
+	line-height: 1.45;
+}

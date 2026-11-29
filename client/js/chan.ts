@@ -5,6 +5,7 @@ import {SharedMsg, MessageType} from "../../shared/types/msg";
 import {ChanType} from "../../shared/types/chan";
 import {messageKey} from "../../shared/messageKey";
 import {extractInputHistory} from "./helpers/inputHistory";
+import drafts from "./drafts";
 
 /**
  * Opts a message out of Vue's deep reactivity. Call this on every message
@@ -355,14 +356,14 @@ export function liveMessageLimit(channel: ClientChan, isActiveChannel: boolean):
 	return 0;
 }
 
-export function toClientChan(shared: SharedNetworkChan): ClientChan {
+export function toClientChan(shared: SharedNetworkChan, networkUuid?: string): ClientChan {
 	const history: string[] = [""].concat(extractInputHistory(shared.messages, 99));
 	// filter the unused vars
 	const {messages, ...props} = shared;
 	const channel: ClientChan = {
 		...props,
 		editTopic: false,
-		pendingMessage: "",
+		pendingMessage: networkUuid ? drafts.load(networkUuid, shared) : "",
 		inputHistoryPosition: 0,
 		historyLoading: false,
 		scrolledToBottom: true,

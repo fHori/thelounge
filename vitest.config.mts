@@ -5,9 +5,10 @@ import path from "path";
 
 const noop = path.resolve(import.meta.dirname, "scripts/noop.js");
 const clientSocket = path.resolve(import.meta.dirname, "client/js/socket.ts");
+const socketStub = path.resolve(import.meta.dirname, "test/client/socketStub.js");
 
 // The client tests don't talk to a server: like the old webpack test bundle,
-// swap the socket.io connection (client/js/socket.ts) for a no-op so importing
+// swap the socket.io connection (client/js/socket.ts) for a stand-in so importing
 // the store or chan.ts doesn't open a connection
 function stubClientSocket(): Plugin {
 	return {
@@ -19,13 +20,14 @@ function stubClientSocket(): Plugin {
 			}
 
 			const resolved = await this.resolve(source, importer, {...options, skipSelf: true});
-			return resolved?.id === clientSocket ? noop : null;
+			return resolved?.id === clientSocket ? socketStub : null;
 		},
 	};
 }
 
 export default defineConfig({
-	plugins: [vue()],
+	// As in vite.config.mts: templates name files under client/public, not imports
+	plugins: [vue({template: {transformAssetUrls: false}})],
 	resolve: {
 		extensions: [".ts", ".js", ".vue"],
 		alias: {
@@ -57,8 +59,7 @@ export default defineConfig({
 						"test/**/*Test.ts",
 						"test/**/*test.ts",
 						"test/tests/**/*.ts",
-						"test/server.ts",
-						"test/client.ts",
+						"test/*.ts",
 						"test/commands/**/*.ts",
 						"test/models/**/*.ts",
 						"test/plugins/**/*.ts",

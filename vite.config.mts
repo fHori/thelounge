@@ -4,6 +4,7 @@ import * as path from "path";
 import * as fs from "fs";
 import * as crypto from "crypto";
 import {execSync} from "child_process";
+import * as zlib from "zlib";
 
 const rootDir = import.meta.dirname;
 
@@ -86,6 +87,89 @@ function serviceWorkerPlugin(mode: string): Plugin {
 	};
 }
 
+// Writes .br and .gz next to each text asset; server/staticAssets.ts serves them.
+// index.html is left out: the server reads it and fills it in per request.
+function precompressPlugin(): Plugin {
+	const outDir = path.resolve(rootDir, "public");
+
+	const walk = (dir: string): string[] =>
+		fs.readdirSync(dir, {withFileTypes: true}).flatMap((entry) => {
+			const file = path.join(dir, entry.name);
+			return entry.isDirectory() ? walk(file) : [file];
+		});
+
+	return {
+		name: "precompress",
+		apply: "build",
+		closeBundle() {
+			// A watch build is for development and rebuilds all the time
+			if (this.meta.watchMode) {
+				return;
+			}
+
+			for (const file of walk(outDir)) {
+				if (!/\.(js|css|svg|ico|webmanifest|json)$/.test(file)) {
+					continue;
+				}
+
+				const input = fs.readFileSync(file);
+
+				if (input.length < 1024) {
+					continue;
+				}
+
+				fs.writeFileSync(
+					`${file}.br`,
+					zlib.brotliCompressSync(input, {
+						params: {[zlib.constants.BROTLI_PARAM_QUALITY]: 11},
+					})
+				);
+				fs.writeFileSync(`${file}.gz`, zlib.gzipSync(input, {level: 9}));
+			}
+		},
+	};
+}
+
+// The icon font is only found once the stylesheet is parsed; preloading it
+// draws the icons with the first paint. scripts/subset-icons.mjs keeps the
+// subset small enough for that to be worth it.
+function preloadIconFontPlugin(): Plugin {
+	return {
+		name: "preload-icon-font",
+		apply: "build",
+		transformIndexHtml: {
+			order: "post",
+			handler(_html, ctx) {
+				const font = Object.values(ctx.bundle ?? {}).find(
+					(file) =>
+						file.type === "asset" &&
+						file.originalFileNames.some((name) =>
+							name.endsWith("fonts/font-awesome/fa-solid-900.woff2")
+						)
+				);
+
+				if (!font) {
+					throw new Error("the Font Awesome solid subset is missing from the build");
+				}
+
+				return [
+					{
+						tag: "link",
+						attrs: {
+							rel: "preload",
+							as: "font",
+							type: "font/woff2",
+							crossorigin: true,
+							href: `./${font.fileName}`,
+						},
+						injectTo: "head",
+					},
+				];
+			},
+		},
+	};
+}
+
 export default defineConfig(({mode}) => ({
 	root: path.resolve(rootDir, "client"),
 	publicDir: path.resolve(rootDir, "client/public"),
@@ -142,5 +226,7 @@ export default defineConfig(({mode}) => ({
 		}),
 		serviceWorkerPlugin(mode),
 		hashLoadingHandlersPlugin(),
+		preloadIconFontPlugin(),
+		...(mode === "production" ? [precompressPlugin()] : []),
 	],
 }));

@@ -78,7 +78,7 @@ const defaultConfig = {
 		default: true,
 	},
 	notification: {
-		default: true,
+		default: false,
 		sync: "never",
 	},
 	notifyAllMessages: {
@@ -172,6 +172,8 @@ const defaultConfig = {
 	},
 	searchEnabled: {
 		default: false,
+		// Set by the server from whether it keeps searchable logs, not a preference
+		sync: "server",
 	},
 	jumpToEnabled: {
 		default: true,

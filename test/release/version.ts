@@ -121,6 +121,26 @@ describe("release version scheme", function () {
 		).to.include("edge");
 		expect(() => V.imageTags({channel: "release", version: "2026.12.0-rc.1", sha})).to.throw();
 	});
+
+	it("tags preview builds after their branch, apart from master's", function () {
+		const sha = "0123456789abcdef";
+		expect(V.imageTags({channel: "preview", branch: "preview/diagnostics", sha})).to.deep.equal(
+			["preview-diagnostics", "preview-diagnostics-0123456"]
+		);
+		expect(() => V.imageTags({channel: "preview", branch: "feat/diagnostics", sha})).to.throw();
+		expect(() => V.imageTags({channel: "preview", branch: "preview/x"})).to.throw();
+	});
+
+	it("turns preview branch names into tag names", function () {
+		expect(V.previewName("preview/diagnostics")).to.equal("diagnostics");
+		expect(V.previewName("preview/Search_Speed/v2")).to.equal("search-speed-v2");
+		expect(V.previewName("preview/--odd..name--")).to.equal("odd..name");
+		expect(V.previewName("preview/" + "a".repeat(200))).to.have.lengthOf(100);
+		expect(V.previewName("preview/")).to.equal("");
+		expect(V.previewName("preview/___")).to.equal("");
+		expect(V.previewName("master")).to.equal("");
+		expect(V.previewName("feat/preview/x")).to.equal("");
+	});
 });
 
 describe("release notes", function () {
@@ -195,6 +215,116 @@ describe("release notes", function () {
 		);
 		expect(body).to.include("## Features\n\n- Docker: PUID/PGID support");
 		expect(body).not.to.include("[!WARNING]");
+	});
+
+	it("groups squash merges by the branch of their pull request", function () {
+		const body = N.render({
+			version: "2026.11.5",
+			image: "img",
+			storageChanged: false,
+			repository: "fHori/thelounge",
+			commits: [
+				{
+					subject: "Storage: run SQLite on its own thread (#96)",
+					body: "",
+					pull: {number: 96, branch: "perf/sqlite-worker", own: true},
+				},
+				{
+					subject: "Tracker avatars (#90)",
+					body: "",
+					pull: {number: 90, branch: "feat/tracker-avatars", own: false},
+				},
+				{subject: "Fix a thing (#5013)", body: ""},
+			],
+		});
+		expect(body).to.include(
+			"## Features\n\n- Tracker avatars ([#90](https://github.com/fHori/thelounge/pull/90))\n\n## Performance\n\n- Storage: run SQLite on its own thread ([#96](https://github.com/fHori/thelounge/pull/96))\n"
+		);
+		expect(body).to.include("## Other changes\n\n- Fix a thing\n");
+	});
+
+	it("credits pull requests from other people", function () {
+		const body = N.render({
+			version: "2026.12.0",
+			image: "img",
+			storageChanged: false,
+			repository: "fHori/thelounge",
+			commits: [
+				{
+					subject: "Sync read state with ircv3 draft/read-marker (#108)",
+					body: "",
+					pull: {
+						number: 108,
+						branch: "feat/read-marker",
+						own: false,
+						author: "B4reMetal",
+					},
+				},
+				{
+					subject: "Mine (#96)",
+					body: "",
+					pull: {number: 96, branch: "perf/x", own: true, author: "fHori"},
+				},
+				{
+					subject: "Bump a thing (#97)",
+					body: "",
+					pull: {
+						number: 97,
+						branch: "dependabot/x",
+						own: true,
+						author: "dependabot[bot]",
+					},
+				},
+			],
+		});
+
+		expect(body).to.include(
+			"- Sync read state with ircv3 draft/read-marker by @B4reMetal ([#108](https://github.com/fHori/thelounge/pull/108))"
+		);
+		expect(body).to.include("- Mine ([#96](https://github.com/fHori/thelounge/pull/96))");
+		expect(body).to.include(
+			"- Bump a thing ([#97](https://github.com/fHori/thelounge/pull/97))"
+		);
+		// The only mention: the credit, none from the owner or bots
+		expect(body.match(/@\w/g)).to.have.lengthOf(1);
+	});
+
+	it("picks the pull request a squash merge came from", function () {
+		const sha = "f34a58263f728a5d05072dfc511b8bd1fae4b375";
+		const pull = (number: number, mergeSha: string, base: string, head: string) => ({
+			number,
+			merge_commit_sha: mergeSha,
+			base: {repo: {full_name: base}},
+			head: {ref: "perf/x", repo: {full_name: head}},
+			user: {login: head.split("/")[0]},
+		});
+
+		expect(
+			N.pickPullRequest(
+				[
+					pull(95, "other", "fHori/thelounge", "fHori/thelounge"),
+					pull(96, sha, "fHori/thelounge", "fHori/thelounge"),
+				],
+				sha,
+				"fHori/thelounge"
+			)
+		).to.deep.equal({number: 96, branch: "perf/x", own: true, author: "fHori"});
+		expect(
+			N.pickPullRequest(
+				[pull(96, sha, "fHori/thelounge", "someone/thelounge")],
+				sha,
+				"fHori/thelounge"
+			)
+		).to.deep.equal({number: 96, branch: "perf/x", own: false, author: "someone"});
+		// Merged somewhere else as this commit, e.g. upstream
+		expect(
+			N.pickPullRequest(
+				[pull(5013, sha, "thelounge/thelounge", "x/thelounge")],
+				sha,
+				"fHori/thelounge"
+			)
+		).to.equal(null);
+		expect(N.pickPullRequest({message: "Not Found"}, sha, "fHori/thelounge")).to.equal(null);
 	});
 
 	it("reads the schema version that decides the storage warning", function () {

@@ -6,7 +6,7 @@ import {SharedMsg, LinkPreview} from "./msg";
 import {SharedUser} from "./user";
 import {SharedChangelogData} from "./changelog";
 import {SharedConfiguration, LockedSharedConfiguration} from "./config";
-import {SearchResponse, SearchQuery} from "./storage";
+import {SearchRequest, SearchResultsChunk} from "./storage";
 
 type Session = {
 	current: boolean;
@@ -22,7 +22,7 @@ type NoPayloadEventHandler = EventHandler<void>;
 
 interface ServerToClientEvents {
 	"auth:start": (serverHash: number) => void;
-	"auth:failed": NoPayloadEventHandler;
+	"auth:failed": (data?: {retryAfter: number}) => void;
 	"auth:success": NoPayloadEventHandler;
 
 	"upload:auth": (token: string) => void;
@@ -79,6 +79,13 @@ interface ServerToClientEvents {
 
 	open: (id: number) => void;
 
+	"channel:unread": EventHandler<{
+		chan: number;
+		unread: number;
+		highlight: number;
+		firstUnread: number;
+	}>;
+
 	part: EventHandler<{chan: number}>;
 
 	"sign-out": NoPayloadEventHandler;
@@ -121,7 +128,7 @@ interface ServerToClientEvents {
 
 	init: EventHandler<{active: number; networks: SharedNetwork[]; token?: string}>;
 
-	"search:results": (response: SearchResponse) => void;
+	"search:results": EventHandler<SearchResultsChunk>;
 
 	quit: EventHandler<{network: string}>;
 
@@ -153,6 +160,7 @@ type AuthPerformData =
 			lastMessage: number;
 			openChannel: number | null;
 			hasConfig: boolean;
+			visible?: boolean;
 	  };
 
 interface ClientToServerEvents {
@@ -167,6 +175,9 @@ interface ClientToServerEvents {
 	}>;
 
 	open: (channelId: number) => void;
+
+	// Whether the browser tab is on screen, as opposed to in the background
+	"window:visible": (visible: boolean) => void;
 
 	names: EventHandler<{target: number}>;
 
@@ -230,7 +241,8 @@ interface ClientToServerEvents {
 
 	"history:clear": EventHandler<{target: number}>;
 
-	search: EventHandler<SearchQuery>;
+	search: EventHandler<SearchRequest>;
+	"search:cancel": EventHandler<number>;
 
 	typing: EventHandler<{target: number; status: TypingStatus}>;
 }

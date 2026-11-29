@@ -2,19 +2,22 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import {expect} from "vitest";
-import Msg from "../../server/models/msg.js";
+import Msg, {type Message} from "../../server/models/msg.js";
 import {MessageType} from "../../shared/types/msg.js";
 import Config from "../../server/config.js";
 import MessageStorage, {
 	applyMigrationStep,
 	currentSchemaVersion,
+	deletionQuery,
 	migrations,
 	necessaryMigrations,
 	rollbacks,
-	searchLimits,
 	namedSchemaVersions,
+	searchPageSize,
+	sortNewestFirst,
 	trigramQuery,
 } from "../../server/plugins/messageStorage/sqlite.js";
+import type {SearchCursor} from "../../shared/types/storage.js";
 import Database from "better-sqlite3";
 import type {DeletionRequest} from "../../server/plugins/messageStorage/types.js";
 import type Network from "../../server/models/network.js";
@@ -249,6 +252,62 @@ describe("SQLite unit tests", function () {
 		expect(deleted).to.equal(2, "number of deleted messages doesn't match");
 		messages = await store.getMessages(net, chan, () => id++);
 		expect(messages.map((m) => m.type)).to.have.ordered.members([MessageType.AWAY]);
+	});
+
+	const cleanerPlan = (messageTypes: MessageType[] | null) => {
+		const {sql, params} = deletionQuery({messageTypes, limit: 200, olderThanDays: 30});
+		return store.database
+			.prepare(`EXPLAIN QUERY PLAN ${sql}`)
+			.all(...params)
+			.map((row) => (row as {detail: string}).detail)
+			.join(" | ");
+	};
+
+	it("should find the cleaner's oldest status rows through the type and time index", function () {
+		const plan = cleanerPlan([MessageType.JOIN, MessageType.PART, MessageType.QUIT]);
+		expect(plan).to.include("msg_type_time_idx (type=? AND time<?)");
+		expect(plan).to.not.match(/SCAN messages/);
+	});
+
+	it("should find the cleaner's oldest rows of any type through the time index", function () {
+		const plan = cleanerPlan(null);
+		expect(plan).to.include("INDEX time (time<?)");
+		expect(plan).to.not.include("TEMP B-TREE"); // already in time order
+	});
+
+	it("should delete the oldest rows of the given types first", async function () {
+		const baseDate = new Date();
+		const net = testNet("testnet");
+		const chan = testChan("#channel");
+		const types = [MessageType.JOIN, MessageType.MESSAGE, MessageType.PART, MessageType.QUIT];
+
+		// Interleaved, so that each type's oldest rows come from all over
+		for (let i = 0; i < 40; ++i) {
+			await store.index(
+				net,
+				chan,
+				new Msg({
+					time: dateAddDays(baseDate, -40 + i),
+					text: `msg ${i}`,
+					type: types[i % 4],
+				})
+			);
+		}
+
+		const delReq: DeletionRequest = {
+			messageTypes: [MessageType.JOIN, MessageType.PART, MessageType.QUIT],
+			limit: 6,
+			olderThanDays: 5,
+		};
+
+		expect(await store.deleteMessages(delReq)).to.equal(6);
+		let id = 0;
+		const left = (await store.getMessages(net, chan, () => id++)).map((m) => m.text);
+		const gone = Array.from({length: 40}, (_, i) => `msg ${i}`).filter(
+			(t) => !left.includes(t)
+		);
+		// msg 1, 5, 9 are messages and stay
+		expect(gone).to.deep.equal(["msg 0", "msg 2", "msg 3", "msg 4", "msg 6", "msg 7"]);
 	});
 });
 
@@ -589,7 +648,7 @@ describe("SQLite databases from other builds", function () {
 						)
 						.pluck()
 						.all()
-				).to.deep.equal(["msg_type_idx", "msgid_idx", "network_channel_time", "time"]);
+				).to.deep.equal(["msg_type_time_idx", "msgid_idx", "network_channel_time", "time"]);
 
 				// The existing history is searchable through the new index
 				const found = await store.search({
@@ -871,6 +930,112 @@ describe("SQLite background search index", function () {
 
 	const searchable = Math.round(total * 0.9);
 
+	// A whole search the way the server runs it: batches of `rows` until
+	// nothing is left, with what each batch found
+	const batches = async (
+		store: MessageStorage,
+		searchTerm: string,
+		rows: number,
+		channelName = ""
+	) => {
+		const steps: {results: Message[]; examined: number}[] = [];
+		let cursor: SearchCursor | null = null;
+
+		do {
+			const batch = await store.searchBatch({
+				searchTerm,
+				networkUuid: "net",
+				channelName,
+				cursor,
+				rows,
+			});
+			steps.push({results: batch.results, examined: batch.examined});
+			cursor = batch.cursor;
+		} while (cursor);
+
+		return steps;
+	};
+
+	it("should search newest first a batch at a time", async function () {
+		const store = await open();
+		await store.finishSearchIndex();
+
+		const steps = await batches(store, "stored line", 100);
+		const ids = steps.flatMap((step) => step.results.map((m) => m.id));
+
+		// Each batch looks at at most 100 index hits, newest first, and
+		// together they find every match once
+		expect(steps.every((step) => step.examined <= 100)).to.equal(true);
+		expect(new Set(ids).size).to.equal(searchable);
+		expect(steps[0].results.map((m) => m.text)).to.include("stored line 2998");
+		expect(steps[0].results.map((m) => m.text)).to.not.include("stored line 1");
+
+		// The same reading every message, in either scope
+		for (const channelName of ["", "#second"]) {
+			store.searchIndexReady = false;
+			const scanned = await batches(store, "stored line", 250, channelName);
+			store.searchIndexReady = true;
+			const found = scanned.flatMap((step) => step.results);
+
+			expect(scanned.every((step) => step.examined <= 250)).to.equal(true);
+			expect(found).to.have.lengthOf(channelName ? searchable / 2 : searchable);
+			// Newest first batch by batch; inside one the order doesn't matter
+			expect(scanned[0].results.map((m) => m.text)).to.include("stored line 2998");
+			expect(scanned[0].results.map((m) => m.text)).to.not.include("stored line 1");
+		}
+	});
+
+	it("should not lose messages that share a time between batches", async function () {
+		const store = await open();
+		const same = new Date(1800000000000);
+
+		for (let i = 0; i < 7; i++) {
+			await store.index(
+				{uuid: "net"} as Network,
+				{name: "#second"} as Channel,
+				new Msg({type: MessageType.MESSAGE, time: same, text: `same time ${i}`})
+			);
+		}
+
+		// Reading every message, two at a time: the cursor sits inside the run
+		const found = (await batches(store, "same time", 2)).flatMap((step) => step.results);
+		expect(found.map((m) => m.text).sort()).to.deep.equal(
+			Array.from({length: 7}, (_, i) => `same time ${i}`)
+		);
+	});
+
+	it("should put a bouncer's playback in its place by time", async function () {
+		const store = await open();
+		await store.finishSearchIndex();
+
+		// Stored last, but said long before everything else
+		await store.index(
+			{uuid: "net"} as Network,
+			{name: "#second"} as Channel,
+			new Msg({type: MessageType.MESSAGE, time: new Date(1000), text: "stored line late"})
+		);
+
+		const [first] = await batches(store, "stored line", 5);
+		expect(first.results.map((m) => m.text)).to.include("stored line late");
+
+		// A page is still cut by time: the newest 100 by what was said when
+		const page = await search(store, "stored line");
+		expect(page).to.have.lengthOf(searchPageSize);
+		expect(page).to.not.include("stored line late");
+		expect(page[page.length - 1]).to.equal("stored line 2998");
+	});
+
+	it("should stop reading at a dateafter: filter", async function () {
+		const store = await open();
+		const after = new Date(1700000000000 + total - 50).toISOString();
+		const steps = await batches(store, `line dateafter:${after}`, 20);
+		const found = steps.flatMap((step) => step.results);
+
+		expect(found.length).to.be.within(40, 50);
+		// Stopped soon after passing the date, not at the oldest message
+		expect(steps.reduce((sum, step) => sum + step.examined, 0)).to.be.below(100);
+	});
+
 	it("should open at once and build the index in the background", async function () {
 		const store = await open();
 
@@ -905,7 +1070,7 @@ describe("SQLite background search index", function () {
 				text: "a brand new line",
 			})
 		);
-		await store.deleteChannel({uuid: "net"} as Network, {name: "#first"} as Channel);
+		await store.deleteChannel({uuid: "net"}, {name: "#first"});
 		await store.finishSearchIndex();
 
 		const left = store.database
@@ -1095,6 +1260,43 @@ describe("SQLite clearing history", function () {
 		expect(stored(store, big)).to.equal(0);
 		expect(await texts(store, other)).to.have.lengthOf(total / 4);
 		expect(pending(store)).to.equal(undefined);
+	});
+
+	// Everything older than a day, as the storage cleaner asks for it
+	const cleanerPass = (store: MessageStorage, limit: number) =>
+		store.deleteMessages({messageTypes: null, limit, olderThanDays: 1});
+
+	it("should leave merging the index until the cleaner's backlog is gone", async function () {
+		const store = await open();
+
+		expect(await cleanerPass(store, 500)).to.equal(500);
+		expect(merging(store)).to.deep.equal({automerge: 0, deletemerge: 0});
+		expect(pending(store)).to.be.a("string");
+
+		// Nothing is tidied up in between passes
+		await store.finishClearingHistory();
+		expect(merging(store)).to.deep.equal({automerge: 0, deletemerge: 0});
+
+		expect(await cleanerPass(store, 500)).to.equal(500);
+		expect(await cleanerPass(store, 5000)).to.equal(total - 1000);
+
+		await store.finishClearingHistory();
+		expect(pending(store)).to.equal(undefined);
+		expect(merging(store)).to.deep.equal({automerge: 4, deletemerge: 10});
+		expect(await search(store, "line")).to.deep.equal([]);
+		store.database.exec("INSERT INTO messages_fts(messages_fts) VALUES('integrity-check')");
+	});
+
+	it("should merge the index again after a restart in the cleaner's backlog", async function () {
+		const store = await open();
+		await cleanerPass(store, 500);
+		await store.close();
+
+		const again = await open();
+		await again.finishClearingHistory();
+		expect(pending(again)).to.equal(undefined);
+		expect(merging(again)).to.deep.equal({automerge: 4, deletemerge: 10});
+		expect(await texts(again, big)).to.have.lengthOf(total * 0.75 - 375);
 	});
 
 	it("should also hide what was said in between when cleared again", async function () {
@@ -1485,8 +1687,8 @@ describe("SQLite Message Storage", function () {
 	const ftsNet = {uuid: "fts-network"} as Network;
 	const ftsChan = {name: "#fts"} as Channel;
 	const ftsOther = {name: "#fts-other"} as Channel;
-	const defaultLimits = {...searchLimits};
 
+	// The page the old way, oldest first
 	async function find(searchTerm: string, channelName: string) {
 		const {results} = await store.search({
 			searchTerm,
@@ -1498,25 +1700,62 @@ describe("SQLite Message Storage", function () {
 		return results.map((m) => m.text);
 	}
 
-	// Runs a search through all three strategies and insists they agree
+	// Every result of a search, in batches of `rows`, oldest first by time
+	async function collect(searchTerm: string, channelName: string, rows: number) {
+		const found: Message[] = [];
+		const seen = new Set<string>();
+		let cursor: SearchCursor | null = null;
+
+		do {
+			const batch = await store.searchBatch({
+				searchTerm,
+				networkUuid: ftsNet.uuid,
+				channelName,
+				cursor,
+				rows,
+			});
+
+			for (const message of batch.results) {
+				// Ids repeat in these messages: they're made without one
+				const key = `${message.text}@${new Date(message.time).getTime()}`;
+				expect(seen.has(key), `${key} found twice`).to.equal(false);
+				seen.add(key);
+			}
+
+			found.push(...batch.results);
+			cursor = batch.cursor;
+		} while (cursor);
+
+		return sortNewestFirst(found)
+			.reverse()
+			.map((m) => m.text);
+	}
+
+	// Runs a search in one batch, in batches of one, and reading every
+	// message, and insists they agree
 	async function findEveryWay(searchTerm: string, channelName = ftsChan.name) {
-		const found: (string | undefined)[][] = [];
+		const found = [await collect(searchTerm, channelName, 1000)];
+		found.push(await collect(searchTerm, channelName, 1));
+
+		const ready = store.searchIndexReady;
+		store.searchIndexReady = false;
 
 		try {
-			for (const limits of [
-				defaultLimits,
-				{direct: 0, filter: 1000},
-				{direct: 0, filter: 0},
-			]) {
-				Object.assign(searchLimits, limits);
-				found.push(await find(searchTerm, channelName));
-			}
+			found.push(await collect(searchTerm, channelName, 1000));
+			found.push(await collect(searchTerm, channelName, 2));
 		} finally {
-			Object.assign(searchLimits, defaultLimits);
+			store.searchIndexReady = ready;
 		}
 
-		expect(found[1]).to.deep.equal(found[0], `filtered walk differs for "${searchTerm}"`);
-		expect(found[2]).to.deep.equal(found[0], `plain walk differs for "${searchTerm}"`);
+		expect(found[1]).to.deep.equal(found[0], `batches of one differ for "${searchTerm}"`);
+		expect(found[2]).to.deep.equal(found[0], `scan differs for "${searchTerm}"`);
+		expect(found[3]).to.deep.equal(
+			found[0],
+			`scan in small batches differs for "${searchTerm}"`
+		);
+
+		// And the page the old way, oldest first
+		expect(await find(searchTerm, channelName)).to.deep.equal(found[0]);
 
 		return found[0];
 	}

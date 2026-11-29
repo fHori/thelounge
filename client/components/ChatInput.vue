@@ -81,6 +81,7 @@ import {ChanType} from "../../shared/types/chan";
 import type {TypingStatus} from "../../shared/types/typing";
 
 const TYPING_THROTTLE_MS = 3000;
+import drafts from "../js/drafts";
 
 const formattingHotkeys = {
 	"mod+k": "\x03",
@@ -372,9 +373,13 @@ export default defineComponent({
 		);
 
 		watch(
-			() => props.channel.pendingMessage,
-			() => {
+			() => [props.channel, props.channel.pendingMessage] as const,
+			([channel, text], [previousChannel]) => {
 				setInputSize();
+
+				if (channel === previousChannel) {
+					drafts.save(props.network.uuid, channel, text);
+				}
 			}
 		);
 

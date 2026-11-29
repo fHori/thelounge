@@ -92,6 +92,7 @@ img {
 	margin: -1px;
 	padding: 0;
 	overflow: hidden;
+	/* stylelint-disable-next-line property-no-deprecated -- the screen-reader-only pattern, clip-path behaves differently */
 	clip: rect(0, 0, 0, 0);
 	border: 0;
 }
@@ -190,6 +191,7 @@ pre {
 	line-height: 1.4286;
 	color: #333;
 	word-break: break-all;
+	/* stylelint-disable-next-line property-no-deprecated -- kept as is, the built CSS stays the same */
 	word-wrap: break-word;
 	background-color: #f5f5f5;
 	border-radius: 4px;
@@ -1977,19 +1979,33 @@ textarea.input {
 }
 
 #chat .msg {
+	/* stylelint-disable property-no-deprecated, declaration-property-value-keyword-no-deprecated -- kept as is, the built CSS stays the same */
 	word-wrap: break-word;
 	word-break: break-word;
+	/* stylelint-enable property-no-deprecated, declaration-property-value-keyword-no-deprecated */
 
 	/* Webkit-specific */
 	display: flex;
 	align-items: flex-start;
 	position: relative;
+}
 
-	/* Up to 500 rows are rendered; the browser skips laying out those off
-	   screen, which is most of the work when a busy channel scrolls. A row
-	   keeps its last measured height while skipped. */
-	content-visibility: auto;
-	contain-intrinsic-size: auto 24px;
+/* Up to 500 rows are rendered; the browser skips laying out those off
+   screen, which is most of the work when a busy channel scrolls. A row
+   keeps its last measured height while skipped, but one that was never on
+   screen is a 24px guess and grows when scrolled to. Scroll anchoring keeps
+   the view still while it does. Without it the view jumps with each such
+   row, and scrolling up through history jitters. Safari's anchoring (new in
+   27) does not cover it either, on macOS as well as iOS, so never in WebKit
+   (html.webkit, set in vue.ts), only with anchoring, and not on touch
+   screens. */
+@supports (overflow-anchor: auto) {
+	@media not (pointer: coarse) {
+		html:not(.webkit) #chat .msg {
+			content-visibility: auto;
+			contain-intrinsic-size: auto 24px;
+		}
+	}
 }
 
 #chat .msg:has(.reply-context) {

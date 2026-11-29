@@ -171,6 +171,7 @@ class Network {
 		PREFIX: Prefix;
 		NETWORK: string;
 		supportsReply: boolean;
+		supportsTyping: boolean;
 		supportsAwayNotify: boolean;
 		MONITOR: number | null;
 	};
@@ -214,6 +215,7 @@ class Network {
 				]),
 				NETWORK: "",
 				supportsReply: false,
+				supportsTyping: false,
 				supportsAwayNotify: false,
 				MONITOR: null,
 			},

@@ -277,6 +277,7 @@ export default <IrcEventHandler>function (irc, network) {
 
 		network.serverOptions.NETWORK = data.options.NETWORK;
 		network.serverOptions.supportsReply = irc.network.supportsTag("reply");
+		network.serverOptions.supportsTyping = irc.network.supportsTag("typing");
 		network.serverOptions.supportsAwayNotify = irc.network.cap.isEnabled("away-notify");
 		network.serverOptions.MONITOR = parseMonitorLimit(data.options.MONITOR);
 		syncMonitorList();

@@ -580,7 +580,7 @@ function initializeClient(
 
 		const irc = network.irc;
 
-		if (!irc?.network?.cap?.isEnabled("message-tags")) {
+		if (!irc?.network?.supportsTag("typing")) {
 			return;
 		}
 

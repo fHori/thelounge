@@ -38,6 +38,11 @@ const defaultConfig = {
 	statusIndicatorsLiveOnly: {
 		default: true,
 	},
+	// "dots": green online, grey away, red offline. "away": nothing for
+	// online, a small zzz for away, a quiet ring for offline
+	statusStyle: {
+		default: "dots",
+	},
 	desktopNotifications: {
 		default: false,
 		sync: "never",

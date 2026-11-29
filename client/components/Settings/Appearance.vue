@@ -93,6 +93,18 @@
 				:model-value="statusDots"
 				@select="setStatusDots"
 			/>
+			<SettingChoice
+				name="statusStyle"
+				label="Status style"
+				description="Dots: green online, grey away, red offline. zzz: nothing while someone's online, a small zzz when they're away."
+				:options="[
+					{value: 'dots', label: 'Dots'},
+					{value: 'away', label: 'zzz when away'},
+				]"
+				:model-value="store.state.settings.statusStyle"
+				:disabled="statusDots === 'off'"
+				@select="(value) => save('statusStyle', value)"
+			/>
 		</SettingCard>
 
 		<SettingCard v-if="canRegisterProtocol || hasInstallPromptEvent" title="App">
@@ -181,7 +193,7 @@ export default defineComponent({
 				!store.state.serverConfiguration?.lockNetwork;
 		});
 
-		const save = (name: string, value: boolean) =>
+		const save = (name: string, value: boolean | string) =>
 			store.dispatch("settings/update", {name, value, sync: true});
 
 		// Two settings behind one control
@@ -224,6 +236,7 @@ export default defineComponent({
 
 		return {
 			store,
+			save,
 			palette,
 			statusDots,
 			setStatusDots,

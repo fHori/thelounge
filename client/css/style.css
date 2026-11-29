@@ -2004,6 +2004,12 @@ textarea.input {
 			content-visibility: auto;
 			contain-intrinsic-size: auto 24px;
 		}
+
+		/* Skipping also clips what's drawn outside the row, like the reply
+		   toolbar; a row being pointed at is on screen anyway */
+		html:not(.webkit) #chat .msg:is(:hover, :focus-within) {
+			content-visibility: visible;
+		}
 	}
 }
 
@@ -2465,6 +2471,7 @@ textarea.input {
 #chat .msg .reply-context-nick {
 	font-weight: 700;
 	flex-shrink: 0;
+	margin-right: 2px;
 }
 
 #chat .msg .reply-context-text {
@@ -2472,10 +2479,6 @@ textarea.input {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	min-width: 0;
-}
-
-#chat .msg .reply-context-text::before {
-	content: "— ";
 }
 
 #chat .msg .reply-context-unknown {
@@ -2546,12 +2549,24 @@ textarea.input {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 4px 10px;
+	gap: 8px;
+	padding: 1px 6px 1px 10px;
 	background: #f0f0f0;
 	border-bottom: 1px solid #e7e7e7;
-	font-size: 0.85em;
+	font-size: 12px;
+	line-height: 20px;
 	color: var(--body-color-muted);
 	width: 100%;
+}
+
+#form .reply-bar-text::before {
+	content: "\f3e5"; /* fa-reply */
+	font: normal normal 900 10px/1 "Font Awesome 7 Pro";
+	margin-right: 6px;
+}
+
+#form .reply-bar-snippet {
+	margin-left: 4px;
 }
 
 #form .reply-bar-text {
@@ -2565,10 +2580,16 @@ textarea.input {
 	border: none;
 	color: var(--body-color-muted);
 	cursor: pointer;
-	font-size: 18px;
+	font-size: 15px;
 	line-height: 1;
 	padding: 0 4px;
 	flex-shrink: 0;
+}
+
+/* The message being replied to, while the reply is being written */
+#chat .msg.is-reply-target {
+	background: color-mix(in srgb, var(--link-color) 12%, transparent);
+	box-shadow: inset 2px 0 0 var(--link-color);
 }
 
 #form .reply-bar-close:hover {

@@ -2,7 +2,11 @@
 	<form id="form" method="post" action="" @submit.prevent="onSubmit">
 		<div v-if="channel.replyingTo" class="reply-bar">
 			<span class="reply-bar-text">
-				Replying to <strong>{{ channel.replyingTo.nick }}</strong>
+				Replying to <strong>{{ channel.replyingTo.nick }}</strong><span
+					v-if="channel.replyingTo.text"
+					class="reply-bar-snippet"
+					>{{ channel.replyingTo.text }}</span
+				>
 			</span>
 			<button
 				class="reply-bar-close"
@@ -78,6 +82,7 @@ import {watch, defineComponent, nextTick, onMounted, PropType, ref, onUnmounted}
 import type {ClientNetwork, ClientChan} from "../js/types";
 import {useStore} from "../js/store";
 import {ChanType} from "../../shared/types/chan";
+import {replyPreviewText} from "../../shared/irc";
 import type {TypingStatus} from "../../shared/types/typing";
 
 const TYPING_THROTTLE_MS = 3000;
@@ -326,7 +331,7 @@ export default defineComponent({
 			props.channel.replyingTo = {
 				msgid: data.msgid,
 				nick: data.nick || "Unknown",
-				text: data.text || "",
+				text: replyPreviewText(data.text) || "",
 			};
 
 			// Pre-fill with "nick: " so clients without +reply support

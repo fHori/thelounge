@@ -8,6 +8,7 @@
 				highlight: prettyMessage.highlight,
 				'is-focused': isFocused,
 				'previous-source': isPreviousSource,
+				'is-reply-target': !!message.msgid && channel?.replyingTo?.msgid === message.msgid,
 			},
 		]"
 		:data-type="prettyMessage.type"

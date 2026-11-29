@@ -7,19 +7,28 @@
 		<div class="settings-shell">
 			<nav v-if="sectioned" class="settings-nav network-menu" aria-label="Network sections">
 				<ul>
-					<li v-for="section in sections" :key="section.id">
-						<button
-							type="button"
-							:class="[
-								'network-section-' + section.id,
-								{active: activeSection === section.id},
-							]"
-							:aria-current="activeSection === section.id ? 'true' : undefined"
-							@click="jumpTo(section.id)"
+					<template v-for="(section, i) in sections" :key="section.id">
+						<li
+							v-if="i === 0 || sections[i - 1].group !== section.group"
+							class="settings-nav-group"
+							aria-hidden="true"
 						>
-							{{ section.name }}
-						</button>
-					</li>
+							{{ section.group }}
+						</li>
+						<li>
+							<button
+								type="button"
+								:class="[
+									'network-section-' + section.id,
+									{active: activeSection === section.id},
+								]"
+								:aria-current="activeSection === section.id ? 'true' : undefined"
+								@click="jumpTo(section.id)"
+							>
+								{{ section.name }}
+							</button>
+						</li>
+					</template>
 				</ul>
 			</nav>
 			<div ref="windowEl" class="settings-page">
@@ -808,10 +817,25 @@ export default defineComponent({
 		);
 
 		const sections = [
-			{id: "connection", name: "Server", connectName: "Network settings"},
-			{id: "identity", name: "Identity", connectName: "User preferences"},
-			{id: "auth", name: "Login", connectName: "Authentication"},
-			{id: "highlights", name: "Highlights", connectName: "Highlights"},
+			{
+				id: "connection",
+				name: "Server",
+				connectName: "Network settings",
+				group: "Connection",
+			},
+			{
+				id: "identity",
+				name: "Identity",
+				connectName: "User preferences",
+				group: "Connection",
+			},
+			{id: "auth", name: "Login", connectName: "Authentication", group: "Connection"},
+			{
+				id: "highlights",
+				name: "Highlights",
+				connectName: "Highlights",
+				group: "Customisation",
+			},
 		];
 
 		const heading = (id: string) => {

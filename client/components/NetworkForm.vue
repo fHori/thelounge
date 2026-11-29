@@ -28,7 +28,6 @@
 					method="post"
 					action=""
 					@submit.prevent="onSubmit"
-					@invalid.capture="onInvalid"
 				>
 					<h1 class="title settings-page-title">
 						<template v-if="defaults.uuid">
@@ -575,12 +574,6 @@
 	content: "\f1fa"; /* at */
 }
 
-@media screen and (width > 768px) {
-	#connect .network-section-inactive {
-		display: none;
-	}
-}
-
 /* Sections drawn like the settings pages: a heading, then a box of rows */
 
 #connect .network-form > section {
@@ -746,7 +739,16 @@
 <script lang="ts">
 import RevealPassword from "./RevealPassword.vue";
 import SidebarToggle from "./SidebarToggle.vue";
-import {computed, defineComponent, nextTick, PropType, ref, watch} from "vue";
+import {
+	computed,
+	defineComponent,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	PropType,
+	ref,
+	watch,
+} from "vue";
 import {useStore} from "../js/store";
 import {ClientNetwork} from "../js/types";
 
@@ -812,20 +814,12 @@ export default defineComponent({
 			{id: "highlights", name: "Highlights", connectName: "Highlights"},
 		];
 
-		const activeSection = ref(sections[0].id);
-
 		const heading = (id: string) => {
 			const section = sections.find((s) => s.id === id)!;
 			return sectioned.value ? section.name : section.connectName;
 		};
 
-		// Editing shows one section at a time on desktop, like the settings
-		// pages; the others stay in the form (hidden by CSS), so saving
-		// still sends every field. Phones show them all on one page.
-		const sectionAttrs = (id: string) => ({
-			id: "section-" + id,
-			class: {"network-section-inactive": sectioned.value && activeSection.value !== id},
-		});
+		const sectionAttrs = (id: string) => ({id: "section-" + id});
 
 		const globalHighlights = computed(() =>
 			String(store.state.settings.highlights || "")
@@ -836,25 +830,71 @@ export default defineComponent({
 		);
 
 		const windowEl = ref<HTMLElement | null>(null);
+		const activeSection = ref(sections[0].id);
+		let jumpingUntil = 0;
 
-		const jumpTo = (id: string) => {
-			activeSection.value = id;
-			windowEl.value?.scrollTo(0, 0);
+		// Mark the section whose heading was scrolled past last, or the last
+		// one once the page is scrolled to the bottom
+		const updateActiveSection = () => {
+			const root = windowEl.value;
+
+			if (!root || Date.now() < jumpingUntil) {
+				return;
+			}
+
+			const present = sections.filter((s) => document.getElementById("section-" + s.id));
+
+			if (present.length === 0) {
+				return;
+			}
+
+			if (root.scrollTop + root.clientHeight >= root.scrollHeight - 2) {
+				activeSection.value = present[present.length - 1].id;
+				return;
+			}
+
+			const rootTop = root.getBoundingClientRect().top;
+			let current = present[0].id;
+
+			for (const s of present) {
+				const top = document.getElementById("section-" + s.id)!.getBoundingClientRect().top;
+
+				if (top - rootTop <= 80) {
+					current = s.id;
+				}
+			}
+
+			activeSection.value = current;
 		};
 
-		// A required field left empty on a section that isn't shown would
-		// stop the save without saying why: show its section and point at it
-		const onInvalid = (event: Event) => {
-			const field = event.target as HTMLInputElement;
-			const id = field.closest("section")?.id.replace("section-", "");
+		const jumpTo = (id: string) => {
+			const root = windowEl.value;
+			const el = document.getElementById("section-" + id);
 
-			if (!sectioned.value || !id || id === activeSection.value) {
+			if (!root || !el) {
 				return;
 			}
 
 			activeSection.value = id;
-			void nextTick(() => field.reportValidity());
+			// Smooth scrolling fires scroll events; don't let them move the mark
+			jumpingUntil = Date.now() + 800;
+			root.scrollTo({
+				top:
+					root.scrollTop +
+					el.getBoundingClientRect().top -
+					root.getBoundingClientRect().top -
+					10,
+				behavior: "smooth",
+			});
 		};
+
+		onMounted(() => {
+			windowEl.value?.addEventListener("scroll", updateActiveSection, {passive: true});
+		});
+
+		onBeforeUnmount(() => {
+			windowEl.value?.removeEventListener("scroll", updateActiveSection);
+		});
 
 		watch(displayPasswordField, (newValue) => {
 			if (newValue) {
@@ -946,7 +986,6 @@ export default defineComponent({
 			windowEl,
 			activeSection,
 			jumpTo,
-			onInvalid,
 			globalHighlights,
 			displayPasswordField,
 			publicPassword,

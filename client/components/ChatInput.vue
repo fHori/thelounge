@@ -156,12 +156,12 @@ export default defineComponent({
 			});
 		};
 
-		const sendTypingStatus = (status: TypingStatus) => {
+		const sendTypingStatus = (status: TypingStatus, channel: ClientChan = props.channel) => {
 			if (store.state.settings.typing !== "on" || !store.state.isConnected) {
 				return;
 			}
 
-			if (props.channel.type !== ChanType.CHANNEL && props.channel.type !== ChanType.QUERY) {
+			if (channel.type !== ChanType.CHANNEL && channel.type !== ChanType.QUERY) {
 				return;
 			}
 
@@ -175,7 +175,7 @@ export default defineComponent({
 				lastTypingSent = now;
 			}
 
-			socket.emit("typing", {target: props.channel.id, status});
+			socket.emit("typing", {target: channel.id, status});
 		};
 
 		const setPendingMessage = (e: Event) => {
@@ -364,11 +364,21 @@ export default defineComponent({
 		};
 
 		watch(
-			() => props.channel.id,
-			() => {
+			() => props.channel,
+			(_channel, previous) => {
 				if (autocompletionRef.value) {
 					autocompletionRef.value.hide();
 				}
+
+				// The input is shared by all channels: one left mid-message is
+				// told the typing stopped, rather than the next one being told
+				// it paused
+				if (typingPauseTimeout !== null) {
+					clearTypingPauseTimeout();
+					sendTypingStatus("done", previous);
+				}
+
+				lastTypingSent = 0;
 			}
 		);
 

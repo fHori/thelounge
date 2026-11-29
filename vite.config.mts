@@ -37,7 +37,7 @@ function getVersion(): string {
 	return buildCommit ? `${version} (${buildCommit})` : version;
 }
 
-// Mirrors getVersionCacheBust() in server/helper.ts
+// Names the service worker's cache: a new version starts a new one
 function getVersionCacheBust(): string {
 	return crypto.createHash("sha256").update(getVersion()).digest("hex").substring(0, 10);
 }
@@ -187,8 +187,10 @@ export default defineConfig(({mode}) => ({
 						return "vendor";
 					}
 
-					// Split emojis (~100kb)  into their own chunk for separate caching
-					if (id.includes("fullnamemap.json") || id.includes("simplemap.json")) {
+					// The emoji names messages are drawn with (~45kB), cached on
+					// their own. Not simplemap.json, the autocompletion's map: in
+					// this chunk it would load with the page instead of on first use.
+					if (id.includes("fullnamemap.json")) {
 						return "emoji";
 					}
 				},

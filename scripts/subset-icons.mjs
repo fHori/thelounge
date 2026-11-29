@@ -10,7 +10,6 @@
 // codepoint through unicode-range, so a theme using an icon left out here still
 // renders it, at the cost of downloading the full font.
 /* eslint-disable no-console */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
@@ -88,10 +87,9 @@ export function unicodeRange(codepoints) {
 	return ranges.map(([a, b]) => (a === b ? `U+${hex(a)}` : `U+${hex(a)}-${hex(b)}`)).join(", ");
 }
 
-const fileHash = (file) =>
-	crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex").slice(0, 8);
-
-const fontUrl = (file) => `fonts/font-awesome/${file}?v=${fileHash(path.join(fontDir, file))}`;
+// No ?v=: the build names each font after its content, and the preload
+// vite.config.mts adds has to match the stylesheet's URL exactly
+const fontUrl = (file) => `fonts/font-awesome/${file}`;
 
 function fontFaces(codepoints) {
 	const face = (weight, file, range) => `@font-face {

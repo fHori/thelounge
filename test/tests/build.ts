@@ -51,6 +51,42 @@ describe("public folder", function () {
 		expect(assets.some((f: string) => f.endsWith(".css"))).to.be.true;
 	});
 
+	it("the stylesheet uses the icon font subsets, and the page preloads one", function () {
+		const assets = fs.readdirSync(path.join(publicFolder, "assets"));
+		const css = assets
+			.filter((f) => f.endsWith(".css"))
+			.map((f) => fs.readFileSync(path.join(publicFolder, "assets", f), "utf8"))
+			.join("\n");
+
+		expect(css).to.match(/url\(\.\/fa-solid-900-[\w-]+\.woff2\)/);
+		expect(css).to.match(/url\(\.\/fa-regular-400-[\w-]+\.woff2\)/);
+		// The full fonts only cover what the subsets leave out
+		expect(css).to.match(/url\(\.\/fa-solid-900-full-[\w-]+\.woff2\)/);
+		expect(css).to.include("unicode-range");
+		expect(css).to.include(".tooltipped{position:relative}");
+
+		const html = fs.readFileSync(path.join(publicFolder, "index.html"), "utf-8");
+		expect(html).to.match(
+			/<link rel="preload" as="font" type="font\/woff2" crossorigin href="\.\/assets\/fa-solid-900-[\w-]+\.woff2">/
+		);
+	});
+
+	it("loads the autocompletion's emoji map on first use, not with the page", function () {
+		const assets = fs.readdirSync(path.join(publicFolder, "assets"));
+		const map = assets.find((f) => f.startsWith("simplemap-") && f.endsWith(".js"));
+		expect(map).to.be.a("string");
+
+		const html = fs.readFileSync(path.join(publicFolder, "index.html"), "utf-8");
+		expect(html).to.not.include(map);
+	});
+
+	it("text assets are precompressed", function () {
+		const assets = fs.readdirSync(path.join(publicFolder, "assets"));
+		const js = assets.find((f) => f.startsWith("index-") && f.endsWith(".js"));
+		expect(assets).to.include(`${js}.br`);
+		expect(assets).to.include(`${js}.gz`);
+	});
+
 	it("loading-error-handlers.js is copied and hashed", function () {
 		const jsFiles = fs.readdirSync(path.join(publicFolder, "js"));
 		expect(

@@ -17,14 +17,26 @@ let emojiSearchTerms: string[] = [];
 let emojiMapLoad: Promise<void> | undefined;
 
 function loadEmojiMap() {
-	emojiMapLoad ??= import(
-		/* webpackChunkName: "emoji", webpackPrefetch: true */ "./helpers/simplemap.json"
-	).then((module: {default: Record<string, string>}) => {
-		emojiMap = module.default;
-		emojiSearchTerms = Object.keys(emojiMap);
-	});
+	emojiMapLoad ??= import("./helpers/simplemap.json").then(
+		(module: {default: Record<string, string>}) => {
+			emojiMap = module.default;
+			emojiSearchTerms = Object.keys(emojiMap);
+		},
+		(err: unknown) => {
+			// Offline, or replaced by a new build: the next use tries again
+			emojiMapLoad = undefined;
+			throw err;
+		}
+	);
 
 	return emojiMapLoad;
+}
+
+/** Fetches the emoji map before anyone types one, for when the page is idle */
+export function prefetchEmojiMap() {
+	loadEmojiMap().catch(() => {
+		// Tried again on first use
+	});
 }
 
 const emojiStrategy: StrategyProps = {

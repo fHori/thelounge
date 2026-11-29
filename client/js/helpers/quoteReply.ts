@@ -4,23 +4,78 @@ import {cleanIrcMessage} from "../../../shared/irc";
 //   formatted: \x02nick\x02: \x0314,99"\x1Dquoted\x1D"\x03 reply
 //   plain:     nick: (re: "quoted") reply
 // Other clients see the quote as text; here it becomes a reply preview.
-const formatted = /^\x02([^\x02\s]+)\x02: \x0314,99"\x1D([\s\S]*?)\x1D"\x03 ?/;
+const formattedStart = /^\x02([^\x02\s]+)\x02: \x0314,99"\x1D/;
+const open = '\x0314,99"\x1D';
+const close = '\x1D"\x03';
 const plain = /^([^\s:"]+): \(re: "([\s\S]*?)"\) ?/;
 
 export type QuoteReply = {nick: string; quote: string; rest: string};
+
+// Where the quote that starts at `from` ends, counting the quotes inside
+// it: quoting a quote reply puts one quote inside another
+function closingIndex(text: string, from: number): number {
+	let depth = 1;
+	let i = from;
+
+	while (i < text.length) {
+		const nextOpen = text.indexOf(open, i);
+		const nextClose = text.indexOf(close, i);
+
+		if (nextClose === -1) {
+			return -1;
+		}
+
+		if (nextOpen !== -1 && nextOpen < nextClose) {
+			depth++;
+			i = nextOpen + open.length;
+		} else {
+			depth--;
+
+			if (depth === 0) {
+				return nextClose;
+			}
+
+			i = nextClose + close.length;
+		}
+	}
+
+	return -1;
+}
 
 export function parseQuoteReply(text: string | undefined): QuoteReply | null {
 	if (!text) {
 		return null;
 	}
 
-	const match = formatted.exec(text) ?? plain.exec(text);
+	const start = formattedStart.exec(text);
+
+	if (start) {
+		const end = closingIndex(text, start[0].length);
+
+		if (end > start[0].length) {
+			const after = end + close.length;
+			return {
+				nick: start[1],
+				quote: text.slice(start[0].length, end),
+				rest: text.slice(text[after] === " " ? after + 1 : after),
+			};
+		}
+
+		return null;
+	}
+
+	const match = plain.exec(text);
 
 	if (!match || !match[2]) {
 		return null;
 	}
 
 	return {nick: match[1], quote: match[2], rest: text.slice(match[0].length)};
+}
+
+/** A message's own words, without a quote it starts with */
+export function withoutQuote(text: string): string {
+	return parseQuoteReply(text)?.rest ?? text;
 }
 
 type Quotable = {id: number; time: Date | string | number; text?: string; from?: {nick?: string}};

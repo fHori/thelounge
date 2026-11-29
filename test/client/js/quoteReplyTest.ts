@@ -1,5 +1,5 @@
 import {expect} from "vitest";
-import {findQuoted, parseQuoteReply} from "../../../client/js/helpers/quoteReply";
+import {findQuoted, parseQuoteReply, withoutQuote} from "../../../client/js/helpers/quoteReply";
 
 describe("Quote replies", function () {
 	it("reads the formatted quote", function () {
@@ -8,6 +8,18 @@ describe("Quote replies", function () {
 				'\x02carol\x02: \x0314,99"\x1Dthe coffee machine is broken\x1D"\x03 same here'
 			)
 		).toEqual({nick: "carol", quote: "the coffee machine is broken", rest: "same here"});
+	});
+
+	it("keeps a quote of a quote whole", function () {
+		const inner = '\x02xhyperelectric\x02: \x0314,99"\x1Diron7 thank you\x1D"\x03 uwu';
+		const outer = `\x02dapspman\x02: \x0314,99"\x1D${inner}\x1D"\x03 hi there`;
+
+		expect(parseQuoteReply(outer)).toEqual({nick: "dapspman", quote: inner, rest: "hi there"});
+		expect(withoutQuote(inner)).toBe("uwu");
+	});
+
+	it("doesn't read a quote that never ends", function () {
+		expect(parseQuoteReply('\x02carol\x02: \x0314,99"\x1Dunfinished')).toBe(null);
 	});
 
 	it("reads the plain quote", function () {

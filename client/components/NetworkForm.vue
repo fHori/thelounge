@@ -94,49 +94,54 @@
 									/>
 								</RevealPassword>
 							</div>
-							<div class="connect-row">
-								<label></label>
-								<div class="input-wrap">
-									<label class="tls">
-										<input
-											v-model="defaults.tls"
-											type="checkbox"
-											name="tls"
-											:disabled="defaults.hasSTSPolicy"
-										/>
-										Use secure connection (TLS)
-										<span
-											v-if="defaults.hasSTSPolicy"
-											class="tooltipped tooltipped-n tooltipped-no-delay"
-											aria-label="This network has a strict transport security policy, you will be unable to disable TLS"
-											>🔒 STS</span
-										>
-									</label>
-									<label class="tls">
-										<input
-											v-model="defaults.rejectUnauthorized"
-											type="checkbox"
-											name="rejectUnauthorized"
-										/>
-										Only allow trusted certificates
-									</label>
+							<div class="connect-row connect-toggle">
+								<label for="connect:tls">
+									Use secure connection (TLS)
+									<span
+										v-if="defaults.hasSTSPolicy"
+										class="tooltipped tooltipped-n tooltipped-no-delay"
+										aria-label="This network has a strict transport security policy, you will be unable to disable TLS"
+										>🔒 STS</span
+									>
+								</label>
+								<div class="setting-toggle">
+									<input
+										id="connect:tls"
+										v-model="defaults.tls"
+										name="tls"
+										:disabled="defaults.hasSTSPolicy"
+										type="checkbox"
+									/>
+									<div class="toggle-track"><div class="toggle-thumb" /></div>
+								</div>
+							</div>
+							<div class="connect-row connect-toggle">
+								<label for="connect:rejectUnauthorized"
+									>Only allow trusted certificates</label
+								>
+								<div class="setting-toggle">
+									<input
+										id="connect:rejectUnauthorized"
+										v-model="defaults.rejectUnauthorized"
+										name="rejectUnauthorized"
+										type="checkbox"
+									/>
+									<div class="toggle-track"><div class="toggle-thumb" /></div>
 								</div>
 							</div>
 
 							<h3 v-if="sectioned">Proxy</h3>
 							<h2 v-else>Proxy Settings</h2>
-							<div class="connect-row">
-								<label></label>
-								<div class="input-wrap">
-									<label for="connect:proxyEnabled">
-										<input
-											id="connect:proxyEnabled"
-											v-model="defaults.proxyEnabled"
-											type="checkbox"
-											name="proxyEnabled"
-										/>
-										Enable Proxy
-									</label>
+							<div class="connect-row connect-toggle">
+								<label for="connect:proxyEnabled">Use a SOCKS proxy</label>
+								<div class="setting-toggle">
+									<input
+										id="connect:proxyEnabled"
+										v-model="defaults.proxyEnabled"
+										name="proxyEnabled"
+										type="checkbox"
+									/>
+									<div class="toggle-track"><div class="toggle-thumb" /></div>
 								</div>
 							</div>
 							<template v-if="defaults.proxyEnabled">
@@ -287,14 +292,13 @@
 							<div class="connect-row">
 								<label for="connect:commands">
 									Commands
-									<span
-										class="tooltipped tooltipped-ne tooltipped-no-delay"
-										aria-label="One /command per line.
-Each command will be executed in
-the server tab on new connection"
+									<button
+										type="button"
+										class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+										aria-label="One /command per line. Each command will be executed in the server tab on new connection"
 									>
-										<button class="extra-help" />
-									</span>
+										?
+									</button>
 								</label>
 								<textarea
 									id="connect:commands"
@@ -321,13 +325,15 @@ the server tab on new connection"
 
 						<template v-if="store.state.serverConfiguration?.public">
 							<template v-if="config?.lockNetwork">
-								<div class="connect-row">
-									<label></label>
-									<div class="input-wrap">
-										<label class="tls">
-											<input v-model="displayPasswordField" type="checkbox" />
-											I have a password
-										</label>
+								<div class="connect-row connect-toggle">
+									<label for="connect:hasPassword">I have a password</label>
+									<div class="setting-toggle">
+										<input
+											id="connect:hasPassword"
+											v-model="displayPasswordField"
+											type="checkbox"
+										/>
+										<div class="toggle-track"><div class="toggle-thumb" /></div>
 									</div>
 								</div>
 								<div v-if="displayPasswordField" class="connect-row">
@@ -356,44 +362,54 @@ the server tab on new connection"
 						v-bind="sectionAttrs('auth')"
 					>
 						<h2 id="label-auth">{{ heading("auth") }}</h2>
-						<div
-							class="connect-row connect-auth"
-							role="group"
-							aria-labelledby="label-auth"
-						>
-							<label class="opt">
-								<input
-									:checked="!defaults.sasl"
-									type="radio"
-									name="sasl"
-									value=""
-									@change="setSaslAuth('')"
-								/>
-								No authentication
-							</label>
-							<label class="opt">
-								<input
-									:checked="defaults.sasl === 'plain'"
-									type="radio"
-									name="sasl"
-									value="plain"
-									@change="setSaslAuth('plain')"
-								/>
-								Username + password (SASL PLAIN)
-							</label>
-							<label
-								v-if="!store.state.serverConfiguration?.public && defaults.tls"
-								class="opt"
+						<div class="connect-row connect-toggle">
+							<span class="connect-row-label">
+								Sign in with<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Password signs in to your services account with SASL PLAIN. Certificate uses SASL EXTERNAL, and needs TLS."
+								>
+									?
+								</button>
+							</span>
+							<div
+								class="setting-choice"
+								role="radiogroup"
+								aria-labelledby="label-auth"
 							>
-								<input
-									:checked="defaults.sasl === 'external'"
-									type="radio"
-									name="sasl"
-									value="external"
-									@change="setSaslAuth('external')"
-								/>
-								Client certificate (SASL EXTERNAL)
-							</label>
+								<label>
+									<input
+										:checked="!defaults.sasl"
+										type="radio"
+										name="sasl"
+										value=""
+										@change="setSaslAuth('')"
+									/>
+									<span>None</span>
+								</label>
+								<label>
+									<input
+										:checked="defaults.sasl === 'plain'"
+										type="radio"
+										name="sasl"
+										value="plain"
+										@change="setSaslAuth('plain')"
+									/>
+									<span>Password</span>
+								</label>
+								<label
+									v-if="!store.state.serverConfiguration?.public && defaults.tls"
+								>
+									<input
+										:checked="defaults.sasl === 'external'"
+										type="radio"
+										name="sasl"
+										value="external"
+										@change="setSaslAuth('external')"
+									/>
+									<span>Certificate</span>
+								</label>
+							</div>
 						</div>
 
 						<template v-if="defaults.sasl === 'plain'">
@@ -426,7 +442,10 @@ the server tab on new connection"
 								</RevealPassword>
 							</div>
 						</template>
-						<div v-else-if="defaults.sasl === 'external'" class="connect-sasl-external">
+						<div
+							v-else-if="defaults.sasl === 'external'"
+							class="connect-row connect-sasl-external"
+						>
 							<p>
 								The Lounge automatically generates and manages the client
 								certificate.
@@ -444,13 +463,13 @@ the server tab on new connection"
 						<div class="connect-row">
 							<label for="connect:highlights">
 								Words
-								<span
-									class="tooltipped tooltipped-ne tooltipped-no-delay"
-									aria-label="Comma-separated. Messages on this network
-containing any of these are highlighted."
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Comma-separated. Messages on this network containing any of these are highlighted."
 								>
-									<button type="button" class="extra-help" />
-								</span>
+									?
+								</button>
 							</label>
 							<input
 								id="connect:highlights"
@@ -465,14 +484,13 @@ containing any of these are highlighted."
 						<div class="connect-row">
 							<label for="connect:highlightExceptions">
 								Exceptions
-								<span
-									class="tooltipped tooltipped-ne tooltipped-no-delay"
-									aria-label="Comma-separated. Messages containing any
-of these are never highlighted, even if
-they mention your nick."
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Comma-separated. Messages containing any of these are never highlighted, even if they mention your nick."
 								>
-									<button type="button" class="extra-help" />
-								</span>
+									?
+								</button>
 							</label>
 							<input
 								id="connect:highlightExceptions"
@@ -486,13 +504,13 @@ they mention your nick."
 						<div class="connect-row">
 							<label for="connect:globalHighlights">
 								Global
-								<span
-									class="tooltipped tooltipped-ne tooltipped-no-delay"
-									aria-label="Your highlights from Settings → Notifications.
-Global exceptions always apply."
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Your highlights from Settings → Notifications. Global exceptions always apply."
 								>
-									<button type="button" class="extra-help" />
-								</span>
+									?
+								</button>
 							</label>
 							<input
 								id="connect:globalHighlights"
@@ -506,18 +524,19 @@ Global exceptions always apply."
 								readonly
 							/>
 						</div>
-						<div class="connect-row">
-							<label></label>
-							<div class="input-wrap">
-								<label class="tls">
-									<input
-										v-model="defaults.ignoreGlobalHighlights"
-										type="checkbox"
-										name="ignoreGlobalHighlights"
-										value="true"
-									/>
-									Ignore global highlights
-								</label>
+						<div class="connect-row connect-toggle">
+							<label for="connect:ignoreGlobalHighlights"
+								>Ignore global highlights</label
+							>
+							<div class="setting-toggle">
+								<input
+									id="connect:ignoreGlobalHighlights"
+									v-model="defaults.ignoreGlobalHighlights"
+									name="ignoreGlobalHighlights"
+									value="true"
+									type="checkbox"
+								/>
+								<div class="toggle-track"><div class="toggle-thumb" /></div>
 							</div>
 						</div>
 					</section>
@@ -572,8 +591,9 @@ Global exceptions always apply."
 	line-height: 1.4;
 }
 
-#connect .network-form section > h3 {
-	margin-top: 22px;
+#connect .network-form section > h3,
+#connect .network-form section > .connect-row + h2 {
+	margin-top: 26px;
 }
 
 #connect .network-form .connect-row {
@@ -597,10 +617,54 @@ Global exceptions always apply."
 	border-bottom-right-radius: 8px;
 }
 
-#connect .network-form .connect-row > label {
+#connect .network-form .connect-row > label,
+#connect .network-form .connect-row-label {
 	width: 150px;
+	flex: none;
 	margin: 0;
 	font-weight: 500;
+}
+
+/* Same size as the real labels, which .window label sets */
+#connect .network-form .connect-row-label {
+	font-size: 14px;
+}
+
+@media screen and (width <= 768px) {
+	#connect .network-form .connect-row-label {
+		font-size: 15px;
+	}
+}
+
+/* A label and a switch or segmented choice, like the settings rows */
+#connect .network-form .connect-toggle {
+	justify-content: space-between;
+}
+
+#connect .network-form .connect-toggle > label,
+#connect .network-form .connect-toggle > .connect-row-label {
+	width: auto;
+	flex: 1;
+}
+
+#connect .network-form .connect-row .setting-help {
+	vertical-align: 0;
+}
+
+/* The old form's label and checkbox rules don't apply to these controls */
+#connect .network-form .setting-choice label {
+	width: auto;
+	margin: 0;
+}
+
+#connect .network-form .setting-toggle input {
+	margin: 0;
+}
+
+/* Themes color their own headings; match the settings pages */
+#connect .settings-header .title,
+#connect .network-form .settings-page-title {
+	color: var(--body-color);
 }
 
 #connect .network-form .connect-row .input {
@@ -632,8 +696,9 @@ Global exceptions always apply."
 		width: auto;
 	}
 
-	#connect .network-form .connect-row > label:empty {
-		display: none;
+	#connect .network-form .connect-row.connect-toggle {
+		flex-direction: row;
+		align-items: center;
 	}
 
 	#connect .network-form-actions .btn {
@@ -655,25 +720,14 @@ Global exceptions always apply."
 	text-decoration: line-through;
 }
 
-#connect .connect-auth {
+#connect .network-form .connect-sasl-external {
 	display: block;
-	margin-bottom: 10px;
+	color: var(--body-color-muted);
+	font-size: 13px;
 }
 
-#connect .connect-auth .opt {
-	display: block;
-	width: 100%;
-}
-
-#connect .connect-auth input {
-	margin: 3px 10px 0 0;
-}
-
-#connect .connect-sasl-external {
-	padding: 10px;
-	border-radius: 2px;
-	background-color: #d9edf7;
-	color: #31708f;
+#connect .network-form .connect-sasl-external p {
+	margin: 0 0 6px;
 }
 
 #connect .connect-sasl-external pre {

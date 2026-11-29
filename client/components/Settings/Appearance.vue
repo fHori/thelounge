@@ -145,6 +145,8 @@ type ThemeInfo = {name: string; themeColor: string | null};
 const builtInPalettes: Record<string, {side: string; window: string; line: string}> = {
 	default: {side: "#415364", window: "#ffffff", line: "#dde2e6"},
 	morning: {side: "#415364", window: "#303e4a", line: "#52616e"},
+	// Popular community theme, installed as a package
+	"thelounge-theme-zenburn": {side: "#2b2b2b", window: "#3f3f3f", line: "#5f5f5f"},
 };
 
 const palette = (theme: ThemeInfo) =>

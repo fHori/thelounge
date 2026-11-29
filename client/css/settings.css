@@ -310,6 +310,21 @@
 	margin-bottom: 0;
 }
 
+/* Inputs follow the theme, so dark themes that only style the chat input
+   (Zenburn, for one) don't leave bright white boxes here */
+.setting-section .input,
+#connect .network-form .input {
+	background-color: var(--window-bg-color);
+	border-color: color-mix(in srgb, var(--body-color) 22%, var(--window-bg-color));
+	color: var(--body-color);
+}
+
+.setting-section .input::placeholder,
+#connect .network-form .input::placeholder {
+	color: var(--body-color-muted);
+	opacity: 1;
+}
+
 .setting-block textarea.input {
 	min-height: 90px;
 	font-family: monospace;

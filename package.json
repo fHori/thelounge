@@ -77,7 +77,7 @@
     "web-push-neo": "0.1.2"
   },
   "optionalDependencies": {
-    "better-sqlite3": "12.4.1"
+    "better-sqlite3": "13.2.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

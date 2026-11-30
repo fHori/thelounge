@@ -257,4 +257,9 @@ describe("Client#input", function () {
 	it("hands a multiline message on whole", function () {
 		expect(sendLines("\x11a\nb\x11", true)).toEqual(["\x11a\nb\x11"]);
 	});
+
+	it("takes the escape off a //line that formatting was put in front of", function () {
+		expect(sendLines("\x11one\n//two")).toEqual(["\x11one\x0f", "\x11/two"]);
+		expect(sendLines("one\n//two")).toEqual(["one", "//two"]);
+	});
 });

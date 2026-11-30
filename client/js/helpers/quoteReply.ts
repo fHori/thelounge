@@ -7,7 +7,13 @@ import {cleanIrcMessage} from "../../../shared/irc";
 const formattedStart = /^\x02([^\x02\s]+)\x02: \x0314,99"\x1D/;
 const open = '\x0314,99"\x1D';
 const close = '\x1D"\x03';
-const plain = /^([^\s:"]+): \(re: "([\s\S]*?)"\) ?/;
+const plainStart = /^([^\s:"]+): \(re: "/;
+const plainClose = '")';
+
+// Longest quote sent, in characters: a line is split at about 350 bytes, and
+// a quote cut in two by that split can't be read on either side
+export const QUOTE_MAX = 120;
+const ELLIPSIS = "\u2026";
 
 export type QuoteReply = {nick: string; quote: string; rest: string};
 
@@ -70,13 +76,79 @@ export function parseQuoteReply(text: string | undefined): QuoteReply | null {
 		return null;
 	}
 
-	const match = plain.exec(text);
+	return parsePlain(text);
+}
 
-	if (!match || !match[2]) {
+// nick: (re: "quoted") reply. The quoted text may hold `")` itself, so the
+// quote ends at the first `")` that leaves its double quotes paired, or the
+// first `")` if none does
+function parsePlain(text: string): QuoteReply | null {
+	const start = plainStart.exec(text);
+
+	if (!start) {
 		return null;
 	}
 
-	return {nick: match[1], quote: match[2], rest: text.slice(match[0].length)};
+	const from = start[0].length;
+	let first = -1;
+	let end = -1;
+
+	for (let i = text.indexOf(plainClose, from); i !== -1; i = text.indexOf(plainClose, i + 1)) {
+		if (i === from) {
+			continue;
+		}
+
+		if (first === -1) {
+			first = i;
+		}
+
+		if ((text.slice(from, i).match(/"/g)?.length ?? 0) % 2 === 0) {
+			end = i;
+			break;
+		}
+	}
+
+	if (end === -1) {
+		end = first;
+	}
+
+	if (end === -1) {
+		return null;
+	}
+
+	const after = end + plainClose.length;
+
+	return {
+		nick: start[1],
+		quote: text.slice(from, end),
+		rest: text.slice(text[after] === " " ? after + 1 : after),
+	};
+}
+
+/**
+ * What the quote button puts in front of a reply. A long message is quoted
+ * shortened, without its formatting, so the quote fits on one line.
+ */
+export function buildQuote(nick: string, content: string, plainText = false): string {
+	const clean = cleanIrcMessage(content);
+	const chars = Array.from(clean);
+	const quoted =
+		chars.length > QUOTE_MAX
+			? chars.slice(0, QUOTE_MAX).join("").trimEnd() + ELLIPSIS
+			: content;
+
+	return plainText
+		? `${nick}: (re: "${quoted}") `
+		: `\x02${nick}\x02: \x0314,99"\x1D${quoted}\x1D"\x03\x0f `;
+}
+
+/** The first words of a quote, to search for it */
+export function quoteSearchWords(quote: string): string {
+	return cleanIrcMessage(withoutQuote(quote))
+		.replace(/\u2026$/, "")
+		.split(/\s+/)
+		.slice(0, 8)
+		.join(" ");
 }
 
 /** A message's own words, without a quote it starts with */
@@ -86,33 +158,47 @@ export function withoutQuote(text: string): string {
 
 type Quotable = {id: number; time: Date | string | number; text?: string; from?: {nick?: string}};
 
-/** The newest message before `before` that the quote was taken from */
+/**
+ * The newest message before `before` that the quote was taken from. `view`
+ * gives a message as it's shown (a shoutbox bridge's message as its user's),
+ * which is what the quote button quoted.
+ */
 export function findQuoted<T extends Quotable>(
 	messages: T[],
 	quote: QuoteReply,
-	before: number
+	before: number,
+	view: (message: T) => Quotable = (message) => message
 ): T | undefined {
 	const nick = quote.nick.toLowerCase();
 	const text = cleanIrcMessage(quote.quote);
+	// A long message is quoted shortened, ending in an ellipsis
+	const prefix = text.endsWith(ELLIPSIS) ? text.slice(0, -ELLIPSIS.length).trimEnd() : null;
+
+	const matches = (candidate: string) =>
+		candidate === text || (prefix !== null && prefix !== "" && candidate.startsWith(prefix));
 
 	for (let i = messages.length - 1; i >= 0; i--) {
 		const m = messages[i];
 
-		if (
-			new Date(m.time).getTime() <= before &&
-			m.from?.nick?.toLowerCase() === nick &&
-			m.text !== undefined
-		) {
-			const body = withoutQuote(m.text);
+		if (new Date(m.time).getTime() > before) {
+			continue;
+		}
 
-			if (
-				m.text === quote.quote ||
-				body === quote.quote ||
-				cleanIrcMessage(m.text) === text ||
-				cleanIrcMessage(body) === text
-			) {
-				return m;
-			}
+		const shown = view(m);
+
+		if (shown.from?.nick?.toLowerCase() !== nick || shown.text === undefined) {
+			continue;
+		}
+
+		const body = withoutQuote(shown.text);
+
+		if (
+			shown.text === quote.quote ||
+			body === quote.quote ||
+			matches(cleanIrcMessage(shown.text)) ||
+			matches(cleanIrcMessage(body))
+		) {
+			return m;
 		}
 	}
 

@@ -5,6 +5,7 @@
 			'reply-context',
 			{
 				disabled: !parentInHistory,
+				unverified: parentInHistory && unverified,
 				tooltipped: !parentInHistory,
 				'tooltipped-e': !parentInHistory,
 			},
@@ -12,6 +13,7 @@
 		:role="parentInHistory ? 'button' : undefined"
 		:tabindex="parentInHistory ? 0 : undefined"
 		:aria-label="!parentInHistory ? 'Original message not found' : undefined"
+		:title="parentInHistory && unverified ? 'Not in loaded messages' : undefined"
 		@click="parentInHistory ? $emit('scroll-to-parent') : undefined"
 		@keydown.enter.prevent="parentInHistory ? $emit('scroll-to-parent') : undefined"
 		@keydown.space.prevent="parentInHistory ? $emit('scroll-to-parent') : undefined"
@@ -37,6 +39,8 @@ export default defineComponent({
 		parentInHistory: {type: Boolean, required: true},
 		// Looked up by the server, for a reply stored without its parent's text
 		parent: {type: Object as PropType<ReplyParent | null>, default: null},
+		// A typed quote whose message isn't among those loaded
+		unverified: {type: Boolean, default: false},
 	},
 	emits: ["scroll-to-parent"],
 	setup(props) {

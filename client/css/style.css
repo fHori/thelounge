@@ -2640,6 +2640,15 @@ textarea.input {
 	overflow: visible;
 }
 
+/* A typed quote of a message that isn't loaded: anyone can type one */
+#chat .msg .reply-context.unverified {
+	opacity: 0.75;
+}
+
+#chat .msg .reply-context.unverified .reply-context-text {
+	font-style: italic;
+}
+
 #chat .msg .reply-context-nick {
 	font-weight: 700;
 	flex-shrink: 0;

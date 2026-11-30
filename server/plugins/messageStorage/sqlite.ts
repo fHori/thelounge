@@ -1576,6 +1576,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		let dateEndFilter: number | null = null;
 		let dateStartFilter: number | null = null;
 		let dayFilter: number | null = null;
+		let dayEndFilter: number | null = null;
 		let linkFilter = false;
 
 		for (const part of [...searchTermParts]) {
@@ -1585,12 +1586,20 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			}
 
 			// A whole day from its start: "on:2026-11-01T00:00:00+01:00" is
-			// that day where the searcher lives
+			// that day where the searcher lives. The browser also sends when
+			// the next day starts ("…/2026-11-02T00:00:00+00:00"), as a day
+			// the clocks change on is 23 or 25 hours long.
 			if (part.startsWith("on:") && dayFilter === null) {
-				const date = new Date(part.slice(3));
+				const [startText, endText] = part.slice(3).split("/");
+				const date = new Date(startText);
+				const next = endText === undefined ? null : new Date(endText);
 
-				if (!Number.isNaN(date.getTime())) {
+				if (
+					!Number.isNaN(date.getTime()) &&
+					(next === null || next.getTime() > date.getTime())
+				) {
 					dayFilter = date.getTime();
+					dayEndFilter = next === null ? null : next.getTime() - 1;
 					searchTermParts.splice(searchTermParts.indexOf(part), 1);
 				}
 			}
@@ -1620,7 +1629,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		if (dayFilter !== null) {
-			const dayEnd = dayFilter + 24 * 60 * 60 * 1000 - 1;
+			const dayEnd = dayEndFilter ?? dayFilter + 24 * 60 * 60 * 1000 - 1;
 			dateStartFilter = Math.max(dateStartFilter ?? dayFilter, dayFilter);
 			dateEndFilter = Math.min(dateEndFilter ?? dayEnd, dayEnd);
 		}

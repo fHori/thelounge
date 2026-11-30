@@ -65,6 +65,12 @@ describe("Search query", function () {
 		expect(serializeSearch([], "")).toBe("");
 	});
 
+	it("sends on: up to the next day's start, as days the clocks change aren't 24 hours", function () {
+		expect(serializeSearch([{key: "on", value: "2026-11-30"}], "")).toBe(
+			`on:2026-11-30T00:00:00${utcOffset("2026-11-30")}/2026-12-01T00:00:00${utcOffset("2026-12-01")}`
+		);
+	});
+
 	it("round-trips", function () {
 		const {filters, text} = parseSearch("from:alice on:2026-01-02 hello world");
 		const again = parseSearch(serializeSearch(filters, text));

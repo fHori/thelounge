@@ -62,6 +62,7 @@
 					:message="message"
 					:parent-in-history="true"
 					:parent="quoteParent"
+					:unverified="!quoteFound"
 					@scroll-to-parent="scrollToQuoted"
 				/>
 				<StatusmsgMarker :group="prettyMessage.statusmsgGroup" />
@@ -115,6 +116,7 @@
 					:message="message"
 					:parent-in-history="true"
 					:parent="quoteParent"
+					:unverified="!quoteFound"
 					@scroll-to-parent="scrollToQuoted"
 				/>
 				<span
@@ -237,7 +239,13 @@ import ParsedMessage from "./ParsedMessage.vue";
 import ReplyContext from "./ReplyContext.vue";
 import {askForParent, lookedUpParent, msgidsOf} from "../js/replyParents";
 import {router, switchToChannel} from "../js/router";
-import {findQuoted, parseQuoteReply, withoutQuote} from "../js/helpers/quoteReply";
+import {
+	buildQuote,
+	findQuoted,
+	parseQuoteReply,
+	quoteSearchWords,
+	withoutQuote,
+} from "../js/helpers/quoteReply";
 import {serializeSearch} from "../js/helpers/searchQuery";
 import {highlight} from "../js/helpers/codeHighlight";
 import {cleanIrcMessage, hasIrcFormatting} from "../../shared/irc";
@@ -417,6 +425,26 @@ export default defineComponent({
 				: null
 		);
 
+		// Messages as they're shown, which is what the quote button quotes: a
+		// shoutbox bridge's message as its user's, without the bridge's prefix
+		const shownAs = (message: ClientMessage) =>
+			shoutboxParser(message, props.network, props.channel);
+
+		const findQuotedMessage = () =>
+			quoteReply.value && props.channel
+				? findQuoted(
+						props.channel.messages,
+						quoteReply.value,
+						new Date(props.message.time).getTime(),
+						shownAs
+					)
+				: undefined;
+
+		// Whether the quoted message is in what's loaded, with those words from
+		// that person. Anyone can type a quote, so one that isn't is shown as
+		// such rather than like a reply the server vouches for.
+		const quoteFound = computed(() => findQuotedMessage() !== undefined);
+
 		const shownMessage = computed(() =>
 			quoteReply.value
 				? {...prettyMessage.value, text: quoteReply.value.rest}
@@ -461,9 +489,11 @@ export default defineComponent({
 				return;
 			}
 
-			const replyText = store.state.settings.replyToMessagePlainText
-				? `${nick}: (re: "${content}") `
-				: `\x02${nick}\x02: \x0314,99"\x1D${content}\x1D"\x03\x0f `;
+			const replyText = buildQuote(
+				nick,
+				content,
+				store.state.settings.replyToMessagePlainText
+			);
 
 			// The reply bar shows who and what; the quote is only added when
 			// the reply is sent, so the input never shows formatting codes
@@ -526,11 +556,7 @@ export default defineComponent({
 				return;
 			}
 
-			const target = findQuoted(
-				props.channel.messages,
-				quote,
-				new Date(props.message.time).getTime()
-			);
+			const target = findQuotedMessage();
 
 			if (target) {
 				const el = document.getElementById("msg-" + target.id);
@@ -544,15 +570,23 @@ export default defineComponent({
 				return;
 			}
 
-			const words = cleanIrcMessage(withoutQuote(quote.quote))
-				.split(/\s+/)
-				.slice(0, 8)
-				.join(" ");
+			// Search finds messages by who sent them, which for a shoutbox user
+			// is the bridge bot
+			const nick = quote.nick.toLowerCase();
+			const bridged = props.channel.messages
+				.map(shownAs)
+				.find((m) => m.from?.shoutbox && m.from.nick?.toLowerCase() === nick);
+			const sender = bridged?.from?.original_nick ?? quote.nick;
 
 			void router.push({
 				name: "SearchResults",
 				params: {id: props.channel.id},
-				query: {q: serializeSearch([{key: "from", value: quote.nick}], words)},
+				query: {
+					q: serializeSearch(
+						[{key: "from", value: sender}],
+						quoteSearchWords(quote.quote)
+					),
+				},
 			});
 		};
 
@@ -622,6 +656,7 @@ export default defineComponent({
 			highlightedLine,
 			quoteReply,
 			quoteParent,
+			quoteFound,
 			shownMessage,
 			scrollToQuoted,
 			timeFormat,

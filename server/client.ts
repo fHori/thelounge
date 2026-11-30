@@ -590,7 +590,13 @@ class Client {
 
 		lines.forEach((line, i) => {
 			const isCommand = line.charAt(0) === "/" && line.charAt(1) !== "/";
-			data.text = isCommand ? line : carried[i];
+			// "//text" sends "/text"; with formatting codes put in front it no
+			// longer starts with a slash, so take the escape off here
+			const unescaped =
+				line.startsWith("//") && !carried[i].startsWith("/")
+					? carried[i].replace("//", "/")
+					: carried[i];
+			data.text = isCommand ? line : unescaped;
 			this.inputLine(data);
 		});
 	}

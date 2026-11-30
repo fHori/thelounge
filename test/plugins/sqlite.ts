@@ -1707,6 +1707,13 @@ describe("SQLite Message Storage", function () {
 			"word https://example.com on the day",
 			"word www.example.org also on the day",
 		]);
+		// A 26-hour day, as the browser sends a day the clocks change on
+		expect(await searchFor("word on:2026-11-01T00:00:00Z/2026-11-02T02:00:00Z")).to.deep.equal([
+			"word http://next.example the day after",
+			"word https://example.com on the day",
+			"word late on the day",
+			"word www.example.org also on the day",
+		]);
 		// Only "link" is a has: filter; anything else is searched for
 		expect(await searchFor("has:image")).to.deep.equal([]);
 	});

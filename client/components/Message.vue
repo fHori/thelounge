@@ -432,7 +432,11 @@ export default defineComponent({
 		// Messages as they're shown, which is what the quote button quotes: a
 		// shoutbox bridge's message as its user's, without the bridge's prefix
 		const shownAs = (message: ClientMessage) =>
-			shoutboxParser(message, props.network, props.channel);
+			props.channel?.type === ChanType.CHANNEL &&
+			store.state.settings.beautifyBridgedMessages &&
+			(message.type === MessageType.MESSAGE || message.type === MessageType.ACTION)
+				? shoutboxParser(message, props.network, props.channel)
+				: message;
 
 		const findQuotedMessage = () =>
 			quoteReply.value && props.channel

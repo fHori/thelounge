@@ -296,8 +296,18 @@ export default defineComponent({
 					(store.state.settings.codeAsMonospace ? codeAsMonospace(action) : action);
 			}
 
-			// A threaded reply names who it answers, for clients without +reply
-			if (replyTo && replyNick && isMessage && !startsWithNick(sent, replyNick)) {
+			// A threaded reply in a channel names who it answers, for clients
+			// without +reply. Not your own message, and not in front of a code
+			// block, which has to start its line.
+			if (
+				replyTo &&
+				replyNick &&
+				isMessage &&
+				props.channel.type === ChanType.CHANNEL &&
+				replyNick.toLowerCase() !== props.network.nick.toLowerCase() &&
+				!text.startsWith("```") &&
+				!startsWithNick(text, replyNick)
+			) {
 				sent = replyNick + ": " + (sent.startsWith("//") ? sent.slice(1) : sent);
 			}
 

@@ -103,7 +103,7 @@ describe("Quote replies", function () {
 
 		expect(parsed.rest).toBe("reply");
 		expect(parsed.quote.endsWith("\u2026")).toBe(true);
-		expect(Array.from(parsed.quote).length).toBeLessThanOrEqual(QUOTE_MAX + 1);
+		expect(new TextEncoder().encode(parsed.quote).length).toBeLessThanOrEqual(QUOTE_MAX);
 		expect(parsed.quote).not.toContain("\x02");
 		expect(new TextEncoder().encode(quote + "a short reply").length).toBeLessThan(350);
 
@@ -147,5 +147,31 @@ describe("Quote replies", function () {
 		expect(startsWithNick("chris", "chris")).toBe(true);
 		expect(startsWithNick("chrissy: hi", "chris")).toBe(false);
 		expect(startsWithNick("hi chris", "chris")).toBe(false);
+	});
+
+	it("shortens by bytes, so a quote in other scripts fits on one line", function () {
+		const quote = buildQuote("chris", "透明な僕".repeat(40));
+		const parsed = parseQuoteReply(quote + "reply")!;
+
+		expect(parsed.quote.endsWith("\u2026")).toBe(true);
+		expect(new TextEncoder().encode(parsed.quote).length).toBeLessThanOrEqual(QUOTE_MAX);
+		expect(new TextEncoder().encode(quote + "a short reply").length).toBeLessThan(350);
+		expect(buildQuote("chris", "😀".repeat(40))).toContain("\u2026");
+	});
+
+	it("prefers the message a quote is word for word over one it may be cut from", function () {
+		const messages = [
+			{id: 1, time: 1000, from: {nick: "bob"}, text: "well\u2026"},
+			{id: 2, time: 2000, from: {nick: "bob"}, text: "well whatever"},
+		];
+		const quote = {nick: "bob", quote: "well\u2026", rest: ""};
+
+		expect(findQuoted(messages, quote, 3000)?.id).to.equal(1);
+	});
+
+	it("knows where a nick ends", function () {
+		expect(startsWithNick("chris! hi", "chris")).toBe(true);
+		expect(startsWithNick("chris_ hi", "chris")).toBe(false);
+		expect(startsWithNick("chris| hi", "chris")).toBe(false);
 	});
 });

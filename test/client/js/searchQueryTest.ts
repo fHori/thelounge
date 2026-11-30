@@ -71,6 +71,28 @@ describe("Search query", function () {
 		);
 	});
 
+	it("starts a day at its first moment where the clocks go forward at midnight", function () {
+		const tz = process.env.TZ;
+		process.env.TZ = "America/Santiago";
+
+		try {
+			// 2026-09-06 has no 00:00 in Chile: the day starts at 01:00 -03:00
+			expect(serializeSearch([{key: "on", value: "2026-09-05"}], "")).toBe(
+				"on:2026-09-05T00:00:00-04:00/2026-09-06T01:00:00-03:00"
+			);
+			expect(parseSearch("on:2026-09-06T01:00:00-03:00/2026-09-07T00:00:00-03:00")).toEqual({
+				filters: [{key: "on", value: "2026-09-06"}],
+				text: "",
+			});
+		} finally {
+			if (tz === undefined) {
+				delete process.env.TZ;
+			} else {
+				process.env.TZ = tz;
+			}
+		}
+	});
+
 	it("round-trips", function () {
 		const {filters, text} = parseSearch("from:alice on:2026-01-02 hello world");
 		const again = parseSearch(serializeSearch(filters, text));

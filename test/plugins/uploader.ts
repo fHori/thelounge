@@ -1,4 +1,6 @@
 import fs from "fs";
+import os from "os";
+import path from "path";
 import {AddressInfo} from "net";
 import {Server} from "http";
 import {expect} from "chai";
@@ -258,5 +260,43 @@ describe("Uploader", function () {
 
 		expect(response.status).to.equal(400);
 		expect(json.error).to.match(/^Catbox rejected the upload \(HTTP 403\)/);
+	});
+});
+
+describe("Uploader.getFileType", function () {
+	let dir: string;
+
+	beforeEach(function () {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), "lounge-filetype-"));
+	});
+
+	afterEach(function () {
+		fs.rmSync(dir, {recursive: true, force: true});
+	});
+
+	const write = (name: string, data: string | Uint8Array) => {
+		const file = path.join(dir, name);
+		fs.writeFileSync(file, data);
+		return file;
+	};
+
+	it("detects a short text file as text", async function () {
+		expect(await Uploader.getFileType(write("a.txt", "hello"))).to.equal("text/plain");
+	});
+
+	it("detects a file type from its header", async function () {
+		const gif = new TextEncoder().encode("GIF89a\x01\x00\x01\x00");
+		expect(await Uploader.getFileType(write("a.gif", gif))).to.equal("image/gif");
+	});
+
+	it("treats invalid UTF-8 as binary", async function () {
+		const data = Uint8Array.from([0xff, 0xfe, 0xfd, 0x00, 0xc3]);
+		expect(await Uploader.getFileType(write("a.bin", data))).to.equal(
+			"application/octet-stream"
+		);
+	});
+
+	it("returns null for a missing file", async function () {
+		expect(await Uploader.getFileType(path.join(dir, "missing"))).to.equal(null);
 	});
 });

@@ -325,7 +325,6 @@ p {
 #connect .extra-help,
 #settings .extra-help,
 #settings #play::before,
-#settings .settings-menu .icon::before,
 #form #upload::before,
 #form #submit::before,
 #chat .msg[data-type="away"] .from::before,
@@ -1475,6 +1474,16 @@ background on hover (unless active) */
 	width: 6px;
 	height: 6px;
 	box-shadow: 0 0 0 1.5px var(--body-bg-color);
+}
+
+/* The zzz floats up and to the right of the bubble rather than on it */
+.channel-list-item[data-type="query"] > .status-icon.status-style-away {
+	left: 19px;
+	top: 2px;
+}
+
+.channel-list-item[data-type="query"] .status-zzz {
+	text-shadow: 0 0 2px var(--body-bg-color);
 }
 
 .channel-list-item .name {

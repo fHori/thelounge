@@ -9,7 +9,6 @@ import {store} from "./store";
 
 import {ClientChan} from "./types";
 import {leaveHistorySlice, trimMessages} from "./chan";
-import {shouldShowGeneralSettings} from "./helpers/settingsTabs";
 
 // Loaded on first use, and fetched once the page is idle (prefetchWindows)
 // so they open at once and also work offline
@@ -18,7 +17,9 @@ const Help = () => import("../components/Windows/Help.vue");
 const Changelog = () => import("../components/Windows/Changelog.vue");
 const NetworkEdit = () => import("../components/Windows/NetworkEdit.vue");
 const AppearanceSettings = () => import("../components/Settings/Appearance.vue");
-const GeneralSettings = () => import("../components/Settings/General.vue");
+const MessageSettings = () => import("../components/Settings/Messages.vue");
+const InputSettings = () => import("../components/Settings/Input.vue");
+const UploadSettings = () => import("../components/Settings/Uploads.vue");
 const AccountSettings = () => import("../components/Settings/Account.vue");
 const NotificationSettings = () => import("../components/Settings/Notifications.vue");
 const TrackerSettings = () => import("../components/Settings/Trackers.vue");
@@ -29,7 +30,9 @@ const lazyWindows = [
 	Changelog,
 	NetworkEdit,
 	AppearanceSettings,
-	GeneralSettings,
+	MessageSettings,
+	InputSettings,
+	UploadSettings,
 	AccountSettings,
 	NotificationSettings,
 	TrackerSettings,
@@ -77,22 +80,37 @@ const router = createRouter({
 					component: AppearanceSettings,
 				},
 				{
+					name: "Messages",
+					path: "messages",
+					component: MessageSettings,
+				},
+				{
+					name: "Input",
+					path: "input",
+					component: InputSettings,
+				},
+				{
 					name: "Notifications",
 					path: "notifications",
 					component: NotificationSettings,
 				},
 				{
-					name: "General",
-					path: "general",
-					component: GeneralSettings,
+					name: "Uploads",
+					path: "uploads",
+					component: UploadSettings,
 					beforeEnter(to, from, next) {
-						if (!shouldShowGeneralSettings()) {
+						if (!store.state.serverConfiguration?.fileUpload) {
 							next({name: "Appearance"});
 							return;
 						}
 
 						next();
 					},
+				},
+				{
+					// Its settings moved to Input and typing, Uploads and Account
+					path: "general",
+					redirect: {name: "Input"},
 				},
 				{
 					name: "Account",

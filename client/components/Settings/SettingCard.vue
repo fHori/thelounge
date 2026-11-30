@@ -1,8 +1,10 @@
 <template>
-	<div class="setting-card">
-		<h2 :id="titleId" class="setting-card-title">{{ title }}</h2>
-		<slot />
-	</div>
+	<section class="setting-section">
+		<h2 :id="titleId" class="setting-section-title">{{ title }}</h2>
+		<div class="setting-section-body">
+			<slot />
+		</div>
+	</section>
 </template>
 
 <script lang="ts">

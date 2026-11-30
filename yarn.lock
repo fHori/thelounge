@@ -162,15 +162,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@csstools/css-parser-algorithms@npm:^3.0.5":
-  version: 3.0.5
-  resolution: "@csstools/css-parser-algorithms@npm:3.0.5"
-  peerDependencies:
-    "@csstools/css-tokenizer": ^3.0.4
-  checksum: 10c0/d9a1c888bd43849ae3437ca39251d5c95d2c8fd6b5ccdb7c45491dfd2c1cbdc3075645e80901d120e4d2c1993db9a5b2d83793b779dbbabcfb132adb142eb7f7
-  languageName: node
-  linkType: hard
-
 "@csstools/css-parser-algorithms@npm:^4.0.2, @csstools/css-parser-algorithms@npm:^4.0.3":
   version: 4.0.3
   resolution: "@csstools/css-parser-algorithms@npm:4.0.3"
@@ -189,13 +180,6 @@ __metadata:
     css-tree:
       optional: true
   checksum: 10c0/c39db1f7cfc82348819a66a7f6e5cb568c5bdda7f0b4593b975f81963d32dedeb021befe55913b6c40bd00b646965d8eaef1cd99c5881f3fb27143f84867884a
-  languageName: node
-  linkType: hard
-
-"@csstools/css-tokenizer@npm:^3.0.4":
-  version: 3.0.4
-  resolution: "@csstools/css-tokenizer@npm:3.0.4"
-  checksum: 10c0/3b589f8e9942075a642213b389bab75a2d50d05d203727fcdac6827648a5572674caff07907eff3f9a2389d86a4ee47308fafe4f8588f4a77b7167c588d2559f
   languageName: node
   linkType: hard
 
@@ -227,16 +211,6 @@ __metadata:
   version: 1.0.0
   resolution: "@csstools/generate-idents@npm:1.0.0"
   checksum: 10c0/2bbeba57570c0bb227ef97f34d7d4ae6d3ed92a6d5a825a6be97a4fdfa8b6a566373c8763bd440f281ea06e416d333e3da6c022b086708e1f3cbfda7736cb5d6
-  languageName: node
-  linkType: hard
-
-"@csstools/media-query-list-parser@npm:^4.0.3":
-  version: 4.0.3
-  resolution: "@csstools/media-query-list-parser@npm:4.0.3"
-  peerDependencies:
-    "@csstools/css-parser-algorithms": ^3.0.5
-    "@csstools/css-tokenizer": ^3.0.4
-  checksum: 10c0/e29d856d57e9a036694662163179fc061a99579f05e7c3c35438b3e063790ae8a9ee9f1fb4b4693d8fc7672ae0801764fe83762ab7b9df2921fcc6172cfd5584
   languageName: node
   linkType: hard
 
@@ -1505,20 +1479,20 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@stylistic/stylelint-plugin@npm:^4.0.0":
-  version: 4.0.1
-  resolution: "@stylistic/stylelint-plugin@npm:4.0.1"
+"@stylistic/stylelint-plugin@npm:^6.0.1":
+  version: 6.0.1
+  resolution: "@stylistic/stylelint-plugin@npm:6.0.1"
   dependencies:
-    "@csstools/css-parser-algorithms": "npm:^3.0.5"
-    "@csstools/css-tokenizer": "npm:^3.0.4"
-    "@csstools/media-query-list-parser": "npm:^4.0.3"
-    postcss: "npm:^8.5.6"
-    postcss-selector-parser: "npm:^7.1.0"
+    "@csstools/css-parser-algorithms": "npm:^4.0.2"
+    "@csstools/css-tokenizer": "npm:^4.0.2"
+    "@csstools/media-query-list-parser": "npm:^5.0.2"
+    postcss: "npm:^8.5.32"
+    postcss-selector-parser: "npm:^7.1.7"
     postcss-value-parser: "npm:^4.2.0"
     style-search: "npm:^0.1.0"
   peerDependencies:
-    stylelint: ^16.22.0
-  checksum: 10c0/33f09d4caa0890ca4b148d45b5e51d9bab773d0533ba72bc7462304385268aa40c8914021dd44034570cd18e2ed77049dd53f6991d2e1b7268f5d9ed7925736e
+    stylelint: ^18.0.0
+  checksum: 10c0/e29f7842b1b4a1fede925e90d3c59083224d3e31470004c77e009e13f316ff8cdd82c7d6d8b4ec4bb1348dc17412f450624041b167ffa64ffbdf286dbc0d8e9a
   languageName: node
   linkType: hard
 
@@ -5941,15 +5915,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"postcss-selector-parser@npm:^7.1.0":
-  version: 7.2.0
-  resolution: "postcss-selector-parser@npm:7.2.0"
-  dependencies:
-    util-deprecate: "npm:^1.0.2"
-  checksum: 10c0/327f32901e952d015f7d1f12c8632700220588959877d9ea5280238ac6153cc7d5d349da0171932cfc417c35fb6108948eef622895db4df73af94d8163421203
-  languageName: node
-  linkType: hard
-
 "postcss-selector-parser@npm:^7.1.1, postcss-selector-parser@npm:^7.1.7, postcss-selector-parser@npm:^7.1.8, postcss-selector-parser@npm:^7.2.1":
   version: 7.2.1
   resolution: "postcss-selector-parser@npm:7.2.1"
@@ -5977,7 +5942,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"postcss@npm:^8.5.32, postcss@npm:^8.5.6":
+"postcss@npm:^8.5.32":
   version: 8.5.32
   resolution: "postcss@npm:8.5.32"
   dependencies:
@@ -6886,7 +6851,7 @@ __metadata:
   dependencies:
     "@eslint/js": "npm:10.0.1"
     "@fastify/busboy": "npm:3.2.6"
-    "@stylistic/stylelint-plugin": "npm:^4.0.0"
+    "@stylistic/stylelint-plugin": "npm:^6.0.1"
     "@textcomplete/core": "npm:0.1.13"
     "@textcomplete/textarea": "npm:0.1.13"
     "@types/bcryptjs": "npm:2.4.6"

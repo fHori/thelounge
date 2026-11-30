@@ -1543,13 +1543,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/bcryptjs@npm:2.4.6":
-  version: 2.4.6
-  resolution: "@types/bcryptjs@npm:2.4.6"
-  checksum: 10c0/1182663f0c081c5c58760019459cd309335e9b5fc6552780b0fd21b6c5f25661a844709e46218796f4bdbebe6736e11cfc5af0729bc2cdb0160943650aceb3da
-  languageName: node
-  linkType: hard
-
 "@types/better-sqlite3@npm:7.6.11":
   version: 7.6.11
   resolution: "@types/better-sqlite3@npm:7.6.11"
@@ -6819,7 +6812,6 @@ __metadata:
     "@stylistic/stylelint-plugin": "npm:^6.0.1"
     "@textcomplete/core": "npm:0.1.13"
     "@textcomplete/textarea": "npm:0.1.13"
-    "@types/bcryptjs": "npm:2.4.6"
     "@types/better-sqlite3": "npm:7.6.11"
     "@types/chai": "npm:5.2.3"
     "@types/content-disposition": "npm:0.5.8"

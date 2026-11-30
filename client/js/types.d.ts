@@ -27,7 +27,9 @@ type ClientChan = Omit<SharedChan, "messages"> & {
 	scrolledToBottom: boolean;
 	usersOutdated: boolean;
 	typingNicks: string[];
-	replyingTo: {msgid: string; nick: string; text: string} | null;
+	// msgid for a +reply; quote (with the message's id) for a server without
+	// it, where the quote goes in front of the text when it's sent
+	replyingTo: {msgid?: string; id?: number; nick: string; text: string; quote?: string} | null;
 
 	users: ClientUser[];
 

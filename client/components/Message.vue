@@ -8,7 +8,7 @@
 				highlight: prettyMessage.highlight,
 				'is-focused': isFocused,
 				'previous-source': isPreviousSource,
-				'is-reply-target': !!message.msgid && channel?.replyingTo?.msgid === message.msgid,
+				'is-reply-target': isReplyTarget,
 				'blend-continued': blend?.continued,
 				'blend-continues': blend?.continues,
 				'blend-fence': blend?.fence,
@@ -465,8 +465,27 @@ export default defineComponent({
 				? `${nick}: (re: "${content}") `
 				: `\x02${nick}\x02: \x0314,99"\x1D${content}\x1D"\x03 `;
 
-			eventbus.emit("message:reply", replyText);
+			// The reply bar shows who and what; the quote is only added when
+			// the reply is sent, so the input never shows formatting codes
+			eventbus.emit("reply:start", {
+				id: props.message.id,
+				nick,
+				text: content,
+				quote: replyText,
+			});
 		};
+
+		const isReplyTarget = computed(() => {
+			const target = props.channel?.replyingTo;
+
+			if (!target) {
+				return false;
+			}
+
+			return target.msgid
+				? target.msgid === props.message.msgid
+				: target.id === props.message.id;
+		});
 
 		const startReply = () => {
 			// prettyMessage: a bridged shoutbox message is addressed to the
@@ -615,6 +634,7 @@ export default defineComponent({
 			replyParent,
 			isAction,
 			canQuoteReply,
+			isReplyTarget,
 			messageActions,
 			replyToMessage,
 			startReply,

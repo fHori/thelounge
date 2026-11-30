@@ -260,6 +260,7 @@ export default defineComponent({
 			}
 
 			const replyTo = props.channel.replyingTo?.msgid;
+			const quote = props.channel.replyingTo?.quote;
 			props.channel.replyingTo = null;
 
 			if (text[0] === "/") {
@@ -275,7 +276,10 @@ export default defineComponent({
 				}
 			}
 
-			socket.emit("input", {target, text, ...(replyTo && {replyTo})});
+			// A reply on a server without +reply quotes the message it answers
+			const sent = quote && text[0] !== "/" ? quote + text : text;
+
+			socket.emit("input", {target, text: sent, ...(replyTo && {replyTo})});
 
 			if (typingPauseTimeout) {
 				clearTimeout(typingPauseTimeout);
@@ -300,43 +304,32 @@ export default defineComponent({
 			uploadInput.value?.click();
 		};
 
-		const onReplyMessage = (replyText: string) => {
-			const nextMessage = `${props.channel.pendingMessage}${replyText}`;
-
-			props.channel.pendingMessage = nextMessage;
-			props.channel.inputHistoryPosition = 0;
-
-			if (!input.value) {
-				return;
-			}
-
-			input.value.click();
-			input.value.focus();
-			input.value.value = nextMessage;
-			setInputSize();
-
-			const cursorPosition = nextMessage.length;
-			input.value.setSelectionRange(cursorPosition, cursorPosition);
-		};
-
 		const cancelReply = () => {
 			props.channel.replyingTo = null;
 		};
 
-		const onReplyStart = (data: {msgid: string; nick: string; text: string}) => {
-			if (!data.msgid) {
+		const onReplyStart = (data: {
+			msgid?: string;
+			id?: number;
+			nick: string;
+			text: string;
+			quote?: string;
+		}) => {
+			if (!data.msgid && !data.quote) {
 				return;
 			}
 
 			props.channel.replyingTo = {
 				msgid: data.msgid,
+				id: data.id,
 				nick: data.nick || "Unknown",
 				text: replyPreviewText(data.text) || "",
+				quote: data.quote,
 			};
 
 			// Pre-fill with "nick: " so clients without +reply support
-			// can still see who the reply is directed at
-			if (!props.channel.pendingMessage && data.nick && input.value) {
+			// can still see who the reply is directed at. A quote names them.
+			if (!data.quote && !props.channel.pendingMessage && data.nick && input.value) {
 				props.channel.pendingMessage = data.nick + ": ";
 				input.value.value = props.channel.pendingMessage;
 				setInputSize();
@@ -400,7 +393,6 @@ export default defineComponent({
 
 		onMounted(() => {
 			eventbus.on("escapekey", onEscape);
-			eventbus.on("message:reply", onReplyMessage);
 			eventbus.on("reply:start", onReplyStart);
 
 			if (store.state.settings.autocomplete) {
@@ -514,7 +506,6 @@ export default defineComponent({
 
 		onUnmounted(() => {
 			eventbus.off("escapekey", onEscape);
-			eventbus.off("message:reply", onReplyMessage);
 			eventbus.off("reply:start", onReplyStart);
 
 			if (autocompletionRef.value) {

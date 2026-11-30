@@ -84,7 +84,7 @@
     "@stylistic/stylelint-plugin": "^6.0.1",
     "@textcomplete/core": "0.1.13",
     "@textcomplete/textarea": "0.1.13",
-    "@types/better-sqlite3": "7.6.11",
+    "@types/better-sqlite3": "9.6.0",
     "@types/chai": "5.2.3",
     "@types/content-disposition": "0.5.8",
     "@types/express": "5.0.6",

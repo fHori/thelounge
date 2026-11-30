@@ -36,7 +36,13 @@ class StorageThread {
 	private stopping = false;
 
 	constructor(private onExit: (thread: StorageThread) => void) {
-		this.worker = new Worker(new URL("./sqliteWorker.js", import.meta.url));
+		// Run from source (the tests), the worker needs a TypeScript loader of its own
+		const fromSource = import.meta.url.endsWith(".ts");
+		this.worker = fromSource
+			? new Worker(new URL("./sqliteWorker.ts", import.meta.url), {
+					execArgv: ["--import", "tsx"],
+				})
+			: new Worker(new URL("./sqliteWorker.js", import.meta.url));
 
 		// Only kept running by calls waiting for an answer, see call()
 		this.worker.unref();
@@ -256,6 +262,17 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 
 	getMaxMessageId() {
 		return this.read<number>(0, "getMaxMessageId");
+	}
+
+	async getMessageByMsgid(networkUuid: string, channelName: string, msgid: string) {
+		const message = await this.read<Message | null>(
+			null,
+			"getMessageByMsgid",
+			networkUuid,
+			channelName,
+			msgid
+		);
+		return message ? toMsg(message) : null;
 	}
 
 	/**

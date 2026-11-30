@@ -17,7 +17,32 @@ import type {
 } from "../../../shared/types/storage.js";
 import {MessageType} from "../../../shared/types/msg.js";
 
-type Migration = {version: number; stmts: string[]};
+// A migration step is a statement, or a function for what SQL can't say on
+// its own (such as "add this column unless it's there").
+export type MigrationStep = string | ((db: Database.Database) => void);
+type Migration = {version: number; stmts: MigrationStep[]};
+
+export function applyMigrationStep(db: Database.Database, step: MigrationStep) {
+	if (typeof step === "function") {
+		step(db);
+	} else {
+		db.prepare(step).run();
+	}
+}
+
+// Adds a column, unless the table already has it
+function addColumnIfMissing(table: string, column: string, type: string): MigrationStep {
+	return (db) => {
+		const columns = db.prepare(`PRAGMA table_info(${table})`).all() as {name: string}[];
+
+		if (!columns.some((c) => c.name === column)) {
+			db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+		}
+	};
+}
+
+// The version stock The Lounge 4.6 gave its msgid migration
+const stockMsgidVersion = 1784073600000;
 
 // Search index over the text of `type = 'message'` rows, keyed by messages.id.
 //
@@ -64,12 +89,31 @@ export const searchPageSize = 100;
 const newestCursor = Number.MAX_SAFE_INTEGER;
 type Rollback = {version: number; rollback_forbidden?: boolean; stmts: string[]};
 
-export const currentSchemaVersion = 1795708469925; // use `new Date().getTime()`
+export const currentSchemaVersion = 1795976150103; // use `new Date().getTime()`
+
+// Schemas of other builds that `thelounge storage downgrade` can go back to by
+// name. Downgrading to one makes a database usable by that build again.
+export const namedSchemaVersions = {
+	// Stock The Lounge 4.5.x, e.g. the official thelounge/thelounge image
+	stock: 1780272000000,
+	// Stock The Lounge 4.6.x. Its message ids don't survive: this fork's
+	// versions sit above it, and going back past them drops the column.
+	"stock-4.6": 1784073600000,
+	// Stock The Lounge 4.4.x and tetrahydroc/thelounge (and images built from
+	// it, such as cmd430/docker-thelounge)
+	tetra: 1703322560448,
+} as const;
+
+// One row per IRCv3 message id in a channel: a message a bouncer plays back
+// again is ignored when stored (INSERT OR IGNORE), and a reply looks its
+// parent up here. Most messages have no id, so they are left out.
+const msgidIndex =
+	"CREATE UNIQUE INDEX IF NOT EXISTS msgid_unique ON messages (network, channel, msgid) WHERE msgid IS NOT NULL";
 
 // Desired schema, adapt to the newest version and add migrations to the array below
 const schema = [
 	"CREATE TABLE options (name TEXT, value TEXT, CONSTRAINT name_unique UNIQUE (name))",
-	"CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, network TEXT, channel TEXT, time INTEGER, type TEXT, msg TEXT)",
+	"CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, network TEXT, channel TEXT, time INTEGER, type TEXT, msg TEXT, msgid TEXT)",
 	`CREATE TABLE migrations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         version INTEGER NOT NULL UNIQUE,
@@ -87,6 +131,7 @@ const schema = [
 	"CREATE INDEX time ON messages (time)",
 	// The storage cleaner's queries: the oldest rows of the given types
 	"CREATE INDEX msg_type_time_idx ON messages (type, time)",
+	msgidIndex,
 	ftsTable,
 	ftsDeleteTrigger,
 ];
@@ -138,6 +183,16 @@ export const migrations: Migration[] = [
 		],
 	},
 	{
+		// Stock The Lounge 4.6's msgid migration, under its own version, so a
+		// database that stock 4.6 has upgraded continues from here and can be
+		// rolled back to it. It checks first, like 1795976150103 below.
+		version: stockMsgidVersion,
+		stmts: [
+			addColumnIfMissing("messages", "msgid", "TEXT"),
+			"CREATE INDEX IF NOT EXISTS msgid_idx ON messages (msgid)",
+		],
+	},
+	{
 		// This fork's own version of the migration above, from before stock
 		// had it. It is kept so databases that already ran it see no gap, and
 		// does nothing on top of it.
@@ -169,6 +224,24 @@ export const migrations: Migration[] = [
 			"DROP INDEX IF EXISTS msg_type_idx",
 		],
 	},
+	{
+		// IRCv3 message ids again, for databases this fork had already
+		// upgraded: 1784073600000 is below their version, so they skip it.
+		// Databases that ran 1784073600000 already have both. Numbered after
+		// 1795708469925, which 2026.12.0 shipped, so those databases run it too.
+		//
+		// Stock 4.6's plain index on msgid becomes msgidIndex, which needs any
+		// message stored twice (only stock 4.6 stored ids) down to one row.
+		version: 1795976150103,
+		stmts: [
+			addColumnIfMissing("messages", "msgid", "TEXT"),
+			`DELETE FROM messages WHERE msgid IS NOT NULL AND id NOT IN (
+				SELECT min(id) FROM messages WHERE msgid IS NOT NULL GROUP BY network, channel, msgid
+			)`,
+			"DROP INDEX IF EXISTS msgid_idx",
+			msgidIndex,
+		],
+	},
 ];
 
 // down migrations need to restore the state of the prior version.
@@ -194,11 +267,25 @@ export const rollbacks: Rollback[] = [
 		],
 	},
 	{
+		version: stockMsgidVersion,
+		stmts: ["DROP INDEX IF EXISTS msgid_idx", "ALTER TABLE messages DROP COLUMN msgid"],
+	},
+	{
+		// The versions from here on are this fork's, and they sit above stock
+		// 4.6's: its schema has the msgid column, this fork's older builds
+		// don't. 1795976150103's rollback drops the column for those builds,
+		// so going back past this one, to stock 4.6, adds it again (the ids
+		// themselves are gone). 1784073600000's rollback then drops it for
+		// anything older.
+		//
 		// The index is undone by 1780272000000's rollback above. Databases
 		// that ran this migration before that one existed have its old
 		// rollback steps stored, which do the same thing.
 		version: 1794816000000,
-		stmts: [],
+		stmts: [
+			"ALTER TABLE messages ADD COLUMN msgid TEXT",
+			"CREATE INDEX msgid_idx ON messages (msgid)",
+		],
 	},
 	{
 		version: 1794820000000,
@@ -213,6 +300,14 @@ export const rollbacks: Rollback[] = [
 		stmts: [
 			"CREATE INDEX IF NOT EXISTS msg_type_idx ON messages (type)",
 			"DROP INDEX IF EXISTS msg_type_time_idx",
+		],
+	},
+	{
+		version: 1795976150103,
+		stmts: [
+			"DROP INDEX IF EXISTS msgid_unique",
+			"DROP INDEX IF EXISTS msgid_idx",
+			"ALTER TABLE messages DROP COLUMN msgid",
 		],
 	},
 ];
@@ -266,6 +361,7 @@ export type StoredRow = {
 	time: number;
 	type: string;
 	msg: string;
+	msgid: string | null;
 	// What search should find this row by, null if it isn't searchable
 	searchText: string | null;
 };
@@ -278,9 +374,9 @@ export type StoredRow = {
 export function toStoredRow(networkUuid: string, channelName: string, msg: Msg): StoredRow {
 	const clonedMsg = Object.keys(msg).reduce((newMsg, prop) => {
 		// previews are not stored because storage is cleared on lounge restart
-		// type and time are stored in a separate column
+		// type, time and msgid are stored in separate columns
 		// id IS now stored so it can be retrieved consistently
-		if (prop !== "previews" && prop !== "type" && prop !== "time") {
+		if (prop !== "previews" && prop !== "type" && prop !== "time" && prop !== "msgid") {
 			newMsg[prop] = msg[prop];
 		}
 
@@ -293,6 +389,7 @@ export function toStoredRow(networkUuid: string, channelName: string, msg: Msg):
 		time: msg.time.getTime(),
 		type: msg.type,
 		msg: JSON.stringify(clonedMsg),
+		msgid: msg.msgid ?? null,
 		searchText:
 			msg.type === MessageType.MESSAGE && typeof msg.text === "string" ? msg.text : null,
 	};
@@ -315,6 +412,9 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	// False while existing messages are still being added to the search
 	// index in the background. Search reads every message until then.
 	searchIndexReady = true;
+	// False once a downgrade has removed the index table (open stores only)
+	private hasSearchIndexTable = true;
+
 	// The background build waits until then: a search is going on, and it
 	// goes first
 	private searchingUntil = 0;
@@ -355,7 +455,8 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 			// Prepare insert statement for batching
 			this.insertStmt = this.database.prepare(
-				"INSERT INTO messages(network, channel, time, type, msg) VALUES(?, ?, ?, ?, ?)"
+				// A message whose msgid the channel already has is ignored (msgidIndex)
+				"INSERT OR IGNORE INTO messages(network, channel, time, type, msg, msgid) VALUES(?, ?, ?, ?, ?, ?)"
 			);
 			this.ftsInsertStmt = this.database.prepare(
 				"INSERT INTO messages_fts(rowid, text) VALUES(?, ?)"
@@ -368,6 +469,14 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		this.isEnabled = true;
 		this.startSearchIndexBuild();
 		this.loadHistoryClears();
+	}
+
+	private searchIndexTableExists(): boolean {
+		return (
+			this.database
+				.prepare("SELECT 1 FROM sqlite_master WHERE name = 'messages_fts'")
+				.get() !== undefined
+		);
 	}
 
 	private option(name: string): string | undefined {
@@ -554,6 +663,25 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 	}
 
+	/**
+	 * Opens the user's existing database as it is, without migrating it
+	 * forward, for `thelounge storage downgrade`. Only the migration helpers
+	 * and close() may be used afterwards: no messages can be stored.
+	 */
+	async open_without_migrating() {
+		const sqlitePath = path.join(Config.getUserLogsPath(), `${this.userName}.sqlite3`);
+
+		try {
+			this.database = new Database(sqlitePath, {fileMustExist: true});
+			await this.run_pragmas();
+		} finally {
+			this.initDone.resolve();
+		}
+
+		// So that close() closes it again
+		this.isEnabled = true;
+	}
+
 	async setup_new_db() {
 		for (const stmt of schema) {
 			await this.serialize_run(stmt);
@@ -591,10 +719,10 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		return storedSchemaVersion;
 	}
 
-	async update_version_in_db() {
+	async update_version_in_db(version: number = currentSchemaVersion) {
 		return this.serialize_run(
 			"UPDATE options SET value = ? WHERE name = 'schema_version'",
-			currentSchemaVersion.toString()
+			version.toString()
 		);
 	}
 
@@ -606,7 +734,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		const to_execute = necessaryMigrations(dbVersion);
 
 		for (const stmt of to_execute.map((m) => m.stmts).flat()) {
-			await this.serialize_run(stmt);
+			applyMigrationStep(this.database, stmt);
 		}
 
 		await this.update_version_in_db();
@@ -652,6 +780,8 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		await this.serialize_run("COMMIT");
+
+		this.hasSearchIndexTable = this.searchIndexTableExists();
 
 		// On an open store, start indexing what the migration left to index.
 		// _enable() does it once it has prepared its statements.
@@ -739,12 +869,18 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 						msg.channel,
 						msg.time,
 						msg.type,
-						msg.msg
+						msg.msg,
+						msg.msgid
 					);
 
 					// Same transaction, so the index can't get ahead of or
-					// fall behind the messages table
-					if (msg.searchText !== null) {
+					// fall behind the messages table. Nothing to index for
+					// a message that was already stored.
+					if (
+						inserted.changes > 0 &&
+						msg.searchText !== null &&
+						this.hasSearchIndexTable
+					) {
 						this.ftsInsertStmt!.run(inserted.lastInsertRowid, msg.searchText);
 					}
 				}
@@ -807,16 +943,44 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		return result;
 	}
 
+	// Despite the name, removes the migrations *newer* than `version`, i.e. the
+	// ones that were just rolled back, together with their rollback steps
 	async delete_migrations_older_than(version: number) {
+		// ON DELETE CASCADE only fires with foreign_keys on, which isn't the
+		// case here, so the steps are removed explicitly
+		await this.serialize_run(
+			"delete from rollback_steps where migration_id in (select id from migrations where version > ?)",
+			version
+		);
 		return this.serialize_run("delete from migrations where migrations.version > ?", version);
 	}
 
 	async _downgrade_to(version: number) {
-		const _rollbacks = await this.fetch_rollbacks(version);
+		const dbVersion = await this.current_version();
 
-		if (_rollbacks.length === 0) {
+		if (dbVersion <= version) {
 			return version;
 		}
+
+		// For every version this build knows, its own rollback is used rather
+		// than the steps stored in the database: those were written by
+		// whichever build ran the migration and can be out of date, and a
+		// migration added later in between (stock 4.5's 1780272000000) has none
+		// stored at all in databases upgraded before it existed. The stored
+		// steps are still what undoes versions only a newer build knows.
+		const byVersion = new Map<number, Rollback>();
+
+		for (const stored of await this.fetch_rollbacks(version)) {
+			byVersion.set(stored.version, stored);
+		}
+
+		for (const own of rollbacks) {
+			if (own.version > version && own.version <= dbVersion) {
+				byVersion.set(own.version, own);
+			}
+		}
+
+		const _rollbacks = [...byVersion.values()].sort((a, b) => b.version - a.version);
 
 		const forbidden = _rollbacks.find((item) => item.rollback_forbidden);
 
@@ -831,15 +995,47 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		await this.delete_migrations_older_than(version);
-		await this.update_version_in_db();
+
+		// Record any migration up to `version` the database has no row for, so
+		// it looks like that build left it. Databases this fork upgraded before
+		// it took over stock 4.5's 1780272000000 are missing that one.
+		const recorded = new Set(
+			(await this.serialize_fetchall("select version from migrations")).map(
+				(row) => (row as Record<string, unknown>).version as number
+			)
+		);
+		await this.insert_rollbacks(
+			rollbacks.filter((r) => r.version <= version && !recorded.has(r.version))
+		);
+
+		// The schema is now the one of `version`, which is what an older build
+		// checks before it agrees to open the database
+		await this.update_version_in_db(version);
 
 		return version;
 	}
 
 	async downgrade_to(version: number) {
-		if (version <= 0) {
+		if (!migrations.some((m) => m.version === version)) {
 			throw Error(`${version} is not a valid version to downgrade to`);
 		}
+
+		const dbVersion = await this.current_version();
+
+		if (version > dbVersion) {
+			throw Error(`the database is at ${dbVersion}, which is already older than ${version}`);
+		}
+
+		// Store what's waiting under the schema it was written for
+		await this.flushBatch();
+
+		// A background search index build would carry on into tables that
+		// are about to go away
+		if (this.backfill?.timer) {
+			clearTimeout(this.backfill.timer);
+		}
+
+		this.backfill = null;
 
 		await this.serialize_run("BEGIN EXCLUSIVE TRANSACTION");
 
@@ -853,6 +1049,12 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		await this.serialize_run("COMMIT");
+
+		// Older schemas have no search index; search reads every message
+		this.hasSearchIndexTable = this.searchIndexTableExists();
+		this.searchIndexReady =
+			this.hasSearchIndexTable && this.option("fts_backfill_next") === undefined;
+
 		return new_version;
 	}
 
@@ -862,8 +1064,11 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	}
 
 	async insert_rollback_since(version: number) {
-		const missing = newRollbacks(version);
+		await this.insert_rollbacks(newRollbacks(version));
+	}
 
+	// Records migrations as applied, with the steps that undo them
+	async insert_rollbacks(missing: Rollback[]) {
 		for (const rollback of missing) {
 			const migration = await this.serialize_get(
 				`insert into migrations
@@ -871,7 +1076,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
                 values (?, ?)
                 returning id`,
 				rollback.version,
-				rollback.rollback_forbidden || 0
+				rollback.rollback_forbidden ? 1 : 0
 			);
 
 			let step = 0;
@@ -1167,7 +1372,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		// Select id from SQLite to use as the canonical message ID
 		const rows = await this.serialize_fetchall(
-			`SELECT id, msg, type, time FROM ${hidden.table} WHERE network = ? AND channel = ?${hidden.sql} ORDER BY time DESC, id DESC LIMIT ?`,
+			`SELECT id, msg, type, time, msgid FROM ${hidden.table} WHERE network = ? AND channel = ?${hidden.sql} ORDER BY time DESC, id DESC LIMIT ?`,
 			networkUuid,
 			channelName.toLowerCase(),
 			...hidden.params,
@@ -1175,6 +1380,37 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		);
 
 		return rows.reverse().map(rowToMessage);
+	}
+
+	/**
+	 * The stored message of a channel with this IRCv3 msgid, or null. For a
+	 * reply whose parent is older than the history in memory.
+	 */
+	async getMessageByMsgid(
+		networkUuid: string,
+		channelName: string,
+		msgid: string
+	): Promise<Message | null> {
+		await this.initDone.promise;
+
+		if (!this.isEnabled) {
+			return null;
+		}
+
+		await this.flushBatch();
+
+		// Through msgidIndex. A cleared channel hides its rows up to the clear,
+		// checked on the one row found rather than with hideCleared's table.
+		const clear = this.clears.get(clearKey(networkUuid, channelName.toLowerCase()));
+		const rows = await this.serialize_fetchall(
+			`SELECT id, msg, type, time, msgid FROM messages INDEXED BY msgid_unique WHERE network = ? AND channel = ? AND msgid = ?${clear ? " AND id > ?" : ""}`,
+			networkUuid,
+			channelName.toLowerCase(),
+			msgid,
+			...(clear ? [clear.upto] : [])
+		);
+
+		return rows.length ? rowToMessage(rows[0]) : null;
 	}
 
 	/**
@@ -1236,7 +1472,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		// The next batch of this search comes soon; the index build can wait
 		this.searchingUntil = Date.now() + 250;
 		const rows = Math.max(1, Math.floor(query.rows));
-		const columns = "m.id, m.msg, m.type, m.time, m.network, m.channel";
+		const columns = "m.id, m.msg, m.type, m.time, m.msgid, m.network, m.channel";
 		const fetch = (ids: number[]) =>
 			this.database
 				.prepare(
@@ -1506,7 +1742,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		const hidden = this.hideCleared(networkUuid, channelName);
 		const rows = await this.serialize_fetchall(
-			`SELECT id, msg, type, time FROM ${hidden.table} WHERE network = ? AND channel = ? AND time ${
+			`SELECT id, msg, type, time, msgid FROM ${hidden.table} WHERE network = ? AND channel = ? AND time ${
 				inclusive ? "<=" : "<"
 			} ?${hidden.sql} ORDER BY time DESC, id DESC LIMIT ?`,
 			networkUuid,
@@ -1544,7 +1780,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		// One row more than needed on each side tells whether there is more
 		const beforeRows = await this.serialize_fetchall(
-			`SELECT id, msg, type, time FROM ${hidden.table} WHERE network = ? AND channel = ? AND time <= ?${hidden.sql} ORDER BY time DESC, id DESC LIMIT ?`,
+			`SELECT id, msg, type, time, msgid FROM ${hidden.table} WHERE network = ? AND channel = ? AND time <= ?${hidden.sql} ORDER BY time DESC, id DESC LIMIT ?`,
 			networkUuid,
 			channelName.toLowerCase(),
 			targetTime,
@@ -1553,7 +1789,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		);
 
 		const afterRows = await this.serialize_fetchall(
-			`SELECT id, msg, type, time FROM ${hidden.table} WHERE network = ? AND channel = ? AND time > ?${hidden.sql} ORDER BY time ASC, id ASC LIMIT ?`,
+			`SELECT id, msg, type, time, msgid FROM ${hidden.table} WHERE network = ? AND channel = ? AND time > ?${hidden.sql} ORDER BY time ASC, id ASC LIMIT ?`,
 			networkUuid,
 			channelName.toLowerCase(),
 			targetTime,
@@ -1595,7 +1831,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		const hidden = this.hideCleared(networkUuid, channelName);
 		const rows = await this.serialize_fetchall(
-			`SELECT id, msg, type, time FROM ${hidden.table} WHERE network = ? AND channel = ? AND time >= ?${hidden.sql} ORDER BY time ASC, id ASC LIMIT ?`,
+			`SELECT id, msg, type, time, msgid FROM ${hidden.table} WHERE network = ? AND channel = ? AND time >= ?${hidden.sql} ORDER BY time ASC, id ASC LIMIT ?`,
 			networkUuid,
 			channelName.toLowerCase(),
 			afterTime,
@@ -1677,8 +1913,8 @@ export function trigramQuery(term: string): string | null {
 	return Array.from(trigrams).join(" AND ");
 }
 
-// Turns a `SELECT id, msg, type, time` row back into a message. Search rows
-// also select `network` and `channel`, which are kept on the message.
+// Turns a `SELECT id, msg, type, time, msgid` row back into a message. Search
+// rows also select `network` and `channel`, which are kept on the message.
 function rowToMessage(row: unknown): Message {
 	const r = row as Record<string, unknown>;
 	const msg = JSON.parse(r.msg as string);
@@ -1691,6 +1927,10 @@ function rowToMessage(row: unknown): Message {
 
 	if (r.channel !== undefined) {
 		msg.channelName = r.channel;
+	}
+
+	if (typeof r.msgid === "string") {
+		msg.msgid = r.msgid;
 	}
 
 	// Use stored ID from JSON if available, fall back to SQLite row ID

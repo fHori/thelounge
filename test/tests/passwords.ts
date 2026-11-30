@@ -1,11 +1,9 @@
-import {expect} from "chai";
+import {expect} from "vitest";
 import {monitorEventLoopDelay} from "node:perf_hooks";
 import Helper from "../../server/helper.js";
 import {passwordWorkerCount, terminatePasswordWorkers} from "../../server/password.js";
 
 describe("Client passwords", function () {
-	this.slow(1500);
-
 	const inputPassword = "my$Super@Cool Password";
 
 	it("hashed password should match", function () {
@@ -51,7 +49,6 @@ describe("Client passwords", function () {
 	});
 
 	it("verifies in a worker without blocking the event loop", async function () {
-		this.timeout(10000);
 		const hash = "$2a$11$zrPPcfZ091WNfs6QrRHtQeUitlgrJcecfZhxOFiQs0FWw7TN3Q1oS";
 		const histogram = monitorEventLoopDelay({resolution: 5});
 		histogram.enable();

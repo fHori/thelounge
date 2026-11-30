@@ -1,7 +1,8 @@
 // Cuts the Font Awesome fonts down to the icons The Lounge uses.
 //
-//   node scripts/subset-icons.mjs          writes the subset fonts, the
-//                                          @font-face rules and the preload link
+//   node scripts/subset-icons.mjs          writes the subset fonts and the
+//                                          @font-face rules (vite.config.mts
+//                                          preloads the solid subset)
 //   node scripts/subset-icons.mjs --check  fails if the sources use an icon the
 //                                          subset leaves out (run by the tests)
 //
@@ -9,7 +10,6 @@
 // codepoint through unicode-range, so a theme using an icon left out here still
 // renders it, at the cost of downloading the full font.
 /* eslint-disable no-console */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
@@ -17,11 +17,10 @@ import {fileURLToPath} from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fontDir = path.join(root, "client/fonts/font-awesome");
 const cssFile = path.join(root, "client/css/fontawesome7.css");
-const tplFile = path.join(root, "client/index.html.tpl");
 
 const fonts = [
 	{name: "fa-regular-400", weight: 400},
-	{name: "fa-solid-900", weight: 900, preload: true},
+	{name: "fa-solid-900", weight: 900},
 ];
 
 // Icons used by themes outside this repository, kept so those do not pull the full font
@@ -31,7 +30,6 @@ const themeExtras = [
 
 const beginMarker = "/* subset-icons:begin */";
 const endMarker = "/* subset-icons:end */";
-const preloadPattern = /^\t<link rel="preload" as="font"[^\n]*\n/m;
 
 function listSources(dir) {
 	return fs.readdirSync(dir, {withFileTypes: true}).flatMap((entry) => {
@@ -89,10 +87,9 @@ export function unicodeRange(codepoints) {
 	return ranges.map(([a, b]) => (a === b ? `U+${hex(a)}` : `U+${hex(a)}-${hex(b)}`)).join(", ");
 }
 
-const fileHash = (file) =>
-	crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex").slice(0, 8);
-
-const fontUrl = (file) => `fonts/font-awesome/${file}?v=${fileHash(path.join(fontDir, file))}`;
+// No ?v=: the build names each font after its content, and the preload
+// vite.config.mts adds has to match the stylesheet's URL exactly
+const fontUrl = (file) => `fonts/font-awesome/${file}`;
 
 function fontFaces(codepoints) {
 	const face = (weight, file, range) => `@font-face {
@@ -112,16 +109,6 @@ function fontFaces(codepoints) {
 	return `${beginMarker}\n${rules.join("\n\n")}\n\n${endMarker}`;
 }
 
-function preloadLinks() {
-	return fonts
-		.filter((font) => font.preload)
-		.map(
-			({name}) =>
-				`\t<link rel="preload" as="font" type="font/woff2" crossorigin href="${fontUrl(`${name}.woff2`)}">\n`
-		)
-		.join("");
-}
-
 function replaceBlock(css, block) {
 	const start = css.indexOf(beginMarker);
 	const end = css.indexOf(endMarker);
@@ -133,12 +120,6 @@ function replaceBlock(css, block) {
 	return css.slice(0, start) + block + css.slice(end + endMarker.length);
 }
 
-function withPreload(tpl) {
-	const cleaned = tpl.replace(preloadPattern, "");
-	const anchor = '\t<link rel="stylesheet" href="css/style.css';
-	return cleaned.replace(anchor, preloadLinks() + anchor);
-}
-
 // Returns a list of problems, empty when the committed files match the sources
 export function check() {
 	const codepoints = usedCodepoints();
@@ -147,12 +128,6 @@ export function check() {
 
 	if (replaceBlock(css, fontFaces(codepoints)) !== css) {
 		problems.push(`${path.relative(root, cssFile)} is out of date`);
-	}
-
-	const tpl = fs.readFileSync(tplFile, "utf8");
-
-	if (withPreload(tpl) !== tpl) {
-		problems.push(`${path.relative(root, tplFile)} preload is out of date`);
 	}
 
 	return problems;
@@ -174,7 +149,6 @@ async function write() {
 		cssFile,
 		replaceBlock(fs.readFileSync(cssFile, "utf8"), fontFaces(codepoints))
 	);
-	fs.writeFileSync(tplFile, withPreload(fs.readFileSync(tplFile, "utf8")));
 	console.log(`${codepoints.length} icons`);
 }
 

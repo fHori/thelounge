@@ -106,10 +106,6 @@ jobs:
   test:
     if: inputs.run_tests
     runs-on: ubuntu-latest
-    env:
-      # The checks job type checks everything; the webpack builds here skip
-      # their own fork-ts-checker pass
-      THELOUNGE_SKIP_TYPECHECK: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -119,15 +115,14 @@ jobs:
       - uses: ./.github/actions/setup
 
       # The production build (dist/ and public/), which the server tests and
-      # the start-up check below use; the test bundle is a separate,
-      # Node-targeted webpack build (test/public/testclient.cjs)
+      # the start-up check below use
       - name: Build
         run: yarn build
         env:
           NODE_ENV: production
 
       - name: Test (server and client)
-        run: yarn test:mocha
+        run: yarn test:vitest
 
       # The tests run through a TypeScript loader that papers over ESM import
       # mistakes; start the built server under plain Node, as the image does
@@ -219,14 +214,10 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
-          # THELOUNGE_SKIP_TYPECHECK: every image CI builds is of a commit that is
-          # type checked: in this call, by master's CI before a release, or
-          # released already (refresh)
           build-args: |
             BASE_IMAGE=${{ env.BASE_IMAGE }}@${{ env.BASE_DIGEST }}
             VERSION=${{ inputs.version }}
             GIT_COMMIT=${{ env.GIT_COMMIT }}
-            THELOUNGE_SKIP_TYPECHECK=1
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=${{ inputs.push }}
           # Build provenance and an SBOM, attached to pushed images only
           provenance: ${{ inputs.push && 'mode=max' || 'false' }}

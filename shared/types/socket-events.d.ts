@@ -1,7 +1,8 @@
+import type {TypingStatus} from "./typing";
 import {SharedMention} from "./mention";
 import {ChanState, SharedChan, UserGroup} from "./chan";
 import {SharedNetwork, SharedServerOptions} from "./network";
-import {SharedMsg, LinkPreview} from "./msg";
+import {SharedMsg, LinkPreview, ReplyParent} from "./msg";
 import {SharedUser} from "./user";
 import {SharedChangelogData} from "./changelog";
 import {SharedConfiguration, LockedSharedConfiguration} from "./config";
@@ -31,6 +32,7 @@ interface ServerToClientEvents {
 
 	"channel:state": EventHandler<{chan: number; state: ChanState}>;
 	"channel:groups": EventHandler<{chan: number; groups: UserGroup[]}>;
+	"channel:rename": EventHandler<{chan: number; name: string}>;
 
 	"change-password": EventHandler<{success: boolean; error?: unknown}>;
 
@@ -97,12 +99,24 @@ interface ServerToClientEvents {
 	topic: EventHandler<{chan: number; topic: string}>;
 
 	users: EventHandler<{chan: number}>;
+	"user:away": EventHandler<{chan: number; nick: string; away: string | null}>;
+
+	"users:online": EventHandler<{changedChannels: string[]; networkId: string}>;
+	"users:offline": EventHandler<{changedChannels: string[]; networkId: string}>;
 
 	more: EventHandler<{
 		chan: number;
 		messages: SharedMsg[];
 		totalMessages: number;
 		hasMore: boolean;
+	}>;
+
+	// The message a reply answers, looked up by its msgid: null when the
+	// server doesn't have it
+	"msg:parent": EventHandler<{
+		chan: number;
+		msgid: string;
+		parent: ReplyParent | null;
 	}>;
 
 	"messages:around": EventHandler<{
@@ -125,6 +139,13 @@ interface ServerToClientEvents {
 	"search:results": EventHandler<SearchResultsChunk>;
 
 	quit: EventHandler<{network: string}>;
+
+	typing: EventHandler<{
+		network: string;
+		chan: number;
+		nick: string;
+		status: TypingStatus;
+	}>;
 
 	error: (error: unknown) => void;
 
@@ -168,7 +189,7 @@ interface ClientToServerEvents {
 
 	names: EventHandler<{target: number}>;
 
-	input: EventHandler<{target: number; text: string}>;
+	input: EventHandler<{target: number; text: string; replyTo?: string}>;
 
 	"upload:auth": NoPayloadEventHandler;
 	"upload:ping": (token: string) => void;
@@ -208,6 +229,7 @@ interface ClientToServerEvents {
 	}>;
 
 	"messages:around": EventHandler<{target: number; time: number}>;
+	"msg:parent": EventHandler<{target: number; msgid: string}>;
 
 	"messages:after": EventHandler<{target: number; afterTime: number}>;
 
@@ -230,6 +252,8 @@ interface ClientToServerEvents {
 
 	search: EventHandler<SearchRequest>;
 	"search:cancel": EventHandler<number>;
+
+	typing: EventHandler<{target: number; status: TypingStatus}>;
 }
 
 // Socket.IO requires these interfaces to be defined even if empty

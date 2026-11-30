@@ -1,51 +1,20 @@
-import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import type {NextFunction, Request, Response} from "express";
 
-import Helper from "./helper.js";
-import Utils from "./command-line/utils.js";
+// Vite names every built asset after its content hash (see vite.config.mts)
+export const hashedAsset =
+	/^\/?(?:assets\/[^/]+-[\w-]{8,}\.[a-z0-9]+|js\/loading-error-handlers-[0-9a-f]{8}\.js)(?:\.map)?(?:\.br|\.gz)?$/;
 
-// Lazy-loaded chunks carry a content hash in their name (see webpack.config.mjs)
-const hashedChunk =
-	/^\/(?:js\/chunk\.[0-9a-f]{8,}\.js|css\/chunk\.[0-9a-f]{8,}\.css)(?:\.br|\.gz)?$/;
-
-// The ?v= assets in index.html.tpl and the font URLs written by
-// scripts/subset-icons.mjs never change for a given URL
+// Hashed assets, and ?v= URLs, never change for a given URL
 export function isVersionedAsset(req: Request) {
-	return typeof req.query.v === "string" || hashedChunk.test(req.path);
+	return typeof req.query.v === "string" || hashedAsset.test(req.path);
 }
 
 export function setStaticHeaders(res: Response) {
 	if (isVersionedAsset(res.req)) {
 		res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
 	}
-}
-
-let cacheBust: string | undefined;
-
-// Version plus build time: a rebuild from the same commit (local edits)
-// must not be served from immutable caches
-export function getCacheBust() {
-	if (cacheBust === undefined) {
-		let built = "";
-
-		try {
-			built = String(
-				fs.statSync(Utils.getFileFromRelativeToRoot("public/js/bundle.js")).mtimeMs
-			);
-		} catch {
-			// no build on disk (tests, dev server)
-		}
-
-		cacheBust = crypto
-			.createHash("sha256")
-			.update(`${Helper.getVersion()} ${built}`)
-			.digest("hex")
-			.substring(0, 10);
-	}
-
-	return cacheBust;
 }
 
 const encodings = [

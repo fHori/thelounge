@@ -1,8 +1,9 @@
-import {expect} from "chai";
+import {expect} from "vitest";
 import {NetworkConfig} from "../server/models/network.js";
 import {ChanType} from "../shared/types/chan.js";
 import ClientManager from "../server/clientManager.js";
 import Client from "../server/client.js";
+import Msg from "../server/models/msg.js";
 import log from "../server/log.js";
 import Config from "../server/config.js";
 
@@ -38,11 +39,11 @@ describe("Client", function () {
 	};
 	let logWarnStub: sinon.SinonStub<string[], void>;
 
-	before(function () {
+	beforeAll(function () {
 		logWarnStub = sinon.stub(log, "warn");
 	});
 
-	after(function () {
+	afterAll(function () {
 		logWarnStub.restore();
 	});
 
@@ -176,5 +177,51 @@ describe("Client", function () {
 			client.save.flush();
 			sinon.assert.notCalled(saveUser);
 		});
+	});
+});
+
+describe("Client#getReplyParent", function () {
+	const parentMsg = (text: string) =>
+		new Msg({id: 7, time: new Date(1800000000000), text, from: {nick: "bob"} as Msg["from"]});
+
+	const fakeClient = (inMemory: Msg | undefined, stored: Msg | null) => {
+		const chan = {name: "#chan", findByMsgid: () => inMemory};
+		const lookup = sinon.stub().resolves(stored);
+
+		return {
+			lookup,
+			self: {
+				find: (id: number) => (id === 1 ? {network: {uuid: "net"}, chan} : undefined),
+				messageProvider: {isEnabled: true, getMessageByMsgid: lookup},
+			} as unknown as Client,
+		};
+	};
+
+	it("takes the parent from memory first", async function () {
+		const {self, lookup} = fakeClient(parentMsg("\x02bold\x02 question"), null);
+
+		expect(
+			await Client.prototype.getReplyParent.call(self, {target: 1, msgid: "p"})
+		).to.deep.equal({id: 7, time: 1800000000000, nick: "bob", text: "bold question"});
+		expect(lookup.called).to.equal(false);
+	});
+
+	it("looks in storage when memory doesn't have it", async function () {
+		const {self, lookup} = fakeClient(undefined, parentMsg("old question"));
+
+		const parent = await Client.prototype.getReplyParent.call(self, {target: 1, msgid: "p"});
+		expect(parent?.text).to.equal("old question");
+		expect(lookup.args[0]).to.deep.equal(["net", "#chan", "p"]);
+	});
+
+	it("answers null for unknown parents and channels", async function () {
+		const {self} = fakeClient(undefined, null);
+
+		expect(await Client.prototype.getReplyParent.call(self, {target: 1, msgid: "p"})).to.equal(
+			null
+		);
+		expect(await Client.prototype.getReplyParent.call(self, {target: 2, msgid: "p"})).to.equal(
+			null
+		);
 	});
 });

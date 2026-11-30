@@ -17,24 +17,12 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # 2.1.x declares itself an ES module but is CommonJS inside, which
-      # breaks the client build ("require is not defined in ES module scope")
-      - dependency-name: babel-preset-typescript-vue3
-        versions: [">=2.1.0"]
-      # 6 needs Node.js 22.22 or newer, this project supports 20
+      # 6 needs Node.js 22.22 or newer, this project supports 22.0
       - dependency-name: read
         update-types: ["version-update:semver-major"]
       # 2 and 3 change the API and no longer strip directories from the
       # file name, for nothing this project would notice
       - dependency-name: content-disposition
-        update-types: ["version-update:semver-major"]
-      # 9.2.0 reports TS6305 for the referenced projects' outputs when it runs
-      # without build mode, which breaks yarn test, dev and watch locally. CI
-      # skips this checker (THELOUNGE_SKIP_TYPECHECK), so its checks pass.
-      - dependency-name: fork-ts-checker-webpack-plugin
-        versions: [">=9.2.0"]
-      # 6 needs Node.js 22, this project supports 20; it only colors the log
-      - dependency-name: chalk
         update-types: ["version-update:semver-major"]
       # typescript-eslint doesn't support 7 yet
       - dependency-name: typescript

@@ -8,8 +8,9 @@ import {createSettingsStore} from "../../../client/js/store-settings.js";
 import {serverOwnedSettings} from "../../../shared/settings.js";
 
 describe("settings store", function () {
-	// The test bundle replaces the socket with a stand-in that has no methods
-	const testSocket = socket as unknown as {emit?: sinon.SinonSpy};
+	// The tests replace the socket with a stand-in (test/client/socketStub.js)
+	const testSocket = socket as unknown as {emit: unknown};
+	const stubEmit = testSocket.emit;
 	let emit: sinon.SinonSpy;
 
 	const makeStore = (): Store<{settings: SettingsState}> => {
@@ -31,7 +32,7 @@ describe("settings store", function () {
 	});
 
 	afterEach(function () {
-		delete testSocket.emit;
+		testSocket.emit = stubEmit;
 		window.localStorage.clear();
 	});
 

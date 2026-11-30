@@ -2,7 +2,6 @@ import fs from "fs";
 import path from "path";
 import {expect} from "chai";
 import Database from "better-sqlite3";
-import util from "../util.js";
 import Msg from "../../server/models/msg.js";
 import {MessageType} from "../../shared/types/msg.js";
 import Config from "../../server/config.js";
@@ -28,9 +27,6 @@ function message(id: number, time: number, text: string) {
 }
 
 describe("SQLite message storage thread", function () {
-	this.timeout(util.isRunningOnCI() ? 25000 : 10000);
-	this.slow(1000);
-
 	const dbPath = path.join(Config.getHomePath(), "logs", "threadUser.sqlite3");
 	let store: ThreadedSqliteMessageStorage;
 
@@ -40,13 +36,13 @@ describe("SQLite message storage thread", function () {
 		}
 	}
 
-	before(async function () {
+	beforeAll(async function () {
 		removeDatabase();
 		store = new ThreadedSqliteMessageStorage("threadUser");
 		await store.enable();
 	});
 
-	after(async function () {
+	afterAll(async function () {
 		await store.close();
 		await stopStorageThread();
 		removeDatabase();

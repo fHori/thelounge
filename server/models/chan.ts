@@ -54,12 +54,19 @@ class Chan {
 	historyLoaded!: boolean;
 	pinned!: boolean;
 
-	userAway?: boolean;
+	isOnline?: boolean | null;
+	userAway!: string | null;
 	special?: SpecialChanType;
 	data?: unknown;
 	closed?: boolean;
 	num_users?: number;
 	groups?: UserGroup[];
+
+	// The messages in `messages` that carry an IRCv3 msgid, by that id: how
+	// replies find their parent, and how a message played back twice (by a
+	// bouncer, after a reconnect) is told apart. Kept in step with
+	// `messages` by the methods below, the only ones that change it.
+	private byMsgid = new Map<string, Msg>();
 
 	constructor(attr?: Partial<Chan>) {
 		_.defaults(this, attr, {
@@ -79,7 +86,12 @@ class Chan {
 			muted: false,
 			pinned: false,
 			historyLoaded: false,
+			userAway: null,
 		});
+
+		if (this.type === ChanType.QUERY) {
+			this.isOnline = this.isOnline ?? null;
+		}
 	}
 
 	destroy() {
@@ -140,6 +152,7 @@ class Chan {
 				0,
 				this.messages.length - Config.values.maxHistory
 			);
+			this.forgetMsgids(deleted);
 
 			// If maxHistory is 0, image would be dereferenced before client had a chance to retrieve it,
 			// so for now, just don't implement dereferencing for this edge case.
@@ -262,6 +275,8 @@ class Chan {
 			state: this.state,
 			pinned: this.pinned,
 
+			isOnline: this.isOnline,
+			userAway: this.userAway,
 			special: this.special,
 			data: this.data,
 			closed: this.closed,
@@ -280,7 +295,34 @@ class Chan {
 
 	writeUserLog(client: Client, msg: Msg) {
 		this.messages.push(msg);
+		this.rememberMsgids([msg]);
 		this.storeMessage(client, msg);
+	}
+
+	/** The message in memory with this IRCv3 msgid, if there is one */
+	findByMsgid(msgid: string): Msg | undefined {
+		return this.byMsgid.get(msgid);
+	}
+
+	clearMessages() {
+		this.messages = [];
+		this.byMsgid.clear();
+	}
+
+	private rememberMsgids(messages: Msg[]) {
+		for (const msg of messages) {
+			if (msg.msgid) {
+				this.byMsgid.set(msg.msgid, msg);
+			}
+		}
+	}
+
+	private forgetMsgids(messages: Msg[]) {
+		for (const msg of messages) {
+			if (msg.msgid && this.byMsgid.get(msg.msgid) === msg) {
+				this.byMsgid.delete(msg.msgid);
+			}
+		}
 	}
 
 	/**
@@ -392,6 +434,7 @@ class Chan {
 				const messages = stored.filter((m) => !inMemory.has(messageKey(m)) && !covered(m));
 
 				Helper.unshiftMany(this.messages, messages);
+				this.rememberMsgids(messages);
 
 				if (!this.firstUnread) {
 					this.firstUnread = this.messages[this.messages.length - 1].id;

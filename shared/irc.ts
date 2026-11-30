@@ -5,6 +5,11 @@ export function cleanIrcMessage(message: string) {
 	return message.replace(matchFormatting, "").trim();
 }
 
+// The start of a message a reply quotes, without formatting
+export function replyPreviewText(text: string | undefined) {
+	return text ? cleanIrcMessage(text).substring(0, 200) : text;
+}
+
 export const condensedTypes = new Set([
 	"away",
 	"back",

@@ -34,10 +34,16 @@ All three keep your settings, users, and message history. The only differences a
    sudo cp -a /path/to/thelounge /path/to/thelounge.backup
    ```
 
-   **The SQLite schema upgrade goes one way by default.** On first start, Horizon Lounge upgrades each user's message history to add a full-text search index and a faster history index. Official, LinuxServer, and `cmd430` builds cannot open an upgraded database directly — keep your backup so you can revert cleanly.
+   **The SQLite schema upgrade changes the database.** On first start, Horizon Lounge upgrades each user's message history to add a full-text search index and a faster history index. Official, LinuxServer, and `cmd430` builds cannot open an upgraded database directly — downgrade it first (below), or restore your backup.
 
    ::: info Downgrading back to an earlier schema
-   An in-progress pull request ([fHori/thelounge#11](https://github.com/fHori/thelounge/pull/11)) adds an automatic downgrade command to convert a Horizon Lounge SQLite database back to the pre-Horizon schema. Until that lands, use the backup you took before upgrading if you need to roll back.
+   `thelounge storage downgrade` converts the databases back for the build you came from: `stock` (The Lounge 4.5 and the official image), `stock-4.6`, or `tetra` (The Lounge 4.4, tetrahydroc and `cmd430`). Stop Horizon Lounge first, then run it in a one-off container:
+
+   ```bash
+   docker compose run --rm thelounge storage downgrade stock
+   ```
+
+   Message history is kept; what only Horizon Lounge stores (the search index, message ids) is dropped. Keep the backup anyway.
    :::
 
 3. **Note who owns the files.** You need these numbers if your old image ran with custom `PUID`/`PGID`:

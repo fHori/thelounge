@@ -19,13 +19,14 @@ describe("Static assets", function () {
 	let server: Server;
 	let base: string;
 
-	before(async function () {
+	beforeAll(async function () {
 		root = fs.mkdtempSync(path.join(os.tmpdir(), "thelounge-static-"));
 		fs.mkdirSync(path.join(root, "js"));
 		fs.writeFileSync(path.join(root, "js/bundle.js"), js);
 		fs.writeFileSync(path.join(root, "js/bundle.js.br"), zlib.brotliCompressSync(js));
 		fs.writeFileSync(path.join(root, "js/bundle.js.gz"), zlib.gzipSync(js));
-		fs.writeFileSync(path.join(root, "js/chunk.0123abcd.js"), js);
+		fs.mkdirSync(path.join(root, "assets"));
+		fs.writeFileSync(path.join(root, "assets/index-BE_FOim4.js"), js);
 		fs.writeFileSync(path.join(root, "plain.txt"), "plain");
 
 		const app = express()
@@ -40,9 +41,9 @@ describe("Static assets", function () {
 		base = `http://127.0.0.1:${port}/`;
 	});
 
-	after(function (done) {
+	afterAll(async function () {
 		fs.rmSync(root, {recursive: true, force: true});
-		server.close(done);
+		await new Promise((resolve) => server.close(resolve));
 	});
 
 	const get = (url: string, acceptEncoding: string) =>
@@ -79,7 +80,7 @@ describe("Static assets", function () {
 			"public, max-age=31536000, immutable"
 		);
 
-		const chunk = await get("js/chunk.0123abcd.js", "br");
+		const chunk = await get("assets/index-BE_FOim4.js", "br");
 		expect(chunk.headers.get("cache-control")).to.include("immutable");
 
 		const plain = await get("plain.txt", "br");

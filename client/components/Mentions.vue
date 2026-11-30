@@ -166,8 +166,14 @@ import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import {computed, watch, defineComponent, ref, onMounted, onUnmounted} from "vue";
 import {useStore} from "../js/store";
-import {ClientMention} from "../js/types";
 import {switchToChannel} from "../js/router";
+import type {SharedMention} from "../../shared/types/mention";
+import type {NetChan} from "../js/types";
+
+type MentionWithContext = SharedMention & {
+	localetime: string;
+	channel: NetChan | null;
+};
 
 dayjs.extend(relativeTime);
 
@@ -184,8 +190,8 @@ export default defineComponent({
 		// Newest first, with their channels. Copies: writing into the
 		// mentions in the store from here would run this again.
 		const resolvedMessages = computed(() => {
-			const channels = new Map<number, ClientMention["channel"]>();
-			const resolved: ClientMention[] = [];
+			const channels = new Map<number, MentionWithContext["channel"]>();
+			const resolved: MentionWithContext[] = [];
 
 			for (let i = store.state.mentions.length - 1; i >= 0; i--) {
 				const mention = store.state.mentions[i];
@@ -215,7 +221,7 @@ export default defineComponent({
 			return dayjs(time).fromNow();
 		};
 
-		const dismissMention = (message: ClientMention) => {
+		const dismissMention = (message: MentionWithContext) => {
 			store.state.mentions.splice(
 				store.state.mentions.findIndex((m) => m.msgId === message.msgId),
 				1
@@ -229,7 +235,7 @@ export default defineComponent({
 			socket.emit("mentions:dismiss_all");
 		};
 
-		const jumpToMention = (message: ClientMention) => {
+		const jumpToMention = (message: MentionWithContext) => {
 			if (!store.state.settings.searchEnabled || !message.channel) {
 				return;
 			}

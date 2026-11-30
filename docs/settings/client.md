@@ -4,52 +4,58 @@ User preferences are managed inside the web UI under **Settings** and take effec
 
 ## Sync across devices
 
-In private mode (`public: false`), **Settings → General → Synchronize settings with other clients** (`syncSettings`, enabled by default) stores your preferences on the server so other browsers pick them up automatically.
+In private mode (`public: false`), **Settings → General → Sync settings across devices** (`syncSettings`, enabled by default) stores your preferences on the server so other browsers pick them up automatically.
 
 - **Synced settings**: highlights, highlight exceptions, away message, `notifyAllMessages`, appearance, uploads, tracker overrides, and input options.
 - **Device-local settings**: browser notification permission (`desktopNotifications`) and notification sound (`notification`) always stay per-browser so you can mute a secondary device independently.
 
-## General
-
-| Setting                       | Default | Description                                                                                                                                   |
-| ----------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **File uploads**              | Local   | Strip EXIF/metadata via `<canvas>` (`uploadCanvas`), select an upload host, API URL/key, and TTL. See [File uploads](/settings/uploads).      |
-| **Rainbow hotkey (`Ctrl+R`)** | On      | Toggle rainbow text formatting with `Ctrl+R` (`enableRainbowHotkey`). `/rainbow` and `/rgb` always work.                                      |
-| **Reply button**              | On      | Show a reply action on messages (`enableReplyToMessage`) and optionally quote without IRC color/formatting codes (`replyToMessagePlainText`). |
-| **Automatic away message**    | Empty   | Away status sent automatically when no Horizon Lounge browser sessions are open (`awayMessage`).                                              |
-
 ## Appearance
 
-### Messages & formatting
+Settings open on this tab.
 
+### Theme & messages
+
+- **Theme** (`theme`): Switch between built-in and installed themes.
 - **Show MOTD** (`motd`): Display server Message of the Day blocks on connect.
-- **Timestamps** (`showSeconds`, `use12hClock`): Include seconds and switch between 24-hour and 12-hour clocks.
-- **Beautify bridged shoutbox messages** (`beautifyBridgedMessages`): Rewrite supported tracker shoutbox bot relays to display the original sender, formatted either in parentheses `(nick)` or as a normal nick (`bridgedMessageNicksStyle`).
-- **Don't show unread badges on muted channels** (`disableMutedUnread`): Suppress unread indicators on muted channels.
+- **Include seconds in timestamps** (`showSeconds`) and **Use 12-hour clock** (`use12hClock`).
+- **Hide unread badges on muted channels** (`disableMutedUnread`).
+- **Beautify bridged messages** (`beautifyBridgedMessages`): Rewrite supported tracker shoutbox bot relays to display the original sender, formatted either in parentheses `(nick)` or as a normal nick (**Bridged nickname style**, `bridgedMessageNicksStyle`).
+- **Auto-expand media** (`media`) and **Auto-expand websites** (`links`): Link previews, when server `prefetch` is enabled.
 - **Status messages** (`statusMessages`): Show joins/parts/quits/nicks individually (`shown`), grouped together (`condensed`), or hidden (`hidden`).
-- **Link previews** (`media`, `links`): Auto-expand media or website cards when server `prefetch` is enabled.
 
-### Layout & navigation
+### Layout
 
-- **Use enhanced user list** (`enhancedUserListEnabled`): Enable enhanced user list features when provided by an active theme module.
-- **Use enhanced context menu** (`enhancedContextMenuEnabled`): Enable extra user context menu actions such as **Tracker Profile** links.
-- **Show current nick in input box** (`showInputNick`): Display your active nick beside the compose field.
-- **Enable "Jump to" in sidebar** (`jumpToEnabled`): Show the quick-jump filter/search control in the sidebar.
-- **DM section controls** (`filterDmsEnabled`, `showAllDMs`): Enable the DM filter bar and choose whether all DM channels stay visible in the sidebar.
-- **Compact sidebar on Desktop** (`compactSidebar`): Tighten channel list spacing on desktop viewports.
+- **Enhanced user list** (`enhancedUserListEnabled`): Enhanced user list features provided by an active theme module.
+- **Enhanced context menu** (`enhancedContextMenuEnabled`): Extra user context menu actions such as **Tracker Profile** links.
+- **Show nick in input box** (`showInputNick`).
+- **Jump to** (`jumpToEnabled`): The quick-jump filter in the sidebar.
+- **Filter DMs** (`filterDmsEnabled`) and **Always show all DMs** (`showAllDMs`).
+- **Compact sidebar** (`compactSidebar`): Tighter channel list spacing on desktop.
 
 ### Visual aids & custom CSS
 
-- **Colored nicknames** (`coloredNicks`) and **Autocomplete** (`autocomplete` + `nickPostfix`, e.g. `", "`).
-- **Theme** (`theme`): Switch between built-in and installed themes.
-- **Custom stylesheet** (`userStyles`): Inject per-user CSS overrides live. If broken CSS ever locks you out of the UI, append `?nocss` to your Horizon Lounge URL to load without user styles.
+- **Colored nicknames** (`coloredNicks`).
+- **Online status indicators**: A dot for whether people are online or away, in query windows and the user list. **Only show away status the server keeps up to date** hides the user list dots on servers without IRCv3 `away-notify`, where they would go stale; it also makes big channels lighter.
+- **Autocomplete** (`autocomplete` + `nickPostfix`, e.g. `", "`).
+- **Custom stylesheet** (`userStyles`): Per-user CSS overrides, applied live. If broken CSS ever locks you out of the UI, append `?nocss` to your Horizon Lounge URL to load without user styles.
 
 ## Notifications
 
-- **Push Notifications**: Subscribe to Web Push notifications when served over HTTPS.
-- **Browser Notifications** (`desktopNotifications`) and **Notification sound** (`notification`).
-- **Notify on all messages** (`notifyAllMessages`): Trigger notifications for every message, not just highlights and DMs.
-- **Custom highlights** (`highlights`) & **Highlight exceptions** (`highlightExceptions`): Comma-separated match patterns and exclusion words.
+- **Push notifications**: Subscribe to Web Push notifications when served over HTTPS.
+- **Browser notifications** (`desktopNotifications`) and **Notification sound** (`notification`, off by default).
+- **Notify on all messages** (`notifyAllMessages`): Notify for every message, not just highlights and DMs.
+- **Highlights** (`highlights`) and highlight exceptions (`highlightExceptions`): Comma-separated match patterns and exclusion words.
+
+## General
+
+| Setting                     | Default      | Description                                                                                                                                |
+| --------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Native app**              |              | Install as a standalone app, or handle `irc://` links, where the browser supports it.                                                      |
+| **File uploads**            | Local        | **Strip image metadata** (`uploadCanvas`), upload host, API URL/key, and TTL. See [File uploads](/settings/uploads).                       |
+| **Rainbow hotkey**          | On           | Toggle rainbow text formatting with `Ctrl+R` (`enableRainbowHotkey`). `/rainbow` and `/rgb` always work.                                   |
+| **Reply to message button** | On           | A reply action on messages (`enableReplyToMessage`); **Plain text quote in reply** (`replyToMessagePlainText`) drops IRC formatting codes. |
+| **Typing indicators**       | Receive only | Show who is typing (`typing`), and with send & receive also tell others when you are, or off. Needs IRCv3 `+typing` on the network.        |
+| **Away message**            | Empty        | Away status sent automatically when no Horizon Lounge browser sessions are open (`awayMessage`).                                           |
 
 ## Trackers & Account
 

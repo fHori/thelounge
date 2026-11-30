@@ -51,7 +51,9 @@ self.addEventListener("fetch", function (event) {
 function isVersioned(path) {
 	return (
 		/[?&]v=/.test(path) ||
-		/^(?:js\/chunk\.[0-9a-f]{8,}\.js|css\/chunk\.[0-9a-f]{8,}\.css)$/.test(path)
+		/^(?:assets\/[^/]+-[\w-]{8,}\.[a-z0-9]+|js\/loading-error-handlers-[0-9a-f]{8}\.js)$/.test(
+			path
+		)
 	);
 }
 

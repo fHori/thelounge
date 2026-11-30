@@ -71,12 +71,12 @@ describe("draft/read-marker", function () {
 	let wasPublic: boolean;
 
 	// Messages are only kept in memory outside of public mode
-	before(function () {
+	beforeAll(function () {
 		wasPublic = Config.values.public;
 		Config.values.public = false;
 	});
 
-	after(function () {
+	afterAll(function () {
 		Config.values.public = wasPublic;
 	});
 

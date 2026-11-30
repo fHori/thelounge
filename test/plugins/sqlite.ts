@@ -1,17 +1,18 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import {expect} from "chai";
-import util from "../util.js";
+import {expect} from "vitest";
 import Msg, {type Message} from "../../server/models/msg.js";
 import {MessageType} from "../../shared/types/msg.js";
 import Config from "../../server/config.js";
 import MessageStorage, {
+	applyMigrationStep,
 	currentSchemaVersion,
 	deletionQuery,
 	migrations,
 	necessaryMigrations,
 	rollbacks,
+	namedSchemaVersions,
 	searchPageSize,
 	sortNewestFirst,
 	trigramQuery,
@@ -75,7 +76,7 @@ describe("SQLite migrations", function () {
 		}
 	}
 
-	before(async function () {
+	beforeAll(async function () {
 		db = new Database(":memory:");
 
 		for (const stmt of orig_schema) {
@@ -94,7 +95,7 @@ describe("SQLite migrations", function () {
 		}
 	});
 
-	after(function () {
+	afterAll(function () {
 		db.close();
 	});
 
@@ -111,10 +112,22 @@ describe("SQLite migrations", function () {
 		await serialize_run("BEGIN EXCLUSIVE TRANSACTION");
 
 		for (const stmt of to_execute.map((m) => m.stmts).flat()) {
-			await serialize_run(stmt);
+			applyMigrationStep(db, stmt);
 		}
 
 		await serialize_run("COMMIT TRANSACTION");
+	});
+
+	it("migrated database serves history from the index", function () {
+		const plan = db
+			.prepare(
+				"EXPLAIN QUERY PLAN SELECT id, msg, type, time, msgid FROM messages WHERE network = ? AND channel = ? ORDER BY time DESC, id DESC LIMIT ?"
+			)
+			.all("8f650427-79a2-4950-b8af-94088b61b37c", "##linux", 100) as {detail: string}[];
+
+		const details = plan.map((row) => row.detail).join("\n");
+		expect(details).to.include("USING INDEX network_channel_time");
+		expect(details).to.not.include("TEMP B-TREE");
 	});
 
 	it("has working down-migrations", async function () {
@@ -298,6 +311,198 @@ describe("SQLite unit tests", function () {
 	});
 });
 
+describe("SQLite downgrades", function () {
+	let store: MessageStorage;
+
+	// Every table and index, without the ones SQLite manages itself
+	const schemaObjects = () =>
+		(
+			store.database
+				.prepare(
+					"SELECT type || ' ' || name AS o FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name"
+				)
+				.pluck()
+				.all() as string[]
+		).sort();
+
+	beforeEach(async function () {
+		store = new MessageStorage("testUser");
+		await store._enable(":memory:");
+		store.initDone.resolve();
+	});
+
+	afterEach(async function () {
+		await store.close();
+	});
+
+	it("should store rollback steps in order", function () {
+		const steps = store.database
+			.prepare(
+				"SELECT step FROM rollback_steps JOIN migrations ON migrations.id = rollback_steps.migration_id WHERE version = ? ORDER BY rollback_steps.id"
+			)
+			.pluck()
+			.all(currentSchemaVersion);
+
+		expect(steps).to.deep.equal(
+			rollbacks.find((r) => r.version === currentSchemaVersion)!.stmts.map((_, i) => i)
+		);
+	});
+
+	// What each build creates for a new database, besides the four tables
+	const plainColumns = ["id", "network", "channel", "time", "type", "msg"];
+	const targets = [
+		{
+			name: "stock",
+			version: namedSchemaVersions.stock,
+			indexes: ["msg_type_idx", "network_channel_time", "time"],
+			columns: plainColumns,
+		},
+		{
+			name: "stock-4.6",
+			version: namedSchemaVersions["stock-4.6"],
+			indexes: ["msg_type_idx", "msgid_idx", "network_channel_time", "time"],
+			columns: [...plainColumns, "msgid"],
+		},
+		{
+			name: "tetra",
+			version: namedSchemaVersions.tetra,
+			indexes: ["msg_type_idx", "network_channel", "time"],
+			columns: plainColumns,
+		},
+	];
+
+	const expectSchemaOf = async (target: (typeof targets)[number]) => {
+		expect(schemaObjects()).to.deep.equal(
+			[
+				...target.indexes.map((i) => `index ${i}`),
+				"table messages",
+				"table migrations",
+				"table options",
+				"table rollback_steps",
+			].sort()
+		);
+		expect(
+			(store.database.prepare("PRAGMA table_info(messages)").all() as {name: string}[]).map(
+				(c) => c.name
+			)
+		).to.deep.equal(target.columns);
+
+		// The version an older build checks before it opens the database
+		expect(await store.current_version()).to.equal(target.version);
+
+		// Nothing left over that a later upgrade could trip over
+		expect(
+			store.database.prepare("SELECT max(version) FROM migrations").pluck().get()
+		).to.equal(target.version);
+		expect(
+			store.database
+				.prepare(
+					"SELECT count(*) FROM rollback_steps WHERE migration_id NOT IN (SELECT id FROM migrations)"
+				)
+				.pluck()
+				.get()
+		).to.equal(0);
+	};
+
+	for (const target of targets) {
+		it(`should leave exactly the ${target.name} schema behind`, async function () {
+			expect(await store.downgrade_to(target.version)).to.equal(target.version);
+			await expectSchemaOf(target);
+		});
+
+		it(`should downgrade a database upgraded before stock 4.5's migration to ${target.name}`, async function () {
+			// What this fork stored before it took over 1780272000000: no row
+			// for it, and the old rollback of its own index migration
+			const own = store.database
+				.prepare("SELECT id FROM migrations WHERE version = 1794816000000")
+				.pluck()
+				.get();
+			store.database.exec(
+				"DELETE FROM rollback_steps WHERE migration_id IN (SELECT id FROM migrations WHERE version = 1780272000000)"
+			);
+			store.database.exec("DELETE FROM migrations WHERE version = 1780272000000");
+			store.database
+				.prepare(
+					"INSERT INTO rollback_steps (migration_id, step, statement) VALUES (?, 0, 'CREATE INDEX network_channel ON messages (network, channel)'), (?, 1, 'DROP INDEX network_channel_time')"
+				)
+				.run(own, own);
+
+			await store.downgrade_to(target.version);
+			await expectSchemaOf(target);
+		});
+	}
+
+	it("should migrate forward again after a downgrade", async function () {
+		const upToDate = schemaObjects();
+
+		for (const target of targets) {
+			await store.downgrade_to(target.version);
+			await store.run_migrations();
+
+			expect(await store.current_version()).to.equal(currentSchemaVersion);
+			expect(schemaObjects()).to.deep.equal(upToDate);
+		}
+	});
+
+	it("should stop a background index build and keep search working", async function () {
+		await store.index(
+			{uuid: "net"} as Network,
+			{name: "#chan"} as Channel,
+			new Msg({type: MessageType.MESSAGE, time: new Date(1700000000000), text: "kept line"})
+		);
+
+		// Leave the index to be built in the background, then go back down,
+		// with that message still waiting in the write batch. Stock 4.6 keeps
+		// the msgid column, which search on an open store reads.
+		const target = namedSchemaVersions["stock-4.6"];
+		await store.downgrade_to(target);
+		await store.run_migrations();
+		expect(store.searchIndexReady).to.equal(false);
+		await store.downgrade_to(target);
+
+		expect(store.searchIndexReady).to.equal(false);
+		const found = await store.search({
+			searchTerm: "kept",
+			networkUuid: "net",
+			channelName: "#chan",
+			offset: 0,
+		});
+		expect(found.results.map((m) => m.text)).to.deep.equal(["kept line"]);
+
+		// Nothing left scheduled to run into the dropped tables
+		await new Promise((r) => setTimeout(r, 50));
+		await expectSchemaOf(targets[1]);
+	});
+
+	it("should go from stock 4.6 down to stock 4.5, then tetra", async function () {
+		await store.downgrade_to(namedSchemaVersions["stock-4.6"]);
+		await expectSchemaOf(targets[1]);
+		await store.downgrade_to(namedSchemaVersions.stock);
+		await expectSchemaOf(targets[0]);
+		await store.downgrade_to(namedSchemaVersions.tetra);
+		await expectSchemaOf(targets[2]);
+	});
+
+	it("should refuse versions it can't downgrade to", async function () {
+		const attempt = async (version: number) => {
+			try {
+				await store.downgrade_to(version);
+			} catch (e) {
+				return (e as Error).message;
+			}
+
+			return null;
+		};
+
+		expect(await attempt(0)).to.match(/not a valid version/);
+		expect(await attempt(1234)).to.match(/not a valid version/);
+
+		await store.downgrade_to(namedSchemaVersions.tetra);
+		expect(await attempt(currentSchemaVersion)).to.match(/already older/);
+		expect(await store.current_version()).to.equal(namedSchemaVersions.tetra);
+	});
+});
+
 // Fresh databases as other builds create them, to check that this one takes
 // them over. DO NOT CHANGE: they have to match what those builds wrote.
 const baseTables = [
@@ -307,7 +512,26 @@ const baseTables = [
 	"CREATE TABLE rollback_steps (id INTEGER PRIMARY KEY AUTOINCREMENT, migration_id INTEGER NOT NULL REFERENCES migrations ON DELETE CASCADE, step INTEGER NOT NULL, statement TEXT NOT NULL)",
 ];
 
-const otherBuilds = [
+// The messages table as stock The Lounge 4.6 creates it
+const stock46Messages =
+	"CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, network TEXT, channel TEXT, time INTEGER, type TEXT, msg TEXT, msgid TEXT)";
+
+// What stock The Lounge 4.6 stores to roll its msgid migration back
+const stock46MsgidRollback = {
+	version: 1784073600000,
+	stmts: ["DROP INDEX msgid_idx", "ALTER TABLE messages DROP COLUMN msgid"],
+};
+
+type OtherBuild = {
+	name: string;
+	version: number;
+	tables?: string[];
+	indexes: string[];
+	// What it recorded for the migrations after stock 4.5's
+	extraRollbacks?: {version: number; stmts: string[]}[];
+};
+
+const otherBuilds: OtherBuild[] = [
 	{
 		name: "stock The Lounge 4.4 / tetrahydroc",
 		version: 1703322560448,
@@ -326,7 +550,73 @@ const otherBuilds = [
 			"CREATE INDEX network_channel_time ON messages (network, channel, time)",
 		],
 	},
+	{
+		name: "stock The Lounge 4.6",
+		version: 1784073600000,
+		tables: [baseTables[0], stock46Messages, baseTables[2], baseTables[3]],
+		indexes: [
+			"CREATE INDEX time ON messages (time)",
+			"CREATE INDEX msg_type_idx on messages (type)",
+			"CREATE INDEX network_channel_time ON messages (network, channel, time)",
+			"CREATE INDEX msgid_idx ON messages (msgid)",
+		],
+		extraRollbacks: [stock46MsgidRollback],
+	},
 ];
+
+// Writes a database the way `build` left it, with 20 messages in net/#chan
+function createOtherBuildDb(file: string, build: OtherBuild) {
+	const db = new Database(file);
+
+	for (const stmt of [...(build.tables ?? baseTables), ...build.indexes]) {
+		db.exec(stmt);
+	}
+
+	db.prepare("INSERT INTO options (name, value) VALUES ('schema_version', ?)").run(
+		build.version.toString()
+	);
+
+	// The rollbacks it stored for each migration it ran. Up to stock 4.5
+	// they're the same everywhere; what each build stored after that is
+	// listed with it.
+	const stored = [
+		...rollbacks.filter((r) => r.version <= Math.min(build.version, 1780272000000)),
+		...(build.extraRollbacks ?? []),
+	];
+
+	for (const rollback of stored) {
+		const migration = db
+			.prepare("INSERT INTO migrations (version) VALUES (?) RETURNING id")
+			.get(rollback.version) as {id: number};
+
+		for (const [step, stmt] of rollback.stmts.entries()) {
+			db.prepare(
+				"INSERT INTO rollback_steps (migration_id, step, statement) VALUES (?, ?, ?)"
+			).run(migration.id, step, stmt);
+		}
+	}
+
+	const hasMsgid = (db.prepare("PRAGMA table_info(messages)").all() as {name: string}[]).some(
+		(c) => c.name === "msgid"
+	);
+
+	for (let i = 0; i < 20; i++) {
+		const time = 1700000000000 + i;
+		const msg = JSON.stringify({text: `old message ${i}`});
+
+		if (hasMsgid) {
+			db.prepare(
+				"INSERT INTO messages (network, channel, time, type, msg, msgid) VALUES ('net', '#chan', ?, 'message', ?, ?)"
+			).run(time, msg, `old-msgid-${i}`);
+		} else {
+			db.prepare(
+				"INSERT INTO messages (network, channel, time, type, msg) VALUES ('net', '#chan', ?, 'message', ?)"
+			).run(time, msg);
+		}
+	}
+
+	db.close();
+}
 
 describe("SQLite databases from other builds", function () {
 	let dir: string;
@@ -342,29 +632,7 @@ describe("SQLite databases from other builds", function () {
 	for (const build of otherBuilds) {
 		it(`should take over a database from ${build.name}`, async function () {
 			const file = path.join(dir, "user.sqlite3");
-			const db = new Database(file);
-
-			for (const stmt of [...baseTables, ...build.indexes]) {
-				db.exec(stmt);
-			}
-
-			db.prepare("INSERT INTO options (name, value) VALUES ('schema_version', ?)").run(
-				build.version.toString()
-			);
-
-			for (const m of migrations.filter((x) => x.version <= build.version)) {
-				db.prepare("INSERT INTO migrations (version) VALUES (?)").run(m.version);
-			}
-
-			const insert = db.prepare(
-				"INSERT INTO messages (network, channel, time, type, msg) VALUES ('net', '#chan', ?, 'message', ?)"
-			);
-
-			for (let i = 0; i < 20; i++) {
-				insert.run(1700000000000 + i, JSON.stringify({text: `old message ${i}`}));
-			}
-
-			db.close();
+			createOtherBuildDb(file, build);
 
 			const store = new MessageStorage("otherBuild");
 
@@ -380,7 +648,12 @@ describe("SQLite databases from other builds", function () {
 						)
 						.pluck()
 						.all()
-				).to.deep.equal(["msg_type_time_idx", "network_channel_time", "time"]);
+				).to.deep.equal([
+					"msg_type_time_idx",
+					"msgid_unique",
+					"network_channel_time",
+					"time",
+				]);
 
 				// The existing history is searchable through the new index
 				const found = await store.search({
@@ -397,8 +670,280 @@ describe("SQLite databases from other builds", function () {
 	}
 });
 
+// This fork's last schema before the msgid column. DO NOT CHANGE, it has to
+// match what that build wrote.
+const forkBeforeMsgid: OtherBuild = {
+	name: "this fork before msgid",
+	version: 1794820000000,
+	indexes: [
+		...otherBuilds[1].indexes,
+		"CREATE VIRTUAL TABLE messages_fts USING fts5(text, tokenize='trigram', detail=none, content='', contentless_delete=1)",
+		"CREATE TRIGGER messages_fts_delete AFTER DELETE ON messages WHEN old.type = 'message' BEGIN DELETE FROM messages_fts WHERE rowid = old.id; END",
+	],
+	extraRollbacks: [
+		{version: 1794816000000, stmts: []},
+		rollbacks.find((r) => r.version === 1794820000000)!,
+	],
+};
+
+describe("SQLite msgid column", function () {
+	let dir: string;
+	let file: string;
+	const stores: MessageStorage[] = [];
+	const net = testNet("net");
+	const chan = testChan("#chan");
+
+	beforeEach(function () {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), "thelounge-msgid-"));
+		file = path.join(dir, "user.sqlite3");
+	});
+
+	afterEach(async function () {
+		for (const store of stores.splice(0)) {
+			await store.close();
+		}
+
+		fs.rmSync(dir, {recursive: true, force: true});
+	});
+
+	const open = async () => {
+		const store = new MessageStorage("msgid");
+		stores.push(store);
+		await store._enable(file);
+		store.initDone.resolve();
+		return store;
+	};
+
+	const columns = (store: MessageStorage) =>
+		(store.database.prepare("PRAGMA table_info(messages)").all() as {name: string}[]).map(
+			(c) => c.name
+		);
+
+	// msgid_unique is this build's, msgid_idx stock 4.6's
+	const hasIndex = (store: MessageStorage, name = "msgid_unique") =>
+		store.database
+			.prepare("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = ?")
+			.pluck()
+			.get(name) === 1;
+
+	const hasAnyIndex = (store: MessageStorage) => hasIndex(store) || hasIndex(store, "msgid_idx");
+
+	// Stores a message with a msgid and reads it back
+	async function roundTrip(store: MessageStorage) {
+		const msg = new Msg({time: new Date(1800000000000), text: "with an id"});
+		msg.msgid = "new-msgid";
+		await store.index(net, chan, msg);
+
+		const messages = await store.getMessages(net, chan, () => undefined);
+		const last = messages[messages.length - 1];
+		expect(last.text).to.equal("with an id");
+		expect(last.msgid).to.equal("new-msgid");
+
+		// Kept in its column, not in the message JSON
+		const row = store.database
+			.prepare("SELECT msg, msgid FROM messages WHERE msgid = 'new-msgid'")
+			.get() as {msg: string; msgid: string};
+		expect(JSON.parse(row.msg)).to.not.have.property("msgid");
+
+		const found = await store.search({
+			searchTerm: "with an id",
+			networkUuid: net.uuid,
+			channelName: chan.name,
+			offset: 0,
+		});
+		expect(found.results.map((m) => m.msgid)).to.deep.equal(["new-msgid"]);
+	}
+
+	it("should create new databases with the column", async function () {
+		const store = await open();
+
+		expect(columns(store)).to.include("msgid");
+		expect(hasIndex(store)).to.equal(true);
+		await roundTrip(store);
+	});
+
+	it("should add the column to a database this fork upgraded before it", async function () {
+		createOtherBuildDb(file, forkBeforeMsgid);
+		const store = await open();
+
+		expect(await store.current_version()).to.equal(currentSchemaVersion);
+		expect(columns(store)).to.include("msgid");
+		expect(hasIndex(store)).to.equal(true);
+
+		// The existing history is still there, without ids
+		const old = await store.getMessages(net, chan, () => undefined);
+		expect(old).to.have.lengthOf(20);
+		expect(old[0].text).to.equal("old message 0");
+		expect(old[0].msgid).to.equal(undefined);
+
+		await roundTrip(store);
+	});
+
+	it("should take over a stock 4.6 database that already has it", async function () {
+		createOtherBuildDb(file, otherBuilds[2]);
+		const store = await open();
+
+		expect(await store.current_version()).to.equal(currentSchemaVersion);
+		expect(columns(store).filter((c) => c === "msgid")).to.have.lengthOf(1);
+		expect(hasIndex(store)).to.equal(true);
+
+		// Its ids are kept
+		const old = await store.getMessages(net, chan, () => undefined);
+		expect(old.map((m) => m.msgid)).to.deep.equal(
+			Array.from({length: 20}, (_, i) => `old-msgid-${i}`)
+		);
+
+		// Stock's own record of the migration is kept
+		expect(
+			store.database
+				.prepare("SELECT count(*) FROM migrations WHERE version = 1784073600000")
+				.pluck()
+				.get()
+		).to.equal(1);
+
+		await roundTrip(store);
+
+		// Rolling back to stock 4.6 keeps the column, which it needs. The
+		// search index goes, so let its background build finish first.
+		await store.finishSearchIndex();
+		await store.downgrade_to(1784073600000);
+		expect(columns(store)).to.include("msgid");
+		expect(hasIndex(store, "msgid_idx")).to.equal(true);
+		expect(hasIndex(store)).to.equal(false);
+		expect(
+			store.database
+				.prepare("SELECT count(*) FROM sqlite_master WHERE name = 'messages_fts'")
+				.pluck()
+				.get()
+		).to.equal(0);
+
+		// Going further back, past it, drops the column once, without failing
+		await store.downgrade_to(1780272000000);
+		expect(columns(store)).to.not.include("msgid");
+		expect(hasAnyIndex(store)).to.equal(false);
+	});
+
+	it("should keep the column when a stock 4.5 database is rolled back to stock 4.6", async function () {
+		createOtherBuildDb(file, otherBuilds[1]);
+		const store = await open();
+
+		expect(columns(store)).to.include("msgid");
+		await store.finishSearchIndex();
+
+		await store.downgrade_to(1784073600000);
+		expect(columns(store)).to.include("msgid");
+		expect(hasIndex(store, "msgid_idx")).to.equal(true);
+		expect(hasIndex(store)).to.equal(false);
+		expect(await store.getMessages(net, chan, () => undefined)).to.have.lengthOf(20);
+
+		await store.downgrade_to(1780272000000);
+		expect(columns(store)).to.not.include("msgid");
+		expect(hasAnyIndex(store)).to.equal(false);
+	});
+
+	it("should remove the column when rolled back, and add it again", async function () {
+		const store = await open();
+		await roundTrip(store);
+
+		const previous = migrations[migrations.length - 2].version;
+		await store.downgrade_to(previous);
+
+		expect(columns(store)).to.not.include("msgid");
+		expect(hasAnyIndex(store)).to.equal(false);
+		// The migrations before it are untouched
+		expect(
+			store.database
+				.prepare("SELECT count(*) FROM sqlite_master WHERE name = 'messages_fts'")
+				.pluck()
+				.get()
+		).to.equal(1);
+
+		store.database
+			.prepare("UPDATE options SET value = ? WHERE name = 'schema_version'")
+			.run(previous.toString());
+		await store.run_migrations();
+
+		expect(await store.current_version()).to.equal(currentSchemaVersion);
+		expect(columns(store)).to.include("msgid");
+		expect(hasIndex(store)).to.equal(true);
+	});
+
+	const withId = (msgid: string, text: string, time = 1800000000000) => {
+		const msg = new Msg({time: new Date(time), text});
+		msg.msgid = msgid;
+		return msg;
+	};
+
+	it("should store a message once per channel, however often it comes", async function () {
+		const store = await open();
+		const other = testChan("#other");
+
+		// Played back by a bouncer: same id, same channel
+		await store.index(net, chan, withId("dup", "played back twice"));
+		await store.index(net, chan, withId("dup", "played back twice"));
+		// The same id in another channel is another message
+		await store.index(net, other, withId("dup", "played back twice"));
+		// As are messages without an id
+		await store.index(net, chan, new Msg({time: new Date(1800000000001), text: "no id"}));
+		await store.index(net, chan, new Msg({time: new Date(1800000000001), text: "no id"}));
+
+		expect(await store.getMessages(net, chan, () => undefined)).to.have.lengthOf(3);
+		expect(await store.getMessages(net, other, () => undefined)).to.have.lengthOf(1);
+
+		// The search index holds the stored rows only
+		await store.finishSearchIndex();
+
+		for (const channelName of [chan.name, other.name]) {
+			const found = await store.search({
+				searchTerm: "played back",
+				networkUuid: net.uuid,
+				channelName,
+				offset: 0,
+			});
+			expect(found.results).to.have.lengthOf(1);
+		}
+	});
+
+	it("should look a stored message up by its msgid", async function () {
+		const store = await open();
+
+		await store.index(net, chan, withId("parent", "the question"));
+		await store.index(net, chan, withId("reply", "the answer", 1800000000005));
+
+		const parent = await store.getMessageByMsgid(net.uuid, "#CHAN", "parent");
+		expect(parent?.text).to.equal("the question");
+		expect(parent?.msgid).to.equal("parent");
+
+		expect(await store.getMessageByMsgid(net.uuid, "#chan", "missing")).to.equal(null);
+		expect(await store.getMessageByMsgid(net.uuid, "#other", "parent")).to.equal(null);
+
+		// A cleared history hides it
+		await store.deleteChannel(net, chan);
+		expect(await store.getMessageByMsgid(net.uuid, "#chan", "parent")).to.equal(null);
+	});
+
+	it("should keep one of each message stock 4.6 stored twice", async function () {
+		createOtherBuildDb(file, otherBuilds[2]);
+
+		const db = new Database(file);
+		db.prepare(
+			"INSERT INTO messages (network, channel, time, type, msg, msgid) VALUES ('net', '#chan', 1700000000003, 'message', ?, 'old-msgid-3')"
+		).run(JSON.stringify({text: "old message 3"}));
+		db.close();
+
+		const store = await open();
+
+		expect(hasIndex(store)).to.equal(true);
+		expect(hasIndex(store, "msgid_idx")).to.equal(false);
+
+		const old = await store.getMessages(net, chan, () => undefined);
+		expect(old.map((m) => m.msgid)).to.deep.equal(
+			Array.from({length: 20}, (_, i) => `old-msgid-${i}`)
+		);
+	});
+});
+
 describe("SQLite background search index", function () {
-	this.timeout(20000);
 	let dir: string;
 	let file: string;
 	const stores: MessageStorage[] = [];
@@ -645,7 +1190,6 @@ describe("SQLite background search index", function () {
 });
 
 describe("SQLite clearing history", function () {
-	this.timeout(20000);
 	let dir: string;
 	let file: string;
 	const stores: MessageStorage[] = [];
@@ -854,10 +1398,6 @@ describe("SQLite clearing history", function () {
 });
 
 describe("SQLite Message Storage", function () {
-	// Increase timeout due to unpredictable I/O on CI services
-	this.timeout(util.isRunningOnCI() ? 25000 : 5000);
-	this.slow(300);
-
 	const expectedPath = path.join(Config.getHomePath(), "logs", "testUser.sqlite3");
 	let store: MessageStorage;
 
@@ -870,22 +1410,20 @@ describe("SQLite Message Storage", function () {
 		}
 	}
 
-	before(function (done) {
+	beforeAll(function () {
 		store = new MessageStorage("testUser");
 
 		// Delete database file from previous test run
 		if (fs.existsSync(expectedPath)) {
-			fs.unlink(expectedPath, done);
-		} else {
-			done();
+			fs.unlinkSync(expectedPath);
 		}
 	});
 
-	after(function (done) {
-		// After tests run, remove the logs folder
-		// so we return to the clean state
-		fs.unlinkSync(expectedPath);
-		fs.rmdir(path.join(Config.getHomePath(), "logs"), done);
+	afterAll(function () {
+		// After tests run, remove the logs folder so we return to the clean
+		// state. All of it: SQLite can leave its -wal and -shm files behind,
+		// and rmdir failing on those made CI flaky.
+		fs.rmSync(path.join(Config.getHomePath(), "logs"), {recursive: true, force: true});
 	});
 
 	it("should create database file", async function () {
@@ -1378,14 +1916,12 @@ describe("SQLite Message Storage", function () {
 	});
 
 	it("should index existing messages when migrating", async function () {
-		// Take the index away the way an older build rolling back would
-		// The one before the migration that added the index
-		const fts = migrations.findIndex((m) => m.version === 1794820000000);
-		const previous = migrations[fts - 1].version;
+		// Take the index away the way an older build rolling back would. That
+		// also takes away the migrations after it, which run again below.
+		const ftsAt = migrations.findIndex((m) => m.version === 1794820000000);
+		const previous = migrations[ftsAt - 1].version;
 		await store.downgrade_to(previous);
-		store.database
-			.prepare("UPDATE options SET value = ? WHERE name = 'schema_version'")
-			.run(previous.toString());
+		expect(await store.current_version()).to.equal(previous);
 
 		expect(
 			store.database
@@ -1404,6 +1940,7 @@ describe("SQLite Message Storage", function () {
 		expect(store.searchIndexReady).to.equal(true);
 		expect(indexHits("brown fox")).to.equal(1);
 		expect(await findEveryWay("brown fox")).to.deep.equal(["The quick brown fox"]);
+		expect(await store.current_version()).to.equal(currentSchemaVersion);
 	});
 
 	it("should be able to downgrade", async function () {

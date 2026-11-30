@@ -5,7 +5,7 @@ import fs from "fs";
 import path from "path";
 import {Server as ioServer, Socket as ioSocket} from "socket.io";
 import dns from "dns";
-import colors from "chalk";
+import colors from "./colors.js";
 import net from "net";
 
 import log from "./log.js";
@@ -14,11 +14,13 @@ import ClientManager from "./clientManager.js";
 import {stopStorageThread} from "./plugins/messageStorage/sqliteThread.js";
 import Uploader from "./plugins/uploader.js";
 import Helper from "./helper.js";
-import Config, {ConfigType} from "./config.js";
+import Config from "./config.js";
 import Identification from "./identification.js";
 import changelog from "./plugins/changelog.js";
 import inputs from "./plugins/inputs/index.js";
 import Auth from "./plugins/auth.js";
+import {VALID_TYPING_STATUSES} from "../shared/types/typing.js";
+import {injectServerConfig} from "./plugins/html-config.js";
 
 import themes from "./plugins/packages/themes.js";
 themes.loadLocalThemes();
@@ -37,7 +39,7 @@ import {ChanType} from "../shared/types/chan.js";
 import type {SearchResultsChunk} from "../shared/types/storage.js";
 import {isSearchCursor} from "./searchCursor.js";
 import {LoginThrottle, ipKey, userKey} from "./login-throttle.js";
-import {getCacheBust, precompressed, setStaticHeaders} from "./staticAssets.js";
+import {precompressed, setStaticHeaders} from "./staticAssets.js";
 import {setBrowserVisible} from "./plugins/readMarker.js";
 import {
 	LockedSharedConfiguration,
@@ -52,13 +54,8 @@ type ServerOptions = {
 	dev: boolean;
 };
 
-type ServerConfiguration = ConfigType & {
-	stylesheets: string[];
-};
-
-type IndexTemplateConfiguration = ServerConfiguration & {
-	cacheBust: string;
-};
+// Cached built HTML (production only — read once at startup)
+let cachedHtml: string | null = null;
 
 type Socket = ioSocket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 export type Server = ioServer<
@@ -78,6 +75,7 @@ export type ServerInstance = {
 const serverHash = Math.floor(Date.now() * Math.random());
 
 let manager: ClientManager | null = null;
+let isDev = false;
 let loginThrottle: LoginThrottle | null = null;
 
 export default async function (
@@ -99,8 +97,10 @@ export default async function (
 
 	const app = express();
 
+	isDev = options.dev;
+
 	if (options.dev) {
-		(await import("./plugins/dev-server.js")).default(app);
+		await (await import("./plugins/dev-server.js")).default(app);
 	}
 
 	app.set("env", "production")
@@ -109,8 +109,6 @@ export default async function (
 		.use(addSecurityHeaders)
 		.get("/", indexRequest)
 		.get("/service-worker.js", forceNoCacheRequest)
-		.get("/js/bundle.js.map", forceNoCacheRequest)
-		.get("/css/style.css.map", forceNoCacheRequest)
 		// The dev server serves its own in-memory build, never what is on disk
 		.use(options.dev ? noop : precompressed(publicRoot))
 		.use(
@@ -300,7 +298,7 @@ export default async function (
 					}
 
 					identd = identHandler;
-					manager.init(identHandler, sockets!);
+					void manager.init(identHandler, sockets!);
 				});
 
 				// Handle ctrl+c and kill gracefully
@@ -451,7 +449,7 @@ function addSecurityHeaders(_req: Request, res: Response, next: NextFunction) {
 		"form-action 'self'", // 'self' to fix saving passwords in Firefox, even though login is handled in javascript
 		"connect-src 'self' ws: wss:", // allow self for polling; websockets
 		"style-src 'self' https: 'unsafe-inline'", // allow inline due to use in irc hex colors
-		"script-src 'self'", // javascript
+		isDev ? "script-src 'self' 'unsafe-eval'" : "script-src 'self'", // javascript
 		"worker-src 'self'", // service worker
 		"manifest-src 'self'", // manifest.json
 		"font-src 'self' https:", // allow loading fonts from secure sites (e.g. google fonts)
@@ -485,25 +483,28 @@ function noop(_req: Request, _res: Response, next: NextFunction) {
 	return next();
 }
 
+function getBaseHtml(): string {
+	if (cachedHtml) {
+		return cachedHtml;
+	}
+
+	cachedHtml = fs.readFileSync(Utils.getFileFromRelativeToRoot("public", "index.html"), "utf-8");
+
+	return cachedHtml;
+}
+
 function indexRequest(_req: Request, res: Response) {
-	res.setHeader("Content-Type", "text/html");
-	// Names the current ?v= assets, so it is always revalidated
-	res.setHeader("Cache-Control", "no-cache");
-
-	fs.readFile(Utils.getFileFromRelativeToRoot("client/index.html.tpl"), "utf-8", (err, file) => {
-		if (err) {
-			log.error(`failed to server index request: ${err.name}, ${err.message}`);
-			res.sendStatus(500);
-			return;
-		}
-
-		const config: IndexTemplateConfiguration = {
-			...getServerConfiguration(),
-			...{cacheBust: getCacheBust()},
-		};
-
-		res.send(_.template(file)(config));
-	});
+	try {
+		const html = injectServerConfig(getBaseHtml());
+		res.setHeader("Content-Type", "text/html");
+		// Names the current hashed assets, so it is always revalidated
+		res.setHeader("Cache-Control", "no-cache");
+		res.send(html);
+	} catch (e) {
+		const err = e as Error;
+		log.error(`failed to serve index request: ${err.name}, ${err.message}`);
+		res.sendStatus(500);
+	}
 }
 
 function initializeClient(
@@ -554,6 +555,38 @@ function initializeClient(
 		}
 	});
 
+	socket.on("typing", (data) => {
+		if (!_.isPlainObject(data)) {
+			return;
+		}
+
+		const status = data.status;
+
+		if (!VALID_TYPING_STATUSES.has(status)) {
+			return;
+		}
+
+		const target = client.find(data.target);
+
+		if (!target) {
+			return;
+		}
+
+		const {network, chan} = target;
+
+		if (chan.type !== ChanType.CHANNEL && chan.type !== ChanType.QUERY) {
+			return;
+		}
+
+		const irc = network.irc;
+
+		if (!irc?.network?.supportsTag("typing")) {
+			return;
+		}
+
+		irc.tagmsg(chan.name, {"+typing": status});
+	});
+
 	socket.on("more", async (data) => {
 		if (_.isPlainObject(data) && typeof data.target === "number") {
 			if (!Number.isFinite(data.lastId)) {
@@ -594,6 +627,16 @@ function initializeClient(
 					hasMoreAfter: false,
 				}
 			);
+		}
+	});
+
+	socket.on("msg:parent", async (data) => {
+		if (_.isPlainObject(data) && typeof data.msgid === "string") {
+			socket.emit("msg:parent", {
+				chan: data.target,
+				msgid: data.msgid,
+				parent: await client.getReplyParent(data),
+			});
 		}
 	});
 
@@ -855,7 +898,7 @@ function initializeClient(
 			);
 
 			if (registration) {
-				client.manager.webPush.pushSingle(client, registration, {
+				void client.manager.webPush.pushSingle(client, registration, {
 					type: "notification",
 					timestamp: Date.now(),
 					title: "The Lounge",
@@ -1203,10 +1246,6 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 	};
 
 	return result;
-}
-
-function getServerConfiguration(): ServerConfiguration {
-	return {...Config.values, ...{stylesheets: packages.getStylesheets()}};
 }
 
 /**

@@ -5,7 +5,8 @@ import {createApp} from "vue";
 import {store, CallableGetters, key} from "./store";
 import App from "../components/App.vue";
 import storage from "./localStorage";
-import {router} from "./router";
+import {router, prefetchWindows} from "./router";
+import {prefetchEmojiMap} from "./autocompletion";
 import socket from "./socket";
 import "./socket-events"; // this sets up all socket event listeners, do not remove
 import eventbus from "./eventbus";
@@ -30,6 +31,26 @@ VueApp.use(store, key);
 
 VueApp.mount("#app");
 socket.open();
+
+// What loads on first use (other windows, the emoji map), fetched once the
+// page has settled so it opens at once and works offline. Vite, unlike
+// webpack, has no prefetch hint for this.
+window.addEventListener(
+	"load",
+	() => {
+		const prefetch = () => {
+			prefetchWindows();
+			prefetchEmojiMap();
+		};
+
+		if ("requestIdleCallback" in window) {
+			window.requestIdleCallback(prefetch, {timeout: 10000});
+		} else {
+			setTimeout(prefetch, 3000);
+		}
+	},
+	{once: true}
+);
 
 store.watch(
 	(state) => state.sidebarOpen,

@@ -11,41 +11,38 @@ import {ClientChan} from "./types";
 import {leaveHistorySlice, trimMessages} from "./chan";
 import {shouldShowGeneralSettings} from "./helpers/settingsTabs";
 
-// Loaded on first use; prefetched once the page is idle so they also work offline
-const Settings = () =>
-	import(
-		/* webpackChunkName: "settings", webpackPrefetch: true */ "../components/Windows/Settings.vue"
-	);
-const Help = () =>
-	import(/* webpackChunkName: "help", webpackPrefetch: true */ "../components/Windows/Help.vue");
-const Changelog = () =>
-	import(
-		/* webpackChunkName: "help", webpackPrefetch: true */ "../components/Windows/Changelog.vue"
-	);
-const NetworkEdit = () =>
-	import(
-		/* webpackChunkName: "network-edit", webpackPrefetch: true */ "../components/Windows/NetworkEdit.vue"
-	);
-const AppearanceSettings = () =>
-	import(
-		/* webpackChunkName: "settings", webpackPrefetch: true */ "../components/Settings/Appearance.vue"
-	);
-const GeneralSettings = () =>
-	import(
-		/* webpackChunkName: "settings", webpackPrefetch: true */ "../components/Settings/General.vue"
-	);
-const AccountSettings = () =>
-	import(
-		/* webpackChunkName: "settings", webpackPrefetch: true */ "../components/Settings/Account.vue"
-	);
-const NotificationSettings = () =>
-	import(
-		/* webpackChunkName: "settings", webpackPrefetch: true */ "../components/Settings/Notifications.vue"
-	);
-const TrackerSettings = () =>
-	import(
-		/* webpackChunkName: "settings", webpackPrefetch: true */ "../components/Settings/Trackers.vue"
-	);
+// Loaded on first use, and fetched once the page is idle (prefetchWindows)
+// so they open at once and also work offline
+const Settings = () => import("../components/Windows/Settings.vue");
+const Help = () => import("../components/Windows/Help.vue");
+const Changelog = () => import("../components/Windows/Changelog.vue");
+const NetworkEdit = () => import("../components/Windows/NetworkEdit.vue");
+const AppearanceSettings = () => import("../components/Settings/Appearance.vue");
+const GeneralSettings = () => import("../components/Settings/General.vue");
+const AccountSettings = () => import("../components/Settings/Account.vue");
+const NotificationSettings = () => import("../components/Settings/Notifications.vue");
+const TrackerSettings = () => import("../components/Settings/Trackers.vue");
+
+const lazyWindows = [
+	Settings,
+	Help,
+	Changelog,
+	NetworkEdit,
+	AppearanceSettings,
+	GeneralSettings,
+	AccountSettings,
+	NotificationSettings,
+	TrackerSettings,
+];
+
+/** Fetches the lazily loaded windows, for when the page has nothing else to do */
+export function prefetchWindows() {
+	for (const load of lazyWindows) {
+		load().catch(() => {
+			// Offline or a new build: loading it on first use tries again
+		});
+	}
+}
 
 const router = createRouter({
 	history: createWebHashHistory(),
@@ -75,8 +72,18 @@ const router = createRouter({
 			component: Settings,
 			children: [
 				{
-					name: "General",
+					name: "Appearance",
 					path: "",
+					component: AppearanceSettings,
+				},
+				{
+					name: "Notifications",
+					path: "notifications",
+					component: NotificationSettings,
+				},
+				{
+					name: "General",
+					path: "general",
 					component: GeneralSettings,
 					beforeEnter(to, from, next) {
 						if (!shouldShowGeneralSettings()) {
@@ -88,20 +95,15 @@ const router = createRouter({
 					},
 				},
 				{
-					name: "Appearance",
-					path: "appearance",
-					component: AppearanceSettings,
-				},
-				{
 					name: "Account",
 					path: "account",
 					component: AccountSettings,
 					props: true,
 				},
 				{
-					name: "Notifications",
-					path: "notifications",
-					component: NotificationSettings,
+					// Appearance used to live here, keep old links working
+					path: "appearance",
+					redirect: {name: "Appearance"},
 				},
 				{
 					name: "Trackers",

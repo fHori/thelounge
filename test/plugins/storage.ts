@@ -9,21 +9,16 @@ import link from "../../server/plugins/irc-events/link.js";
 import {Request, Response} from "express";
 
 describe("Image storage", function () {
-	const testImagePath = path.resolve("client/public/img/logo-grey-bg-120x120px.png");
-	const correctImageHash = crypto
-		.createHash("sha256")
-		.update(fs.readFileSync(testImagePath))
-		.digest("hex");
+	// Read once: the test server sends these from memory
+	const testImage = fs.readFileSync(path.resolve("client/public/img/logo-grey-bg-120x120px.png"));
+	const correctImageHash = crypto.createHash("sha256").update(testImage).digest("hex");
 	const correctImageURL = `storage/${correctImageHash.substring(
 		0,
 		2
 	)}/${correctImageHash.substring(2, 4)}/${correctImageHash.substring(4)}.png`;
 
-	const testSvgPath = path.resolve("client/public/img/logo-grey-bg.svg");
-	const correctSvgHash = crypto
-		.createHash("sha256")
-		.update(fs.readFileSync(testSvgPath))
-		.digest("hex");
+	const testSvg = fs.readFileSync(path.resolve("client/public/img/logo-grey-bg.svg"));
+	const correctSvgHash = crypto.createHash("sha256").update(testSvg).digest("hex");
 	const correctSvgURL = `storage/${correctSvgHash.substring(0, 2)}/${correctSvgHash.substring(
 		2,
 		4
@@ -40,10 +35,10 @@ describe("Image storage", function () {
 	beforeAll(function () {
 		app = util.createWebserver();
 		app.get("/real-test-image.png", function (_req: any, res: any) {
-			res.sendFile(testImagePath);
+			res.type("png").send(testImage);
 		});
 		app.get("/logo.svg", function (_req: any, res: any) {
-			res.sendFile(testSvgPath);
+			res.type("svg").send(testSvg);
 		});
 
 		return new Promise<void>((resolve) => {

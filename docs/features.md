@@ -4,9 +4,10 @@ Highlights and additions included in Horizon Lounge.
 
 ## Search & message history
 
-- **Full-history FTS search**: Search across your entire SQLite message history instead of only recently loaded buffers, and jump straight to any search hit or mention.
+- **Full-history FTS search**: Search across your entire SQLite message history instead of only recently loaded buffers, with results streaming in as they are found. Narrow searches with `from:nick`, `has:link`, `on:`, `before:`, and `after:` filter chips (including nick suggestions and a calendar picker), then click any result or mention to jump straight to it.
 - **Unlimited scrollback & fast loads**: Long channel histories load incrementally without freezing the browser or server.
 - **Dedicated SQLite worker**: Database reads and writes run on a separate thread so slow disks do not stall IRC traffic or UI updates.
+- **Reversible storage upgrades (`thelounge storage downgrade`)**: Converts an upgraded SQLite database back for stock The Lounge (`stock` / `stock-4.6`) or `tetra` (4.4 / `cmd430`) if you ever move back.
 - **`storagePolicy`**: Optional background cleanup for old SQLite entries (`statusOnly` or `everything` older than `maxAgeDays`).
 
 ## Trackers & IRC quality of life
@@ -16,7 +17,9 @@ Highlights and additions included in Horizon Lounge.
 - **Collapsible netsplits (`massEventDetection`)**: Rapid join/part/quit storms collapse into a single summary line in the UI while preserving full events in storage. Defaults to `10` status messages in `10s`, cooling down after `10s`, and refreshing `NAMES` afterward.
 - **Direct messages sidebar**: Private messages appear in their own sidebar section with channel/DM pinning.
 - **Read marker sync (`draft/read-marker`)**: On servers and bouncers that support it (soju, Ergo), opening a channel marks it read on your other IRC clients, and reading it elsewhere clears the unread badge here. A channel left open in a background tab does not count as read. Needs `server-time`, which those servers offer.
-- **Replies & commands**: Reply directly to messages, and use `/rainbow` and `/cleartopic`.
+- **Replies & commands**: Threaded replies on networks with IRCv3 `+reply`, and clickable quoted-reply previews on networks without it (clicking jumps to the quoted message or searches for it if it isn't loaded), plus `/rainbow` and `/cleartopic`.
+- **Redesigned Settings & network forms**: Settings split into focused pages with a **Find a setting** search bar (`/`), and sectioned add/edit network forms with per-network custom highlights.
+- **Typing indicators & live away status**: Receive-only typing indicators by default above the input box (or send-and-receive on networks with `+typing`), plus online/away status dots (or `zzz` when away) that default to live-only on servers with `away-notify`.
 
 ## File uploads & security
 

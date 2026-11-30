@@ -3,7 +3,7 @@
 Horizon Lounge is a self-hosted web IRC client focused on tracker tweaks, search speed, storage reliability, and expandability.
 
 ::: warning Coming from another image or version?
-Back up your data directory first. On first start, Horizon Lounge upgrades your SQLite message history to add full-text and history indexes. Other versions of The Lounge cannot read an upgraded database directly afterwards (an automatic downgrade tool is in progress in [PR #11](https://github.com/fHori/thelounge/pull/11)). See [Migrating](/migrating) before switching an existing instance.
+Back up your data directory first. On first start, Horizon Lounge upgrades your SQLite message history to add full-text and history indexes. Other versions of The Lounge cannot read an upgraded database directly afterwards (run `thelounge storage downgrade` first if you ever switch back). See [Migrating](/migrating) before switching an existing instance.
 :::
 
 ## Docker

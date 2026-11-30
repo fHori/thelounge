@@ -4,7 +4,7 @@ Horizon Lounge includes built-in tracker awareness so IRC conversations and shou
 
 ## What tracker integration provides
 
-1. **Tracker Profile context menu**: With **Use enhanced context menu** enabled (**Settings → Appearance**), right-clicking a nick on a configured tracker network offers a **Tracker Profile** link straight to their profile page on the site.
+1. **Tracker Profile context menu**: With **Enhanced menus for users and channels** enabled (**Settings → Appearance**), right-clicking a nick on a configured tracker network offers a **Tracker Profile** link straight to their profile page on the site.
 2. **Shoutbox bridge cleanup**: Messages relayed by supported tracker shoutbox bots are rewritten to show the original user's nick instead of the relay bot, and clicking that user opens their real tracker profile.
 
 ## Per-user configuration (`Settings → Trackers`)
@@ -63,7 +63,7 @@ On trackers whose IRC hosts use `<user id>@<name>.<class>.<tracker>`, Horizon Lo
 
 ## Shoutbox bridge display options
 
-Under **Settings → Appearance → Messages**:
+Under **Settings → Messages** (under **Bridged shoutbox messages**):
 
-- **Beautify supported bridged shoutbox messages** (`beautifyBridgedMessages`): Rewrites bot-relayed lines so the original author stands out cleanly.
+- **Show as the original sender** (`beautifyBridgedMessages`): Rewrites bot-relayed lines so the original author stands out cleanly.
 - **Nickname style** (`bridgedMessageNicksStyle`): Display bridged authors in parentheses `(nick)` (default) or like a standard IRC nick (`nick`).

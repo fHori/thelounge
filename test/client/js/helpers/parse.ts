@@ -678,6 +678,12 @@ describe("IRC formatted message parser", () => {
 			);
 		});
 
+		it("shows code sent in monospace as code", () => {
+			expect(getParsedMessageContents("`\x11a\x11`")).to.equal(
+				`${ticks("`")}<code class="irc-code"><span class="irc-monospace">a</span></code>${ticks("`")}`
+			);
+		});
+
 		it("allows a backtick inside double backticks", () => {
 			expect(getParsedMessageContents("``a`b``")).to.equal(
 				`${ticks("``")}<code class="irc-code">a\`b</code>${ticks("``")}`
@@ -768,6 +774,11 @@ describe("IRC formatted message parser", () => {
 			const html = getParsedMessageContents("```sh\n\x02export\x02 A=1\n```");
 			vitestExpect(html).not.toContain("hljs");
 			vitestExpect(html).toContain('<span class="irc-bold">export</span>');
+		});
+
+		it("colours a block sent with each line in monospace", () => {
+			const html = getParsedMessageContents("```sh\n\x11export A=1\x11\n```");
+			vitestExpect(html).toContain('<span class="hljs-built_in">export</span>');
 		});
 
 		it("can be turned off", () => {

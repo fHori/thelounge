@@ -31,13 +31,14 @@ Settings open on this page.
 
 ## Input and typing
 
-| Setting                      | Default      | Description                                                                                                                |
-| ---------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| **Typing indicators**        | Receive only | Show who is typing (`typing`); **Send and receive** also tells others when you are. Needs a network that allows `+typing`. |
-| **Autocomplete**             | On           | Suggest nicks, channels and commands (`autocomplete`), with **Text after a completed nick** (`nickPostfix`, e.g. `", "`).  |
-| **Quote-reply button**       | On           | On networks without threaded replies, quote a message into the input (`enableReplyToMessage`).                             |
-| **Quote without formatting** | Off          | Drop IRC bold, colours and italics when quoting (`replyToMessagePlainText`).                                               |
-| **Rainbow text with Ctrl+R** | On           | `enableRainbowHotkey`. `/rainbow` and `/rgb` always work.                                                                  |
+| Setting                        | Default      | Description                                                                                                                            |
+| ------------------------------ | ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Typing indicators**          | Receive only | Show who is typing (`typing`); **Send and receive** also tells others when you are. Needs a network that allows `+typing`.             |
+| **Autocomplete**               | On           | Suggest nicks, channels and commands (`autocomplete`), with **Text after a completed nick** (`nickPostfix`, e.g. `", "`).              |
+| **Quote-reply button**         | On           | On networks without threaded replies, quote a message into the input (`enableReplyToMessage`).                                         |
+| **Quote without formatting**   | Off          | Drop IRC bold, colours and italics when quoting (`replyToMessagePlainText`).                                                           |
+| **Send code as IRC monospace** | Off          | Also send `` `code` `` and the lines of ` ``` ` blocks in IRC monospace, for clients that show it (`codeAsMonospace`). Backticks stay. |
+| **Rainbow text with Ctrl+R**   | On           | `enableRainbowHotkey`. `/rainbow` and `/rgb` always work.                                                                              |
 
 ## Notifications
 

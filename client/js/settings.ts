@@ -84,6 +84,10 @@ const defaultConfig = {
 	codeHighlighting: {
 		default: true,
 	},
+	// Also send `code` in IRC monospace, for clients that show it
+	codeAsMonospace: {
+		default: false,
+	},
 	// Experimental: lines one person sends in quick succession show as one
 	blendLines: {
 		default: false,

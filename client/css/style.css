@@ -282,6 +282,7 @@ pre.irc-code-block {
 
 /* Code inside a block is already code */
 pre.irc-code-block .irc-monospace,
+code.irc-code .irc-monospace,
 .blend-code-line .irc-monospace {
 	padding: 0;
 	background: none;

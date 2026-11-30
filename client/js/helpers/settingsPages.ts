@@ -133,6 +133,12 @@ export const settingsIndex: SettingsEntry[] = [
 		setting: "replyToMessagePlainText",
 		words: "reply plain",
 	},
+	{
+		label: "Send code as IRC monospace",
+		page: "input",
+		setting: "codeAsMonospace",
+		words: "backtick code block monospace other clients",
+	},
 	{label: "Rainbow text with Ctrl+R", page: "input", setting: "enableRainbowHotkey"},
 	{
 		label: "Browser notifications",

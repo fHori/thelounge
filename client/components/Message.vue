@@ -316,7 +316,8 @@ export default defineComponent({
 		// A line of a joined ``` block that names its language, coloured; null
 		// shows it as it is (IRC formatting in it, or the highlighter loading)
 		const highlightedLine = computed(() => {
-			const text = props.message.text;
+			// Monospace is code already ("Send code as IRC monospace" adds it)
+			const text = props.message.text?.replace(/\x11/g, "");
 
 			if (
 				!props.blend?.language ||

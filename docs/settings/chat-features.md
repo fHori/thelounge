@@ -30,6 +30,7 @@ Horizon Lounge adds dedicated controls to keep busy tracker networks manageable:
 ## Code
 
 - `` `code` `` shows as inline code, and a ` ``` ` block in one multiline message as a code block. Both go out as typed, so other clients see the backticks. A block that names its language (` ```sh `, ` ```js `, ` ```python ` and other common ones) is coloured; **Colour code blocks** turns that off. Turn code off altogether with **Show code formatting**, both in **Settings → Messages**.
+- Other clients get the backticks as plain text. **Send code as IRC monospace** (**Settings → Input and typing**) also sends code in IRC monospace, for clients that show it; irssi, for one, just leaves it out.
 - `Ctrl+M` toggles IRC monospace. Formatting still on at the end of a line carries over to the next when a paste is sent line by line, so a pasted block in one pair of monospace codes stays monospace throughout.
 - On servers without multiline, a pasted block arrives one line at a time. **Join pasted lines** (experimental, in **Settings → Messages**) draws such lines as one message and their ` ``` ` block as one code block.
 

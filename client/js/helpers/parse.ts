@@ -1,6 +1,7 @@
 import {h as createElement, VNode} from "vue";
 import parseStyle from "./ircmessageparser/parseStyle";
 import {highlight} from "./codeHighlight";
+import {inlineCodeRx} from "./codeAsMonospace";
 import findChannels, {ChannelPart} from "./ircmessageparser/findChannels";
 import {findLinks, LinkPart} from "../../../shared/linkify";
 import findEmoji, {EmojiPart} from "./ircmessageparser/findEmoji";
@@ -23,10 +24,6 @@ export type ParseOptions = {
 };
 
 type CodePart = {start: number; end: number; ticks: number};
-
-// `code`, or ``code with a ` in it``: a run of backticks, then text that
-// doesn't start or end with one, then the same run. A lone backtick is text.
-const inlineCodeRx = /(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g;
 
 function findCode(text: string): CodePart[] {
 	return Array.from(text.matchAll(inlineCodeRx), (match) => ({
@@ -115,7 +112,8 @@ const hasFormattingRx = /[\u0000-\u0009\u000B-\u001F]/;
 
 function renderBlock(block: CodeBlock, options: ParseOptions) {
 	const children: (VNode | string)[] = [hiddenTicks(block.open)];
-	const code = block.lines.join("\n");
+	// Monospace is code already ("Send code as IRC monospace" adds it)
+	const code = block.lines.join("\n").replace(/\x11/g, "");
 	const highlighted =
 		options.highlight !== false && !hasFormattingRx.test(code)
 			? highlight(code, block.language)

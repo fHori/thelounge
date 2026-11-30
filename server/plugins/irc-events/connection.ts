@@ -207,6 +207,10 @@ export default <IrcEventHandler>function (irc, network) {
 		// before we know this server supports MONITOR
 		network.serverOptions.MONITOR = null;
 		network.serverOptions.supportsAwayNotify = false;
+		// Typing and replies are worked out again for the next connection;
+		// until then nothing is sent on the strength of the old one
+		network.serverOptions.supportsTyping = false;
+		network.serverOptions.supportsReply = false;
 		network.typingObserved = false;
 
 		network.channels.forEach((chan) => {
@@ -335,7 +339,8 @@ export default <IrcEventHandler>function (irc, network) {
 
 	irc.on("cap ack", onCapChange);
 	irc.on("cap del", () => {
-		if (!irc.network.supportsTag("typing")) {
+		// Typing seen arriving still holds unless message tags went away
+		if (!irc.network.cap.isEnabled("message-tags")) {
 			network.typingObserved = false;
 		}
 

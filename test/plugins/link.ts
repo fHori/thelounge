@@ -1,9 +1,17 @@
+import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import util from "../util.js";
 import Config from "../../server/config.js";
 import link from "../../server/plugins/irc-events/link.js";
 import {LinkPreview} from "../../shared/types/msg.js";
+
+// The test server sends this from memory, read once
+const testImage = fs.readFileSync(path.resolve("client/public/img/logo-grey-bg-120x120px.png"));
+
+// Text echoed into the test pages is escaped like a real page would be; the
+// preview decodes it again when reading the title
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 describe("Link plugin", function () {
 	const loremIpsum = `Lorem ipsum dolor sit amet, consectetur adipiscing elit.\
@@ -28,7 +36,7 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 		return new Promise<void>((resolve) => {
 			app = util.createWebserver();
 			app.get("/real-test-image.png", function (req, res) {
-				res.sendFile(path.resolve("client/public/img/logo-grey-bg-120x120px.png"));
+				res.type("png").send(testImage);
 			});
 			connection = app.listen(0, "127.0.0.1", () => {
 				port = connection.address().port;
@@ -662,11 +670,11 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			link(irc, network.channels[0], message, message.text);
 
 			app.get("/unicode/:q", function (req, res) {
-				res.send(`<title>${req.params.q}</title>`);
+				res.send(`<title>${escapeHtml(req.params.q)}</title>`);
 			});
 
 			app.get("/unicodeq/", function (req, res) {
-				res.send(`<title>${req.query.q}</title>`);
+				res.send(`<title>${escapeHtml(String(req.query.q))}</title>`);
 			});
 
 			const previews: LinkPreview[] = [];

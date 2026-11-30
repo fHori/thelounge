@@ -98,7 +98,10 @@ form.message-search .search-box {
 	overflow: hidden;
 }
 
-form.message-search .search-box input {
+/* #chat outranks themes written for the old white search box, which set its
+   text black ("form.message-search .input-wrapper input"); the box now takes
+   the theme's own colours, so its text has to as well */
+#chat form.message-search .search-box input {
 	flex: 1;
 	min-width: 60px;
 	height: 100%;
@@ -112,7 +115,7 @@ form.message-search .search-box input {
 	appearance: none;
 }
 
-form.message-search .search-box input::placeholder {
+#chat form.message-search .search-box input::placeholder {
 	color: var(--body-color-muted);
 	opacity: 1;
 }

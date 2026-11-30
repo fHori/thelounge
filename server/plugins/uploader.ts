@@ -3,7 +3,6 @@ import busboy, {BusboyHeaders} from "@fastify/busboy";
 import path from "node:path";
 import fs from "node:fs";
 import {fileTypeFromBuffer} from "file-type";
-import {readChunk} from "read-chunk";
 import crypto from "node:crypto";
 import log from "../log.js";
 import contentDisposition from "content-disposition";
@@ -610,7 +609,20 @@ class Uploader {
 	// Returns a string with the type otherwise
 	static async getFileType(filePath: string) {
 		try {
-			const buffer = await readChunk(filePath, {length: 5120, startPosition: 0});
+			const handle = await fs.promises.open(filePath, "r");
+			let buffer: Buffer;
+
+			try {
+				const {bytesRead, buffer: chunk} = await handle.read(
+					Buffer.alloc(5120),
+					0,
+					5120,
+					0
+				);
+				buffer = chunk.subarray(0, bytesRead);
+			} finally {
+				await handle.close();
+			}
 
 			// returns {ext, mime} if found, null if not.
 			const file = await fileTypeFromBuffer(buffer);

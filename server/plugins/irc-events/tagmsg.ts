@@ -40,6 +40,15 @@ export default <IrcEventHandler>function (irc, network) {
 		const typing = data.tags["+typing"];
 
 		if (typing && VALID_TYPING_STATUSES.has(typing as TypingStatus)) {
+			// It arrived, so the server relays typing whatever it advertised
+			if (!network.serverOptions.supportsTyping) {
+				network.serverOptions.supportsTyping = true;
+				client.emit("network:options", {
+					network: network.uuid,
+					serverOptions: network.serverOptions,
+				});
+			}
+
 			client.emit("typing", {
 				network: network.uuid,
 				chan: chan.id,

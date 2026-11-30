@@ -86,5 +86,11 @@ describe("Capability support", function () {
 
 		expect(network.serverOptions.supportsTyping).to.be.true;
 		expect(options.at(-1)).to.include({supportsTyping: true});
+
+		ack("server-time");
+		expect(network.serverOptions.supportsTyping).to.be.true;
+
+		irc.emit("cap del", {command: "DEL", capabilities: {}});
+		expect(network.serverOptions.supportsTyping).to.be.false;
 	});
 });

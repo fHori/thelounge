@@ -178,6 +178,7 @@ class Network {
 
 	monitorList!: string[];
 	toBeMonitored!: string[];
+	typingObserved!: boolean;
 
 	// TODO: this is only available on export
 	hasSTSPolicy!: boolean;
@@ -231,6 +232,7 @@ class Network {
 			keepNick: null,
 			monitorList: [],
 			toBeMonitored: [],
+			typingObserved: false,
 			customHighlightRegex: null,
 			customHighlightExceptionRegex: null,
 		});

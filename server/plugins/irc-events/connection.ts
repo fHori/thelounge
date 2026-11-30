@@ -45,11 +45,11 @@ type CapSupport = Pick<
  */
 export function refreshCapSupport(
 	irc: {network: {supportsTag(tag: string): boolean; cap: {isEnabled(cap: string): boolean}}},
-	network: {serverOptions: CapSupport}
+	network: {serverOptions: CapSupport; typingObserved?: boolean}
 ): boolean {
 	const next: CapSupport = {
 		supportsReply: irc.network.supportsTag("reply"),
-		supportsTyping: irc.network.supportsTag("typing"),
+		supportsTyping: irc.network.supportsTag("typing") || Boolean(network.typingObserved),
 		supportsAwayNotify: irc.network.cap.isEnabled("away-notify"),
 	};
 
@@ -66,6 +66,8 @@ export function refreshCapSupport(
 }
 
 export default <IrcEventHandler>function (irc, network) {
+	network.typingObserved = false;
+
 	const sendStatus = () => {
 		const status = network.getNetworkStatus();
 		const toSend = {
@@ -205,6 +207,7 @@ export default <IrcEventHandler>function (irc, network) {
 		// before we know this server supports MONITOR
 		network.serverOptions.MONITOR = null;
 		network.serverOptions.supportsAwayNotify = false;
+		network.typingObserved = false;
 
 		network.channels.forEach((chan) => {
 			chan.users = new Map();
@@ -331,5 +334,11 @@ export default <IrcEventHandler>function (irc, network) {
 	};
 
 	irc.on("cap ack", onCapChange);
-	irc.on("cap del", onCapChange);
+	irc.on("cap del", () => {
+		if (!irc.network.supportsTag("typing")) {
+			network.typingObserved = false;
+		}
+
+		onCapChange();
+	});
 };

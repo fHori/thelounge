@@ -240,7 +240,7 @@ import {router, switchToChannel} from "../js/router";
 import {findQuoted, parseQuoteReply, withoutQuote} from "../js/helpers/quoteReply";
 import {serializeSearch} from "../js/helpers/searchQuery";
 import {highlight} from "../js/helpers/codeHighlight";
-import {cleanIrcMessage} from "../../shared/irc";
+import {cleanIrcMessage, hasIrcFormatting} from "../../shared/irc";
 import MessageTypes from "./MessageTypes";
 import StatusmsgMarker from "./StatusmsgMarker.vue";
 
@@ -324,7 +324,7 @@ export default defineComponent({
 				!store.state.settings.codeFormatting ||
 				!store.state.settings.codeHighlighting ||
 				!text ||
-				/[\u0000-\u001F]/.test(text)
+				hasIrcFormatting(text)
 			) {
 				return null;
 			}
@@ -463,7 +463,7 @@ export default defineComponent({
 
 			const replyText = store.state.settings.replyToMessagePlainText
 				? `${nick}: (re: "${content}") `
-				: `\x02${nick}\x02: \x0314,99"\x1D${content}\x1D"\x03 `;
+				: `\x02${nick}\x02: \x0314,99"\x1D${content}\x1D"\x03\x0f `;
 
 			// The reply bar shows who and what; the quote is only added when
 			// the reply is sent, so the input never shows formatting codes

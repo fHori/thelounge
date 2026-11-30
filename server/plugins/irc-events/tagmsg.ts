@@ -41,6 +41,8 @@ export default <IrcEventHandler>function (irc, network) {
 
 		if (typing && VALID_TYPING_STATUSES.has(typing as TypingStatus)) {
 			// It arrived, so the server relays typing whatever it advertised
+			network.typingObserved = true;
+
 			if (!network.serverOptions.supportsTyping) {
 				network.serverOptions.supportsTyping = true;
 				client.emit("network:options", {

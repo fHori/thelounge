@@ -8,6 +8,10 @@ describe("Quote replies", function () {
 				'\x02carol\x02: \x0314,99"\x1Dthe coffee machine is broken\x1D"\x03 same here'
 			)
 		).toEqual({nick: "carol", quote: "the coffee machine is broken", rest: "same here"});
+
+		expect(
+			parseQuoteReply('\x02carol\x02: \x0314,99"\x1D\x02bold\x1D"\x03\x0f plain reply')
+		).toEqual({nick: "carol", quote: "\x02bold", rest: "plain reply"});
 	});
 
 	it("keeps a quote of a quote whole", function () {
@@ -51,5 +55,21 @@ describe("Quote replies", function () {
 		expect(findQuoted(messages, {nick: "dave", quote: "same words", rest: ""}, 9999)).toBe(
 			undefined
 		);
+	});
+
+	it("finds a quoted message that is itself a quote reply", function () {
+		const messages = [
+			{id: 1, time: 1000, from: {nick: "alice"}, text: "original"},
+			{
+				id: 2,
+				time: 2000,
+				from: {nick: "bob"},
+				text: '\x02alice\x02: \x0314,99"\x1Doriginal\x1D"\x03\x0f follow-up',
+			},
+		];
+
+		expect(
+			findQuoted(messages, {nick: "bob", quote: "follow-up", rest: ""}, 3000)?.id
+		).to.equal(2);
 	});
 });

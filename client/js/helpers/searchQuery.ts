@@ -43,7 +43,17 @@ export function filterFromWord(word: string): SearchFilter | null {
 	if (dateKeys.includes(key)) {
 		// The chip shows the day; the time and offset are added when sending
 		const date = datePattern.exec(value);
-		return date && !Number.isNaN(new Date(date[1]).getTime()) ? {key, value: date[1]} : null;
+
+		if (!date) {
+			return null;
+		}
+
+		const [y, m, d] = date[1].split("-").map(Number);
+		const parsed = new Date(y, m - 1, d);
+		const valid =
+			parsed.getFullYear() === y && parsed.getMonth() === m - 1 && parsed.getDate() === d;
+
+		return valid ? {key, value: date[1]} : null;
 	}
 
 	return {key, value};

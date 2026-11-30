@@ -87,6 +87,10 @@ describe("blendLines", function () {
 		expect(summary(blendLines([line("```", 0), line("x", 0)]))).toEqual(["|", "+"]);
 	});
 
+	it("leaves an empty fenced block visible", function () {
+		expect(summary(blendLines([line("```", 0), line("```", 0)]))).toEqual(["|", "+"]);
+	});
+
 	it("joins whole-line monospace into a block", function () {
 		expect(
 			summary(blendLines([line("\x11a", 0), line("\x11b\x11", 0), line("not code", 0)]))

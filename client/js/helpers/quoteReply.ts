@@ -54,10 +54,16 @@ export function parseQuoteReply(text: string | undefined): QuoteReply | null {
 
 		if (end > start[0].length) {
 			const after = end + close.length;
+			let restStart = text[after] === "\x0f" ? after + 1 : after;
+
+			if (text[restStart] === " ") {
+				restStart++;
+			}
+
 			return {
 				nick: start[1],
 				quote: text.slice(start[0].length, end),
-				rest: text.slice(text[after] === " " ? after + 1 : after),
+				rest: text.slice(restStart),
 			};
 		}
 
@@ -95,10 +101,18 @@ export function findQuoted<T extends Quotable>(
 		if (
 			new Date(m.time).getTime() <= before &&
 			m.from?.nick?.toLowerCase() === nick &&
-			m.text !== undefined &&
-			(m.text === quote.quote || cleanIrcMessage(m.text) === text)
+			m.text !== undefined
 		) {
-			return m;
+			const body = withoutQuote(m.text);
+
+			if (
+				m.text === quote.quote ||
+				body === quote.quote ||
+				cleanIrcMessage(m.text) === text ||
+				cleanIrcMessage(body) === text
+			) {
+				return m;
+			}
 		}
 	}
 

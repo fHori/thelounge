@@ -580,7 +580,7 @@ function initializeClient(
 
 		const irc = network.irc;
 
-		if (!irc?.network?.supportsTag("typing")) {
+		if (!irc || !network.serverOptions.supportsTyping) {
 			return;
 		}
 

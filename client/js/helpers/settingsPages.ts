@@ -1,4 +1,5 @@
 import {store} from "../store";
+import {featureNames, features} from "../../../shared/features";
 
 export type SettingsPage = {
 	name: string;
@@ -169,6 +170,13 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "sync",
 	},
 	{label: "Sessions", page: "account", setting: "", words: "devices sign out logout"},
+	// Optional features, on Appearance
+	...featureNames.map((name) => ({
+		label: features[name].label,
+		page: "",
+		setting: `feature-${name}`,
+		words: "feature",
+	})),
 ];
 
 export function searchSettings(query: string): SettingsEntry[] {

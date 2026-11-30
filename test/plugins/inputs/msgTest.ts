@@ -97,4 +97,23 @@ describe("msg input", function () {
 		expect(sent).to.deep.equal([{type: "say", target: "#thelounge", text: "hello"}]);
 		expect(echoed.map((e) => e.message)).to.deep.equal(["hello"]);
 	});
+
+	it("keeps formatting on across lines sent one by one", function () {
+		const {send, sent, echoed} = setup({limits: null});
+
+		send("\x11one\ntwo\x11\nthree");
+
+		expect(sent.map((s) => s.text)).to.deep.equal(["\x11one\x0f", "\x11two\x11", "three"]);
+		expect(echoed.map((e) => e.message)).to.deep.equal(sent.map((s) => s.text));
+	});
+
+	it("keeps formatting on across the lines of a batch too", function () {
+		const {send, sent} = setup({limits: {maxBytes: 4096, maxLines: null}});
+
+		send("\x11one\n\ntwo\x11");
+
+		expect(sent).to.deep.equal([
+			{type: "multiline", target: "#thelounge", text: "\x11one\x0f\n\n\x11two\x11"},
+		]);
+	});
 });

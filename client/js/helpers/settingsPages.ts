@@ -81,6 +81,24 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "joins parts quits condense hide",
 	},
 	{label: "Server message of the day", page: "messages", setting: "motd", words: "motd"},
+	{
+		label: "Show code formatting",
+		page: "messages",
+		setting: "codeFormatting",
+		words: "backtick markdown monospace",
+	},
+	{
+		label: "Colour code blocks",
+		page: "messages",
+		setting: "codeHighlighting",
+		words: "syntax highlighting code colors",
+	},
+	{
+		label: "Join pasted lines",
+		page: "messages",
+		setting: "blendLines",
+		words: "paste multiline code block experimental",
+	},
 	{label: "Expand images and videos", page: "messages", setting: "media", words: "preview"},
 	{label: "Expand website previews", page: "messages", setting: "links", words: "preview link"},
 	{
@@ -114,6 +132,12 @@ export const settingsIndex: SettingsEntry[] = [
 		page: "input",
 		setting: "replyToMessagePlainText",
 		words: "reply plain",
+	},
+	{
+		label: "Send code as IRC monospace",
+		page: "input",
+		setting: "codeAsMonospace",
+		words: "backtick code block monospace other clients",
 	},
 	{label: "Rainbow text with Ctrl+R", page: "input", setting: "enableRainbowHotkey"},
 	{

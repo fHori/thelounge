@@ -43,6 +43,7 @@
 					:keep-scroll-position="keepScrollPosition"
 					:is-previous-source="row.previousSource"
 					:same-reply-as-previous="row.sameReply"
+					:blend="row.blend"
 					:is-focused="row.focused"
 					@toggle-link-preview="onLinkPreviewToggle"
 				/>
@@ -71,6 +72,7 @@ import clipboard from "../js/clipboard";
 import socket from "../js/socket";
 import {cancelPendingJump, leaveHistorySlice, startPendingJump} from "../js/chan";
 import {startsNewDay, unreadMarkerIndex} from "../js/helpers/messageMarkers";
+import {blendLines} from "../js/helpers/blendLines";
 import {
 	MessageCondenser,
 	type CondensedMessageContainer,
@@ -825,7 +827,14 @@ export default defineComponent({
 			const start = renderStart.value;
 			const unread = unreadIndex.value;
 
-			return displayedMessages.value.map((entry, idx, shown) => ({
+			const shownEntries = displayedMessages.value;
+			const blend = store.state.settings.blendLines
+				? blendLines(shownEntries as Parameters<typeof blendLines>[0], {
+						fences: store.state.settings.codeFormatting !== false,
+					})
+				: null;
+
+			return shownEntries.map((entry, idx, shown) => ({
 				entry,
 				key: getMessageKey(entry),
 				dateMarker: startsNewDay(all, start + idx),
@@ -833,6 +842,7 @@ export default defineComponent({
 				previousSource: isPreviousSource(entry, shown[idx - 1]),
 				sameReply: repliesToSameParent(entry, shown[idx - 1]),
 				focused: isMessageFocused(entry),
+				blend: blend?.[idx] ?? null,
 			}));
 		});
 

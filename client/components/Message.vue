@@ -9,6 +9,9 @@
 				'is-focused': isFocused,
 				'previous-source': isPreviousSource,
 				'is-reply-target': !!message.msgid && channel?.replyingTo?.msgid === message.msgid,
+				'blend-continued': blend?.continued,
+				'blend-continues': blend?.continues,
+				'blend-fence': blend?.fence,
 			},
 		]"
 		:data-type="prettyMessage.type"
@@ -121,7 +124,16 @@
 					><span></span
 				></span>
 				<StatusmsgMarker :group="prettyMessage.statusmsgGroup" />
-				<ParsedMessage :network="network" :message="shownMessage" />
+				<span v-if="blend?.code" :class="['blend-code-line', 'blend-code-' + blend.code]"
+					><code
+						v-if="highlightedLine !== null"
+						class="hljs"
+						v-html="highlightedLine" /><ParsedMessage
+						v-else
+						:network="network"
+						:message="shownMessage"
+				/></span>
+				<ParsedMessage v-else :network="network" :message="shownMessage" />
 				<LinkPreview
 					v-for="preview in prettyMessage.previews"
 					:key="preview.link"
@@ -212,6 +224,7 @@
 </style>
 
 <script lang="ts">
+import type {BlendRow} from "../js/helpers/blendLines";
 import {computed, defineComponent, onBeforeUnmount, PropType, watch} from "vue";
 import dayjs from "dayjs";
 
@@ -226,6 +239,7 @@ import {askForParent, lookedUpParent, msgidsOf} from "../js/replyParents";
 import {router, switchToChannel} from "../js/router";
 import {findQuoted, parseQuoteReply, withoutQuote} from "../js/helpers/quoteReply";
 import {serializeSearch} from "../js/helpers/searchQuery";
+import {highlight} from "../js/helpers/codeHighlight";
 import {cleanIrcMessage} from "../../shared/irc";
 import MessageTypes from "./MessageTypes";
 import StatusmsgMarker from "./StatusmsgMarker.vue";
@@ -270,6 +284,8 @@ export default defineComponent({
 		keepScrollPosition: Function as PropType<() => void>,
 		isPreviousSource: Boolean,
 		sameReplyAsPrevious: Boolean,
+		// Set when "Join pasted lines" draws this line as part of a group
+		blend: {type: Object as PropType<BlendRow | null>, default: null},
 		isFocused: Boolean,
 	},
 	setup(props) {
@@ -295,6 +311,25 @@ export default defineComponent({
 
 		const messageComponent = computed(() => {
 			return "message-" + (props.message.type || "invalid"); // TODO: force existence of type in sharedmsg
+		});
+
+		// A line of a joined ``` block that names its language, coloured; null
+		// shows it as it is (IRC formatting in it, or the highlighter loading)
+		const highlightedLine = computed(() => {
+			// Monospace is code already ("Send code as IRC monospace" adds it)
+			const text = props.message.text?.replace(/\x11/g, "");
+
+			if (
+				!props.blend?.language ||
+				!store.state.settings.codeFormatting ||
+				!store.state.settings.codeHighlighting ||
+				!text ||
+				/[\u0000-\u001F]/.test(text)
+			) {
+				return null;
+			}
+
+			return highlight(text, props.blend.language);
 		});
 
 		const canReply = computed(() => {
@@ -565,6 +600,7 @@ export default defineComponent({
 		});
 
 		return {
+			highlightedLine,
 			quoteReply,
 			quoteParent,
 			shownMessage,

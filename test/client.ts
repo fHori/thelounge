@@ -225,3 +225,36 @@ describe("Client#getReplyParent", function () {
 		);
 	});
 });
+
+describe("Client#input", function () {
+	// Sends what each line would, without a network
+	const sendLines = (text: string, multiline = false) => {
+		const sent: string[] = [];
+		const fake = {
+			find: () => ({network: {irc: {network: {cap: {isEnabled: () => multiline}}}}}),
+			inputLine: (data: {text: string}) => sent.push(data.text),
+		};
+		Client.prototype.input.call(fake as unknown as Client, {target: 1, text});
+		return sent;
+	};
+
+	it("keeps formatting on across the lines of a paste", function () {
+		expect(sendLines("\x11one\n  two\nthree\x11")).toEqual([
+			"\x11one\x0f",
+			"\x11  two\x0f",
+			"\x11three\x11",
+		]);
+	});
+
+	it("leaves commands among the lines as typed", function () {
+		expect(sendLines("\x02hi\n/me waves")).toEqual(["\x02hi\x0f", "/me waves"]);
+	});
+
+	it("leaves a command's lines alone", function () {
+		expect(sendLines("/say \x11a\nb")).toEqual(["/say \x11a", "b"]);
+	});
+
+	it("hands a multiline message on whole", function () {
+		expect(sendLines("\x11a\nb\x11", true)).toEqual(["\x11a\nb\x11"]);
+	});
+});

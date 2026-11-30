@@ -4,6 +4,7 @@ import Chan from "../../models/chan.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType} from "../../../shared/types/chan.js";
 import {requestReadMarker} from "../readMarker.js";
+import {carryFormatting} from "../../../shared/ircFormatting.js";
 
 const commands = ["query", "msg", "say"];
 
@@ -106,7 +107,10 @@ const input: PluginInputHandler = function (network, chan, cmd, args, extras) {
 	const replyTags =
 		replyTo && network.serverOptions.supportsReply ? {"+reply": replyTo} : undefined;
 
-	const lines = msg.split(/\r?\n/);
+	// Each line is its own message on the wire, even in a batch (a bouncer may
+	// split one up), so formatting still on at the end of a line (a pasted
+	// block in one pair of monospace codes) is opened again on the next
+	const lines = carryFormatting(msg.split(/\r?\n/));
 
 	// Networks supporting draft/multiline take the whole message as a single batch.
 	// multilineLimits() is null when the cap is missing or advertises no limits, in

@@ -121,7 +121,7 @@
     "normalize.css": "8.0.1",
     "npm-run-all2": "5.0.0",
     "postcss": "8.5.33",
-    "postcss-import": "16.1.1",
+    "postcss-import": "17.0.1",
     "postcss-preset-env": "11.6.3",
     "prettier": "3.10.1",
     "pretty-quick": "4.2.2",

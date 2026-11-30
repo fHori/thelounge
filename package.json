@@ -57,7 +57,7 @@
     "commander": "14.0.2",
     "content-disposition": "0.5.4",
     "express": "5.3.0",
-    "file-type": "21.3.4",
+    "file-type": "22.3.0",
     "filenamify": "7.0.3",
     "irc-framework": "patch:irc-framework@npm%3A4.14.0#~/.yarn/patches/irc-framework-npm-4.14.0-807fa50.patch",
     "ldapts": "8.0.9",

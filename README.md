@@ -11,7 +11,7 @@ Fork of the popular self-hosted web IRC client with tracker focused tweaks, bett
 
 ## What's different
 
-- Fast full-history SQLite search, and jump straight to any result or mention
+- Fast full-history SQLite search with `from:`, `has:link`, and date filter chips (nick suggestions and a calendar picker), and jump straight to any result or mention
 - Long histories load quickly, scroll back without limit, and run SQLite on a dedicated worker thread
 - Security hardening: uploads require a logged-in session, malformed IRC or browser payloads cannot crash the server, and the Docker image supports rootless `user:` setups
 - Shoutbox messages relayed by tracker bots show the real sender
@@ -19,7 +19,9 @@ Fork of the popular self-hosted web IRC client with tracker focused tweaks, bett
 - Netsplits and mass reconnects collapse into one line
 - Direct messages get their own sidebar section, with pinning and filtering
 - Uploads to Catbox, Zipline, rustypaste and others, or local hosting with 1–7 day auto-delete
-- Reply to a message, `/rainbow`, `/cleartopic`
+- Clickable threaded replies on IRCv3 networks and clickable quoted-reply previews elsewhere, plus `/rainbow` and `/cleartopic`
+- Searchable Settings (`/` to jump to any setting) and sectioned network forms with per-network custom highlights
+- Receive-only typing indicators by default, live online/away status dots, and `draft/read-marker` sync across clients
 
 ## Docker
 
@@ -48,10 +50,10 @@ More options in [Docker](docs/DOCKER.md).
 ## Coming from another version
 
 Back up your data folder first. Your message history is upgraded on first start,
-and other versions of The Lounge cannot read it directly afterwards. An automatic
-downgrade command is [in progress](https://github.com/fHori/thelounge/pull/11).
-See the [migration guide](docs/migrating.md) for LinuxServer.io, `cmd430`, and
-official image steps.
+and other versions of The Lounge cannot read it directly afterwards. Use
+`thelounge storage downgrade` to convert the database back for stock The Lounge
+or `cmd430` if needed. See the [migration guide](docs/migrating.md) for
+LinuxServer.io, `cmd430`, and official image steps.
 
 ## From source
 

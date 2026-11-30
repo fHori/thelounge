@@ -42,7 +42,7 @@ Settings open on this page.
 
 - **Browser notifications** (`desktopNotifications`), **Play a sound** (`notification`, off by default) and **Notify for every message** (`notifyAllMessages`).
 - **Push notifications**: Web Push, when served over HTTPS.
-- **Also highlight** (`highlights`) and **Never highlight** (`highlightExceptions`): comma-separated words.
+- **Also highlight** (`highlights`) and **Never highlight** (`highlightExceptions`): comma-separated words. Per-network highlights can also be set on each network's **Edit** page.
 
 ## Uploads
 

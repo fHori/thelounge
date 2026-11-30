@@ -81,16 +81,27 @@ export function parseSearch(query: string): {filters: SearchFilter[]; text: stri
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** "+01:00" for where the browser is, on that day (summer time included) */
-export function utcOffset(day: string): string {
-	const [y, m, d] = day.split("-").map(Number);
-	const minutes = -new Date(y, m - 1, d).getTimezoneOffset();
+export function utcOffset(day: string | Date): string {
+	const date = typeof day === "string" ? dayStart(day) : day;
+	const minutes = -date.getTimezoneOffset();
 	const sign = minutes < 0 ? "-" : "+";
 	const abs = Math.abs(minutes);
 	return `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }
 
-// Dates go out as local midnight, so a day means the searcher's day
-const startOf = (day: string) => `${day}T00:00:00${utcOffset(day)}`;
+// A day's first moment in local time. Where the clocks go forward at
+// midnight there is no 00:00, and the day starts at 01:00.
+function dayStart(day: string): Date {
+	const [y, m, d] = day.split("-").map(Number);
+	return new Date(y, m - 1, d);
+}
+
+// Dates go out as the day's local start, so a day means the searcher's day
+const startOf = (day: string) => {
+	const start = dayStart(day);
+	const time = `${pad(start.getHours())}:${pad(start.getMinutes())}:00`;
+	return `${day}T${time}${utcOffset(start)}`;
+};
 
 // The day after `day`, YYYY-MM-DD
 const nextDay = (day: string) => {

@@ -41,10 +41,21 @@
 		</SettingCard>
 
 		<SettingCard title="Replies">
+			<SettingChoice
+				name="replyStyle"
+				label="Reply style"
+				description="Threaded replies only show as replies in clients that support them; others see the nick. Quotes show in every client. Networks without threaded replies always quote."
+				:options="[
+					{value: 'threaded', label: 'Threaded'},
+					{value: 'quote', label: 'Quote'},
+				]"
+				:model-value="store.state.settings.replyStyle"
+				@select="(value) => save('replyStyle', value)"
+			/>
 			<SettingToggle
 				name="enableReplyToMessage"
 				label="Quote-reply button"
-				description="On networks without threaded replies, a button that quotes a message into the input"
+				description="A button that quotes a message into your reply"
 				:checked="store.state.settings.enableReplyToMessage"
 			/>
 			<SettingToggle

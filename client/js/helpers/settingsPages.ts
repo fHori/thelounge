@@ -126,6 +126,7 @@ export const settingsIndex: SettingsEntry[] = [
 		setting: "nickPostfix",
 		words: "autocomplete postfix comma",
 	},
+	{label: "Reply style", page: "input", setting: "replyStyle", words: "reply quote threaded"},
 	{label: "Quote-reply button", page: "input", setting: "enableReplyToMessage", words: "reply"},
 	{
 		label: "Quote without formatting",

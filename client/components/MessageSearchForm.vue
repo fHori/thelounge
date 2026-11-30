@@ -322,7 +322,7 @@ export default defineComponent({
 
 		const nicks = computed(() => {
 			if (props.channel.type === ChanType.QUERY) {
-				return [props.channel.name, props.network.nick];
+				return [...new Set([props.channel.name, props.network.nick])];
 			}
 
 			return props.channel.users.map((u) => u.nick);

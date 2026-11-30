@@ -80,6 +80,12 @@ function markCode(group: BlendEntry[], rows: BlendRow[], fences: boolean) {
 				break;
 			}
 
+			// An empty fenced block stays visible rather than hiding both rows
+			if (close === i + 1) {
+				i = close;
+				continue;
+			}
+
 			rows[i].fence = true;
 			rows[close].fence = true;
 

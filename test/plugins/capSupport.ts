@@ -86,5 +86,42 @@ describe("Capability support", function () {
 
 		expect(network.serverOptions.supportsTyping).to.be.true;
 		expect(options.at(-1)).to.include({supportsTyping: true});
+
+		ack("server-time");
+		expect(network.serverOptions.supportsTyping).to.be.true;
+
+		irc.emit("cap del", {command: "DEL", capabilities: {}});
+		expect(network.serverOptions.supportsTyping).to.be.false;
+	});
+
+	it("keeps typing seen arriving when an unrelated capability is withdrawn", function () {
+		ack("message-tags", "away-notify");
+		irc.network.options.CLIENTTAGDENY = ["typing"];
+		refreshCapSupport(irc, network);
+		expect(network.serverOptions.supportsTyping).to.be.false;
+
+		irc.emit("tagmsg", {
+			nick: "other-user",
+			ident: "ident",
+			hostname: "example.com",
+			target: "#test-channel",
+			tags: {"+typing": "active"},
+		});
+		expect(network.serverOptions.supportsTyping).to.be.true;
+
+		irc.network.cap.enabled = ["message-tags"];
+		irc.emit("cap del", {command: "DEL", capabilities: {}});
+		expect(network.serverOptions.supportsTyping).to.be.true;
+	});
+
+	it("forgets typing and reply support when the connection closes", function () {
+		ack("message-tags");
+		expect(network.serverOptions.supportsTyping).to.be.true;
+
+		irc.emit("socket close");
+
+		expect(network.serverOptions.supportsTyping).to.be.false;
+		expect(network.serverOptions.supportsReply).to.be.false;
+		expect(network.typingObserved).to.be.false;
 	});
 });

@@ -284,7 +284,7 @@ export default defineComponent({
 
 			// A reply on a server without +reply quotes the message it answers
 			if (quote && isMessage) {
-				sent = quote + sent;
+				sent = quote + (sent.startsWith("//") ? sent.slice(1) : sent);
 			}
 
 			socket.emit("input", {target, text: sent, ...(replyTo && {replyTo})});

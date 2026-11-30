@@ -60,9 +60,13 @@ const highlighter = shallowRef<Highlighter | null>(null);
 let loading: Promise<void> | null = null;
 
 export function loadHighlighter(): Promise<void> {
-	loading ??= import("./highlighter").then((module) => {
-		highlighter.value = module;
-	});
+	loading ??= import("./highlighter")
+		.then((module) => {
+			highlighter.value = module;
+		})
+		.catch(() => {
+			loading = null;
+		});
 
 	return loading;
 }

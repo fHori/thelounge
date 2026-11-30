@@ -1,4 +1,5 @@
 import {h as createElement, VNode} from "vue";
+import {hasIrcFormatting} from "../../../shared/irc";
 import parseStyle from "./ircmessageparser/parseStyle";
 import {highlight} from "./codeHighlight";
 import {inlineCodeRx} from "./codeAsMonospace";
@@ -107,15 +108,12 @@ function findBlock(lines: string[], start: number): CodeBlock | null {
 	return null;
 }
 
-// Any IRC formatting: such a block keeps it instead of being highlighted
-const hasFormattingRx = /[\u0000-\u0009\u000B-\u001F]/;
-
 function renderBlock(block: CodeBlock, options: ParseOptions) {
 	const children: (VNode | string)[] = [hiddenTicks(block.open)];
 	// Monospace is code already ("Send code as IRC monospace" adds it)
 	const code = block.lines.join("\n").replace(/\x11/g, "");
 	const highlighted =
-		options.highlight !== false && !hasFormattingRx.test(code)
+		options.highlight !== false && !hasIrcFormatting(code)
 			? highlight(code, block.language)
 			: null;
 

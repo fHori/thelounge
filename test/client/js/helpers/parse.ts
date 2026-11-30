@@ -776,6 +776,12 @@ describe("IRC formatted message parser", () => {
 			vitestExpect(html).toContain('<span class="irc-bold">export</span>');
 		});
 
+		it("colours tab-indented code blocks", () => {
+			const html = getParsedMessageContents("```go\n\tfmt.Println(1)\n```");
+			vitestExpect(html).toContain('<code class="hljs">');
+			vitestExpect(html).toContain('<span class="hljs-number">1</span>');
+		});
+
 		it("colours a block sent with each line in monospace", () => {
 			const html = getParsedMessageContents("```sh\n\x11export A=1\x11\n```");
 			vitestExpect(html).toContain('<span class="hljs-built_in">export</span>');

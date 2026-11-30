@@ -77,6 +77,8 @@ describe("Search query", function () {
 		expect(filterFromWord("HAS:Link")).toEqual({key: "has", value: "link"});
 		expect(filterFromWord("from:")).toBe(null);
 		expect(filterFromWord("on:2026-13-45")).toBe(null);
+		expect(filterFromWord("on:2026-02-30")).toBe(null);
+		expect(filterFromWord("before:2026-04-31")).toBe(null);
 	});
 
 	it("gives local dates", function () {

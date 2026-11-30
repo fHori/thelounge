@@ -667,4 +667,77 @@ describe("IRC formatted message parser", () => {
 			expect(actual).to.equal("just one line");
 		});
 	});
+
+	describe("code formatting", () => {
+		const ticks = (t: string) => `<span class="only-copy" aria-hidden="true">${t}</span>`;
+
+		it("shows backtick spans as code, keeping the backticks for copying", () => {
+			expect(getParsedMessageContents("run `yarn test` now")).to.equal(
+				`run ${ticks("`")}<code class="irc-code">yarn test</code>${ticks("`")} now`
+			);
+		});
+
+		it("allows a backtick inside double backticks", () => {
+			expect(getParsedMessageContents("``a`b``")).to.equal(
+				`${ticks("``")}<code class="irc-code">a\`b</code>${ticks("``")}`
+			);
+		});
+
+		it("leaves a lone backtick as text", () => {
+			expect(getParsedMessageContents("it`s fine")).to.equal("it`s fine");
+			expect(getParsedMessageContents("``")).to.equal("``");
+		});
+
+		it("finds no links, channels or emoji inside code", () => {
+			expect(getParsedMessageContents("`#chan https://x.org 🙂`")).to.equal(
+				`${ticks("`")}<code class="irc-code">#chan https://x.org 🙂</code>${ticks("`")}`
+			);
+		});
+
+		it("keeps IRC styling inside code", () => {
+			expect(getParsedMessageContents("`\x02bold\x02`")).to.equal(
+				`${ticks("`")}<code class="irc-code"><span class="irc-bold">bold</span></code>${ticks("`")}`
+			);
+		});
+
+		it("shows a fenced block in a multiline message as one block", () => {
+			expect(
+				getParsedMessageContents("look:\n```sh\nexport A=1\n  run #x\n```\ndone")
+			).to.equal(
+				"look:" +
+					'<pre class="irc-code-block" dir="auto">' +
+					ticks("```sh\n") +
+					"export A=1\n  run #x" +
+					ticks("\n```") +
+					"</pre>" +
+					"done"
+			);
+		});
+
+		it("takes text on the fence lines as code", () => {
+			expect(getParsedMessageContents("```first line\nlast```")).to.equal(
+				'<pre class="irc-code-block" dir="auto">' +
+					ticks("```\n") +
+					"first line\nlast" +
+					ticks("\n```") +
+					"</pre>"
+			);
+		});
+
+		it("leaves an unclosed fence as plain lines", () => {
+			expect(getParsedMessageContents("```\nnot closed")).to.equal("```<br>not closed");
+		});
+
+		it("can be turned off", () => {
+			store.state.settings.codeFormatting = false;
+
+			try {
+				expect(getParsedMessageContents("`a`\n```\nb\n```")).to.equal(
+					"`a`<br>```<br>b<br>```"
+				);
+			} finally {
+				store.state.settings.codeFormatting = true;
+			}
+		});
+	});
 });

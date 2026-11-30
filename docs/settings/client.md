@@ -25,6 +25,7 @@ Settings open on this page.
 - **Clock** (`use12hClock`) and **Show seconds** (`showSeconds`).
 - **Status messages** (`statusMessages`): Joins, parts, quits, kicks, nick and mode changes shown one by one, condensed, or hidden.
 - **Server message of the day** (`motd`).
+- **Formatting**: **Show code formatting** (`codeFormatting`, on) shows `` `backticks` `` and ` ``` ` blocks as code; they're sent as typed. **Join pasted lines** (`blendLines`, off, experimental) draws lines one person sends within 2 seconds as one message, so a ` ``` ` block pasted on a server without multiline shows as one block.
 - **Link previews**, when the server has `prefetch` on: images and videos (`media`) and websites (`links`).
 - **Bridged shoutbox messages**: **Show as the original sender** (`beautifyBridgedMessages`) for supported tracker shoutbox bots, with the nick shown as `(nick)` or `nick` (`bridgedMessageNicksStyle`).
 

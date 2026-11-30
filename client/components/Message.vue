@@ -9,6 +9,9 @@
 				'is-focused': isFocused,
 				'previous-source': isPreviousSource,
 				'is-reply-target': !!message.msgid && channel?.replyingTo?.msgid === message.msgid,
+				'blend-continued': blend?.continued,
+				'blend-continues': blend?.continues,
+				'blend-fence': blend?.fence,
 			},
 		]"
 		:data-type="prettyMessage.type"
@@ -121,7 +124,10 @@
 					><span></span
 				></span>
 				<StatusmsgMarker :group="prettyMessage.statusmsgGroup" />
-				<ParsedMessage :network="network" :message="shownMessage" />
+				<span v-if="blend?.code" :class="['blend-code-line', 'blend-code-' + blend.code]"
+					><ParsedMessage :network="network" :message="shownMessage"
+				/></span>
+				<ParsedMessage v-else :network="network" :message="shownMessage" />
 				<LinkPreview
 					v-for="preview in prettyMessage.previews"
 					:key="preview.link"
@@ -212,6 +218,7 @@
 </style>
 
 <script lang="ts">
+import type {BlendRow} from "../js/helpers/blendLines";
 import {computed, defineComponent, onBeforeUnmount, PropType, watch} from "vue";
 import dayjs from "dayjs";
 
@@ -270,6 +277,8 @@ export default defineComponent({
 		keepScrollPosition: Function as PropType<() => void>,
 		isPreviousSource: Boolean,
 		sameReplyAsPrevious: Boolean,
+		// Set when "Join pasted lines" draws this line as part of a group
+		blend: {type: Object as PropType<BlendRow | null>, default: null},
 		isFocused: Boolean,
 	},
 	setup(props) {

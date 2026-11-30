@@ -171,7 +171,9 @@ form.message-search .search-box {
 
 #chat .msg[data-type="monospace_block"] .text,
 code,
-.irc-monospace {
+.irc-monospace,
+pre.irc-code-block,
+.blend-code-line {
 	background: #28333d;
 	color: #f3f3f3;
 }

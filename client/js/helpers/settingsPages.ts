@@ -81,6 +81,18 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "joins parts quits condense hide",
 	},
 	{label: "Server message of the day", page: "messages", setting: "motd", words: "motd"},
+	{
+		label: "Show code formatting",
+		page: "messages",
+		setting: "codeFormatting",
+		words: "backtick markdown monospace",
+	},
+	{
+		label: "Join pasted lines",
+		page: "messages",
+		setting: "blendLines",
+		words: "paste multiline code block experimental",
+	},
 	{label: "Expand images and videos", page: "messages", setting: "media", words: "preview"},
 	{label: "Expand website previews", page: "messages", setting: "links", words: "preview link"},
 	{

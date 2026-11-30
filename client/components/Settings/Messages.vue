@@ -44,6 +44,21 @@
 			/>
 		</SettingCard>
 
+		<SettingCard title="Formatting">
+			<SettingToggle
+				name="codeFormatting"
+				label="Show code formatting"
+				description="Text in `backticks` and ``` blocks shows as code. Other clients see the backticks."
+				:checked="store.state.settings.codeFormatting"
+			/>
+			<SettingToggle
+				name="blendLines"
+				label="Join pasted lines (experimental)"
+				description="Lines one person sends within 2 seconds of each other show as one message, so a code block pasted on a server without multiline shows as one block."
+				:checked="store.state.settings.blendLines"
+			/>
+		</SettingCard>
+
 		<SettingCard v-if="store.state.serverConfiguration?.prefetch" title="Link previews">
 			<SettingToggle
 				name="media"

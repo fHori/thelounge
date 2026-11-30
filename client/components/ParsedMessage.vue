@@ -15,7 +15,8 @@ export default defineComponent({
 		return parse(
 			typeof context.text !== "undefined" ? context.text : context.message.text,
 			context.message,
-			context.network
+			context.network,
+			{code: context.$store?.state.settings.codeFormatting !== false}
 		);
 	},
 });

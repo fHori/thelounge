@@ -76,6 +76,14 @@ const defaultConfig = {
 	typing: {
 		default: "receive",
 	},
+	// `backticks` and ``` blocks shown as code
+	codeFormatting: {
+		default: true,
+	},
+	// Experimental: lines one person sends in quick succession show as one
+	blendLines: {
+		default: false,
+	},
 	links: {
 		default: true,
 	},

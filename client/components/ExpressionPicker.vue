@@ -250,8 +250,7 @@
 </template>
 
 <script lang="ts">
-import {computed, defineComponent, nextTick, onBeforeUnmount, reactive, ref} from "vue";
-import emojiMap from "../js/helpers/simplemap.json" with {type: "json"};
+import {computed, defineComponent, nextTick, onBeforeUnmount, reactive, ref, shallowRef} from "vue";
 import storage from "../js/localStorage";
 import socket from "../js/socket";
 import {useStore} from "../js/store";
@@ -273,28 +272,57 @@ const categories = [
 	{id: "flags", label: "Flags", start: "checkered_flag", icon: "🏁"},
 ];
 
-const map = emojiMap as Record<string, string>;
-const names = Object.keys(map);
+type EmojiData = {
+	map: Record<string, string>;
+	names: string[];
+	groups: {id: string; label: string; icon: string; items: Item[]}[];
+};
 
-const allGroups = categories.map((cat, i) => {
-	const from = names.indexOf(cat.start);
-	const next = categories[i + 1];
-	const to = next ? names.indexOf(next.start) : names.length;
-	return {...cat, names: names.slice(from, to)};
-});
-// Anything before the first category (e.g. :100:) is a symbol
-allGroups[6].names.unshift(...names.slice(0, names.indexOf(categories[0].start)));
+function buildEmojiData(map: Record<string, string>): EmojiData {
+	const names = Object.keys(map);
 
-// One entry per emoji (the map has aliases)
-const seen = new Set<string>();
-const emojiData = allGroups.map((g) => ({
-	id: g.id,
-	label: g.label,
-	icon: g.icon,
-	items: g.names
-		.filter((n) => !seen.has(map[n]) && seen.add(map[n]))
-		.map((name) => ({name, emoji: map[name]})),
-}));
+	const allGroups = categories.map((cat, i) => {
+		const from = names.indexOf(cat.start);
+		const next = categories[i + 1];
+		const to = next ? names.indexOf(next.start) : names.length;
+		return {...cat, names: names.slice(from, to)};
+	});
+	// Anything before the first category (e.g. :100:) is a symbol
+	allGroups[6].names.unshift(...names.slice(0, names.indexOf(categories[0].start)));
+
+	// One entry per emoji (the map has aliases)
+	const seen = new Set<string>();
+	const groups = allGroups.map((g) => ({
+		id: g.id,
+		label: g.label,
+		icon: g.icon,
+		items: g.names
+			.filter((n) => !seen.has(map[n]) && seen.add(map[n]))
+			.map((name) => ({name, emoji: map[name]})),
+	}));
+
+	return {map, names, groups};
+}
+
+// The emoji map is big: fetched the first time the picker opens, not with the page
+const emoji = shallowRef<EmojiData | null>(null);
+let emojiLoad: Promise<void> | undefined;
+
+function loadEmoji() {
+	emojiLoad ??= import("../js/helpers/simplemap.json").then(
+		(module: {default: Record<string, string>}) => {
+			emoji.value = buildEmojiData(module.default);
+		},
+		(err: unknown) => {
+			// Offline, or replaced by a new build: the next open tries again
+			emojiLoad = undefined;
+			// eslint-disable-next-line no-console
+			console.error(err);
+		}
+	);
+
+	return emojiLoad;
+}
 
 // The GIF home screen: a tile per search, with that search's first GIF behind it
 const tileQueries = [
@@ -348,29 +376,40 @@ export default defineComponent({
 		const collapsed = reactive(new Set<string>());
 		const emojiGrid = ref<HTMLElement | null>(null);
 		const recent = ref<string[]>(
-			readList("emojiRecent", (n): n is string => typeof n === "string" && n in map)
+			readList("emojiRecent", (n): n is string => typeof n === "string")
 		);
 
-		const emojiGroups = computed(() => [
-			...(recent.value.length
-				? [
-						{
-							id: "recent",
-							label: "Frequently Used",
-							icon: "🕘",
-							items: recent.value.map((name) => ({name, emoji: map[name]})),
-						},
-					]
-				: []),
-			...emojiData,
-		]);
+		const emojiGroups = computed(() => {
+			if (!emoji.value) {
+				return [];
+			}
+
+			const {map, groups} = emoji.value;
+			const recentNames = recent.value.filter((n) => n in map);
+
+			return [
+				...(recentNames.length
+					? [
+							{
+								id: "recent",
+								label: "Frequently Used",
+								icon: "🕘",
+								items: recentNames.map((name) => ({name, emoji: map[name]})),
+							},
+						]
+					: []),
+				...groups,
+			];
+		});
 
 		const shownEmojiGroups = computed(() => {
 			const needle = emojiSearch.value.trim().toLowerCase().replace(/^:|:$/g, "");
 
-			if (!needle) {
+			if (!needle || !emoji.value) {
 				return emojiGroups.value;
 			}
+
+			const {map, names} = emoji.value;
 
 			const unique = new Map<string, Item>();
 
@@ -618,6 +657,15 @@ export default defineComponent({
 			if (open.value && tab.value === next) {
 				close(true);
 				return;
+			}
+
+			if (!emoji.value) {
+				// Drawn a section at a time once it's here
+				void loadEmoji().then(() => {
+					if (open.value && tab.value === "emoji") {
+						renderRest();
+					}
+				});
 			}
 
 			if (!open.value) {

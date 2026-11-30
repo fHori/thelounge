@@ -143,8 +143,6 @@ export function render({version, commits, storageChanged, image, repository = SC
 
 	const out = [];
 	out.push(`Docker image: \`${image}:${version}\``);
-	out.push("");
-	out.push(`Fork of The Lounge, based on stock ${SCHEME.stockBase}.`);
 
 	if (storageChanged) {
 		out.push("");

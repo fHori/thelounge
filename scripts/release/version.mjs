@@ -31,9 +31,6 @@ export const SCHEME = {
 	// Lowest major that counts as a fork version; anything below is a stock tag
 	minForkMajor: 2000,
 	preId: "rc",
-	// The stock release this fork is based on, shown in the release notes.
-	// Update it when stock changes are merged in wholesale.
-	stockBase: "4.6.0-pre.2",
 	// Where the first release's notes start: the commit of the fork this one
 	// is based on (merge-base with tetrahydroc/master). Everything before it
 	// is that fork's history, not this fork's changes.
@@ -419,7 +416,6 @@ async function main(argv) {
 			return emit({
 				...r,
 				features,
-				stock_base: SCHEME.stockBase,
 				first_base: SCHEME.firstReleaseBase,
 			});
 		}

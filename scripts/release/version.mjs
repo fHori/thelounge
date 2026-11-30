@@ -33,7 +33,7 @@ export const SCHEME = {
 	preId: "rc",
 	// The stock release this fork is based on, shown in the release notes.
 	// Update it when stock changes are merged in wholesale.
-	stockBase: "4.4.3",
+	stockBase: "4.6.0-pre.2",
 	// Where the first release's notes start: the commit of the fork this one
 	// is based on (merge-base with tetrahydroc/master). Everything before it
 	// is that fork's history, not this fork's changes.

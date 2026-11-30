@@ -1,11 +1,30 @@
 <template>
 	<div class="search-calendar" role="dialog" aria-label="Pick a date" @mousedown.prevent>
 		<div class="search-calendar-head">
-			<button type="button" aria-label="Previous month" @click="move(-1)">‹</button>
-			<span class="search-calendar-month">{{ monthLabel }}</span>
-			<button type="button" aria-label="Next month" @click="move(1)">›</button>
+			<button
+				type="button"
+				class="search-calendar-step prev"
+				:aria-label="stepLabel(-1)"
+				@click="step(-1)"
+			/>
+			<button
+				type="button"
+				class="search-calendar-title"
+				:disabled="view === 'years'"
+				:aria-label="titleHint"
+				@click="zoomOut"
+			>
+				{{ title }}
+			</button>
+			<button
+				type="button"
+				class="search-calendar-step next"
+				:aria-label="stepLabel(1)"
+				@click="step(1)"
+			/>
 		</div>
-		<div class="search-calendar-grid" role="grid">
+
+		<div v-if="view === 'days'" class="search-calendar-grid days" role="grid">
 			<span
 				v-for="d in weekdays"
 				:key="d"
@@ -31,6 +50,33 @@
 				{{ day.date }}
 			</button>
 		</div>
+
+		<div v-else-if="view === 'months'" class="search-calendar-grid months">
+			<button
+				v-for="(name, i) in monthNames"
+				:key="name"
+				type="button"
+				:class="{
+					today: year === thisYear && i === thisMonth,
+					active: year === shownYear && i === shownMonth,
+				}"
+				@click="openMonth(i)"
+			>
+				{{ name }}
+			</button>
+		</div>
+
+		<div v-else class="search-calendar-grid years">
+			<button
+				v-for="y in years"
+				:key="y"
+				type="button"
+				:class="{today: y === thisYear, active: y === shownYear}"
+				@click="openYear(y)"
+			>
+				{{ y }}
+			</button>
+		</div>
 	</div>
 </template>
 
@@ -53,30 +99,62 @@
 	text-align: center;
 }
 
+.search-calendar button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border-radius: 4px;
+	color: var(--body-color);
+	font-size: 13px;
+	line-height: 1;
+}
+
+.search-calendar button:hover:not(:disabled),
+.search-calendar-grid button.active {
+	background: color-mix(in srgb, var(--link-color) 20%, transparent);
+}
+
 .search-calendar-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	gap: 6px;
 	margin-bottom: 8px;
 }
 
-.search-calendar-head button {
-	width: 26px;
-	height: 26px;
-	border-radius: 4px;
+.search-calendar .search-calendar-step {
+	width: 28px;
+	height: 28px;
+	flex: none;
 	color: var(--body-color-muted);
-	font-size: 18px;
-	line-height: 1;
 }
 
-.search-calendar-head button:hover {
-	background: color-mix(in srgb, var(--body-color) 8%, transparent);
+.search-calendar-step::before {
+	font: normal normal 900 11px/1 "Font Awesome 7 Pro";
+	-webkit-font-smoothing: antialiased;
+}
+
+.search-calendar-step.prev::before {
+	content: "\f053"; /* chevron left */
+}
+
+.search-calendar-step.next::before {
+	content: "\f054"; /* chevron right */
+}
+
+.search-calendar .search-calendar-step:hover {
 	color: var(--body-color);
 }
 
-.search-calendar-month {
-	font-size: 13px;
+.search-calendar-title {
+	flex: 1;
+	height: 28px;
 	font-weight: 600;
+}
+
+.search-calendar-title:disabled {
+	cursor: default;
 }
 
 .search-calendar-grid {
@@ -85,22 +163,26 @@
 	gap: 2px;
 }
 
+.search-calendar-grid.months,
+.search-calendar-grid.years {
+	grid-template-columns: repeat(3, 1fr);
+	gap: 4px;
+}
+
 .search-calendar-weekday {
 	font-size: 11px;
 	font-weight: 600;
 	color: var(--body-color-muted);
-	text-align: center;
 	padding: 2px 0 4px;
 }
 
 .search-calendar-grid button {
-	display: flex;
-	align-items: center;
-	justify-content: center;
 	height: 30px;
-	border-radius: 4px;
-	color: var(--body-color);
-	font-size: 13px;
+}
+
+.search-calendar-grid.months button,
+.search-calendar-grid.years button {
+	height: 44px;
 }
 
 .search-calendar-grid button.other-month {
@@ -111,19 +193,17 @@
 	font-weight: 700;
 	box-shadow: inset 0 -2px 0 var(--link-color);
 }
-
-.search-calendar-grid button:hover,
-.search-calendar-grid button.active {
-	background: color-mix(in srgb, var(--link-color) 20%, transparent);
-}
 </style>
 
 <script lang="ts">
 import {computed, defineComponent, ref, watch} from "vue";
 import {formatDay} from "../js/helpers/searchQuery";
 
-// A month calendar for the search box's date filters. The search input
-// keeps focus: arrow keys move activeDay from there.
+type View = "days" | "months" | "years";
+
+// A calendar for the search box's date filters: days of a month, and a
+// click on the title steps out to the months of a year, then to years. The
+// search input keeps focus: arrow keys move activeDay from there.
 export default defineComponent({
 	name: "SearchDatePicker",
 	props: {
@@ -136,9 +216,13 @@ export default defineComponent({
 			return new Date(y, m - 1, 1);
 		};
 
+		const view = ref<View>("days");
 		const month = ref(firstOfMonth(props.activeDay));
+		// The year the months view shows; the years view shows its dozen
+		const year = ref(month.value.getFullYear());
+		const firstYear = computed(() => year.value - (year.value % 12));
 
-		// Keyboard moves can cross into another month
+		// Keyboard moves can cross into another month, and go back to days
 		watch(
 			() => props.activeDay,
 			(day) => {
@@ -147,14 +231,40 @@ export default defineComponent({
 				if (first.getTime() !== month.value.getTime()) {
 					month.value = first;
 				}
+
+				view.value = "days";
 			}
 		);
 
-		const weekdays = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-		const today = formatDay(new Date());
+		const now = new Date();
+		const today = formatDay(now);
+		const thisYear = now.getFullYear();
+		const thisMonth = now.getMonth();
 
-		const monthLabel = computed(() =>
-			month.value.toLocaleDateString(undefined, {month: "long", year: "numeric"})
+		const weekdays = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+		const monthNames = Array.from({length: 12}, (_, i) =>
+			new Date(2000, i, 1).toLocaleDateString(undefined, {month: "short"})
+		);
+
+		const shownYear = computed(() => month.value.getFullYear());
+		const shownMonth = computed(() => month.value.getMonth());
+
+		const title = computed(() => {
+			if (view.value === "days") {
+				return month.value.toLocaleDateString(undefined, {month: "long", year: "numeric"});
+			}
+
+			return view.value === "months"
+				? String(year.value)
+				: `${firstYear.value} to ${firstYear.value + 11}`;
+		});
+
+		const titleHint = computed(() =>
+			view.value === "days"
+				? "Pick a month or year"
+				: view.value === "months"
+					? "Pick a year"
+					: ""
 		);
 
 		// Six weeks from the Sunday on or before the 1st
@@ -172,11 +282,61 @@ export default defineComponent({
 			});
 		});
 
-		const move = (by: number) => {
-			month.value = new Date(month.value.getFullYear(), month.value.getMonth() + by, 1);
+		const years = computed(() => Array.from({length: 12}, (_, i) => firstYear.value + i));
+
+		const step = (by: number) => {
+			if (view.value === "days") {
+				month.value = new Date(month.value.getFullYear(), month.value.getMonth() + by, 1);
+			} else {
+				year.value += view.value === "months" ? by : by * 12;
+			}
 		};
 
-		return {weekdays, today, monthLabel, days, move};
+		const stepLabel = (by: number) => {
+			const unit =
+				view.value === "days" ? "month" : view.value === "months" ? "year" : "years";
+			return `${by < 0 ? "Previous" : "Next"} ${unit}`;
+		};
+
+		const zoomOut = () => {
+			if (view.value === "days") {
+				year.value = month.value.getFullYear();
+				view.value = "months";
+			} else if (view.value === "months") {
+				view.value = "years";
+			}
+		};
+
+		const openYear = (y: number) => {
+			year.value = y;
+			view.value = "months";
+		};
+
+		const openMonth = (m: number) => {
+			month.value = new Date(year.value, m, 1);
+			view.value = "days";
+		};
+
+		return {
+			view,
+			year,
+			title,
+			titleHint,
+			weekdays,
+			monthNames,
+			today,
+			thisYear,
+			thisMonth,
+			shownYear,
+			shownMonth,
+			days,
+			years,
+			step,
+			stepLabel,
+			zoomOut,
+			openYear,
+			openMonth,
+		};
 	},
 });
 </script>

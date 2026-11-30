@@ -31,7 +31,8 @@ RUN if [ -n "$VERSION" ]; then \
 		sed -i -E '0,/"version": "[^"]*"/s//"version": "'"$VERSION"'"/' package.json \
 		&& grep -q '"version": "'"$VERSION"'"' package.json; \
 	fi \
-	&& NODE_ENV=production THELOUNGE_BUILD_COMMIT="$GIT_COMMIT" yarn build
+	&& NODE_ENV=production THELOUNGE_BUILD_COMMIT="$GIT_COMMIT" yarn build \
+	&& find public -name '*.map' -delete
 
 # Runtime dependencies for the target platform (better-sqlite3 is native).
 FROM base AS deps
@@ -48,7 +49,6 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/public ./public
-COPY --from=build /app/client/index.html.tpl ./client/index.html.tpl
 COPY --from=build /app/index.js /app/package.json /app/.thelounge_home ./
 COPY LICENSE ./
 

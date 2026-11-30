@@ -1,7 +1,6 @@
 import Msg from "../../models/msg.js";
 import LinkPrefetch from "./link.js";
-import {cleanIrcMessage} from "../../../shared/irc.js";
-import Helper from "../../helper.js";
+import {cleanIrcMessage, replyPreviewText} from "../../../shared/irc.js";
 import Client, {IrcEventHandler} from "../../client.js";
 import Chan from "../../models/chan.js";
 import User from "../../models/user.js";
@@ -9,6 +8,7 @@ import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType} from "../../../shared/types/chan.js";
 import {MessageEventArgs} from "irc-framework";
 import {messageEvent} from "../packages/advanced.js";
+import {requestReadMarker, scheduleReadMarker, wasReadElsewhere} from "../readMarker.js";
 
 const nickRegExp = /(?:\x03[0-9]{1,2}(?:,[0-9]{1,2})?)?([\p{Letter}\p{Number}_[\]\\`^{|}-]+)/gu;
 
@@ -23,10 +23,25 @@ type HandleInput = {
 	from_server?: boolean;
 	message: string;
 	group?: string;
+	tags?: {[key: string]: string};
+	msgid?: string;
+	/** https://ircv3.net/specs/client-tags/channel-context */
+	channelContext?: string;
+	/** https://ircv3.net/specs/client-tags/reply */
+	replyTo?: string;
+	multiline?: boolean;
 };
 
 function convertForHandle(type: MessageType, data: MessageEventArgs): HandleInput {
-	return {...data, type: type};
+	return {
+		...data,
+		type: type,
+		msgid: data.tags?.msgid,
+		channelContext: data.tags?.["+channel-context"],
+		// +draft/reply is the tag's name from before the spec was ratified
+		replyTo: data.tags?.["+reply"] ?? data.tags?.["+draft/reply"],
+		multiline: data.multiline,
+	};
 }
 
 export default <IrcEventHandler>function (this: Client, irc, network) {
@@ -61,11 +76,7 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 		}
 
 		// Check if the sender is in our ignore list
-		const shouldIgnore =
-			!self &&
-			network.ignoreList.some(function (entry) {
-				return Helper.compareHostmask(entry, data);
-			});
+		const shouldIgnore = !self && network.isIgnoredUser(data);
 
 		// Server messages that aren't targeted at a channel go to the server window
 		if (
@@ -88,7 +99,19 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 				target = data.nick;
 			}
 
-			chan = network.getChannel(target);
+			// +channel-context: route private messages to the specified channel
+			// https://ircv3.net/specs/client-tags/channel-context
+			if (data.channelContext && target === data.nick) {
+				const contextChan = network.getChannel(data.channelContext);
+
+				if (contextChan && contextChan.type === ChanType.CHANNEL) {
+					chan = contextChan;
+				}
+			}
+
+			if (!chan) {
+				chan = network.getChannel(target);
+			}
 
 			if (typeof chan === "undefined") {
 				// Send notices that are not targeted at us into the server window
@@ -109,6 +132,8 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 					});
 					this.save();
 					chan.loadMessages(this, network);
+					// Started while The Lounge was away, it may have been read elsewhere
+					requestReadMarker(network, chan);
 				}
 			}
 
@@ -122,6 +147,18 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 			}
 		}
 
+		// A message we already have, played back again by a bouncer after a
+		// reconnect. Storage ignores these too, for channels whose history
+		// isn't in memory yet.
+		if (data.msgid && chan.findByMsgid(data.msgid)) {
+			return;
+		}
+
+		// https://ircv3.net/specs/extensions/bot-mode
+		if (data.tags && "bot" in data.tags) {
+			from.isBot = true;
+		}
+
 		// msg is constructed down here because `from` is being copied in the constructor
 		const msg = new Msg({
 			type: data.type,
@@ -131,7 +168,24 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 			from: from,
 			highlight: highlight,
 			users: [],
+			msgid: data.msgid,
+			replyTo: data.replyTo,
+			multiline: data.multiline,
 		});
+
+		if (data.replyTo && chan) {
+			const parentMsg = chan.findByMsgid(data.replyTo);
+
+			if (parentMsg) {
+				msg.replyToNick = parentMsg.from?.nick;
+				msg.replyToText = replyPreviewText(parentMsg.text);
+
+				// Replies to our own messages should highlight like a mention
+				if (parentMsg.self && !msg.self) {
+					msg.highlight = true;
+				}
+			}
+		}
 
 		if (showInActive) {
 			msg.showInActive = true;
@@ -145,15 +199,24 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 		if (!msg.highlight && !msg.self) {
 			msg.highlight = network.highlightRegex?.test(data.message);
 
-			// If we still don't have a highlight, test against custom highlights if there's any
-			if (!msg.highlight && this.highlightRegex) {
+			// If we still don't have a highlight, test against custom highlights:
+			// the user's global ones (unless this network opts out), then its own
+			if (!msg.highlight && this.highlightRegex && !network.ignoreGlobalHighlights) {
 				msg.highlight = this.highlightRegex.test(cleanMessage);
+			}
+
+			if (!msg.highlight && network.customHighlightRegex) {
+				msg.highlight = network.customHighlightRegex.test(cleanMessage);
 			}
 		}
 
-		// if highlight exceptions match, do not highlight at all
-		if (msg.highlight && this.highlightExceptionRegex) {
-			msg.highlight = !this.highlightExceptionRegex.test(cleanMessage);
+		// if highlight exceptions match, global or for this network, do not highlight at all
+		if (msg.highlight && this.highlightExceptionRegex?.test(cleanMessage)) {
+			msg.highlight = false;
+		}
+
+		if (msg.highlight && network.customHighlightExceptionRegex?.test(cleanMessage)) {
+			msg.highlight = false;
 		}
 
 		if (data.group) {
@@ -180,6 +243,9 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 			messageEvent(this, network, chan, msg);
 		}
 
+		// Read as it arrives when the buffer is open, the marker follows
+		scheduleReadMarker(this, network, chan);
+
 		// Same messages the client notifies about with "Notify for all messages" on
 		const notify =
 			msg.highlight ||
@@ -187,10 +253,19 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 				msg.type === MessageType.MESSAGE &&
 				this.config.clientSettings.notifyAllMessages === true);
 
-		// Do not send notifications if the channel is muted or for messages older than 15 minutes (znc buffer for example)
-		if (!chan.muted && notify && (!data.time || data.time > Date.now() - 900000)) {
+		// Do not send notifications if the channel is muted, for messages older than
+		// 15 minutes (znc buffer for example) or ones already read on another client
+		if (
+			!chan.muted &&
+			notify &&
+			(!data.time || data.time > Date.now() - 900000) &&
+			!wasReadElsewhere(chan, msg)
+		) {
 			let title = chan.name;
-			let body = cleanMessage;
+			// Notifications are single line, so preview the first line that has text
+			let body = cleanMessage.includes("\n")
+				? (cleanMessage.split("\n").find((line) => line.trim().length > 0) ?? cleanMessage)
+				: cleanMessage;
 
 			if (msg.type === MessageType.ACTION) {
 				// For actions, do not include colon in the message

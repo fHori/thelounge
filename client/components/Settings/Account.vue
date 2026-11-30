@@ -1,84 +1,133 @@
 <template>
 	<div>
-		<div
-			v-if="
-				!store.state.serverConfiguration?.public &&
-				!store.state.serverConfiguration?.ldapEnabled
-			"
-			id="change-password"
+		<h1 class="settings-page-title">Account</h1>
+
+		<SettingCard
+			v-if="!store.state.serverConfiguration?.ldapEnabled"
+			title="Password"
+			title-id="label-change-password"
 			role="group"
 			aria-labelledby="label-change-password"
 		>
-			<h2 id="label-change-password">Change password</h2>
-			<div class="password-container">
-				<label for="current-password" class="sr-only"> Enter current password </label>
-				<RevealPassword v-slot:default="slotProps">
-					<input
-						id="current-password"
-						v-model="old_password"
-						autocomplete="current-password"
-						:type="slotProps.isVisible ? 'text' : 'password'"
-						name="old_password"
-						class="input"
-						placeholder="Enter current password"
-					/>
-				</RevealPassword>
+			<div class="setting-block" data-setting="password">
+				<div class="password-container">
+					<label for="current-password" class="sr-only">Current password</label>
+					<RevealPassword v-slot:default="slotProps">
+						<input
+							id="current-password"
+							v-model="old_password"
+							autocomplete="current-password"
+							:type="slotProps.isVisible ? 'text' : 'password'"
+							name="old_password"
+							class="input"
+							placeholder="Current password"
+						/>
+					</RevealPassword>
+				</div>
+				<div class="password-container">
+					<label for="new-password" class="sr-only">New password</label>
+					<RevealPassword v-slot:default="slotProps">
+						<input
+							id="new-password"
+							v-model="new_password"
+							:type="slotProps.isVisible ? 'text' : 'password'"
+							name="new_password"
+							autocomplete="new-password"
+							class="input"
+							placeholder="New password"
+						/>
+					</RevealPassword>
+				</div>
+				<div class="password-container">
+					<label for="new-password-verify" class="sr-only">Repeat new password</label>
+					<RevealPassword v-slot:default="slotProps">
+						<input
+							id="new-password-verify"
+							v-model="verify_password"
+							:type="slotProps.isVisible ? 'text' : 'password'"
+							name="verify_password"
+							autocomplete="new-password"
+							class="input"
+							placeholder="Repeat new password"
+						/>
+					</RevealPassword>
+				</div>
 			</div>
-			<div class="password-container">
-				<label for="new-password" class="sr-only"> Enter desired new password </label>
-				<RevealPassword v-slot:default="slotProps">
-					<input
-						id="new-password"
-						v-model="new_password"
-						:type="slotProps.isVisible ? 'text' : 'password'"
-						name="new_password"
-						autocomplete="new-password"
-						class="input"
-						placeholder="Enter desired new password"
-					/>
-				</RevealPassword>
-			</div>
-			<div class="password-container">
-				<label for="new-password-verify" class="sr-only"> Repeat new password </label>
-				<RevealPassword v-slot:default="slotProps">
-					<input
-						id="new-password-verify"
-						v-model="verify_password"
-						:type="slotProps.isVisible ? 'text' : 'password'"
-						name="verify_password"
-						autocomplete="new-password"
-						class="input"
-						placeholder="Repeat new password"
-					/>
-				</RevealPassword>
-			</div>
-			<div
-				v-if="passwordChangeStatus && passwordChangeStatus.success"
-				class="feedback success"
-			>
-				Successfully updated your password
-			</div>
-			<div
-				v-else-if="passwordChangeStatus && passwordChangeStatus.error"
-				class="feedback error"
-			>
-				{{ passwordErrors[passwordChangeStatus.error] }}
-			</div>
-			<div>
-				<button type="submit" class="btn" @click.prevent="changePassword">
+			<div class="setting-action-row">
+				<div class="setting-row-text">
+					<div
+						v-if="passwordChangeStatus && passwordChangeStatus.success"
+						class="feedback success"
+					>
+						Password changed
+					</div>
+					<div
+						v-else-if="passwordChangeStatus && passwordChangeStatus.error"
+						class="feedback error"
+					>
+						{{ passwordErrors[passwordChangeStatus.error] }}
+					</div>
+				</div>
+				<button type="submit" class="btn btn-small" @click.prevent="changePassword">
 					Change password
 				</button>
 			</div>
-		</div>
+		</SettingCard>
 
-		<div v-if="!store.state.serverConfiguration?.public" class="session-list" role="group">
-			<h2>Sessions</h2>
+		<SettingCard title="Away">
+			<div class="setting-row" data-setting="awayMessage">
+				<div class="setting-row-text">
+					<label for="awayMessage" class="setting-row-label">Away message</label
+					><SettingHelp
+						text="Set automatically while no browser has The Lounge open"
+						:open="awayHelp"
+						@toggle="awayHelp = !awayHelp"
+					/>
+					<div v-if="awayHelp" class="setting-row-description">
+						Set automatically while no browser has The Lounge open
+					</div>
+				</div>
+				<input
+					id="awayMessage"
+					:value="store.state.settings.awayMessage"
+					type="text"
+					name="awayMessage"
+					class="input"
+					placeholder="Away"
+				/>
+			</div>
+		</SettingCard>
 
-			<h3>Current session</h3>
-			<Session v-if="currentSession" :session="currentSession" />
+		<SettingCard title="Settings sync">
+			<SettingToggle
+				name="syncSettings"
+				label="Same settings on all your devices"
+				:checked="store.state.settings.syncSettings"
+			/>
+			<template v-if="!store.state.settings.syncSettings">
+				<div v-if="store.state.serverHasSettings" class="setting-action-row">
+					<div class="setting-row-text">
+						<div class="setting-row-description">
+							Turning sync on replaces this browser's settings with the ones saved on
+							the server.
+						</div>
+					</div>
+					<button type="button" class="btn btn-small" @click="onForceSyncClick">
+						Sync and turn on
+					</button>
+				</div>
+				<div v-else class="setting-section-intro">
+					Nothing synced yet: turning it on uploads this browser's settings.
+				</div>
+			</template>
+		</SettingCard>
+
+		<SettingCard class="session-list" title="Sessions" role="group">
+			<h3>This browser</h3>
+			<Session v-if="currentSession" :session="currentSession" :class="'current-session'" />
 
 			<template v-if="activeSessions.length > 0">
-				<h3>Active sessions</h3>
+				<h3>Active now</h3>
 				<Session
 					v-for="session in activeSessions"
 					:key="session.token"
@@ -87,9 +136,9 @@
 			</template>
 
 			<h3>Other sessions</h3>
-			<p v-if="store.state.sessions.length === 0">Loading…</p>
-			<p v-else-if="otherSessions.length === 0">
-				<em>You are not currently logged in to any other device.</em>
+			<p v-if="store.state.sessions.length === 0" class="setting-section-intro">Loading…</p>
+			<p v-else-if="otherSessions.length === 0" class="setting-section-intro">
+				You're not signed in anywhere else.
 			</p>
 			<Session
 				v-for="session in otherSessions"
@@ -97,7 +146,7 @@
 				:key="session.token"
 				:session="session"
 			/>
-		</div>
+		</SettingCard>
 	</div>
 </template>
 
@@ -105,6 +154,9 @@
 import socket from "../../js/socket";
 import RevealPassword from "../RevealPassword.vue";
 import Session from "../Session.vue";
+import SettingCard from "./SettingCard.vue";
+import SettingHelp from "./SettingHelp.vue";
+import SettingToggle from "./SettingToggle.vue";
 import {computed, defineComponent, onMounted, ref} from "vue";
 import {useStore} from "../../js/store";
 
@@ -113,15 +165,18 @@ export default defineComponent({
 	components: {
 		RevealPassword,
 		Session,
+		SettingCard,
+		SettingHelp,
+		SettingToggle,
 	},
 	setup() {
 		const store = useStore();
 
 		const passwordErrors = {
-			missing_fields: "Please fill in all fields",
-			password_mismatch: "Both new password fields must match",
-			password_incorrect: "The current password field does not match your account password",
-			update_failed: "Failed to update your password",
+			missing_fields: "Fill in all three fields",
+			password_mismatch: "The new passwords don't match",
+			password_incorrect: "That's not your current password",
+			update_failed: "Couldn't change your password",
 		};
 
 		type PasswordChangeResponse = {
@@ -150,6 +205,26 @@ export default defineComponent({
 		onMounted(() => {
 			socket.emit("sessions:get");
 		});
+
+		const awayHelp = ref(false);
+
+		const onForceSyncClick = () => {
+			store.dispatch("settings/syncAll", true).catch((e) => {
+				// eslint-disable-next-line no-console
+				console.error(e);
+			});
+
+			store
+				.dispatch("settings/update", {
+					name: "syncSettings",
+					value: true,
+					sync: true,
+				})
+				.catch((e) => {
+					// eslint-disable-next-line no-console
+					console.error(e);
+				});
+		};
 
 		const changePassword = () => {
 			const data = {
@@ -184,6 +259,8 @@ export default defineComponent({
 
 		return {
 			store,
+			awayHelp,
+			onForceSyncClick,
 			passwordChangeStatus,
 			passwordErrors,
 			currentSession,

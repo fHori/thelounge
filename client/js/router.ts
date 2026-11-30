@@ -3,24 +3,51 @@ import constants from "./constants";
 import {createRouter, createWebHashHistory, type RouteParamsRawGeneric} from "vue-router";
 import SignIn from "../components/Windows/SignIn.vue";
 import Connect from "../components/Windows/Connect.vue";
-import Settings from "../components/Windows/Settings.vue";
-import Help from "../components/Windows/Help.vue";
-import Changelog from "../components/Windows/Changelog.vue";
-import NetworkEdit from "../components/Windows/NetworkEdit.vue";
 import SearchResults from "../components/Windows/SearchResults.vue";
 import ConversationDetails from "../components/Windows/ConversationDetails.vue";
 import Discover from "../components/Windows/Discover.vue";
 import RoutedChat from "../components/RoutedChat.vue";
 import {store} from "./store";
 
-import AppearanceSettings from "../components/Settings/Appearance.vue";
-import GeneralSettings from "../components/Settings/General.vue";
-import AccountSettings from "../components/Settings/Account.vue";
-import NotificationSettings from "../components/Settings/Notifications.vue";
-import TrackerSettings from "../components/Settings/Trackers.vue";
 import {ClientChan} from "./types";
 import {leaveHistorySlice, trimMessages} from "./chan";
-import {shouldShowGeneralSettings} from "./helpers/settingsTabs";
+
+// Loaded on first use, and fetched once the page is idle (prefetchWindows)
+// so they open at once and also work offline
+const Settings = () => import("../components/Windows/Settings.vue");
+const Help = () => import("../components/Windows/Help.vue");
+const Changelog = () => import("../components/Windows/Changelog.vue");
+const NetworkEdit = () => import("../components/Windows/NetworkEdit.vue");
+const AppearanceSettings = () => import("../components/Settings/Appearance.vue");
+const MessageSettings = () => import("../components/Settings/Messages.vue");
+const InputSettings = () => import("../components/Settings/Input.vue");
+const UploadSettings = () => import("../components/Settings/Uploads.vue");
+const AccountSettings = () => import("../components/Settings/Account.vue");
+const NotificationSettings = () => import("../components/Settings/Notifications.vue");
+const TrackerSettings = () => import("../components/Settings/Trackers.vue");
+
+const lazyWindows = [
+	Settings,
+	Help,
+	Changelog,
+	NetworkEdit,
+	AppearanceSettings,
+	MessageSettings,
+	InputSettings,
+	UploadSettings,
+	AccountSettings,
+	NotificationSettings,
+	TrackerSettings,
+];
+
+/** Fetches the lazily loaded windows, for when the page has nothing else to do */
+export function prefetchWindows() {
+	for (const load of lazyWindows) {
+		load().catch(() => {
+			// Offline or a new build: loading it on first use tries again
+		});
+	}
+}
 
 const router = createRouter({
 	history: createWebHashHistory(),
@@ -50,11 +77,31 @@ const router = createRouter({
 			component: Settings,
 			children: [
 				{
-					name: "General",
+					name: "Appearance",
 					path: "",
-					component: GeneralSettings,
+					component: AppearanceSettings,
+				},
+				{
+					name: "Messages",
+					path: "messages",
+					component: MessageSettings,
+				},
+				{
+					name: "Input",
+					path: "input",
+					component: InputSettings,
+				},
+				{
+					name: "Notifications",
+					path: "notifications",
+					component: NotificationSettings,
+				},
+				{
+					name: "Uploads",
+					path: "uploads",
+					component: UploadSettings,
 					beforeEnter(to, from, next) {
-						if (!shouldShowGeneralSettings()) {
+						if (!store.state.serverConfiguration?.fileUpload) {
 							next({name: "Appearance"});
 							return;
 						}
@@ -63,9 +110,9 @@ const router = createRouter({
 					},
 				},
 				{
-					name: "Appearance",
-					path: "appearance",
-					component: AppearanceSettings,
+					// Its settings moved to Input and typing, Uploads and Account
+					path: "general",
+					redirect: {name: "Input"},
 				},
 				{
 					name: "Account",
@@ -74,9 +121,9 @@ const router = createRouter({
 					props: true,
 				},
 				{
-					name: "Notifications",
-					path: "notifications",
-					component: NotificationSettings,
+					// Appearance used to live here, keep old links working
+					path: "appearance",
+					redirect: {name: "Appearance"},
 				},
 				{
 					name: "Trackers",

@@ -1,10 +1,12 @@
-import {expect} from "chai";
+import {expect} from "vitest";
 
 import Chan from "../../server/models/chan.js";
 import Msg from "../../server/models/msg.js";
 import Network from "../../server/models/network.js";
 import Prefix from "../../server/models/prefix.js";
 import User from "../../server/models/user.js";
+import Config from "../../server/config.js";
+import type Client from "../../server/client.js";
 describe("Chan", function () {
 	const network = {
 		network: {
@@ -44,6 +46,54 @@ describe("Chan", function () {
 
 		it("should not find a message that does not exist", function () {
 			expect(chan.findMessage(42)).to.equal(undefined);
+		});
+	});
+
+	describe("#findByMsgid(msgid)", function () {
+		const client = {idMsg: 1, attachedClients: {}, messageStorage: [], emit() {}};
+		const push = (chan: Chan, msgid?: string) =>
+			chan.pushMessage(client as unknown as Client, new Msg({text: "x", msgid}));
+
+		// Public mode, as the test config has it, keeps no messages in memory
+		let wasPublic: boolean;
+
+		beforeEach(function () {
+			wasPublic = Config.values.public;
+			Config.values.public = false;
+		});
+
+		afterEach(function () {
+			Config.values.public = wasPublic;
+		});
+
+		it("should find messages by msgid as they come", function () {
+			const chan = new Chan();
+			push(chan, "a");
+			push(chan);
+
+			expect(chan.findByMsgid("a")).to.equal(chan.messages[0]);
+			expect(chan.findByMsgid("b")).to.equal(undefined);
+		});
+
+		it("should forget messages trimmed off the history, and cleared ones", function () {
+			const maxHistory = Config.values.maxHistory;
+			Config.values.maxHistory = 2;
+
+			try {
+				const chan = new Chan();
+				push(chan, "a");
+				push(chan, "b");
+				push(chan, "c");
+
+				expect(chan.findByMsgid("a")).to.equal(undefined);
+				expect(chan.findByMsgid("c")).to.equal(chan.messages[1]);
+
+				chan.clearMessages();
+				expect(chan.messages).to.have.lengthOf(0);
+				expect(chan.findByMsgid("c")).to.equal(undefined);
+			} finally {
+				Config.values.maxHistory = maxHistory;
+			}
 		});
 	});
 
@@ -214,6 +264,8 @@ describe("Chan", function () {
 				"historyLoaded",
 				"pinned",
 				// the following are there in special cases, need to fix the types
+				"isOnline",
+				"userAway",
 				"num_users",
 				"special",
 				"closed",

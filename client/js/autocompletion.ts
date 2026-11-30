@@ -6,13 +6,39 @@ import {TextareaEditor} from "@textcomplete/textarea";
 
 import fuzzy from "fuzzy";
 
-import emojiMap from "./helpers/simplemap.json" with {type: "json"};
 import {store} from "./store";
 import {ChanType} from "../../shared/types/chan";
 
 export default enableAutocomplete;
 
-const emojiSearchTerms = Object.keys(emojiMap);
+// Only needed once someone types ":xx"
+let emojiMap: Record<string, string> = {};
+let emojiSearchTerms: string[] = [];
+let emojiMapLoad: Promise<void> | undefined;
+
+function loadEmojiMap() {
+	emojiMapLoad ??= import("./helpers/simplemap.json").then(
+		(module: {default: Record<string, string>}) => {
+			emojiMap = module.default;
+			emojiSearchTerms = Object.keys(emojiMap);
+		},
+		(err: unknown) => {
+			// Offline, or replaced by a new build: the next use tries again
+			emojiMapLoad = undefined;
+			throw err;
+		}
+	);
+
+	return emojiMapLoad;
+}
+
+/** Fetches the emoji map before anyone types one, for when the page is idle */
+export function prefetchEmojiMap() {
+	loadEmojiMap().catch(() => {
+		// Tried again on first use
+	});
+}
+
 const emojiStrategy: StrategyProps = {
 	id: "emoji",
 	match: /(^|\s):([-+\w:?]{2,}):?$/,
@@ -20,7 +46,7 @@ const emojiStrategy: StrategyProps = {
 		// Trim colon from the matched term,
 		// as we are unable to get a clean string from match regex
 		term = term.replace(/:$/, "");
-		callback(fuzzyGrep(term, emojiSearchTerms));
+		void loadEmojiMap().then(() => callback(fuzzyGrep(term, emojiSearchTerms)));
 	},
 	template([string, original]: [string, string]) {
 		return `<span class="emoji">${String(emojiMap[original])}</span> ${string}`;
@@ -158,7 +184,8 @@ function enableAutocomplete(input: HTMLTextAreaElement) {
 	let currentMatches: string[] | string[][] = [];
 
 	input.addEventListener("input", (e) => {
-		if ((e as CustomEvent).detail === "autocomplete") {
+		// Sent by the autocompletion itself as a CustomEvent, not an InputEvent
+		if ((e as Event as CustomEvent).detail === "autocomplete") {
 			return;
 		}
 

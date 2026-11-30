@@ -196,7 +196,7 @@ export async function loadThemeModule(isChange = false) {
 
 	try {
 		const url = new URL(`packages/${theme.name}/${theme.client}`, document.baseURI).href;
-		const mod = (await import(/* webpackIgnore: true */ url)) as {
+		const mod = (await import(/* @vite-ignore */ url)) as {
 			default?: (api: ReturnType<typeof apiFor>) => void;
 		};
 
@@ -226,7 +226,7 @@ export async function loadPackageModules() {
 
 		try {
 			const url = new URL(`packages/${mod.name}/${mod.client}`, document.baseURI).href;
-			const imported = (await import(/* webpackIgnore: true */ url)) as {
+			const imported = (await import(/* @vite-ignore */ url)) as {
 				default?: (api: ReturnType<typeof apiFor>) => void;
 			};
 

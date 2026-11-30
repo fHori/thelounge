@@ -10,11 +10,17 @@ import {
 class Msg {
 	from!: UserInMessage;
 	id!: number;
+	msgid?: string;
+	replyTo?: string;
+	replyToNick?: string;
+	replyToText?: string;
 	previews!: LinkPreview[];
 	text!: string;
 	type!: MessageType;
 	self!: boolean;
 	time!: Date;
+	// Set when the time is this server's clock, not a `time` tag from the IRC server
+	localTime?: boolean;
 	hostmask!: string;
 	target!: UserInMessage;
 	// TODO: new_nick is only on MessageType.NICK,
@@ -44,6 +50,7 @@ class Msg {
 	statusmsgGroup?: string;
 	params!: string[];
 	massEventSummary?: MassEventSummary;
+	multiline?: boolean;
 
 	constructor(attr?: Partial<Msg>) {
 		// Some properties need to be copied in the Msg object instead of referenced
@@ -71,6 +78,7 @@ class Msg {
 			this.time = new Date(this.time);
 		} else {
 			this.time = new Date();
+			this.localTime = true;
 		}
 	}
 

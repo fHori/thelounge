@@ -1,23 +1,23 @@
 import _ from "lodash";
 import {UAParser} from "ua-parser-js";
-import {v4 as uuidv4} from "uuid";
-import escapeRegExp from "lodash/escapeRegExp.js";
 import crypto from "crypto";
-import colors from "chalk";
+import colors from "./colors.js";
 
 import log from "./log.js";
 import Chan, {ChanConfig} from "./models/chan.js";
 import Msg from "./models/msg.js";
 import Config from "./config.js";
-import {condensedTypes} from "../shared/irc.js";
+import {carryFormatting} from "../shared/ircFormatting.js";
+import {condensedTypes, replyPreviewText} from "../shared/irc.js";
+import {compileHighlightRegex} from "./highlights.js";
 import {migrateRenamedSettings} from "../shared/settings.js";
 import {messageKey} from "../shared/messageKey.js";
-import {MessageType} from "../shared/types/msg.js";
+import {MessageType, type ReplyParent} from "../shared/types/msg.js";
 import {SharedMention} from "../shared/types/mention.js";
 
 import inputs from "./plugins/inputs/index.js";
 import PublicClient from "./plugins/packages/publicClient.js";
-import SqliteMessageStorage from "./plugins/messageStorage/sqlite.js";
+import ThreadedSqliteMessageStorage from "./plugins/messageStorage/sqliteThread.js";
 import TextFileMessageStorage from "./plugins/messageStorage/text.js";
 import Network, {
 	NetworkConfig,
@@ -25,14 +25,15 @@ import Network, {
 	NetworkWithIrcFramework,
 } from "./models/network.js";
 import ClientManager from "./clientManager.js";
-import {MessageStorage} from "./plugins/messageStorage/types.js";
+import {MessageStorage, MessageProvider} from "./plugins/messageStorage/types.js";
 import {StorageCleaner} from "./storageCleaner.js";
-import {SearchQuery, SearchResponse} from "../shared/types/storage.js";
+import {SearchCursor, SearchQuery, SearchRequest, SearchResponse} from "../shared/types/storage.js";
 import {SharedChan, ChanType} from "../shared/types/chan.js";
 import {SharedNetwork} from "../shared/types/network.js";
 import {ServerToClientEvents} from "../shared/types/socket-events.js";
 import MassEventAggregator from "./plugins/massEventAggregator.js";
 import UserIdentLookup from "./plugins/userIdentLookup.js";
+import {sendReadMarker} from "./plugins/readMarker.js";
 
 // At most this often per channel, browsers are told its user list changed
 const USERS_NOTICE_MS = 500;
@@ -51,8 +52,10 @@ const events = [
 	"join",
 	"kick",
 	"list",
+	"markread",
 	"mode",
 	"modelist",
+	"monitor",
 	"motd",
 	"message",
 	"names",
@@ -62,9 +65,11 @@ const events = [
 	"sasl",
 	"spgroups",
 	"spjoin",
+	"tagmsg",
 	"topic",
 	"welcome",
 	"whois",
+	"standard-reply",
 ];
 
 type ClientPushSubscription = {
@@ -102,7 +107,13 @@ class Client {
 	awayMessage!: string;
 	lastActiveChannel!: number;
 	attachedClients!: {
-		[socketId: string]: {token: string; openChannel: number};
+		[socketId: string]: {
+			token: string;
+			openChannel: number;
+			// Whether the browser tab is on screen. Unset until the browser
+			// says so, which older cached clients never do: assume it is.
+			visible?: boolean;
+		};
 	};
 	config!: UserConfig;
 	id: string;
@@ -115,7 +126,9 @@ class Client {
 	messageStorage!: MessageStorage[];
 	highlightRegex!: RegExp | null;
 	highlightExceptionRegex!: RegExp | null;
-	messageProvider?: SqliteMessageStorage;
+	messageProvider?: MessageProvider;
+	// Settles once message ids are past the stored ones, see connect()
+	private storedIdsKnown?: Promise<void>;
 	massEventAggregator!: MassEventAggregator;
 	userIdentLookup = new UserIdentLookup();
 
@@ -130,7 +143,7 @@ class Client {
 	>();
 
 	constructor(manager: ClientManager, name?: string, config = {} as UserConfig) {
-		this.id = uuidv4();
+		this.id = crypto.randomUUID();
 		_.merge(this, {
 			awayMessage: "",
 			lastActiveChannel: -1,
@@ -156,7 +169,7 @@ class Client {
 
 		if (!Config.values.public && this.config.log) {
 			if (Config.values.messageStorage.includes("sqlite")) {
-				this.messageProvider = new SqliteMessageStorage(this.name);
+				this.messageProvider = new ThreadedSqliteMessageStorage(this.name);
 
 				if (Config.values.storagePolicy.enabled) {
 					log.info(
@@ -180,7 +193,7 @@ class Client {
 			// Message ids restart with the server while stored messages keep
 			// theirs. History is only read when a channel is opened, so move
 			// the counter past everything stored before the first new message.
-			this.messageProvider
+			this.storedIdsKnown = this.messageProvider
 				?.getMaxMessageId()
 				.then((maxId) => {
 					this.idMsg = Math.max(this.idMsg, maxId + 1);
@@ -234,16 +247,41 @@ class Client {
 			// Networks are created instantly, but to reduce server load on startup
 			// We randomize the IRC connections.
 			// Channel history is not read here, see Client.open()
-			let delay = this.manager.clients.length * 500;
-			this.networks.forEach((network) => {
-				setTimeout(() => {
-					if (!network.userDisconnected && network.irc) {
-						network.irc.connect();
-					}
-				}, delay);
+			const connectNetworks = () => {
+				let delay = this.manager.clients.length * 500;
+				this.networks.forEach((network) => {
+					setTimeout(() => {
+						if (!network.userDisconnected && network.irc) {
+							network.irc.connect();
+						}
+					}, delay);
 
-				delay += 1000 + Math.floor(Math.random() * 1000);
-			});
+					delay += 1000 + Math.floor(Math.random() * 1000);
+				});
+			};
+
+			// Storage answers from its own thread, a moment after start or
+			// longer on a slow disk. Until then message ids could repeat
+			// stored ones, so the networks wait for it, but not forever.
+			if (this.storedIdsKnown) {
+				let waited: NodeJS.Timeout | undefined;
+				void Promise.race([
+					this.storedIdsKnown,
+					new Promise<void>((resolve) => {
+						waited = setTimeout(() => {
+							log.warn(
+								`Message storage for ${this.name} is slow to start, connecting anyway`
+							);
+							resolve();
+						}, 10000);
+					}),
+				]).then(() => {
+					clearTimeout(waited);
+					connectNetworks();
+				});
+			} else {
+				connectNetworks();
+			}
 
 			this.fileHash = this.manager.getDataToSave(this).newHash;
 
@@ -395,6 +433,9 @@ class Client {
 			username: args.username || "",
 			realname: args.realname || "",
 			leaveMessage: args.leaveMessage || "",
+			highlights: args.highlights || "",
+			highlightExceptions: args.highlightExceptions || "",
+			ignoreGlobalHighlights: !!args.ignoreGlobalHighlights,
 			sasl: args.sasl || "",
 			saslAccount: args.saslAccount || "",
 			saslPassword: args.saslPassword || "",
@@ -433,10 +474,10 @@ class Client {
 		// TODO
 		// eslint-disable-next-line @typescript-eslint/no-misused-promises
 		events.forEach(async (plugin) => {
-			(await import(`./plugins/irc-events/${plugin}.js`)).default.apply(this, [
-				network.irc,
-				network,
-			]);
+			(await import(/* @vite-ignore */ `./plugins/irc-events/${plugin}.js`)).default.apply(
+				this,
+				[network.irc, network]
+			);
 		});
 
 		if (network.userDisconnected) {
@@ -525,8 +566,37 @@ class Client {
 			return;
 		}
 
-		data.text.split("\n").forEach((line) => {
-			data.text = line;
+		const text: string = data.text;
+
+		// This is either a normal message or a command escaped with a leading '/'
+		const isMessage = text.charAt(0) !== "/" || text.charAt(1) === "/";
+
+		// Networks supporting draft/multiline take the whole message as a single
+		// batch, everything else has to be sent one line at a time.
+		if (isMessage && text.includes("\n")) {
+			const target = this.find(data.target);
+
+			if (target && target.network.irc?.network.cap.isEnabled("draft/multiline")) {
+				this.inputLine(data);
+				return;
+			}
+		}
+
+		// Each line goes out as its own message, starting unformatted, so the
+		// formatting a line leaves on is opened again on the next. Lines that
+		// are commands are left as typed.
+		const lines = text.split("\n");
+		const carried = isMessage ? carryFormatting(lines) : lines;
+
+		lines.forEach((line, i) => {
+			const isCommand = line.charAt(0) === "/" && line.charAt(1) !== "/";
+			// "//text" sends "/text"; with formatting codes put in front it no
+			// longer starts with a slash, so take the escape off here
+			const unescaped =
+				line.startsWith("//") && !carried[i].startsWith("/")
+					? carried[i].replace("//", "/")
+					: carried[i];
+			data.text = isCommand ? line : unescaped;
 			this.inputLine(data);
 		});
 	}
@@ -586,7 +656,13 @@ class Client {
 				return;
 			}
 
-			plugin.input.apply(this, [target.network, target.chan, cmd, args]);
+			plugin.input.apply(this, [
+				target.network,
+				target.chan,
+				cmd,
+				args,
+				{replyTo: data.replyTo},
+			]);
 			return;
 		}
 
@@ -617,34 +693,9 @@ class Client {
 	}
 
 	compileCustomHighlights() {
-		function compileHighlightRegex(customHighlightString: string) {
-			if (typeof customHighlightString !== "string") {
-				return null;
-			}
-
-			// Ensure we don't have empty strings in the list of highlights
-			const highlightsTokens = customHighlightString
-				.split(",")
-				.map((highlight) => escapeRegExp(highlight.trim()))
-				.filter((highlight) => highlight.length > 0);
-
-			if (highlightsTokens.length === 0) {
-				return null;
-			}
-
-			return new RegExp(
-				`(?:^|[ .,+!?|/:<>(){}'"@&~-])(?:${highlightsTokens.join(
-					"|"
-				)})(?:$|[ .,+!?|/:<>(){}'"-])`,
-				"i"
-			);
-		}
-
-		this.highlightRegex = compileHighlightRegex(
-			this.config.clientSettings.highlights as string
-		);
+		this.highlightRegex = compileHighlightRegex(this.config.clientSettings.highlights);
 		this.highlightExceptionRegex = compileHighlightRegex(
-			this.config.clientSettings.highlightExceptions as string
+			this.config.clientSettings.highlightExceptions
 		);
 	}
 
@@ -813,7 +864,7 @@ class Client {
 			return;
 		}
 
-		target.chan.messages = [];
+		target.chan.clearMessages();
 		target.chan.unread = 0;
 		target.chan.highlight = 0;
 		target.chan.firstUnread = 0;
@@ -831,6 +882,26 @@ class Client {
 		}
 	}
 
+	/**
+	 * Searches a page newest first, handing results over in batches as they
+	 * are found; see ThreadedSqliteMessageStorage.searchStream. Resolves with
+	 * the cursor for older results, null when there are none.
+	 */
+	async searchStream(
+		request: Omit<SearchRequest, "id">,
+		onResults: (results: Msg[]) => void,
+		cancelled: () => boolean
+	): Promise<SearchCursor | null> {
+		if (
+			!(this.messageProvider instanceof ThreadedSqliteMessageStorage) ||
+			!this.messageProvider.isEnabled
+		) {
+			return null;
+		}
+
+		return this.messageProvider.searchStream(request, onResults, cancelled);
+	}
+
 	async search(query: SearchQuery): Promise<SearchResponse> {
 		if (!this.messageProvider?.isEnabled) {
 			return {
@@ -846,6 +917,41 @@ class Client {
 	 * The slice of stored history around a point in time, for jumping to a
 	 * message the client doesn't have loaded.
 	 */
+	/**
+	 * The message a reply answers, for a reply whose parent the browser
+	 * doesn't have loaded: from memory, else from storage.
+	 */
+	async getReplyParent(data: {target: number; msgid: string}): Promise<ReplyParent | null> {
+		const target = this.find(data.target);
+
+		if (!target || typeof data.msgid !== "string" || !data.msgid) {
+			return null;
+		}
+
+		let parent: Msg | null = target.chan.findByMsgid(data.msgid) ?? null;
+
+		if (!parent && this.messageProvider?.isEnabled) {
+			try {
+				parent = await this.messageProvider.getMessageByMsgid(
+					target.network.uuid,
+					target.chan.name,
+					data.msgid
+				);
+			} catch (err) {
+				log.error("Failed to look up a reply's parent:", String(err));
+			}
+		}
+
+		return parent
+			? {
+					id: parent.id,
+					time: new Date(parent.time).getTime(),
+					nick: parent.from?.nick,
+					text: replyPreviewText(parent.text),
+				}
+			: null;
+	}
+
 	async getMessagesAround(data: {target: number; time: number}) {
 		const target = this.find(data.target);
 
@@ -934,6 +1040,10 @@ class Client {
 		// First open of a channel this session reads its stored history
 		targetNetChan.chan.loadMessages(this, targetNetChan.network, true);
 
+		if (attachedClient.visible !== false) {
+			sendReadMarker(targetNetChan.network, targetNetChan.chan);
+		}
+
 		attachedClient.openChannel = targetNetChan.chan.id;
 		this.lastActiveChannel = targetNetChan.chan.id;
 
@@ -989,6 +1099,10 @@ class Client {
 	}
 
 	part(network: Network, chan: Chan) {
+		if (chan.type === ChanType.QUERY) {
+			network.removeMonitor(chan.name);
+		}
+
 		network.channels = _.without(network.channels, chan);
 		this.mentions = this.mentions.filter((msg) => !(msg.chanId === chan.id));
 		this.massEventAggregator.cleanup(chan.id);
@@ -1032,7 +1146,7 @@ class Client {
 		}
 	}
 
-	clientAttach(socketId: string, token: string) {
+	clientAttach(socketId: string, token: string, visible?: boolean) {
 		if (this.awayMessage && _.size(this.attachedClients) === 0) {
 			this.networks.forEach((network) => {
 				// Only remove away on client attachment if
@@ -1045,6 +1159,10 @@ class Client {
 
 		const openChannel = this.lastActiveChannel;
 		this.attachedClients[socketId] = {token, openChannel};
+
+		if (typeof visible === "boolean") {
+			this.attachedClients[socketId].visible = visible;
+		}
 	}
 
 	clientDetach(socketId: string) {

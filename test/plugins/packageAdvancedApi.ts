@@ -17,7 +17,9 @@ import type Client from "../../server/client.js";
 describe("advanced package API", function () {
 	afterEach(function () {
 		forgetPackage("test-pkg");
-		fs.rmSync(path.join(Config.getPackagesPath(), "allowed-server-packages.json"), {force: true});
+		fs.rmSync(path.join(Config.getPackagesPath(), "allowed-server-packages.json"), {
+			force: true,
+		});
 	});
 
 	it("is only for packages that ask for it and are allowed", function () {

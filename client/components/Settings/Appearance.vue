@@ -1,297 +1,256 @@
 <template>
 	<div>
-		<h2>Messages</h2>
-		<div>
-			<label class="opt">
-				<input :checked="store.state.settings.motd" type="checkbox" name="motd" />
-				Show <abbr title="Message Of The Day">MOTD</abbr>
-			</label>
-		</div>
-		<div>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.showSeconds"
-					type="checkbox"
-					name="showSeconds"
-				/>
-				Include seconds in timestamp
-			</label>
-		</div>
-		<div>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.use12hClock"
-					type="checkbox"
-					name="use12hClock"
-				/>
-				Use 12-hour timestamps
-			</label>
-		</div>
-		<div>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.beautifyBridgedMessages"
-					type="checkbox"
-					name="beautifyBridgedMessages"
-				/>
-				Beautify supported bridged shoutbox messages
-			</label>
-			<div role="group" style="padding-left: 1.5rem">
-				<label class="opt">
-					<input
-						:disabled="!store.state.settings.beautifyBridgedMessages || undefined"
-						:checked="store.state.settings.bridgedMessageNicksStyle === 'parentheses'"
-						type="radio"
-						name="bridgedMessageNicksStyle"
-						value="parentheses"
-					/>
-					Show bridged nicknames in parentheses
-					<span
-						class="tooltipped tooltipped-n tooltipped-no-delay"
-						aria-label="example: (nick)"
-					>
-						<button class="extra-help" />
-					</span>
-				</label>
-				<label class="opt">
-					<input
-						:disabled="!store.state.settings.beautifyBridgedMessages || undefined"
-						:checked="store.state.settings.bridgedMessageNicksStyle === 'normal'"
-						type="radio"
-						name="bridgedMessageNicksStyle"
-						value="normal"
-					/>
-					Show bridged nicknames like a normal user
-					<span
-						class="tooltipped tooltipped-n tooltipped-no-delay"
-						aria-label="example: nick"
-					>
-						<button class="extra-help" />
-					</span>
-				</label>
-			</div>
-		</div>
-		<div>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.disableMutedUnread"
-					type="checkbox"
-					name="disableMutedUnread"
-				/>
-				Don't show unread badges on muted channels
-			</label>
-		</div>
-		<template v-if="store.state.serverConfiguration?.prefetch">
-			<h2>Link previews</h2>
-			<div>
-				<label class="opt">
-					<input :checked="store.state.settings.media" type="checkbox" name="media" />
-					Auto-expand media
-				</label>
-			</div>
-			<div>
-				<label class="opt">
-					<input :checked="store.state.settings.links" type="checkbox" name="links" />
-					Auto-expand websites
-				</label>
-			</div>
-		</template>
-		<h2 id="label-status-messages">
-			Status messages
-			<span
-				class="tooltipped tooltipped-n tooltipped-no-delay"
-				aria-label="Joins, parts, quits, kicks, nick changes, and mode changes"
-			>
-				<button class="extra-help" />
-			</span>
-		</h2>
-		<div role="group" aria-labelledby="label-status-messages">
-			<label class="opt">
-				<input
-					:checked="store.state.settings.statusMessages === 'shown'"
-					type="radio"
-					name="statusMessages"
-					value="shown"
-				/>
-				Show all status messages individually
-			</label>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.statusMessages === 'condensed'"
-					type="radio"
-					name="statusMessages"
-					value="condensed"
-				/>
-				Condense status messages together
-			</label>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.statusMessages === 'hidden'"
-					type="radio"
-					name="statusMessages"
-					value="hidden"
-				/>
-				Hide all status messages
-			</label>
-		</div>
-		<h2>Layout</h2>
-		<div>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.enhancedUserListEnabled"
-					type="checkbox"
-					name="enhancedUserListEnabled"
-				/>
-				Use enhanced user list when available
-			</label>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.enhancedContextMenuEnabled"
-					type="checkbox"
-					name="enhancedContextMenuEnabled"
-				/>
-				Use enhanced context menu
-			</label>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.showInputNick"
-					type="checkbox"
-					name="showInputNick"
-				/>
-				Show current nick in the input box
-			</label>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.jumpToEnabled"
-					type="checkbox"
-					name="jumpToEnabled"
-				/>
-				Enable "Jump to" in sidebar
-			</label>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.filterDmsEnabled"
-					type="checkbox"
-					name="filterDmsEnabled"
-				/>
-				Enable "Filter DMs" in DM section
-			</label>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.showAllDMs"
-					type="checkbox"
-					name="showAllDMs"
-				/>
-				Always show all DM channels in sidebar
-			</label>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.compactSidebar"
-					type="checkbox"
-					name="compactSidebar"
-				/>
-				Use compact sidebar on Desktop
-			</label>
-		</div>
-		<h2>Visual Aids</h2>
-		<div>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.coloredNicks"
-					type="checkbox"
-					name="coloredNicks"
-				/>
-				Enable colored nicknames
-			</label>
-			<label class="opt">
-				<input
-					:checked="store.state.settings.autocomplete"
-					type="checkbox"
-					name="autocomplete"
-				/>
-				Enable autocomplete
-			</label>
-		</div>
-		<div>
-			<label class="opt">
-				<label for="nickPostfix" class="opt">
-					Nick autocomplete postfix
-					<span
-						class="tooltipped tooltipped-n tooltipped-no-delay"
-						aria-label="Nick autocomplete postfix (for example a comma)"
-					>
-						<button class="extra-help" />
-					</span>
-				</label>
-				<input
-					id="nickPostfix"
-					:value="store.state.settings.nickPostfix"
-					type="text"
-					name="nickPostfix"
-					class="input"
-					placeholder="Nick autocomplete postfix (e.g. ', ')"
-				/>
-			</label>
-		</div>
+		<h1 class="settings-page-title">Appearance</h1>
 
-		<h2>Theme</h2>
-		<div>
-			<label for="theme-select" class="sr-only">Theme</label>
-			<select
-				id="theme-select"
-				:value="store.state.settings.theme"
-				name="theme"
-				class="input"
-			>
-				<option
+		<SettingCard title="Theme">
+			<div class="theme-tiles" role="radiogroup" aria-label="Theme">
+				<label
 					v-for="theme in store.state.serverConfiguration?.themes"
 					:key="theme.name"
-					:value="theme.name"
+					class="theme-tile"
+					data-setting="theme"
 				>
+					<input
+						type="radio"
+						name="theme"
+						:value="theme.name"
+						:checked="store.state.settings.theme === theme.name"
+					/>
+					<span class="theme-preview" aria-hidden="true">
+						<b :style="{background: palette(theme).side}" />
+						<i :style="{background: palette(theme).window}">
+							<u :style="{width: '80%', background: palette(theme).line}" />
+							<u :style="{width: '60%', background: palette(theme).line}" />
+							<u style="width: 40%; background: var(--button-color)" />
+						</i>
+					</span>
 					{{ theme.displayName }}
-				</option>
-			</select>
+				</label>
+			</div>
 			<ThemeOptions />
-		</div>
+		</SettingCard>
+
+		<SettingCard title="Layout">
+			<SettingToggle
+				name="compactSidebar"
+				label="Compact sidebar"
+				:checked="store.state.settings.compactSidebar"
+			/>
+			<SettingToggle
+				name="showInputNick"
+				label="Show your nick in the input box"
+				:checked="store.state.settings.showInputNick"
+			/>
+			<SettingToggle
+				name="jumpToEnabled"
+				label="Jump to box in the sidebar"
+				:checked="store.state.settings.jumpToEnabled"
+			/>
+			<SettingToggle
+				name="filterDmsEnabled"
+				label="Filter box for direct messages"
+				:checked="store.state.settings.filterDmsEnabled"
+			/>
+			<SettingToggle
+				name="showAllDMs"
+				label="List every direct message"
+				description="Always list every direct message in the sidebar, not only recent ones"
+				:checked="store.state.settings.showAllDMs"
+			/>
+			<SettingToggle
+				name="disableMutedUnread"
+				label="Hide unread counts on muted channels"
+				:checked="store.state.settings.disableMutedUnread"
+			/>
+			<SettingToggle
+				name="enhancedUserListEnabled"
+				label="Enhanced user list"
+				description="Group people in the user list by the roles the server sends (SPGROUPS), on servers that support it"
+				:checked="store.state.settings.enhancedUserListEnabled"
+			/>
+			<SettingToggle
+				name="enhancedContextMenuEnabled"
+				label="Enhanced menus for users and channels"
+				description="Adds Tracker Profile links, the person's group and extras such as Slap to the right-click menus"
+				:checked="store.state.settings.enhancedContextMenuEnabled"
+			/>
+		</SettingCard>
 
 		<FeatureSettings />
 
-		<div>
-			<h2>Custom Stylesheet</h2>
-			<label for="user-specified-css-input" class="sr-only">
-				Custom stylesheet. You can override any style with CSS here.
-			</label>
-			<textarea
-				id="user-specified-css-input"
-				:value="store.state.settings.userStyles"
-				class="input"
-				name="userStyles"
-				placeholder="/* You can override any style with CSS here */"
+		<SettingCard title="Names and status">
+			<SettingToggle
+				name="coloredNicks"
+				label="Coloured nicknames"
+				:checked="store.state.settings.coloredNicks"
 			/>
-		</div>
+			<SettingChoice
+				name="statusDots"
+				label="Online status dots"
+				description="Dots for whether people are online or away, in direct messages and the user list. Live only skips the user list on servers that don't report away changes as they happen (IRCv3 away-notify), where the dots would go stale."
+				:options="[
+					{value: 'off', label: 'Off'},
+					{value: 'live', label: 'Live only'},
+					{value: 'always', label: 'Always'},
+				]"
+				:model-value="statusDots"
+				@select="setStatusDots"
+			/>
+			<SettingChoice
+				name="statusStyle"
+				label="Status style"
+				description="Dots: green online, grey away, red offline. zzz: nothing while someone's online, a small zzz when they're away."
+				:options="[
+					{value: 'dots', label: 'Dots'},
+					{value: 'away', label: 'zzz when away'},
+				]"
+				:model-value="store.state.settings.statusStyle"
+				:disabled="statusDots === 'off'"
+				@select="(value) => save('statusStyle', value)"
+			/>
+		</SettingCard>
+
+		<SettingCard v-if="canRegisterProtocol || hasInstallPromptEvent" title="App">
+			<div v-if="hasInstallPromptEvent" class="setting-action-row">
+				<div class="setting-row-text">
+					<div class="setting-row-label">Install as an app</div>
+				</div>
+				<button type="button" class="btn btn-small" @click.prevent="nativeInstallPrompt">
+					Install
+				</button>
+			</div>
+			<div v-if="canRegisterProtocol" class="setting-action-row">
+				<div class="setting-row-text">
+					<div class="setting-row-label">Open irc:// links here</div>
+				</div>
+				<button type="button" class="btn btn-small" @click.prevent="registerProtocol">
+					Register
+				</button>
+			</div>
+		</SettingCard>
+
+		<SettingCard title="Custom stylesheet">
+			<div class="setting-block" data-setting="userStyles">
+				<label for="user-specified-css-input" class="sr-only">Custom stylesheet</label>
+				<textarea
+					id="user-specified-css-input"
+					:value="store.state.settings.userStyles"
+					class="input"
+					name="userStyles"
+					placeholder="/* CSS for this device */"
+				/>
+			</div>
+		</SettingCard>
 	</div>
 </template>
 
-<style>
-textarea#user-specified-css-input {
-	height: 100px;
-}
-</style>
-
 <script lang="ts">
-import {defineComponent} from "vue";
+import {computed, defineComponent, onMounted, ref} from "vue";
 import {useStore} from "../../js/store";
+import {BeforeInstallPromptEvent} from "../../js/types";
+import SettingCard from "./SettingCard.vue";
+import SettingChoice from "./SettingChoice.vue";
+import SettingToggle from "./SettingToggle.vue";
 import ThemeOptions from "./ThemeOptions.vue";
 import FeatureSettings from "./Features.vue";
 
+type ThemeInfo = {name: string; themeColor: string | null};
+
+// Colours for the preview tiles. Themes only say what colour they give the
+// browser's toolbar, so the built-in ones are spelled out and the rest
+// show that colour on a light window.
+const builtInPalettes: Record<string, {side: string; window: string; line: string}> = {
+	default: {side: "#415364", window: "#ffffff", line: "#dde2e6"},
+	morning: {side: "#415364", window: "#303e4a", line: "#52616e"},
+	// Popular community theme, installed as a package
+	"thelounge-theme-zenburn": {side: "#2b2b2b", window: "#3f3f3f", line: "#5f5f5f"},
+};
+
+const palette = (theme: ThemeInfo) =>
+	builtInPalettes[theme.name] ?? {
+		side: theme.themeColor || "#415364",
+		window: "#ffffff",
+		line: "#dde2e6",
+	};
+
+let installPromptEvent: BeforeInstallPromptEvent | null = null;
+
+window.addEventListener("beforeinstallprompt", (e) => {
+	e.preventDefault();
+	installPromptEvent = e as BeforeInstallPromptEvent;
+});
+
 export default defineComponent({
 	name: "AppearanceSettings",
-	components: {ThemeOptions, FeatureSettings},
+	components: {
+		SettingCard,
+		SettingChoice,
+		SettingToggle,
+		ThemeOptions,
+		FeatureSettings,
+	},
 	setup() {
 		const store = useStore();
+		const canRegisterProtocol = ref(false);
+		const hasInstallPromptEvent = ref(installPromptEvent !== null);
+
+		onMounted(() => {
+			canRegisterProtocol.value =
+				!!window.navigator.registerProtocolHandler &&
+				!store.state.serverConfiguration?.lockNetwork;
+		});
+
+		const save = (name: string, value: boolean | string) =>
+			store.dispatch("settings/update", {name, value, sync: true});
+
+		// Two settings behind one control
+		const statusDots = computed(() => {
+			if (!store.state.settings.statusIndicators) {
+				return "off";
+			}
+
+			return store.state.settings.statusIndicatorsLiveOnly ? "live" : "always";
+		});
+
+		const setStatusDots = async (value: string) => {
+			await save("statusIndicators", value !== "off");
+
+			if (value !== "off") {
+				await save("statusIndicatorsLiveOnly", value === "live");
+			}
+		};
+
+		const nativeInstallPrompt = () => {
+			if (!installPromptEvent) {
+				return;
+			}
+
+			installPromptEvent.prompt().catch((e) => {
+				// eslint-disable-next-line no-console
+				console.error(e);
+			});
+
+			installPromptEvent = null;
+			hasInstallPromptEvent.value = false;
+		};
+
+		const registerProtocol = () => {
+			const uri = document.location.origin + document.location.pathname + "?uri=%s";
+			// The third argument was deprecated and has been removed from the spec
+			window.navigator.registerProtocolHandler("irc", uri);
+			window.navigator.registerProtocolHandler("ircs", uri);
+		};
 
 		return {
 			store,
+			save,
+			palette,
+			statusDots,
+			setStatusDots,
+			canRegisterProtocol,
+			hasInstallPromptEvent,
+			nativeInstallPrompt,
+			registerProtocol,
 		};
 	},
 });

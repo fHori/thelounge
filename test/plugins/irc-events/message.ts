@@ -2,17 +2,31 @@ import {EventEmitter} from "events";
 import {expect} from "chai";
 import type Client from "../../../server/client.js";
 import Chan from "../../../server/models/chan.js";
+import Config from "../../../server/config.js";
 import Network from "../../../server/models/network.js";
 import message from "../../../server/plugins/irc-events/message.js";
-import {ChanState} from "../../../shared/types/chan.js";
+import {compileHighlightRegex} from "../../../server/highlights.js";
+import {ChanState, ChanType} from "../../../shared/types/chan.js";
+import {READ_MARKER_CAP} from "../../../server/plugins/readMarker.js";
 
 type Pushed = {title: string; body: string};
 
-function setup(notifyAllMessages?: boolean) {
+type HighlightLists = {
+	global?: string;
+	globalExceptions?: string;
+	network?: string;
+	networkExceptions?: string;
+	ignoreGlobal?: boolean;
+};
+
+function setup(notifyAllMessages?: boolean, highlights: HighlightLists = {}) {
 	const irc = Object.assign(new EventEmitter(), {user: {nick: "me"}});
 	const chan = new Chan({name: "#test", state: ChanState.JOINED});
 	const network = new Network({host: "example.com", channels: [chan]});
 	network.highlightRegex = /\bme\b/i;
+	network.customHighlightRegex = compileHighlightRegex(highlights.network);
+	network.customHighlightExceptionRegex = compileHighlightRegex(highlights.networkExceptions);
+	network.ignoreGlobalHighlights = !!highlights.ignoreGlobal;
 
 	const pushed: Pushed[] = [];
 	const client = {
@@ -21,12 +35,19 @@ function setup(notifyAllMessages?: boolean) {
 		messageStorage: [],
 		mentions: [],
 		config: {clientSettings: {notifyAllMessages}},
+		highlightRegex: compileHighlightRegex(highlights.global),
+		highlightExceptionRegex: compileHighlightRegex(highlights.globalExceptions),
 		manager: {
 			webPush: {
 				push(_client: unknown, payload: Pushed) {
 					pushed.push(payload);
 				},
 			},
+		},
+		saved: 0,
+		createChannel: (attr: Partial<Chan>) => new Chan(attr),
+		save() {
+			client.saved++;
 		},
 		emit() {},
 	};
@@ -40,7 +61,7 @@ function setup(notifyAllMessages?: boolean) {
 	const say = (text: string, extra: Record<string, unknown> = {}) =>
 		irc.emit("privmsg", {nick: "bob", target: "#test", message: text, ...extra});
 
-	return {irc, chan, pushed, say};
+	return {irc, chan, network, client, pushed, say};
 }
 
 describe("message event web push", function () {
@@ -72,5 +93,160 @@ describe("message event web push", function () {
 		say("in a muted channel");
 
 		expect(pushed).to.have.lengthOf(0);
+	});
+
+	it("leaves out mentions already read on another client", function () {
+		const {chan, pushed, say} = setup();
+		const now = Date.now();
+		chan.readMarker = now - 1000;
+
+		// Played back by the bouncer, read on the phone meanwhile
+		say("hello me", {time: now - 60 * 1000});
+		expect(pushed).to.have.lengthOf(0);
+
+		say("hello me again", {time: now});
+		expect(pushed.map((p) => p.body)).to.deep.equal(["bob: hello me again"]);
+	});
+});
+
+describe("message event read marker", function () {
+	it("asks for the marker of a conversation that starts mid-session", function () {
+		const {irc, network, client} = setup();
+		const raw: string[][] = [];
+		Object.assign(irc, {
+			network: {cap: {isEnabled: (name: string) => name === READ_MARKER_CAP}},
+			raw: (...args: string[]) => raw.push(args),
+		});
+		network.irc = irc as unknown as Network["irc"];
+
+		irc.emit("privmsg", {nick: "carol", target: "me", message: "while you were away"});
+
+		expect(network.getChannel("carol")?.type).to.equal(ChanType.QUERY);
+		expect(raw).to.deep.include(["MARKREAD", "carol"]);
+		expect(client.saved).to.equal(1);
+	});
+});
+
+describe("message event custom highlights", function () {
+	// Only highlights get pushed by default, so the pushes show what was highlighted
+	const highlighted = (highlights: HighlightLists, lines: string[]) => {
+		const {pushed, say} = setup(false, highlights);
+
+		lines.forEach((line) => say(line));
+
+		// Pushes after the first say "… and N other messages" on later lines
+		return pushed.map((p) => p.body.split("\n")[0].replace(/^bob: /, ""));
+	};
+
+	it("highlights words from the network's own list", function () {
+		expect(
+			highlighted({network: "deploy, oncall"}, ["the deploy is done", "lunch?"])
+		).to.deep.equal(["the deploy is done"]);
+	});
+
+	it("uses the global list and the network list together", function () {
+		expect(
+			highlighted({global: "release", network: "deploy"}, [
+				"release time",
+				"deploy time",
+				"nap time",
+			])
+		).to.deep.equal(["release time", "deploy time"]);
+	});
+
+	it("lets the network's exceptions cancel a global highlight", function () {
+		expect(
+			highlighted({global: "release", networkExceptions: "release notes"}, [
+				"release time",
+				"see the release notes",
+			])
+		).to.deep.equal(["release time"]);
+	});
+
+	it("lets the network's exceptions cancel a nick highlight", function () {
+		expect(highlighted({networkExceptions: "bot"}, ["hello me", "bot: ping me"])).to.deep.equal(
+			["hello me"]
+		);
+	});
+
+	it("skips global highlights on a network that opts out", function () {
+		expect(
+			highlighted({global: "release", network: "deploy", ignoreGlobal: true}, [
+				"release time",
+				"deploy time",
+				"hello me",
+			])
+		).to.deep.equal(["deploy time", "hello me"]);
+	});
+
+	it("keeps global exceptions on a network that opts out of global highlights", function () {
+		expect(
+			highlighted({globalExceptions: "bot", ignoreGlobal: true}, ["hello me", "bot: ping me"])
+		).to.deep.equal(["hello me"]);
+	});
+
+	it("still applies global exceptions to the network's highlights", function () {
+		expect(
+			highlighted({network: "deploy", globalExceptions: "dry run"}, [
+				"deploy now",
+				"deploy dry run",
+			])
+		).to.deep.equal(["deploy now"]);
+	});
+});
+
+describe("message event msgid", function () {
+	// Public mode, as the test config has it, keeps no messages in memory
+	let wasPublic: boolean;
+
+	beforeEach(function () {
+		wasPublic = Config.values.public;
+		Config.values.public = false;
+	});
+
+	afterEach(function () {
+		Config.values.public = wasPublic;
+	});
+
+	const tagged = (msgid: string, tags: Record<string, string> = {}) => ({
+		tags: {msgid, ...tags},
+	});
+
+	it("drops a message played back with a msgid the channel already has", function () {
+		const {network, pushed, say} = setup(true);
+		const chan = network.getChannel("#test")!;
+
+		say("hello", tagged("a"));
+		say("hello", tagged("a"));
+		say("hello", tagged("b"));
+
+		expect(chan.messages.map((m) => m.msgid)).to.deep.equal(["a", "b"]);
+		expect(pushed).to.have.lengthOf(2);
+	});
+
+	it("fills in the parent of a reply", function () {
+		const {network, say} = setup();
+		const chan = network.getChannel("#test")!;
+
+		say("the question", {...tagged("parent"), nick: "me"});
+		say("the answer", tagged("reply", {"+reply": "parent"}));
+
+		const reply = chan.messages[1];
+		expect(reply.replyTo).to.equal("parent");
+		expect(reply.replyToNick).to.equal("me");
+		expect(reply.replyToText).to.equal("the question");
+		// A reply to one of ours highlights
+		expect(reply.highlight).to.equal(true);
+	});
+
+	it("reads the pre-ratification +draft/reply tag too", function () {
+		const {network, say} = setup();
+		const chan = network.getChannel("#test")!;
+
+		say("the question", tagged("parent"));
+		say("the answer", tagged("reply", {"+draft/reply": "parent"}));
+
+		expect(chan.messages[1].replyTo).to.equal("parent");
+		expect(chan.messages[1].replyToText).to.equal("the question");
 	});
 });

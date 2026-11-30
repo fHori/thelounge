@@ -5,19 +5,22 @@ import fs from "fs";
 import path from "path";
 import {Server as ioServer, Socket as ioSocket} from "socket.io";
 import dns from "dns";
-import colors from "chalk";
+import colors from "./colors.js";
 import net from "net";
 
 import log from "./log.js";
 import Client from "./client.js";
 import ClientManager from "./clientManager.js";
+import {stopStorageThread} from "./plugins/messageStorage/sqliteThread.js";
 import Uploader from "./plugins/uploader.js";
 import Helper from "./helper.js";
-import Config, {ConfigType} from "./config.js";
+import Config from "./config.js";
 import Identification from "./identification.js";
 import changelog from "./plugins/changelog.js";
 import inputs from "./plugins/inputs/index.js";
 import Auth from "./plugins/auth.js";
+import {VALID_TYPING_STATUSES} from "../shared/types/typing.js";
+import {injectServerConfig} from "./plugins/html-config.js";
 
 import themes from "./plugins/packages/themes.js";
 themes.loadLocalThemes();
@@ -34,6 +37,11 @@ import type {
 	AuthPerformData,
 } from "../shared/types/socket-events";
 import {ChanType} from "../shared/types/chan.js";
+import type {SearchResultsChunk} from "../shared/types/storage.js";
+import {isSearchCursor} from "./searchCursor.js";
+import {LoginThrottle, ipKey, userKey} from "./login-throttle.js";
+import {precompressed, setStaticHeaders} from "./staticAssets.js";
+import {setBrowserVisible} from "./plugins/readMarker.js";
 import {
 	LockedSharedConfiguration,
 	SharedConfiguration,
@@ -48,18 +56,14 @@ import {findLinksWithSchema} from "../shared/linkify.js";
 import {cleanIrcMessage} from "../shared/irc.js";
 import type {ConversationLink, UserProfile} from "../shared/types/profile.js";
 import {MessageType, type LinkPreview} from "../shared/types/msg.js";
+import {serverOwnedSettings} from "../shared/settings.js";
 
 type ServerOptions = {
 	dev: boolean;
 };
 
-type ServerConfiguration = ConfigType & {
-	stylesheets: string[];
-};
-
-type IndexTemplateConfiguration = ServerConfiguration & {
-	cacheBust: string;
-};
+// Cached built HTML (production only — read once at startup)
+let cachedHtml: string | null = null;
 
 type Socket = ioSocket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 export type Server = ioServer<
@@ -79,6 +83,8 @@ export type ServerInstance = {
 const serverHash = Math.floor(Date.now() * Math.random());
 
 let manager: ClientManager | null = null;
+let isDev = false;
+let loginThrottle: LoginThrottle | null = null;
 
 export default async function (
 	options: ServerOptions = {
@@ -95,11 +101,14 @@ export default async function (
 		redirect: false,
 		maxAge: 86400 * 1000,
 	};
+	const publicRoot = Utils.getFileFromRelativeToRoot("public");
 
 	const app = express();
 
+	isDev = options.dev;
+
 	if (options.dev) {
-		(await import("./plugins/dev-server.js")).default(app);
+		await (await import("./plugins/dev-server.js")).default(app);
 	}
 
 	app.set("env", "production")
@@ -108,9 +117,14 @@ export default async function (
 		.use(addSecurityHeaders)
 		.get("/", indexRequest)
 		.get("/service-worker.js", forceNoCacheRequest)
-		.get("/js/bundle.js.map", forceNoCacheRequest)
-		.get("/css/style.css.map", forceNoCacheRequest)
-		.use(express.static(Utils.getFileFromRelativeToRoot("public"), staticOptions))
+		// The dev server serves its own in-memory build, never what is on disk
+		.use(options.dev ? noop : precompressed(publicRoot))
+		.use(
+			express.static(publicRoot, {
+				...staticOptions,
+				...(options.dev ? {} : {setHeaders: setStaticHeaders}),
+			})
+		)
 		.use("/storage/", express.static(Config.getStoragePath(), staticOptions));
 
 	if (Config.values.fileUpload.enable) {
@@ -315,7 +329,7 @@ export default async function (
 					}
 
 					identd = identHandler;
-					manager.init(identHandler, sockets!);
+					void manager.init(identHandler, sockets!);
 				});
 
 				// Handle ctrl+c and kill gracefully
@@ -348,13 +362,20 @@ export default async function (
 					// Forcefully exit after 3 seconds
 					suicideTimeout = setTimeout(() => process.exit(1), 3000);
 
-					// Close http server
+					// Close http server, then the databases, which stores the
+					// messages they still have queued
 					server?.close(() => {
-						if (suicideTimeout !== null) {
-							clearTimeout(suicideTimeout);
-						}
+						stopStorageThread()
+							.catch((err: Error) => {
+								log.error(`Could not close message storage: ${err.message}`);
+							})
+							.finally(() => {
+								if (suicideTimeout !== null) {
+									clearTimeout(suicideTimeout);
+								}
 
-						process.exit(0);
+								process.exit(0);
+							});
 					});
 				};
 
@@ -459,7 +480,7 @@ function addSecurityHeaders(_req: Request, res: Response, next: NextFunction) {
 		"form-action 'self'", // 'self' to fix saving passwords in Firefox, even though login is handled in javascript
 		"connect-src 'self' ws: wss:", // allow self for polling; websockets
 		"style-src 'self' https: 'unsafe-inline'", // allow inline due to use in irc hex colors
-		"script-src 'self'", // javascript
+		isDev ? "script-src 'self' 'unsafe-eval'" : "script-src 'self'", // javascript
 		"worker-src 'self'", // service worker
 		"manifest-src 'self'", // manifest.json
 		"font-src 'self' https:", // allow loading fonts from secure sites (e.g. google fonts)
@@ -496,23 +517,32 @@ function forceNoCacheRequest(_req: Request, res: Response, next: NextFunction) {
 	return next();
 }
 
+function noop(_req: Request, _res: Response, next: NextFunction) {
+	return next();
+}
+
+function getBaseHtml(): string {
+	if (cachedHtml) {
+		return cachedHtml;
+	}
+
+	cachedHtml = fs.readFileSync(Utils.getFileFromRelativeToRoot("public", "index.html"), "utf-8");
+
+	return cachedHtml;
+}
+
 function indexRequest(_req: Request, res: Response) {
-	res.setHeader("Content-Type", "text/html");
-
-	fs.readFile(Utils.getFileFromRelativeToRoot("client/index.html.tpl"), "utf-8", (err, file) => {
-		if (err) {
-			log.error(`failed to server index request: ${err.name}, ${err.message}`);
-			res.sendStatus(500);
-			return;
-		}
-
-		const config: IndexTemplateConfiguration = {
-			...getServerConfiguration(),
-			...{cacheBust: Helper.getVersionCacheBust()},
-		};
-
-		res.send(_.template(file)(config));
-	});
+	try {
+		const html = injectServerConfig(getBaseHtml());
+		res.setHeader("Content-Type", "text/html");
+		// Names the current hashed assets, so it is always revalidated
+		res.setHeader("Cache-Control", "no-cache");
+		res.send(html);
+	} catch (e) {
+		const err = e as Error;
+		log.error(`failed to serve index request: ${err.name}, ${err.message}`);
+		res.sendStatus(500);
+	}
 }
 
 function initializeClient(
@@ -520,12 +550,13 @@ function initializeClient(
 	client: Client,
 	token: string,
 	lastMessage: number,
-	openChannel: number
+	openChannel: number,
+	browserVisible?: boolean
 ) {
 	socket.off("auth:perform", performAuthentication);
 	socket.emit("auth:success");
 
-	client.clientAttach(socket.id, token);
+	client.clientAttach(socket.id, token, browserVisible);
 
 	// Client sends currently active channel on reconnect,
 	// pass it into `open` directly so it is verified and updated if necessary
@@ -745,6 +776,38 @@ function initializeClient(
 		}
 	});
 
+	socket.on("typing", (data) => {
+		if (!_.isPlainObject(data)) {
+			return;
+		}
+
+		const status = data.status;
+
+		if (!VALID_TYPING_STATUSES.has(status)) {
+			return;
+		}
+
+		const target = client.find(data.target);
+
+		if (!target) {
+			return;
+		}
+
+		const {network, chan} = target;
+
+		if (chan.type !== ChanType.CHANNEL && chan.type !== ChanType.QUERY) {
+			return;
+		}
+
+		const irc = network.irc;
+
+		if (!irc || !network.serverOptions.supportsTyping) {
+			return;
+		}
+
+		irc.tagmsg(chan.name, {"+typing": status});
+	});
+
 	socket.on("more", async (data) => {
 		if (_.isPlainObject(data) && typeof data.target === "number") {
 			if (!Number.isFinite(data.lastId)) {
@@ -785,6 +848,16 @@ function initializeClient(
 					hasMoreAfter: false,
 				}
 			);
+		}
+	});
+
+	socket.on("msg:parent", async (data) => {
+		if (_.isPlainObject(data) && typeof data.msgid === "string") {
+			socket.emit("msg:parent", {
+				chan: data.target,
+				msgid: data.msgid,
+				parent: await client.getReplyParent(data),
+			});
 		}
 	});
 
@@ -870,28 +943,28 @@ function initializeClient(
 							return;
 						}
 
-						const hash = Helper.password.hash(p1);
+						return Helper.password.hash(p1).then((hash) =>
+							client.setPassword(hash, (success: boolean) => {
+								if (success) {
+									// Whoever knew the old password may still be signed in
+									// elsewhere: keep only the session that changed it
+									const others = Object.keys(client.config.sessions).filter(
+										(sessionToken) => sessionToken !== token
+									);
 
-						client.setPassword(hash, (success: boolean) => {
-							if (success) {
-								// Whoever knew the old password may still be signed in
-								// elsewhere: keep only the session that changed it
-								const others = Object.keys(client.config.sessions).filter(
-									(sessionToken) => sessionToken !== token
-								);
-
-								if (others.length > 0) {
-									others.forEach(signOutSession);
-									client.save();
-									sendSessionList();
+									if (others.length > 0) {
+										others.forEach(signOutSession);
+										client.save();
+										sendSessionList();
+									}
 								}
-							}
 
-							socket.emit("change-password", {
-								success: success,
-								error: success ? undefined : "update_failed",
-							});
-						});
+								socket.emit("change-password", {
+									success: success,
+									error: success ? undefined : "update_failed",
+								});
+							})
+						);
 					})
 					.catch((error: Error) => {
 						log.error(`Error while checking users password. Error: ${error.message}`);
@@ -902,6 +975,10 @@ function initializeClient(
 
 	socket.on("open", (data) => {
 		client.open(socket.id, data);
+	});
+
+	socket.on("window:visible", (visible) => {
+		setBrowserVisible(client, socket.id, visible === true);
 	});
 
 	socket.on("sort:networks", (data) => {
@@ -1042,7 +1119,7 @@ function initializeClient(
 			);
 
 			if (registration) {
-				client.manager.webPush.pushSingle(client, registration, {
+				void client.manager.webPush.pushSingle(client, registration, {
 					type: "notification",
 					timestamp: Date.now(),
 					title: "The Lounge",
@@ -1086,7 +1163,8 @@ function initializeClient(
 			if (
 				typeof newSetting.value === "object" ||
 				typeof newSetting.name !== "string" ||
-				newSetting.name[0] === "_"
+				newSetting.name[0] === "_" ||
+				serverOwnedSettings.has(newSetting.name)
 			) {
 				return;
 			}
@@ -1148,28 +1226,54 @@ function initializeClient(
 			socket.emit("setting:all", clientSettings);
 		});
 
-		socket.on("search", async (query) => {
+		// The search this connection waits for; an older one still running
+		// stops at its next batch
+		let currentSearch: number | null = null;
+
+		socket.on("search", async (request) => {
 			// The storage search calls string methods on these; a bad value
 			// would reject the promise, and nothing handles that rejection
 			if (
-				!_.isPlainObject(query) ||
-				typeof query.searchTerm !== "string" ||
-				typeof query.networkUuid !== "string" ||
-				typeof query.channelName !== "string" ||
-				// A safe integer: larger numbers are integers too, but the
-				// database refuses them
-				!Number.isSafeInteger(query.offset) ||
-				query.offset < 0
+				!_.isPlainObject(request) ||
+				!Number.isSafeInteger(request.id) ||
+				typeof request.searchTerm !== "string" ||
+				typeof request.networkUuid !== "string" ||
+				typeof request.channelName !== "string" ||
+				!isSearchCursor(request.cursor)
 			) {
 				return;
 			}
 
+			const {id} = request;
+			currentSearch = id;
+			const answer = (chunk: Omit<SearchResultsChunk, "id">) =>
+				socket.emit("search:results", {id, ...chunk});
+
 			try {
-				socket.emit("search:results", await client.search(query));
+				const cursor = await client.searchStream(
+					{
+						searchTerm: request.searchTerm,
+						networkUuid: request.networkUuid,
+						channelName: request.channelName,
+						cursor: request.cursor,
+					},
+					(results) => answer({results, done: false, cursor: null}),
+					() => currentSearch !== id || socket.disconnected
+				);
+
+				if (currentSearch === id) {
+					answer({results: [], done: true, cursor});
+				}
 			} catch (err) {
 				// Always answer, the client waits for it
 				log.error(`Search failed for ${client.name}: ${String(err)}`);
-				socket.emit("search:results", {...query, results: []});
+				answer({results: [], done: true, cursor: null});
+			}
+		});
+
+		socket.on("search:cancel", (id) => {
+			if (currentSearch === id) {
+				currentSearch = null;
 			}
 		});
 
@@ -1392,10 +1496,6 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 	return result;
 }
 
-function getServerConfiguration(): ServerConfiguration {
-	return {...Config.values, ...{stylesheets: packages.getStylesheets()}};
-}
-
 /**
  * socket.io runs event handlers from process.nextTick, so an exception thrown
  * by one is never caught and stops the whole server, for every user. One
@@ -1460,7 +1560,12 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 			throw new Error("finalInit called with undefined client, this is a bug");
 		}
 
-		initializeClient(this, client, token, lastMessage, openChannel);
+		const visible =
+			data && "visible" in data && typeof data.visible === "boolean"
+				? data.visible
+				: undefined;
+
+		initializeClient(this, client, token, lastMessage, openChannel, visible);
 	};
 
 	const initClient = () => {
@@ -1581,10 +1686,34 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 	}
 
 	const clientManager = manager;
+	const clientIp = getClientIp(this);
+	const throttleIp = ipKey(clientIp);
+	const throttleUser = userKey(data.user);
+	loginThrottle ??= new LoginThrottle(Config.values.loginThrottle);
+	const throttle = loginThrottle;
+	const retryAfter = throttle.retryAfter([throttleIp, throttleUser]);
+
+	if (retryAfter > 0) {
+		log.warn(
+			`Sign-in for ${colors.bold(data.user)} from ${colors.bold(
+				clientIp
+			)} throttled, retry in ${retryAfter}s`
+		);
+		this.emit("auth:failed", {retryAfter});
+		return;
+	}
+
+	throttle.attempt([throttleIp, throttleUser]);
 
 	void Auth.initialize().then(() => {
 		// Perform password checking
-		Auth.auth(clientManager, client, data.user, data.password, authCallback);
+		Auth.auth(clientManager, client, data.user, data.password, (success: boolean) => {
+			if (success) {
+				throttle.succeed(throttleIp, throttleUser);
+			}
+
+			authCallback(success);
+		});
 	});
 }
 

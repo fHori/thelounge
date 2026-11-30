@@ -168,8 +168,13 @@ class Uploader {
 		}
 
 		const folder = name.substring(0, 2);
-		const uploadPath = Config.getFileUploadPath();
-		const filePath = path.join(uploadPath, folder, name);
+		const uploadPath = path.resolve(Config.getFileUploadPath());
+		const filePath = path.resolve(uploadPath, folder, name);
+
+		if (!filePath.startsWith(uploadPath + path.sep)) {
+			return res.status(404).send("Not found");
+		}
+
 		let detectedMimeType = await Uploader.getFileType(filePath);
 
 		// doesn't exist

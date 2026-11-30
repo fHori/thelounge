@@ -71,6 +71,7 @@
 </template>
 
 <script lang="ts">
+import {codeAsMonospace} from "../js/helpers/codeAsMonospace";
 import Mousetrap from "mousetrap";
 import {wrapCursor} from "undate";
 import autocompletion from "../js/autocompletion";
@@ -276,8 +277,15 @@ export default defineComponent({
 				}
 			}
 
+			// Commands are sent as typed; "//text" is a message
+			const isMessage = text[0] !== "/" || text[1] === "/";
+			let sent =
+				isMessage && store.state.settings.codeAsMonospace ? codeAsMonospace(text) : text;
+
 			// A reply on a server without +reply quotes the message it answers
-			const sent = quote && text[0] !== "/" ? quote + text : text;
+			if (quote && isMessage) {
+				sent = quote + sent;
+			}
 
 			socket.emit("input", {target, text: sent, ...(replyTo && {replyTo})});
 

@@ -56,6 +56,15 @@
 			/>
 		</SettingCard>
 
+		<SettingCard title="Code">
+			<SettingToggle
+				name="codeAsMonospace"
+				label="Send code as IRC monospace"
+				description="Text in `backticks` and lines in ``` blocks also go out in IRC monospace, for other clients that show it. The backticks stay. Clients without monospace may show stray characters."
+				:checked="store.state.settings.codeAsMonospace"
+			/>
+		</SettingCard>
+
 		<SettingCard title="Shortcuts">
 			<SettingToggle
 				name="enableRainbowHotkey"

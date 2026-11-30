@@ -7,6 +7,7 @@ import log from "./log.js";
 import Chan, {ChanConfig} from "./models/chan.js";
 import Msg from "./models/msg.js";
 import Config from "./config.js";
+import {carryFormatting} from "../shared/ircFormatting.js";
 import {condensedTypes, replyPreviewText} from "../shared/irc.js";
 import {compileHighlightRegex} from "./highlights.js";
 import {migrateRenamedSettings} from "../shared/settings.js";
@@ -581,8 +582,15 @@ class Client {
 			}
 		}
 
-		text.split("\n").forEach((line) => {
-			data.text = line;
+		// Each line goes out as its own message, starting unformatted, so the
+		// formatting a line leaves on is opened again on the next. Lines that
+		// are commands are left as typed.
+		const lines = text.split("\n");
+		const carried = isMessage ? carryFormatting(lines) : lines;
+
+		lines.forEach((line, i) => {
+			const isCommand = line.charAt(0) === "/" && line.charAt(1) !== "/";
+			data.text = isCommand ? line : carried[i];
 			this.inputLine(data);
 		});
 	}

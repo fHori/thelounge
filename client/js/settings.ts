@@ -76,6 +76,22 @@ const defaultConfig = {
 	typing: {
 		default: "receive",
 	},
+	// `backticks` and ``` blocks shown as code
+	codeFormatting: {
+		default: true,
+	},
+	// Colours for ``` blocks that name their language
+	codeHighlighting: {
+		default: true,
+	},
+	// Also send `code` in IRC monospace, for clients that show it
+	codeAsMonospace: {
+		default: false,
+	},
+	// Experimental: lines one person sends in quick succession show as one
+	blendLines: {
+		default: false,
+	},
 	links: {
 		default: true,
 	},

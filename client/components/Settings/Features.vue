@@ -1,66 +1,64 @@
 <template>
-	<div class="settings-features">
-		<h2>Features</h2>
-		<div v-for="item in items" :key="item.name" class="settings-feature">
-			<label class="opt">
+	<SettingCard title="Features">
+		<div
+			v-for="item in items"
+			:key="item.name"
+			class="setting-row"
+			:data-setting="`feature-${item.name}`"
+		>
+			<div class="setting-row-text">
+				<label :for="`feature-${item.name}`" class="setting-row-label">{{
+					item.label
+				}}</label><SettingHelp
+					v-if="item.description"
+					:text="item.description"
+					:open="helpOpen === item.name"
+					@toggle="helpOpen = helpOpen === item.name ? null : item.name"
+				/>
+				<div v-if="helpOpen === item.name" class="setting-row-description">
+					{{ item.description }}
+				</div>
+				<div
+					v-if="item.followsDefault && item.themeChanged"
+					class="setting-row-description"
+				>
+					On with this theme
+				</div>
+			</div>
+			<button
+				v-if="!item.followsDefault"
+				type="button"
+				class="btn btn-small"
+				@click="set(item.name, null)"
+			>
+				Use default
+			</button>
+			<div class="setting-toggle">
 				<input
+					:id="`feature-${item.name}`"
 					type="checkbox"
 					:checked="item.enabled"
 					@change.stop="set(item.name, ($event.target as HTMLInputElement).checked)"
 				/>
-				{{ item.label }}
-				<span v-if="item.followsDefault && item.themeChanged" class="settings-feature-note"
-					>(on with this theme)</span
-				>
-				<button
-					v-if="!item.followsDefault"
-					type="button"
-					class="settings-feature-reset"
-					@click="set(item.name, null)"
-				>
-					Use default
-				</button>
-			</label>
-			<p v-if="item.description" class="help settings-feature-description">
-				{{ item.description }}
-			</p>
+				<div class="toggle-track">
+					<div class="toggle-thumb" />
+				</div>
+			</div>
 		</div>
-	</div>
+	</SettingCard>
 </template>
 
-<style>
-.settings-features .settings-feature {
-	margin-bottom: 8px;
-}
-
-.settings-features .settings-feature-description {
-	margin: 0 0 0 1.5rem;
-	opacity: 0.7;
-}
-
-.settings-features .settings-feature-note {
-	margin-left: 6px;
-	opacity: 0.7;
-}
-
-.settings-features .settings-feature-reset {
-	margin-left: 8px;
-	padding: 0;
-	border: 0;
-	background: none;
-	color: var(--link-color);
-	cursor: pointer;
-}
-</style>
-
 <script lang="ts">
-import {computed, defineComponent} from "vue";
+import {computed, defineComponent, ref} from "vue";
 import {useStore} from "../../js/store";
 import {feature, featureDefault, setFeature, userFeatureChoice} from "../../js/features";
 import {featureNames, features, type FeatureName} from "../../../shared/features";
+import SettingCard from "./SettingCard.vue";
+import SettingHelp from "./SettingHelp.vue";
 
 export default defineComponent({
 	name: "FeatureSettings",
+	components: {SettingCard, SettingHelp},
 	setup() {
 		const store = useStore();
 
@@ -69,19 +67,26 @@ export default defineComponent({
 			void store.state.settings.features;
 			void store.state.settings.theme;
 
-			return featureNames.map((name) => ({
-				name,
-				label: features[name].label,
-				description: "description" in features[name] ? features[name].description : "",
-				enabled: feature(name),
-				followsDefault: userFeatureChoice(name) === undefined,
-				themeChanged: featureDefault(name) !== features[name].default,
-			}));
+			return featureNames.map((name) => {
+				const info: {label: string; description?: string; default: boolean} =
+					features[name];
+
+				return {
+					name,
+					label: info.label,
+					description: info.description || "",
+					enabled: feature(name),
+					followsDefault: userFeatureChoice(name) === undefined,
+					themeChanged: featureDefault(name) !== info.default,
+				};
+			});
 		});
 
 		const set = (name: FeatureName, enabled: boolean | null) => setFeature(name, enabled);
 
-		return {items, set};
+		const helpOpen = ref<FeatureName | null>(null);
+
+		return {items, set, helpOpen};
 	},
 });
 </script>

@@ -1,5 +1,22 @@
 <template>
 	<form id="form" method="post" action="" @submit.prevent="onSubmit">
+		<div v-if="channel.replyingTo" class="reply-bar">
+			<span class="reply-bar-text">
+				Replying to <strong>{{ channel.replyingTo.nick }}</strong><span
+					v-if="channel.replyingTo.text"
+					class="reply-bar-snippet"
+					>"{{ channel.replyingTo.text }}"</span
+				>
+			</span>
+			<button
+				class="reply-bar-close"
+				type="button"
+				aria-label="Cancel reply"
+				@click="cancelReply"
+			>
+				&times;
+			</button>
+		</div>
 		<span id="upload-progressbar" />
 		<span v-if="store.state.settings.showInputNick" id="nick">{{ network.nick }}</span>
 		<label for="input" class="sr-only">Message input</label>
@@ -55,6 +72,7 @@
 </template>
 
 <script lang="ts">
+import {codeAsMonospace} from "../js/helpers/codeAsMonospace";
 import Mousetrap from "mousetrap";
 import {wrapCursor} from "undate";
 import autocompletion from "../js/autocompletion";
@@ -68,6 +86,12 @@ import {useStore} from "../js/store";
 import {ChanType} from "../../shared/types/chan";
 import ExpressionPicker from "./ExpressionPicker.vue";
 import {feature} from "../js/features";
+import {replyPreviewText} from "../../shared/irc";
+import {startsWithNick} from "../js/helpers/quoteReply";
+import type {TypingStatus} from "../../shared/types/typing";
+
+const TYPING_THROTTLE_MS = 3000;
+import drafts from "../js/drafts";
 
 const formattingHotkeys = {
 	"mod+k": "\x03",
@@ -107,6 +131,19 @@ export default defineComponent({
 		const input = ref<HTMLTextAreaElement>();
 		const uploadInput = ref<HTMLInputElement>();
 		const autocompletionRef = ref<ReturnType<typeof autocompletion>>();
+		let lastTypingSent = 0;
+		let typingPauseTimeout: ReturnType<typeof setTimeout> | null = null;
+
+		const clearTypingPauseTimeout = () => {
+			if (typingPauseTimeout !== null) {
+				clearTimeout(typingPauseTimeout);
+				typingPauseTimeout = null;
+			}
+		};
+
+		onUnmounted(() => {
+			clearTypingPauseTimeout();
+		});
 
 		const setInputSize = () => {
 			void nextTick(() => {
@@ -130,10 +167,54 @@ export default defineComponent({
 			});
 		};
 
+		const sendTypingStatus = (status: TypingStatus, channel: ClientChan = props.channel) => {
+			if (store.state.settings.typing !== "on" || !store.state.isConnected) {
+				return;
+			}
+
+			if (channel.type !== ChanType.CHANNEL && channel.type !== ChanType.QUERY) {
+				return;
+			}
+
+			const now = Date.now();
+
+			if (status === "active" && now - lastTypingSent < TYPING_THROTTLE_MS) {
+				return;
+			}
+
+			if (status === "active") {
+				lastTypingSent = now;
+			}
+
+			socket.emit("typing", {target: channel.id, status});
+		};
+
 		const setPendingMessage = (e: Event) => {
-			props.channel.pendingMessage = (e.target as HTMLInputElement).value;
+			const text = (e.target as HTMLInputElement).value;
+			props.channel.pendingMessage = text;
 			props.channel.inputHistoryPosition = 0;
 			setInputSize();
+
+			// No need to send typing indicators for / commands
+			if (text.length > 0 && text[0] !== "/") {
+				sendTypingStatus("active");
+
+				if (typingPauseTimeout) {
+					clearTimeout(typingPauseTimeout);
+				}
+
+				typingPauseTimeout = setTimeout(() => {
+					typingPauseTimeout = null;
+					sendTypingStatus("paused");
+				}, TYPING_THROTTLE_MS);
+			} else if (text.length === 0) {
+				if (typingPauseTimeout) {
+					clearTimeout(typingPauseTimeout);
+					typingPauseTimeout = null;
+				}
+
+				sendTypingStatus("done");
+			}
 		};
 
 		// A GIF from the picker goes out right away, as a link
@@ -208,6 +289,11 @@ export default defineComponent({
 				props.channel.inputHistory.pop();
 			}
 
+			const replyTo = props.channel.replyingTo?.msgid;
+			const replyNick = props.channel.replyingTo?.nick;
+			const quote = props.channel.replyingTo?.quote;
+			props.channel.replyingTo = null;
+
 			if (text[0] === "/") {
 				const args = text.substring(1).split(" ");
 				const cmd = args.shift()?.toLowerCase();
@@ -221,7 +307,47 @@ export default defineComponent({
 				}
 			}
 
-			socket.emit("input", {target, text});
+			// Commands are sent as typed; "//text" is a message
+			const isMessage = text[0] !== "/" || text[1] === "/";
+			let sent =
+				isMessage && store.state.settings.codeAsMonospace ? codeAsMonospace(text) : text;
+
+			// A reply on a server without +reply quotes the message it answers
+			if (quote && isMessage) {
+				sent = quote + (sent.startsWith("//") ? sent.slice(1) : sent);
+			} else if (quote && /^\/me /i.test(text)) {
+				// An action is a message too: the quote goes in front of its text
+				const action = text.slice(4);
+				sent =
+					"/me " +
+					quote +
+					(store.state.settings.codeAsMonospace ? codeAsMonospace(action) : action);
+			}
+
+			// A threaded reply in a channel names who it answers, for clients
+			// without +reply. Not your own message, and not in front of a code
+			// block, which has to start its line.
+			if (
+				replyTo &&
+				replyNick &&
+				isMessage &&
+				props.channel.type === ChanType.CHANNEL &&
+				replyNick.toLowerCase() !== props.network.nick.toLowerCase() &&
+				!text.startsWith("```") &&
+				!startsWithNick(text, replyNick)
+			) {
+				sent = replyNick + ": " + (sent.startsWith("//") ? sent.slice(1) : sent);
+			}
+
+			socket.emit("input", {target, text: sent, ...(replyTo && {replyTo})});
+
+			if (typingPauseTimeout) {
+				clearTimeout(typingPauseTimeout);
+				typingPauseTimeout = null;
+			}
+
+			sendTypingStatus("done");
+			lastTypingSent = 0;
 		};
 
 		const onUploadInputChange = () => {
@@ -238,27 +364,39 @@ export default defineComponent({
 			uploadInput.value?.click();
 		};
 
-		const onReplyMessage = (replyText: string) => {
-			const nextMessage = `${props.channel.pendingMessage}${replyText}`;
+		const cancelReply = () => {
+			props.channel.replyingTo = null;
+		};
 
-			props.channel.pendingMessage = nextMessage;
-			props.channel.inputHistoryPosition = 0;
-
-			if (!input.value) {
+		const onReplyStart = (data: {
+			msgid?: string;
+			id?: number;
+			nick: string;
+			text: string;
+			quote?: string;
+		}) => {
+			if (!data.msgid && !data.quote) {
 				return;
 			}
 
-			input.value.click();
-			input.value.focus();
-			input.value.value = nextMessage;
-			setInputSize();
+			props.channel.replyingTo = {
+				msgid: data.msgid,
+				id: data.id,
+				nick: data.nick || "Unknown",
+				text: replyPreviewText(data.text) || "",
+				quote: data.quote,
+			};
 
-			const cursorPosition = nextMessage.length;
-			input.value.setSelectionRange(cursorPosition, cursorPosition);
+			input.value?.focus();
 		};
 
 		const blurInput = () => {
 			input.value?.blur();
+		};
+
+		const onEscape = () => {
+			cancelReply();
+			blurInput();
 		};
 
 		const onBlur = (e: FocusEvent) => {
@@ -276,24 +414,38 @@ export default defineComponent({
 		};
 
 		watch(
-			() => props.channel.id,
-			() => {
+			() => props.channel,
+			(_channel, previous) => {
 				if (autocompletionRef.value) {
 					autocompletionRef.value.hide();
 				}
+
+				// The input is shared by all channels: one left mid-message is
+				// told the typing stopped, rather than the next one being told
+				// it paused
+				if (typingPauseTimeout !== null) {
+					clearTypingPauseTimeout();
+					sendTypingStatus("done", previous);
+				}
+
+				lastTypingSent = 0;
 			}
 		);
 
 		watch(
-			() => props.channel.pendingMessage,
-			() => {
+			() => [props.channel, props.channel.pendingMessage] as const,
+			([channel, text], [previousChannel]) => {
 				setInputSize();
+
+				if (channel === previousChannel) {
+					drafts.save(props.network.uuid, channel, text);
+				}
 			}
 		);
 
 		onMounted(() => {
-			eventbus.on("escapekey", blurInput);
-			eventbus.on("message:reply", onReplyMessage);
+			eventbus.on("escapekey", onEscape);
+			eventbus.on("reply:start", onReplyStart);
 
 			if (store.state.settings.autocomplete) {
 				if (!input.value) {
@@ -411,8 +563,8 @@ export default defineComponent({
 		});
 
 		onUnmounted(() => {
-			eventbus.off("escapekey", blurInput);
-			eventbus.off("message:reply", onReplyMessage);
+			eventbus.off("escapekey", onEscape);
+			eventbus.off("reply:start", onReplyStart);
 
 			if (autocompletionRef.value) {
 				autocompletionRef.value.destroy();
@@ -438,6 +590,7 @@ export default defineComponent({
 			setPendingMessage,
 			insertText,
 			sendGif,
+			cancelReply,
 		};
 	},
 });

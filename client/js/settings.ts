@@ -31,6 +31,19 @@ const defaultConfig = {
 	coloredNicks: {
 		default: true,
 	},
+	statusIndicators: {
+		default: true,
+	},
+	// Without away-notify, away state is only read once on join and goes stale;
+	// skipping the user list dots there also saves thousands of DOM nodes in big channels
+	statusIndicatorsLiveOnly: {
+		default: true,
+	},
+	// "dots": green online, grey away, red offline. "away": nothing for
+	// online, a small zzz for away, a quiet ring for offline
+	statusStyle: {
+		default: "dots",
+	},
 	desktopNotifications: {
 		default: false,
 		sync: "never",
@@ -61,6 +74,25 @@ const defaultConfig = {
 		default: "",
 		sync: "always",
 	},
+	typing: {
+		default: "receive",
+	},
+	// `backticks` and ``` blocks shown as code
+	codeFormatting: {
+		default: true,
+	},
+	// Colours for ``` blocks that name their language
+	codeHighlighting: {
+		default: true,
+	},
+	// Also send `code` in IRC monospace, for clients that show it
+	codeAsMonospace: {
+		default: false,
+	},
+	// Experimental: lines one person sends in quick succession show as one
+	blendLines: {
+		default: false,
+	},
 	links: {
 		default: true,
 	},
@@ -68,7 +100,7 @@ const defaultConfig = {
 		default: true,
 	},
 	notification: {
-		default: true,
+		default: false,
 		sync: "never",
 	},
 	notifyAllMessages: {
@@ -178,6 +210,8 @@ const defaultConfig = {
 	},
 	searchEnabled: {
 		default: false,
+		// Set by the server from whether it keeps searchable logs, not a preference
+		sync: "server",
 	},
 	jumpToEnabled: {
 		default: true,
@@ -214,6 +248,10 @@ const defaultConfig = {
 	},
 	enableReplyToMessage: {
 		default: true,
+	},
+	// "threaded": +reply tag where the server has it; "quote": always quote
+	replyStyle: {
+		default: "threaded",
 	},
 	replyToMessagePlainText: {
 		default: false,

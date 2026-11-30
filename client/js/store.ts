@@ -4,10 +4,12 @@ import {ActionContext, createStore, Store, useStore as baseUseStore} from "vuex"
 import {createSettingsStore} from "./store-settings";
 import storage from "./localStorage";
 import type {ClientChan, ClientNetwork, NetChan, ClientMention, ClientMessage} from "./types";
-import type {InjectionKey} from "vue";
+import {markRaw, type InjectionKey} from "vue";
 
 import {SettingsState} from "./settings";
-import {SearchQuery} from "../../shared/types/storage";
+import type {SearchCursor} from "../../shared/types/storage";
+import mergeSearchResults from "./helpers/mergeSearchResults";
+import {markMsgsRaw} from "./chan";
 import {SharedConfiguration, LockedSharedConfiguration} from "../../shared/types/config";
 import {ChanType} from "../../shared/types/chan";
 
@@ -85,7 +87,15 @@ export type State = {
 	messageSearchResults: {
 		results: ClientMessage[];
 	} | null;
-	messageSearchPendingQuery: SearchQuery | null;
+	// The page of results being searched for, or the last one found
+	messageSearch: {
+		id: number;
+		// Results go on from here: "Show older messages" asks for more
+		cursor: SearchCursor | null;
+		done: boolean;
+		// Older results than the first page
+		more: boolean;
+	} | null;
 	searchEnabled: boolean;
 };
 
@@ -113,7 +123,7 @@ const state = (): State => ({
 	versionDataExpired: false,
 	serverHasSettings: false,
 	messageSearchResults: null,
-	messageSearchPendingQuery: null,
+	messageSearch: null,
 	searchEnabled: false,
 });
 
@@ -238,9 +248,9 @@ type Mutations = {
 	versionStatus(state: State, payload: State["versionStatus"]): void;
 	versionDataExpired(state: State, payload: State["versionDataExpired"]): void;
 	serverHasSettings(state: State, value: State["serverHasSettings"]): void;
-	messageSearchPendingQuery(state: State, value: State["messageSearchPendingQuery"]): void;
+	messageSearch(state: State, value: State["messageSearch"]): void;
 	messageSearchResults(state: State, value: State["messageSearchResults"]): void;
-	addMessageSearchResults(state: State, value: NonNullable<State["messageSearchResults"]>): void;
+	addMessageSearchResults(state: State, value: ClientMessage[]): void;
 };
 
 const mutations: Mutations = {
@@ -330,27 +340,24 @@ const mutations: Mutations = {
 	serverHasSettings(state, value) {
 		state.serverHasSettings = value;
 	},
-	messageSearchPendingQuery(state, value) {
-		state.messageSearchPendingQuery = value;
+	messageSearch(state, value) {
+		state.messageSearch = value;
 	},
 	messageSearchResults(state, value) {
 		state.messageSearchResults = value;
 	},
 	addMessageSearchResults(state, value) {
-		// Append the search results and add networks and channels to new messages
-		if (!state.messageSearchResults) {
-			state.messageSearchResults = {results: []};
-		}
+		const shown = state.messageSearchResults?.results ?? [];
+		const results = mergeSearchResults(shown, markMsgsRaw(value ?? []));
 
-		if (!value) {
+		if (results === shown && state.messageSearchResults) {
 			return;
 		}
 
-		const results = [...value.results, ...state.messageSearchResults.results];
-
-		state.messageSearchResults = {
-			results,
-		};
+		// Results don't change once found, so neither the list nor the
+		// messages in it are made reactive: a new list replaces the old one
+		// (see markMsgRaw for the messages)
+		state.messageSearchResults = markRaw({results: markRaw(results)});
 	},
 };
 

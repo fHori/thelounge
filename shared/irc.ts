@@ -5,6 +5,15 @@ export function cleanIrcMessage(message: string) {
 	return message.replace(matchFormatting, "").trim();
 }
 
+export function hasIrcFormatting(text: string): boolean {
+	return /[\x02\x03\x04\x0f\x11\x16\x1d\x1e\x1f]/.test(text);
+}
+
+// The start of a message a reply quotes, without formatting
+export function replyPreviewText(text: string | undefined) {
+	return text ? cleanIrcMessage(text).substring(0, 200) : text;
+}
+
 export const condensedTypes = new Set([
 	"away",
 	"back",

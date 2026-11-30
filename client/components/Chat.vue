@@ -120,7 +120,11 @@
 					>
 						<div class="scroll-down-arrow" />
 					</button>
-					<ChatUserList v-if="channel.type === 'channel'" :channel="channel" />
+					<ChatUserList
+						v-if="channel.type === 'channel'"
+						:network="network"
+						:channel="channel"
+					/>
 					<!-- "Profile next to conversations" (the profilePanel feature) -->
 					<aside
 						v-if="channel.type === 'query' && profilePanelOn && profilePanel.open"
@@ -146,6 +150,7 @@
 		>
 			{{ store.state.currentUserVisibleError }}
 		</div>
+		<TypingIndicator v-if="showTypingIndicator" :channel="channel" />
 		<ChatInput :network="network" :channel="channel" />
 	</div>
 </template>
@@ -157,6 +162,7 @@ import ParsedMessage from "./ParsedMessage.vue";
 import MessageList from "./MessageList.vue";
 import ChatInput from "./ChatInput.vue";
 import ChatUserList from "./ChatUserList.vue";
+import TypingIndicator from "./TypingIndicator.vue";
 import SidebarToggle from "./SidebarToggle.vue";
 import MessageSearchForm from "./MessageSearchForm.vue";
 import ListBans from "./Special/ListBans.vue";
@@ -182,6 +188,7 @@ export default defineComponent({
 		MessageList,
 		ChatInput,
 		ChatUserList,
+		TypingIndicator,
 		SidebarToggle,
 		MessageSearchForm,
 		ProfileCard,
@@ -207,6 +214,14 @@ export default defineComponent({
 				(props.channel.type === ChanType.CHANNEL || props.channel.type === ChanType.QUERY)
 		);
 		const profilePanelOn = computed(() => feature("profilePanel"));
+		// The strip above the input is kept only where typing can show up, so
+		// the space isn't wasted on servers without typing indicators
+		const showTypingIndicator = computed(
+			() =>
+				store.state.settings.typing !== "off" &&
+				props.network.serverOptions.supportsTyping &&
+				(props.channel.type === ChanType.CHANNEL || props.channel.type === ChanType.QUERY)
+		);
 
 		const plainTopic = computed(() => {
 			const topic = props.channel.topic;
@@ -324,6 +339,7 @@ export default defineComponent({
 			openDetails,
 			detailsOn,
 			profilePanelOn,
+			showTypingIndicator,
 			store,
 			messageList,
 			topicInput,

@@ -1,11 +1,12 @@
+import type {TypingStatus} from "./typing";
 import {SharedMention} from "./mention";
 import {ChanState, SharedChan, UserGroup} from "./chan";
 import {SharedNetwork, SharedServerOptions} from "./network";
-import {SharedMsg, LinkPreview} from "./msg";
+import {SharedMsg, LinkPreview, ReplyParent} from "./msg";
 import {SharedUser} from "./user";
 import {SharedChangelogData} from "./changelog";
 import {SharedConfiguration, LockedSharedConfiguration} from "./config";
-import {SearchResponse, SearchQuery} from "./storage";
+import {SearchRequest, SearchResultsChunk} from "./storage";
 
 type Session = {
 	current: boolean;
@@ -21,7 +22,7 @@ type NoPayloadEventHandler = EventHandler<void>;
 
 interface ServerToClientEvents {
 	"auth:start": (serverHash: number) => void;
-	"auth:failed": NoPayloadEventHandler;
+	"auth:failed": (data?: {retryAfter: number}) => void;
 	"auth:success": NoPayloadEventHandler;
 
 	"upload:auth": (token: string) => void;
@@ -31,6 +32,7 @@ interface ServerToClientEvents {
 
 	"channel:state": EventHandler<{chan: number; state: ChanState}>;
 	"channel:groups": EventHandler<{chan: number; groups: UserGroup[]}>;
+	"channel:rename": EventHandler<{chan: number; name: string}>;
 
 	"change-password": EventHandler<{success: boolean; error?: unknown}>;
 
@@ -103,6 +105,13 @@ interface ServerToClientEvents {
 
 	open: (id: number) => void;
 
+	"channel:unread": EventHandler<{
+		chan: number;
+		unread: number;
+		highlight: number;
+		firstUnread: number;
+	}>;
+
 	part: EventHandler<{chan: number}>;
 
 	"sign-out": NoPayloadEventHandler;
@@ -116,12 +125,24 @@ interface ServerToClientEvents {
 	topic: EventHandler<{chan: number; topic: string}>;
 
 	users: EventHandler<{chan: number}>;
+	"user:away": EventHandler<{chan: number; nick: string; away: string | null}>;
+
+	"users:online": EventHandler<{changedChannels: string[]; networkId: string}>;
+	"users:offline": EventHandler<{changedChannels: string[]; networkId: string}>;
 
 	more: EventHandler<{
 		chan: number;
 		messages: SharedMsg[];
 		totalMessages: number;
 		hasMore: boolean;
+	}>;
+
+	// The message a reply answers, looked up by its msgid: null when the
+	// server doesn't have it
+	"msg:parent": EventHandler<{
+		chan: number;
+		msgid: string;
+		parent: ReplyParent | null;
 	}>;
 
 	"messages:around": EventHandler<{
@@ -141,9 +162,16 @@ interface ServerToClientEvents {
 
 	init: EventHandler<{active: number; networks: SharedNetwork[]; token?: string}>;
 
-	"search:results": (response: SearchResponse) => void;
+	"search:results": EventHandler<SearchResultsChunk>;
 
 	quit: EventHandler<{network: string}>;
+
+	typing: EventHandler<{
+		network: string;
+		chan: number;
+		nick: string;
+		status: TypingStatus;
+	}>;
 
 	error: (error: unknown) => void;
 
@@ -166,6 +194,7 @@ type AuthPerformData =
 			lastMessage: number;
 			openChannel: number | null;
 			hasConfig: boolean;
+			visible?: boolean;
 	  };
 
 interface ClientToServerEvents {
@@ -181,9 +210,12 @@ interface ClientToServerEvents {
 
 	open: (channelId: number) => void;
 
+	// Whether the browser tab is on screen, as opposed to in the background
+	"window:visible": (visible: boolean) => void;
+
 	names: EventHandler<{target: number}>;
 
-	input: EventHandler<{target: number; text: string}>;
+	input: EventHandler<{target: number; text: string; replyTo?: string}>;
 
 	"upload:auth": NoPayloadEventHandler;
 	"upload:ping": (token: string) => void;
@@ -229,6 +261,7 @@ interface ClientToServerEvents {
 	}>;
 
 	"messages:around": EventHandler<{target: number; time: number}>;
+	"msg:parent": EventHandler<{target: number; msgid: string}>;
 
 	"messages:after": EventHandler<{target: number; afterTime: number}>;
 
@@ -249,7 +282,10 @@ interface ClientToServerEvents {
 
 	"history:clear": EventHandler<{target: number}>;
 
-	search: EventHandler<SearchQuery>;
+	search: EventHandler<SearchRequest>;
+	"search:cancel": EventHandler<number>;
+
+	typing: EventHandler<{target: number; status: TypingStatus}>;
 }
 
 // Socket.IO requires these interfaces to be defined even if empty

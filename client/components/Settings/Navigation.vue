@@ -1,115 +1,55 @@
 <template>
-	<!-- 220px is the width of the sidebar, and we add 100px to allow for the text -->
-	<aside class="settings-menu">
-		<h2>Settings</h2>
-		<ul role="navigation" aria-label="Settings tabs">
-			<SettingTabItem v-if="showGeneral" name="General" class-name="general" to="" />
-			<SettingTabItem name="Appearance" class-name="appearance" to="appearance" />
-			<SettingTabItem name="Notifications" class-name="notifications" to="notifications" />
-			<SettingTabItem name="Trackers" class-name="trackers" to="trackers" />
-			<SettingTabItem v-if="!isPublic" name="Account" class-name="account" to="account" />
+	<nav class="settings-nav" aria-label="Settings pages">
+		<ul>
+			<template v-for="(page, i) in pages" :key="page.path">
+				<li
+					v-if="i === 0 || pages[i - 1].group !== page.group"
+					class="settings-nav-group"
+					aria-hidden="true"
+				>
+					{{ page.group }}
+				</li>
+				<li>
+					<button
+						type="button"
+						:class="['icon-' + page.icon, {active: isActive(page.path)}]"
+						:aria-current="isActive(page.path) ? 'page' : undefined"
+						@click="open(page.path)"
+					>
+						{{ page.name }}
+						<span class="chevron" aria-hidden="true">›</span>
+					</button>
+				</li>
+			</template>
 		</ul>
-	</aside>
+	</nav>
 </template>
 
-<style>
-.settings-menu {
-	position: fixed;
-	/* top: Header + (padding bottom of h2 - border) */
-	top: calc(45px + 5px);
-	/* Mid page minus width of container and 30 pixels for padding */
-	margin-left: calc(50% - 480px - 30px);
-}
-
-/** The calculation is mobile +  2/3 of container width. Fairly arbitrary. */
-@media screen and (max-width: calc(768px + 320px)) {
-	.settings-menu {
-		position: static;
-		width: min(480px, 100%);
-		align-self: center;
-		margin: 0 auto;
-		padding: 0 15px;
-	}
-}
-
-.settings-menu ul {
-	padding: 0;
-}
-
-.settings-menu li {
-	font-size: 18px;
-	list-style: none;
-}
-
-.settings-menu button {
-	color: var(--body-color-muted);
-	width: 100%;
-	height: 100%;
-	display: inline-block;
-	text-align: left;
-}
-
-.settings-menu li:not(:last-of-type) button {
-	margin-bottom: 8px;
-}
-
-.settings-menu button::before {
-	width: 18px;
-	height: 18px;
-	display: inline-block;
-	content: "";
-	margin-right: 8px;
-}
-
-.settings-menu .appearance::before {
-	content: "\f108"; /* http://fontawesome.io/icon/desktop/ */
-}
-
-.settings-menu .account::before {
-	content: "\f007"; /* http://fontawesome.io/icon/user/ */
-}
-
-.settings-menu .messages::before {
-	content: "\f0e0"; /* http://fontawesome.io/icon/envelope/ */
-}
-
-.settings-menu .notifications::before {
-	content: "\f0f3"; /* http://fontawesome.io/icon/bell/ */
-}
-
-.settings-menu .trackers::before {
-	content: "\f2c2"; /* http://fontawesome.io/icon/id-card/ */
-}
-
-.settings-menu .general::before {
-	content: "\f013"; /* http://fontawesome.io/icon/cog/ */
-}
-
-.settings-menu button:hover,
-.settings-menu button.active {
-	color: var(--body-color);
-}
-
-.settings-menu button.active {
-	cursor: default;
-}
-</style>
-
 <script lang="ts">
-import SettingTabItem from "./SettingTabItem.vue";
-import {defineComponent} from "vue";
-import {useStore} from "../../js/store";
-import {shouldShowGeneralSettings} from "../../js/helpers/settingsTabs";
+import {computed, defineComponent} from "vue";
+import {useRoute, useRouter} from "vue-router";
+import {settingsPages} from "../../js/helpers/settingsPages";
 
 export default defineComponent({
-	name: "SettingsTabs",
-	components: {
-		SettingTabItem,
-	},
-	setup() {
-		const store = useStore();
-		const isPublic = store.state.serverConfiguration?.public;
-		return {isPublic, showGeneral: shouldShowGeneralSettings()};
+	name: "SettingsNavigation",
+	emits: ["navigate"],
+	setup(props, {emit}) {
+		const route = useRoute();
+		const router = useRouter();
+		const pages = computed(() => settingsPages());
+
+		const current = computed(() =>
+			(route.path.split("/settings")[1] ?? "").replace(/^\/|\/$/g, "")
+		);
+
+		const isActive = (path: string) => current.value === path;
+
+		const open = (path: string) => {
+			emit("navigate");
+			void router.push("/settings/" + path);
+		};
+
+		return {pages, isActive, open};
 	},
 });
 </script>

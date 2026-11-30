@@ -8,6 +8,10 @@
 				highlight: prettyMessage.highlight,
 				'is-focused': isFocused,
 				'previous-source': isPreviousSource,
+				'is-reply-target': isReplyTarget,
+				'blend-continued': blend?.continued,
+				'blend-continues': blend?.continues,
+				'blend-fence': blend?.fence,
 			},
 		]"
 		:data-type="prettyMessage.type"
@@ -19,6 +23,11 @@
 				: prettyMessage.from.nick)
 		"
 		:data-bridged="prettyMessage.from?.shoutbox"
+		:data-msgid="message.msgid"
+		@touchstart.passive="onTouchStart"
+		@touchend="onTouchEnd"
+		@touchmove="onTouchCancel"
+		@touchcancel="onTouchCancel"
 	>
 		<span
 			aria-hidden="true"
@@ -41,13 +50,28 @@
 		<template v-else-if="prettyMessage.type === 'action'">
 			<span class="from"><span class="only-copy">*&nbsp;</span></span>
 			<span class="content" dir="auto">
+				<ReplyContext
+					v-if="message.replyTo && !sameReplyAsPrevious"
+					:message="message"
+					:parent-in-history="parentInHistory"
+					:parent="replyParent"
+					@scroll-to-parent="scrollToParent"
+				/>
+				<ReplyContext
+					v-else-if="quoteReply"
+					:message="message"
+					:parent-in-history="true"
+					:parent="quoteParent"
+					:unverified="!quoteFound"
+					@scroll-to-parent="scrollToQuoted"
+				/>
 				<StatusmsgMarker :group="prettyMessage.statusmsgGroup" />
 				<Username
 					:user="prettyMessage.from"
 					:network="network"
 					:channel="channel"
 					dir="auto"
-				/>&#32;<ParsedMessage :message="prettyMessage" />
+				/>&#32;<ParsedMessage :message="shownMessage" />
 				<LinkPreview
 					v-for="preview in prettyMessage.previews"
 					:key="preview.link"
@@ -80,6 +104,21 @@
 				</template>
 			</span>
 			<span class="content" dir="auto">
+				<ReplyContext
+					v-if="message.replyTo && !sameReplyAsPrevious"
+					:message="message"
+					:parent-in-history="parentInHistory"
+					:parent="replyParent"
+					@scroll-to-parent="scrollToParent"
+				/>
+				<ReplyContext
+					v-else-if="quoteReply"
+					:message="message"
+					:parent-in-history="true"
+					:parent="quoteParent"
+					:unverified="!quoteFound"
+					@scroll-to-parent="scrollToQuoted"
+				/>
 				<span
 					v-if="prettyMessage.showInActive"
 					aria-label="This message was shown in your active channel"
@@ -87,7 +126,16 @@
 					><span></span
 				></span>
 				<StatusmsgMarker :group="prettyMessage.statusmsgGroup" />
-				<ParsedMessage :network="network" :message="prettyMessage" />
+				<span v-if="blend?.code" :class="['blend-code-line', 'blend-code-' + blend.code]"
+					><code
+						v-if="highlightedLine !== null"
+						class="hljs"
+						v-html="highlightedLine" /><ParsedMessage
+						v-else
+						:network="network"
+						:message="shownMessage"
+				/></span>
+				<ParsedMessage v-else :network="network" :message="shownMessage" />
 				<LinkPreview
 					v-for="preview in prettyMessage.previews"
 					:key="preview.link"
@@ -96,8 +144,8 @@
 					:channel="channel"
 				/>
 			</span>
-			<span class="actions">
-				<span v-if="canReply" class="reply-action">
+			<span :class="['actions', {'beside-msg-actions': canReply && message.msgid}]">
+				<span v-if="canQuoteReply" class="reply-action">
 					<button
 						type="button"
 						class="reply-button"
@@ -118,6 +166,11 @@
 				></i>
 			</span>
 		</template>
+		<div v-if="canReply && message.msgid" class="msg-actions">
+			<span class="tooltipped tooltipped-w tooltipped-no-touch" aria-label="Reply"
+				><button class="msg-action-reply" aria-label="Reply" @click.stop="startReply"
+			/></span>
+		</div>
 	</div>
 </template>
 
@@ -135,6 +188,11 @@
 	z-index: 1;
 	top: -5px;
 	right: 5px;
+}
+
+/* Leave room for the IRCv3 reply toolbar (.msg-actions) at the right edge */
+#chat .msg .actions.beside-msg-actions {
+	right: 40px;
 }
 
 #chat .msg:hover .actions,
@@ -168,21 +226,35 @@
 </style>
 
 <script lang="ts">
-import {computed, defineComponent, PropType} from "vue";
+import type {BlendRow} from "../js/helpers/blendLines";
+import {computed, defineComponent, onBeforeUnmount, PropType, watch} from "vue";
 import dayjs from "dayjs";
 
 import constants from "../js/constants";
 import eventbus from "../js/eventbus";
-import localetime from "../js/helpers/localetime";
+import {localeFormat} from "../js/helpers/localetime";
 import Username from "./Username.vue";
 import LinkPreview from "./LinkPreview.vue";
 import ParsedMessage from "./ParsedMessage.vue";
+import ReplyContext from "./ReplyContext.vue";
+import {askForParent, lookedUpParent, msgidsOf} from "../js/replyParents";
+import {router, switchToChannel} from "../js/router";
+import {
+	buildQuote,
+	findQuoted,
+	parseQuoteReply,
+	quoteSearchWords,
+	withoutQuote,
+} from "../js/helpers/quoteReply";
+import {serializeSearch} from "../js/helpers/searchQuery";
+import {highlight} from "../js/helpers/codeHighlight";
+import {cleanIrcMessage, hasIrcFormatting} from "../../shared/irc";
 import MessageTypes from "./MessageTypes";
 import StatusmsgMarker from "./StatusmsgMarker.vue";
 
 import type {ClientChan, ClientMessage, ClientNetwork} from "../js/types";
-import {useStore} from "../js/store";
 import {MessageType} from "../../shared/types/msg";
+import {useStore} from "../js/store";
 import {parser as shoutboxParser} from "../js/helpers/shoutbox-bridge/parser";
 import {ChanType} from "../../shared/types/chan";
 
@@ -190,10 +262,27 @@ MessageTypes.ParsedMessage = ParsedMessage;
 MessageTypes.LinkPreview = LinkPreview;
 MessageTypes.Username = Username;
 
+// Rows are mounted again whenever the rendered window moves or the channel is
+// opened again, so a message's times are formatted once
+const formattedTimes = new WeakMap<ClientMessage, {format: string; time: string; locale: string}>();
+
+function formattedTime(message: ClientMessage, format: string) {
+	let cached = formattedTimes.get(message);
+
+	if (!cached || cached.format !== format) {
+		const time = dayjs(message.time);
+		cached = {format, time: time.format(format), locale: time.format(localeFormat)};
+		formattedTimes.set(message, cached);
+	}
+
+	return cached;
+}
+
 export default defineComponent({
 	name: "Message",
 	components: {
 		...MessageTypes,
+		ReplyContext,
 		StatusmsgMarker,
 	},
 	props: {
@@ -202,10 +291,15 @@ export default defineComponent({
 		network: {type: Object as PropType<ClientNetwork>, required: true},
 		keepScrollPosition: Function as PropType<() => void>,
 		isPreviousSource: Boolean,
+		sameReplyAsPrevious: Boolean,
+		// Set when "Join pasted lines" draws this line as part of a group
+		blend: {type: Object as PropType<BlendRow | null>, default: null},
 		isFocused: Boolean,
 	},
 	setup(props) {
 		const store = useStore();
+		let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+		let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 
 		const timeFormat = computed(() => {
 			let format: keyof typeof constants.timeFormats;
@@ -219,17 +313,74 @@ export default defineComponent({
 			return constants.timeFormats[format];
 		});
 
-		const messageTime = computed(() => {
-			return dayjs(props.message.time).format(timeFormat.value);
-		});
-
-		const messageTimeLocale = computed(() => {
-			return localetime(props.message.time);
-		});
+		const formatted = computed(() => formattedTime(props.message, timeFormat.value));
+		const messageTime = computed(() => formatted.value.time);
+		const messageTimeLocale = computed(() => formatted.value.locale);
 
 		const messageComponent = computed(() => {
 			return "message-" + (props.message.type || "invalid"); // TODO: force existence of type in sharedmsg
 		});
+
+		// A line of a joined ``` block that names its language, coloured; null
+		// shows it as it is (IRC formatting in it, or the highlighter loading)
+		const highlightedLine = computed(() => {
+			// Monospace is code already ("Send code as IRC monospace" adds it)
+			const text = props.message.text?.replace(/\x11/g, "");
+
+			if (
+				!props.blend?.language ||
+				!store.state.settings.codeFormatting ||
+				!store.state.settings.codeHighlighting ||
+				!text ||
+				hasIrcFormatting(text)
+			) {
+				return null;
+			}
+
+			return highlight(text, props.blend.language);
+		});
+
+		const canReply = computed(() => {
+			// Quote replies are wanted everywhere, threaded ones aren't sent
+			if (
+				!props.network.serverOptions.supportsReply ||
+				store.state.settings.replyStyle === "quote"
+			) {
+				return false;
+			}
+
+			const t = props.message.type;
+			return (
+				t === MessageType.MESSAGE || t === MessageType.ACTION || t === MessageType.NOTICE
+			);
+		});
+
+		const parentLoaded = computed(
+			() =>
+				!!props.message.replyTo &&
+				!!props.channel &&
+				msgidsOf(props.channel).has(props.message.replyTo)
+		);
+
+		// The parent as the server found it, for one that isn't loaded
+		const replyParent = computed(() =>
+			props.message.replyTo && props.channel && !parentLoaded.value
+				? (lookedUpParent(props.channel.id, props.message.replyTo) ?? null)
+				: null
+		);
+
+		// Somewhere to jump to
+		const parentInHistory = computed(() => parentLoaded.value || replyParent.value !== null);
+
+		watch(
+			parentLoaded,
+			(loaded) => {
+				if (!loaded && props.message.replyTo && props.channel) {
+					askForParent(props.channel.id, props.message.replyTo);
+				}
+			},
+			{immediate: true}
+		);
 
 		const isAction = () => {
 			if (!props.message.type) {
@@ -253,8 +404,71 @@ export default defineComponent({
 			return shoutboxParser(props.message, props.network, props.channel);
 		});
 
-		const canReply = computed(() => {
+		// A reply made with the quote button: shown with a reply preview like
+		// a threaded reply, and the text without the quote
+		const quoteReply = computed(() => {
+			const t = props.message.type;
+
+			if (props.message.replyTo || (t !== MessageType.MESSAGE && t !== MessageType.ACTION)) {
+				return null;
+			}
+
+			return parseQuoteReply(prettyMessage.value.text);
+		});
+
+		const quoteParent = computed(() =>
+			quoteReply.value
+				? {
+						id: 0,
+						time: 0,
+						nick: quoteReply.value.nick,
+						// The quoted message as it shows here: its own reply, not
+						// a quote it carried in turn
+						text: cleanIrcMessage(withoutQuote(quoteReply.value.quote)),
+					}
+				: null
+		);
+
+		// Messages as they're shown, which is what the quote button quotes: a
+		// shoutbox bridge's message as its user's, without the bridge's prefix
+		const shownAs = (message: ClientMessage) =>
+			props.channel?.type === ChanType.CHANNEL &&
+			store.state.settings.beautifyBridgedMessages &&
+			(message.type === MessageType.MESSAGE || message.type === MessageType.ACTION)
+				? shoutboxParser(message, props.network, props.channel)
+				: message;
+
+		const findQuotedMessage = () =>
+			quoteReply.value && props.channel
+				? findQuoted(
+						props.channel.messages,
+						quoteReply.value,
+						new Date(props.message.time).getTime(),
+						shownAs
+					)
+				: undefined;
+
+		// Whether the quoted message is in what's loaded, with those words from
+		// that person. Anyone can type a quote, so one that isn't is shown as
+		// such rather than like a reply the server vouches for.
+		const quoteFound = computed(() => findQuotedMessage() !== undefined);
+
+		const shownMessage = computed(() =>
+			quoteReply.value
+				? {...prettyMessage.value, text: quoteReply.value.rest}
+				: prettyMessage.value
+		);
+
+		// Quote-style reply button (fork setting), for networks without IRCv3
+		// replies. Not mixed with the threaded one: a bouncer that splits a
+		// multiline message gives only its first line a msgid, so lines next
+		// to each other would get different reply buttons.
+		const canQuoteReply = computed(() => {
 			if (store.state.settings.enableReplyToMessage === false) {
+				return false;
+			}
+
+			if (canReply.value) {
 				return false;
 			}
 
@@ -276,29 +490,201 @@ export default defineComponent({
 
 		const replyToMessage = () => {
 			const nick = prettyMessage.value.from?.nick;
-			const content = prettyMessage.value.text;
+			// Quoting a quote reply quotes its reply, not the whole chain
+			const content = prettyMessage.value.text && withoutQuote(prettyMessage.value.text);
 
 			if (!nick || !content) {
 				return;
 			}
 
-			const replyText = store.state.settings.replyToMessagePlainText
-				? `${nick}: (re: "${content}") `
-				: `\x02${nick}\x02: \x0314,99"\x1D${content}\x1D"\x03 `;
+			const replyText = buildQuote(
+				nick,
+				content,
+				store.state.settings.replyToMessagePlainText
+			);
 
-			eventbus.emit("message:reply", replyText);
+			// The reply bar shows who and what; the quote is only added when
+			// the reply is sent, so the input never shows formatting codes
+			eventbus.emit("reply:start", {
+				id: props.message.id,
+				nick,
+				text: content,
+				quote: replyText,
+			});
 		};
 
+		const isReplyTarget = computed(() => {
+			const target = props.channel?.replyingTo;
+
+			if (!target) {
+				return false;
+			}
+
+			return target.msgid
+				? target.msgid === props.message.msgid
+				: target.id === props.message.id;
+		});
+
+		const startReply = () => {
+			// prettyMessage: a bridged shoutbox message is addressed to the
+			// shoutbox user, not to the bridge bot that relayed it
+			eventbus.emit("reply:start", {
+				msgid: props.message.msgid,
+				nick: prettyMessage.value.from?.nick,
+				text: prettyMessage.value.text,
+			});
+		};
+
+		// Scroll to a message and highlight it for a moment
+		const flash = (el: Element) => {
+			const wasHighlighted = el.classList.contains("highlight");
+
+			el.scrollIntoView({block: "center", behavior: "smooth"});
+			el.classList.add("highlight");
+
+			if (highlightTimer !== null) {
+				clearTimeout(highlightTimer);
+			}
+
+			highlightTimer = setTimeout(() => {
+				highlightTimer = null;
+
+				// We don't want to reset e.g. pings/keyword matches
+				if (!wasHighlighted) {
+					el.classList.remove("highlight");
+				}
+			}, 2000);
+		};
+
+		// The quoted message, if it's loaded; otherwise a search for it
+		const scrollToQuoted = () => {
+			const quote = quoteReply.value;
+
+			if (!quote || !props.channel) {
+				return;
+			}
+
+			const target = findQuotedMessage();
+
+			if (target) {
+				const el = document.getElementById("msg-" + target.id);
+
+				if (el) {
+					flash(el);
+				} else {
+					switchToChannel(props.channel, target.id, new Date(target.time).getTime());
+				}
+
+				return;
+			}
+
+			// Search finds messages by who sent them, which for a shoutbox user
+			// is the bridge bot
+			const nick = quote.nick.toLowerCase();
+			const bridged = props.channel.messages
+				.map(shownAs)
+				.find((m) => m.from?.shoutbox && m.from.nick?.toLowerCase() === nick);
+			const sender = bridged?.from?.original_nick ?? quote.nick;
+
+			void router.push({
+				name: "SearchResults",
+				params: {id: props.channel.id},
+				query: {
+					q: serializeSearch(
+						[{key: "from", value: sender}],
+						quoteSearchWords(quote.quote)
+					),
+				},
+			});
+		};
+
+		const scrollToParent = () => {
+			if (!props.message.replyTo) {
+				return;
+			}
+
+			const el = document.querySelector(
+				`.msg[data-msgid="${CSS.escape(props.message.replyTo)}"]`
+			);
+
+			if (!el) {
+				// Not drawn: loaded but out of view, or not loaded at all. The
+				// message list jumps to it, fetching it from storage if needed.
+				const replyTo = props.message.replyTo;
+				const target =
+					props.channel?.messages.find((m) => m.msgid === replyTo) ?? replyParent.value;
+
+				if (props.channel && target) {
+					switchToChannel(props.channel, target.id, new Date(target.time).getTime());
+				}
+
+				return;
+			}
+
+			flash(el);
+		};
+
+		const onTouchStart = () => {
+			if (props.message.msgid && canReply.value) {
+				longPressTimer = setTimeout(() => {
+					longPressTimer = null;
+					startReply();
+				}, 500);
+			}
+		};
+
+		const clearLongPress = () => {
+			if (longPressTimer !== null) {
+				clearTimeout(longPressTimer);
+				longPressTimer = null;
+			}
+		};
+
+		const onTouchEnd = (e: TouchEvent) => {
+			if (longPressTimer === null && props.message.msgid && canReply.value) {
+				e.preventDefault();
+			}
+
+			clearLongPress();
+		};
+
+		const onTouchCancel = () => {
+			clearLongPress();
+		};
+
+		onBeforeUnmount(() => {
+			clearLongPress();
+
+			if (highlightTimer !== null) {
+				clearTimeout(highlightTimer);
+			}
+		});
+
 		return {
+			highlightedLine,
+			quoteReply,
+			quoteParent,
+			quoteFound,
+			shownMessage,
+			scrollToQuoted,
 			timeFormat,
 			prettyMessage,
 			messageTime,
 			messageTimeLocale,
 			messageComponent,
-			isAction,
 			canReply,
+			parentInHistory,
+			replyParent,
+			isAction,
+			canQuoteReply,
+			isReplyTarget,
 			messageActions,
 			replyToMessage,
+			startReply,
+			scrollToParent,
+			onTouchStart,
+			onTouchEnd,
+			onTouchCancel,
 		};
 	},
 });

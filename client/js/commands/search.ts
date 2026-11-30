@@ -1,10 +1,15 @@
 import {store} from "../store";
 import {router} from "../router";
+import {parseSearch, serializeSearch} from "../helpers/searchQuery";
 
 export function input(args: string[]): boolean {
 	if (!store.state.settings.searchEnabled) {
 		return false;
 	}
+
+	// Spelled the way the server reads it, so before: and after: work here
+	// as they do in the search box
+	const {filters, text} = parseSearch(args.join(" "));
 
 	router
 		.push({
@@ -13,7 +18,7 @@ export function input(args: string[]): boolean {
 				id: store.state.activeChannel?.channel.id,
 			},
 			query: {
-				q: args.join(" "),
+				q: serializeSearch(filters, text),
 			},
 		})
 		.catch((e: Error) => {

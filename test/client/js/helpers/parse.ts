@@ -1,9 +1,17 @@
-import {expect as chaiExpect} from "chai";
+// @vitest-environment jsdom
+import {expect as vitestExpect, vi} from "vitest";
+
+// The store's settings module imports the socket, which connects to the
+// server on import. The old webpack test build swapped it for a no-op.
+vi.mock("../../../../client/js/socket", () => ({
+	default: {on: vi.fn(), once: vi.fn(), off: vi.fn(), emit: vi.fn()},
+}));
 
 import {mount} from "@vue/test-utils";
 import ParsedMessage from "../../../../client/components/ParsedMessage.vue";
 import type {ClientMessage} from "../../../../client/js/types.js";
 import {store, key} from "../../../../client/js/store.js";
+import {loadHighlighter} from "../../../../client/js/helpers/codeHighlight.js";
 
 function getParsedMessageContents(text: string, message?: Partial<ClientMessage> | string) {
 	const wrapper = mount(ParsedMessage, {
@@ -56,7 +64,7 @@ function normalize(value: unknown): unknown {
 
 function expect(actual: unknown) {
 	const check = (expected: unknown) =>
-		chaiExpect(normalize(actual)).to.deep.equal(normalize(expected));
+		vitestExpect(normalize(actual)).to.deep.equal(normalize(expected));
 	return {to: {equal: check, deep: {equal: check}}};
 }
 
@@ -86,7 +94,7 @@ describe("IRC formatted message parser", () => {
 			{
 				input: "\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0B\x0C\x0D\x0E\x0F\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1B\x1D\x1D\x1E\x1Ftext\x0Awithcontrolcodestest",
 				expected:
-					' <span class="irc-bold">         </span> <span class="irc-monospace">           </span><span class="irc-underline irc-strikethrough irc-monospace">text\nwithcontrolcodestest</span>',
+					' <span class="irc-bold">         </span> <span class="irc-monospace">           </span><span class="irc-underline irc-strikethrough irc-monospace">text</span><br>withcontrolcodestest',
 			},
 		];
 
@@ -399,6 +407,8 @@ describe("IRC formatted message parser", () => {
 					"test, " +
 					'<span data-name="MaxLeiter" role="button" dir="auto" class="user color-12">' +
 					"MaxLeiter" +
+					// Placeholders for the [bot] tag and status icon, both hidden here
+					"<!--v-if--><!--v-if-->" +
 					"</span>",
 			},
 		];
@@ -630,5 +640,163 @@ describe("IRC formatted message parser", () => {
 			'<a href="http://example.com" dir="auto" target="_blank" rel="noopener">example.com</a>' +
 				' <a href="http://example.org" dir="auto" target="_blank" rel="noopener">example.org</a>'
 		);
+	});
+
+	describe("multiline rendering", () => {
+		it("should render line feeds as <br>", () => {
+			const actual = getParsedMessageContents("hello\nworld");
+			expect(actual).to.equal("hello<br>world");
+		});
+
+		it("should preserve blank lines between segments", () => {
+			const actual = getParsedMessageContents("a\n\nb");
+			expect(actual).to.equal("a<br><br>b");
+		});
+
+		it("should parse links independently per line", () => {
+			const actual = getParsedMessageContents("see example.com\nor example.org");
+			expect(actual).to.equal(
+				"see " +
+					'<a href="http://example.com" dir="auto" target="_blank" rel="noopener">example.com</a>' +
+					"<br>or " +
+					'<a href="http://example.org" dir="auto" target="_blank" rel="noopener">example.org</a>'
+			);
+		});
+
+		it("should leave single-line input unchanged", () => {
+			const actual = getParsedMessageContents("just one line");
+			expect(actual).to.equal("just one line");
+		});
+	});
+
+	describe("code formatting", () => {
+		const ticks = (t: string) => `<span class="only-copy" aria-hidden="true">${t}</span>`;
+
+		it("shows backtick spans as code, keeping the backticks for copying", () => {
+			expect(getParsedMessageContents("run `yarn test` now")).to.equal(
+				`run ${ticks("`")}<code class="irc-code">yarn test</code>${ticks("`")} now`
+			);
+		});
+
+		it("shows code sent in monospace as code", () => {
+			expect(getParsedMessageContents("`\x11a\x11`")).to.equal(
+				`${ticks("`")}<code class="irc-code"><span class="irc-monospace">a</span></code>${ticks("`")}`
+			);
+		});
+
+		it("allows a backtick inside double backticks", () => {
+			expect(getParsedMessageContents("``a`b``")).to.equal(
+				`${ticks("``")}<code class="irc-code">a\`b</code>${ticks("``")}`
+			);
+		});
+
+		it("leaves a lone backtick as text", () => {
+			expect(getParsedMessageContents("it`s fine")).to.equal("it`s fine");
+			expect(getParsedMessageContents("``")).to.equal("``");
+		});
+
+		it("finds no links, channels or emoji inside code", () => {
+			expect(getParsedMessageContents("`#chan https://x.org 🙂`")).to.equal(
+				`${ticks("`")}<code class="irc-code">#chan https://x.org 🙂</code>${ticks("`")}`
+			);
+		});
+
+		it("keeps IRC styling inside code", () => {
+			expect(getParsedMessageContents("`\x02bold\x02`")).to.equal(
+				`${ticks("`")}<code class="irc-code"><span class="irc-bold">bold</span></code>${ticks("`")}`
+			);
+		});
+
+		it("shows a fenced block in a multiline message as one block", () => {
+			expect(
+				getParsedMessageContents("look:\n```sh\nexport A=1\n  run #x\n```\ndone")
+			).to.equal(
+				"look:" +
+					'<pre class="irc-code-block" dir="auto">' +
+					ticks("```sh\n") +
+					"export A=1\n  run #x" +
+					ticks("\n```") +
+					"</pre>" +
+					"done"
+			);
+		});
+
+		it("takes text on the fence lines as code", () => {
+			expect(getParsedMessageContents("```first line\nlast```")).to.equal(
+				'<pre class="irc-code-block" dir="auto">' +
+					ticks("```\n") +
+					"first line\nlast" +
+					ticks("\n```") +
+					"</pre>"
+			);
+		});
+
+		it("leaves an unclosed fence as plain lines", () => {
+			expect(getParsedMessageContents("```\nnot closed")).to.equal("```<br>not closed");
+		});
+
+		it("can be turned off", () => {
+			store.state.settings.codeFormatting = false;
+
+			try {
+				expect(getParsedMessageContents("`a`\n```\nb\n```")).to.equal(
+					"`a`<br>```<br>b<br>```"
+				);
+			} finally {
+				store.state.settings.codeFormatting = true;
+			}
+		});
+	});
+
+	describe("code highlighting", () => {
+		beforeAll(() => loadHighlighter());
+
+		it("colours a block that names its language", () => {
+			const html = getParsedMessageContents("```sh\nexport A=1 # set it\n```");
+			vitestExpect(html).toContain('<code class="hljs">');
+			vitestExpect(html).toContain('<span class="hljs-built_in">export</span>');
+			vitestExpect(html).toContain('<span class="hljs-comment"># set it</span>');
+		});
+
+		it("escapes the code", () => {
+			const html = getParsedMessageContents("```js\nx = '<img onerror=1>'\n```");
+			vitestExpect(html).toContain("&lt;img onerror=1&gt;");
+			vitestExpect(html).not.toContain("<img");
+		});
+
+		it("leaves blocks with no or an unknown language plain", () => {
+			for (const text of ["```\nexport A=1\n```", "```brainfuck\n+++\n```"]) {
+				vitestExpect(getParsedMessageContents(text)).not.toContain("hljs");
+			}
+		});
+
+		it("keeps IRC formatting instead of colouring", () => {
+			const html = getParsedMessageContents("```sh\n\x02export\x02 A=1\n```");
+			vitestExpect(html).not.toContain("hljs");
+			vitestExpect(html).toContain('<span class="irc-bold">export</span>');
+		});
+
+		it("colours tab-indented code blocks", () => {
+			const html = getParsedMessageContents("```go\n\tfmt.Println(1)\n```");
+			vitestExpect(html).toContain('<code class="hljs">');
+			vitestExpect(html).toContain('<span class="hljs-number">1</span>');
+		});
+
+		it("colours a block sent with each line in monospace", () => {
+			const html = getParsedMessageContents("```sh\n\x11export A=1\x11\n```");
+			vitestExpect(html).toContain('<span class="hljs-built_in">export</span>');
+		});
+
+		it("can be turned off", () => {
+			store.state.settings.codeHighlighting = false;
+
+			try {
+				vitestExpect(getParsedMessageContents("```sh\nexport A=1\n```")).not.toContain(
+					"hljs"
+				);
+			} finally {
+				store.state.settings.codeHighlighting = true;
+			}
+		});
 	});
 });

@@ -12,6 +12,15 @@ import {MessageType, SharedMsg} from "../../shared/types/msg.js";
 import {ChanType, SpecialChanType, ChanState, UserGroup} from "../../shared/types/chan.js";
 import {SharedNetworkChan} from "../../shared/types/network.js";
 import {messageKey} from "../../shared/messageKey.js";
+import {sendReadMarkerIfBeingRead} from "../plugins/readMarker.js";
+
+// The first read of a channel's history takes only its newest rows: a quiet
+// channel or a DM has each row on its own page of the database, so reading
+// all of maxHistory on a cold disk took seconds (15s on a slow one). Older
+// pages come from storage as the client scrolls back.
+const firstLoadRows = 200;
+
+const UNREAD_LOG_LIMIT = 10000;
 
 export type ChanConfig = {
 	name: string;
@@ -29,8 +38,13 @@ class Chan {
 	key!: string;
 	topic!: string;
 	firstUnread!: number;
+	// Time in milliseconds up to which the IRC server says this buffer
+	// was read (draft/read-marker), 0 when it never said.
+	readMarker!: number;
 	unread!: number;
 	highlight!: number;
+	// The messages counted in `unread`, oldest first. `messages` may not hold them all.
+	unreadLog!: {time: number; highlight: boolean}[];
 	users!: Map<string, User>;
 	muted!: boolean;
 	type!: ChanType;
@@ -40,12 +54,19 @@ class Chan {
 	historyLoaded!: boolean;
 	pinned!: boolean;
 
-	userAway?: boolean;
+	isOnline?: boolean | null;
+	userAway!: string | null;
 	special?: SpecialChanType;
 	data?: unknown;
 	closed?: boolean;
 	num_users?: number;
 	groups?: UserGroup[];
+
+	// The messages in `messages` that carry an IRCv3 msgid, by that id: how
+	// replies find their parent, and how a message played back twice (by a
+	// bouncer, after a reconnect) is told apart. Kept in step with
+	// `messages` by the methods below, the only ones that change it.
+	private byMsgid = new Map<string, Msg>();
 
 	constructor(attr?: Partial<Chan>) {
 		_.defaults(this, attr, {
@@ -57,13 +78,20 @@ class Chan {
 			type: ChanType.CHANNEL,
 			state: ChanState.PARTED,
 			firstUnread: 0,
+			readMarker: 0,
 			unread: 0,
 			highlight: 0,
+			unreadLog: [],
 			users: new Map(),
 			muted: false,
 			pinned: false,
 			historyLoaded: false,
+			userAway: null,
 		});
+
+		if (this.type === ChanType.QUERY) {
+			this.isOnline = this.isOnline ?? null;
+		}
 	}
 
 	destroy() {
@@ -82,13 +110,21 @@ class Chan {
 			this.unread = 0;
 			this.firstUnread = msg.id;
 			this.highlight = 0;
+		} else if (msg.time.getTime() <= this.readMarker) {
+			// Already read on another client, typically history played back by a bouncer
 		} else if (!isOpen) {
 			if (!this.firstUnread) {
 				this.firstUnread = msg.id;
 			}
 
 			if (increasesUnread || msg.highlight) {
+				this.trimUnreadLog();
 				this.unread++;
+				this.unreadLog.push({time: msg.time.getTime(), highlight: !!msg.highlight});
+
+				if (this.unreadLog.length > UNREAD_LOG_LIMIT) {
+					this.unreadLog.shift();
+				}
 			}
 
 			if (msg.highlight) {
@@ -116,12 +152,22 @@ class Chan {
 				0,
 				this.messages.length - Config.values.maxHistory
 			);
+			this.forgetMsgids(deleted);
 
 			// If maxHistory is 0, image would be dereferenced before client had a chance to retrieve it,
 			// so for now, just don't implement dereferencing for this edge case.
 			if (Config.values.maxHistory > 0) {
 				this.dereferencePreviews(deleted);
 			}
+		}
+	}
+
+	// `unread` is reset in several places, the newest entries are the ones still unread
+	trimUnreadLog() {
+		const excess = this.unreadLog.length - this.unread;
+
+		if (excess > 0) {
+			this.unreadLog.splice(0, excess);
 		}
 	}
 
@@ -229,6 +275,8 @@ class Chan {
 			state: this.state,
 			pinned: this.pinned,
 
+			isOnline: this.isOnline,
+			userAway: this.userAway,
 			special: this.special,
 			data: this.data,
 			closed: this.closed,
@@ -247,7 +295,34 @@ class Chan {
 
 	writeUserLog(client: Client, msg: Msg) {
 		this.messages.push(msg);
+		this.rememberMsgids([msg]);
 		this.storeMessage(client, msg);
+	}
+
+	/** The message in memory with this IRCv3 msgid, if there is one */
+	findByMsgid(msgid: string): Msg | undefined {
+		return this.byMsgid.get(msgid);
+	}
+
+	clearMessages() {
+		this.messages = [];
+		this.byMsgid.clear();
+	}
+
+	private rememberMsgids(messages: Msg[]) {
+		for (const msg of messages) {
+			if (msg.msgid) {
+				this.byMsgid.set(msg.msgid, msg);
+			}
+		}
+	}
+
+	private forgetMsgids(messages: Msg[]) {
+		for (const msg of messages) {
+			if (msg.msgid && this.byMsgid.get(msg.msgid) === msg) {
+				this.byMsgid.delete(msg.msgid);
+			}
+		}
 	}
 
 	/**
@@ -320,10 +395,17 @@ class Chan {
 			return;
 		}
 
+		const limit = Math.min(historyLimit(), firstLoadRows);
+
 		client.messageProvider
-			.getMessages(network, this, (maxId) => {
-				client.idMsg = Math.max(client.idMsg, maxId + 1);
-			})
+			.getMessages(
+				network,
+				this,
+				(maxId) => {
+					client.idMsg = Math.max(client.idMsg, maxId + 1);
+				},
+				limit
+			)
 			.then((stored) => {
 				if (stored.length === 0) {
 					if (!lazy && network.irc!.network.cap.isEnabled("znc.in/playback")) {
@@ -352,9 +434,15 @@ class Chan {
 				const messages = stored.filter((m) => !inMemory.has(messageKey(m)) && !covered(m));
 
 				Helper.unshiftMany(this.messages, messages);
+				this.rememberMsgids(messages);
 
 				if (!this.firstUnread) {
 					this.firstUnread = this.messages[this.messages.length - 1].id;
+				}
+
+				if (lazy) {
+					// The buffer was opened before its history was in memory
+					sendReadMarkerIfBeingRead(client, network, this);
 				}
 
 				// Only the newest page goes to the client, it pages back
@@ -367,7 +455,7 @@ class Chan {
 					totalMessages: this.messages.length,
 					// Anything older than what is sent here is still reachable,
 					// either from memory or straight from storage
-					hasMore: messages.length > toSend.length || stored.length >= historyLimit(),
+					hasMore: messages.length > toSend.length || stored.length >= limit,
 				});
 
 				if (!lazy && network.irc!.network.cap.isEnabled("znc.in/playback")) {

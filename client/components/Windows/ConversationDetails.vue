@@ -248,7 +248,10 @@ export default defineComponent({
 				return [
 					{
 						label: "Members",
-						users: [{nick: network.value.nick}, {nick: channel.value.name}],
+						users: [
+							{nick: network.value.nick, away: ""},
+							{nick: channel.value.name, away: ""},
+						],
 					},
 				];
 			}

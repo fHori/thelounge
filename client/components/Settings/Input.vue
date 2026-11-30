@@ -1,0 +1,113 @@
+<template>
+	<div>
+		<h1 class="settings-page-title">Input and typing</h1>
+
+		<SettingCard title="Typing indicators">
+			<SettingChoice
+				name="typing"
+				label="Typing indicators"
+				description="Show when others are typing, and let them see when you are. Needs a server that supports them."
+				:options="[
+					{value: 'on', label: 'Send and receive'},
+					{value: 'receive', label: 'Receive only'},
+					{value: 'off', label: 'Off'},
+				]"
+				:model-value="store.state.settings.typing"
+				@select="(value) => save('typing', value)"
+			/>
+		</SettingCard>
+
+		<SettingCard title="Autocomplete">
+			<SettingToggle
+				name="autocomplete"
+				label="Suggest nicks, channels and commands"
+				:checked="store.state.settings.autocomplete"
+			/>
+			<div class="setting-row" data-setting="nickPostfix">
+				<div class="setting-row-text">
+					<label for="nickPostfix" class="setting-row-label"
+						>Text after a completed nick</label
+					>
+				</div>
+				<input
+					id="nickPostfix"
+					:value="store.state.settings.nickPostfix"
+					type="text"
+					name="nickPostfix"
+					class="input"
+					placeholder=", "
+				/>
+			</div>
+		</SettingCard>
+
+		<SettingCard title="Replies">
+			<SettingChoice
+				name="replyStyle"
+				label="Reply style"
+				description="Threaded replies only show as replies in clients that support them; others see the nick. Quotes show in every client. Networks without threaded replies always quote."
+				:options="[
+					{value: 'threaded', label: 'Threaded'},
+					{value: 'quote', label: 'Quote'},
+				]"
+				:model-value="store.state.settings.replyStyle"
+				@select="(value) => save('replyStyle', value)"
+			/>
+			<SettingToggle
+				name="enableReplyToMessage"
+				label="Quote-reply button"
+				description="A button that quotes a message into your reply"
+				:checked="store.state.settings.enableReplyToMessage"
+			/>
+			<SettingToggle
+				v-if="store.state.settings.enableReplyToMessage"
+				name="replyToMessagePlainText"
+				label="Quote without formatting"
+				description="Leave out IRC bold, colours and italics when quoting"
+				:checked="store.state.settings.replyToMessagePlainText"
+			/>
+		</SettingCard>
+
+		<SettingCard title="Code">
+			<SettingToggle
+				name="codeAsMonospace"
+				label="Send code as IRC monospace"
+				description="Text in `backticks` and lines in ``` blocks also go out in IRC monospace, for other clients that show it. The backticks stay. Clients without monospace may show stray characters."
+				:checked="store.state.settings.codeAsMonospace"
+			/>
+		</SettingCard>
+
+		<SettingCard title="Shortcuts">
+			<SettingToggle
+				name="enableRainbowHotkey"
+				label="Rainbow text with Ctrl+R"
+				description="/rainbow and /rgb work either way"
+				:checked="store.state.settings.enableRainbowHotkey"
+			/>
+		</SettingCard>
+	</div>
+</template>
+
+<script lang="ts">
+import {defineComponent} from "vue";
+import {useStore} from "../../js/store";
+import SettingCard from "./SettingCard.vue";
+import SettingChoice, {type ChoiceValue} from "./SettingChoice.vue";
+import SettingToggle from "./SettingToggle.vue";
+
+export default defineComponent({
+	name: "InputSettings",
+	components: {
+		SettingCard,
+		SettingChoice,
+		SettingToggle,
+	},
+	setup() {
+		const store = useStore();
+
+		const save = (name: string, value: ChoiceValue) =>
+			store.dispatch("settings/update", {name, value, sync: true});
+
+		return {store, save};
+	},
+});
+</script>

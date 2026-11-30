@@ -4,12 +4,70 @@ import {Socket} from "net";
 
 import log from "../../log.js";
 import Msg from "../../models/msg.js";
+import type Network from "../../models/network.js";
 import Helper from "../../helper.js";
 import Config from "../../config.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType, ChanState} from "../../../shared/types/chan.js";
 
+// https://ircv3.net/specs/extensions/monitor — RPL_ISUPPORT MONITOR token.
+// null = unsupported, 0 = supported with no limit, N>0 = supported with limit.
+// The parameter is optional; without one there is no limit.
+function parseMonitorLimit(raw: unknown): number | null {
+	if (raw === undefined || raw === null) {
+		return null;
+	}
+
+	if (raw === true || raw === "") {
+		return 0;
+	}
+
+	const limit = Number(raw);
+
+	if (!Number.isFinite(limit)) {
+		return 0;
+	}
+
+	// A limit of zero leaves us nothing to monitor
+	return limit > 0 ? limit : null;
+}
+
+type CapSupport = Pick<
+	Network["serverOptions"],
+	"supportsReply" | "supportsTyping" | "supportsAwayNotify"
+>;
+
+/**
+ * Work out from the capabilities enabled now what this network supports, and
+ * update serverOptions. Returns whether anything changed. Some servers send
+ * their welcome and ISUPPORT before they acknowledge the capabilities we
+ * asked for, so this runs again on every CAP ACK and CAP DEL.
+ */
+export function refreshCapSupport(
+	irc: {network: {supportsTag(tag: string): boolean; cap: {isEnabled(cap: string): boolean}}},
+	network: {serverOptions: CapSupport; typingObserved?: boolean}
+): boolean {
+	const next: CapSupport = {
+		supportsReply: irc.network.supportsTag("reply"),
+		supportsTyping: irc.network.supportsTag("typing") || Boolean(network.typingObserved),
+		supportsAwayNotify: irc.network.cap.isEnabled("away-notify"),
+	};
+
+	let changed = false;
+
+	for (const key of Object.keys(next) as (keyof CapSupport)[]) {
+		if (network.serverOptions[key] !== next[key]) {
+			network.serverOptions[key] = next[key];
+			changed = true;
+		}
+	}
+
+	return changed;
+}
+
 export default <IrcEventHandler>function (irc, network) {
+	network.typingObserved = false;
+
 	const sendStatus = () => {
 		const status = network.getNetworkStatus();
 		const toSend = {
@@ -19,6 +77,22 @@ export default <IrcEventHandler>function (irc, network) {
 
 		this.emit("network:status", toSend);
 	};
+
+	// Registration completes on RPL_WELCOME, before RPL_ISUPPORT tells us whether
+	// this server supports MONITOR, so the initial sync waits for whichever is last.
+	let monitorSyncPending = false;
+
+	function syncMonitorList() {
+		if (!monitorSyncPending || network.serverOptions.MONITOR === null) {
+			return;
+		}
+
+		monitorSyncPending = false;
+
+		network.monitorBatch(
+			network.channels.filter((chan) => chan.type === ChanType.QUERY).map((chan) => chan.name)
+		);
+	}
 
 	if (!network.userDisconnected) {
 		network.getLobby().pushMessage(
@@ -77,6 +151,9 @@ export default <IrcEventHandler>function (irc, network) {
 			}, delay);
 			delay += 1000;
 		});
+
+		monitorSyncPending = true;
+		syncMonitorList();
 	});
 
 	irc.on("socket connected", () => {
@@ -123,9 +200,27 @@ export default <IrcEventHandler>function (irc, network) {
 			identSocketId = 0;
 		}
 
+		monitorSyncPending = false;
+		network.monitorList = [];
+		network.toBeMonitored = [];
+		// Re-read from RPL_ISUPPORT on the next connection, so nothing is sent
+		// before we know this server supports MONITOR
+		network.serverOptions.MONITOR = null;
+		network.serverOptions.supportsAwayNotify = false;
+		// Typing and replies are worked out again for the next connection;
+		// until then nothing is sent on the strength of the old one
+		network.serverOptions.supportsTyping = false;
+		network.serverOptions.supportsReply = false;
+		network.typingObserved = false;
+
 		network.channels.forEach((chan) => {
 			chan.users = new Map();
 			chan.state = ChanState.PARTED;
+
+			if (chan.type === ChanType.QUERY) {
+				chan.isOnline = null;
+				chan.userAway = null;
+			}
 		});
 
 		if (error) {
@@ -222,10 +317,33 @@ export default <IrcEventHandler>function (irc, network) {
 		}
 
 		network.serverOptions.NETWORK = data.options.NETWORK;
+		refreshCapSupport(irc, network);
+		network.serverOptions.MONITOR = parseMonitorLimit(data.options.MONITOR);
+		syncMonitorList();
 
 		this.emit("network:options", {
 			network: network.uuid,
 			serverOptions: network.serverOptions,
 		});
+	});
+
+	// A capability acknowledged (or withdrawn) after ISUPPORT
+	const onCapChange = () => {
+		if (refreshCapSupport(irc, network)) {
+			this.emit("network:options", {
+				network: network.uuid,
+				serverOptions: network.serverOptions,
+			});
+		}
+	};
+
+	irc.on("cap ack", onCapChange);
+	irc.on("cap del", () => {
+		// Typing seen arriving still holds unless message tags went away
+		if (!irc.network.cap.isEnabled("message-tags")) {
+			network.typingObserved = false;
+		}
+
+		onCapChange();
 	});
 };

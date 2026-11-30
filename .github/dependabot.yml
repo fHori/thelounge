@@ -17,17 +17,33 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # 2.1.x declares itself an ES module but is CommonJS inside, which
-      # breaks the client build ("require is not defined in ES module scope")
-      - dependency-name: babel-preset-typescript-vue3
-        versions: [">=2.1.0"]
-      # 6 needs Node.js 22.22 or newer, this project supports 20
+      # 6 needs Node.js 22.22 or newer, this project supports 22.0
       - dependency-name: read
         update-types: ["version-update:semver-major"]
       # 2 and 3 change the API and no longer strip directories from the
       # file name, for nothing this project would notice
       - dependency-name: content-disposition
         update-types: ["version-update:semver-major"]
+      # typescript-eslint doesn't support 7 yet
+      - dependency-name: typescript
+        versions: [">=7.0.0"]
+      # Types for the Node.js the images run, not the newest one
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # Held until after 2026.13. These need a newer Node.js 22 than the
+      # 22.0 this project supports: commander 15 needs 22.12, undici 8 needs
+      # 22.19, npm-run-all2 9 needs 22.22. Raise "engines" first, then drop these.
+      - dependency-name: commander
+        versions: [">=15.0.0"]
+      - dependency-name: undici
+        versions: [">=8.0.0"]
+      - dependency-name: npm-run-all2
+        versions: [">=9.0.0"]
+      # 6 cuts links with credentials short ("http://root:'pass'@host"
+      # becomes "http://root") besides other breaking changes; held until
+      # that's fixed upstream or worked around here
+      - dependency-name: linkify-it
+        versions: [">=6.0.0"]
     open-pull-requests-limit: 10
 
   - package-ecosystem: github-actions

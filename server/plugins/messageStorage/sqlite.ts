@@ -9,10 +9,40 @@ import Chan, {Channel} from "../../models/chan.js";
 import Helper from "../../helper.js";
 import type {SearchableMessageStorage, DeletionRequest} from "./types.js";
 import Network from "../../models/network.js";
-import {SearchQuery, SearchResponse} from "../../../shared/types/storage.js";
+import type {
+	SearchBatchQuery,
+	SearchCursor,
+	SearchQuery,
+	SearchResponse,
+} from "../../../shared/types/storage.js";
 import {MessageType} from "../../../shared/types/msg.js";
 
-type Migration = {version: number; stmts: string[]};
+// A migration step is a statement, or a function for what SQL can't say on
+// its own (such as "add this column unless it's there").
+export type MigrationStep = string | ((db: Database.Database) => void);
+type Migration = {version: number; stmts: MigrationStep[]};
+
+export function applyMigrationStep(db: Database.Database, step: MigrationStep) {
+	if (typeof step === "function") {
+		step(db);
+	} else {
+		db.prepare(step).run();
+	}
+}
+
+// Adds a column, unless the table already has it
+function addColumnIfMissing(table: string, column: string, type: string): MigrationStep {
+	return (db) => {
+		const columns = db.prepare(`PRAGMA table_info(${table})`).all() as {name: string}[];
+
+		if (!columns.some((c) => c.name === column)) {
+			db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+		}
+	};
+}
+
+// The version stock The Lounge 4.6 gave its msgid migration
+const stockMsgidVersion = 1784073600000;
 
 // Search index over the text of `type = 'message'` rows, keyed by messages.id.
 //
@@ -52,23 +82,38 @@ const clearStepMs = 20;
 const ftsDefaultAutomerge = 4;
 const ftsDefaultDeleteMerge = 10;
 
-// How many index hits each search strategy is used for. Exported so tests can
-// force a strategy; the values come from measurements on a 3M message history.
-export const searchLimits = {
-	// Up to this many hits are fetched by id directly
-	direct: 5000,
-	// Up to this many are used as a filter while walking messages newest first.
-	// Beyond it the term is so common that a plain walk finds a page right away.
-	filter: 100000,
-};
+// Results per page of a search
+export const searchPageSize = 100;
+
+// Starts at no cursor: newer than anything stored
+const newestCursor = Number.MAX_SAFE_INTEGER;
 type Rollback = {version: number; rollback_forbidden?: boolean; stmts: string[]};
 
-export const currentSchemaVersion = 1794820000000; // use `new Date().getTime()`
+export const currentSchemaVersion = 1795976150103; // use `new Date().getTime()`
+
+// Schemas of other builds that `thelounge storage downgrade` can go back to by
+// name. Downgrading to one makes a database usable by that build again.
+export const namedSchemaVersions = {
+	// Stock The Lounge 4.5.x, e.g. the official thelounge/thelounge image
+	stock: 1780272000000,
+	// Stock The Lounge 4.6.x. Its message ids don't survive: this fork's
+	// versions sit above it, and going back past them drops the column.
+	"stock-4.6": 1784073600000,
+	// Stock The Lounge 4.4.x and tetrahydroc/thelounge (and images built from
+	// it, such as cmd430/docker-thelounge)
+	tetra: 1703322560448,
+} as const;
+
+// One row per IRCv3 message id in a channel: a message a bouncer plays back
+// again is ignored when stored (INSERT OR IGNORE), and a reply looks its
+// parent up here. Most messages have no id, so they are left out.
+const msgidIndex =
+	"CREATE UNIQUE INDEX IF NOT EXISTS msgid_unique ON messages (network, channel, msgid) WHERE msgid IS NOT NULL";
 
 // Desired schema, adapt to the newest version and add migrations to the array below
 const schema = [
 	"CREATE TABLE options (name TEXT, value TEXT, CONSTRAINT name_unique UNIQUE (name))",
-	"CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, network TEXT, channel TEXT, time INTEGER, type TEXT, msg TEXT)",
+	"CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, network TEXT, channel TEXT, time INTEGER, type TEXT, msg TEXT, msgid TEXT)",
 	`CREATE TABLE migrations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         version INTEGER NOT NULL UNIQUE,
@@ -84,7 +129,9 @@ const schema = [
 	// Without the trailing time column every history query has to sort the whole channel.
 	"CREATE INDEX network_channel_time ON messages (network, channel, time)",
 	"CREATE INDEX time ON messages (time)",
-	"CREATE INDEX msg_type_idx on messages (type)", // needed for efficient storageCleaner queries
+	// The storage cleaner's queries: the oldest rows of the given types
+	"CREATE INDEX msg_type_time_idx ON messages (type, time)",
+	msgidIndex,
 	ftsTable,
 	ftsDeleteTrigger,
 ];
@@ -136,6 +183,16 @@ export const migrations: Migration[] = [
 		],
 	},
 	{
+		// Stock The Lounge 4.6's msgid migration, under its own version, so a
+		// database that stock 4.6 has upgraded continues from here and can be
+		// rolled back to it. It checks first, like 1795976150103 below.
+		version: stockMsgidVersion,
+		stmts: [
+			addColumnIfMissing("messages", "msgid", "TEXT"),
+			"CREATE INDEX IF NOT EXISTS msgid_idx ON messages (msgid)",
+		],
+	},
+	{
 		// This fork's own version of the migration above, from before stock
 		// had it. It is kept so databases that already ran it see no gap, and
 		// does nothing on top of it.
@@ -155,6 +212,34 @@ export const migrations: Migration[] = [
 			// stored from now on are indexed as they come in.
 			...ftsBackfillStmts,
 			ftsDeleteTrigger,
+		],
+	},
+	{
+		// msg_type_idx plus time. With type alone, each storage cleaner pass
+		// sorted every old row of the deleted types by time: 1.2s per pass on
+		// a 5M message history, with the backlog still there.
+		version: 1795708469925,
+		stmts: [
+			"CREATE INDEX IF NOT EXISTS msg_type_time_idx ON messages (type, time)",
+			"DROP INDEX IF EXISTS msg_type_idx",
+		],
+	},
+	{
+		// IRCv3 message ids again, for databases this fork had already
+		// upgraded: 1784073600000 is below their version, so they skip it.
+		// Databases that ran 1784073600000 already have both. Numbered after
+		// 1795708469925, which 2026.12.0 shipped, so those databases run it too.
+		//
+		// Stock 4.6's plain index on msgid becomes msgidIndex, which needs any
+		// message stored twice (only stock 4.6 stored ids) down to one row.
+		version: 1795976150103,
+		stmts: [
+			addColumnIfMissing("messages", "msgid", "TEXT"),
+			`DELETE FROM messages WHERE msgid IS NOT NULL AND id NOT IN (
+				SELECT min(id) FROM messages WHERE msgid IS NOT NULL GROUP BY network, channel, msgid
+			)`,
+			"DROP INDEX IF EXISTS msgid_idx",
+			msgidIndex,
 		],
 	},
 ];
@@ -182,11 +267,25 @@ export const rollbacks: Rollback[] = [
 		],
 	},
 	{
+		version: stockMsgidVersion,
+		stmts: ["DROP INDEX IF EXISTS msgid_idx", "ALTER TABLE messages DROP COLUMN msgid"],
+	},
+	{
+		// The versions from here on are this fork's, and they sit above stock
+		// 4.6's: its schema has the msgid column, this fork's older builds
+		// don't. 1795976150103's rollback drops the column for those builds,
+		// so going back past this one, to stock 4.6, adds it again (the ids
+		// themselves are gone). 1784073600000's rollback then drops it for
+		// anything older.
+		//
 		// The index is undone by 1780272000000's rollback above. Databases
 		// that ran this migration before that one existed have its old
 		// rollback steps stored, which do the same thing.
 		version: 1794816000000,
-		stmts: [],
+		stmts: [
+			"ALTER TABLE messages ADD COLUMN msgid TEXT",
+			"CREATE INDEX msgid_idx ON messages (msgid)",
+		],
 	},
 	{
 		version: 1794820000000,
@@ -196,7 +295,46 @@ export const rollbacks: Rollback[] = [
 			"DELETE FROM options WHERE name IN ('fts_backfill_next', 'fts_backfill_end')",
 		],
 	},
+	{
+		version: 1795708469925,
+		stmts: [
+			"CREATE INDEX IF NOT EXISTS msg_type_idx ON messages (type)",
+			"DROP INDEX IF EXISTS msg_type_time_idx",
+		],
+	},
+	{
+		version: 1795976150103,
+		stmts: [
+			"DROP INDEX IF EXISTS msgid_unique",
+			"DROP INDEX IF EXISTS msgid_idx",
+			"ALTER TABLE messages DROP COLUMN msgid",
+		],
+	},
 ];
+
+/**
+ * The storage cleaner's delete: the oldest `limit` rows of the given types
+ * (or of any type) older than `olderThanDays`. Served by msg_type_time_idx,
+ * or by the time index for all types, without sorting all old rows.
+ */
+export function deletionQuery(req: DeletionRequest, now = Date.now()) {
+	// We roughly get a timestamp from N days before.
+	// We don't adjust for daylight savings time or other weird time jumps
+	const millisecondsInDay = 24 * 60 * 60 * 1000;
+	const params: (string | number)[] = [now - req.olderThanDays * millisecondsInDay];
+	let where = "time <= ?";
+
+	if (req.messageTypes !== null) {
+		where += ` AND type IN (${req.messageTypes.map(() => "?").join(",")})`;
+		params.push(...req.messageTypes);
+	}
+
+	params.push(req.limit);
+	return {
+		sql: `DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE ${where} ORDER BY time ASC LIMIT ?)`,
+		params,
+	};
+}
 
 class Deferred {
 	resolve!: () => void;
@@ -216,15 +354,46 @@ type HistoryClear = {network: string; channel: string; upto: number};
 
 const clearKey = (network: string, channel: string) => `${network}\n${channel}`;
 
-type BatchedMessage = {
+// A message as it is stored, see toStoredRow()
+export type StoredRow = {
 	network: string;
 	channel: string;
 	time: number;
 	type: string;
 	msg: string;
+	msgid: string | null;
 	// What search should find this row by, null if it isn't searchable
 	searchText: string | null;
 };
+
+/**
+ * The row a message is stored as. Kept apart from storing it so the server
+ * can do this while it still holds the message, and hand the storage thread
+ * nothing but plain data.
+ */
+export function toStoredRow(networkUuid: string, channelName: string, msg: Msg): StoredRow {
+	const clonedMsg = Object.keys(msg).reduce((newMsg, prop) => {
+		// previews are not stored because storage is cleared on lounge restart
+		// type, time and msgid are stored in separate columns
+		// id IS now stored so it can be retrieved consistently
+		if (prop !== "previews" && prop !== "type" && prop !== "time" && prop !== "msgid") {
+			newMsg[prop] = msg[prop];
+		}
+
+		return newMsg;
+	}, {});
+
+	return {
+		network: networkUuid,
+		channel: channelName.toLowerCase(),
+		time: msg.time.getTime(),
+		type: msg.type,
+		msg: JSON.stringify(clonedMsg),
+		msgid: msg.msgid ?? null,
+		searchText:
+			msg.type === MessageType.MESSAGE && typeof msg.text === "string" ? msg.text : null,
+	};
+}
 
 class SqliteMessageStorage implements SearchableMessageStorage {
 	isEnabled: boolean;
@@ -233,7 +402,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	userName: string;
 
 	// Message batching for improved write performance
-	private batchQueue: BatchedMessage[] = [];
+	private batchQueue: StoredRow[] = [];
 	private batchSize = 50; // Flush after 50 messages
 	private batchTimeout = 1000; // Flush after 1 second
 	private batchTimer: NodeJS.Timeout | null = null;
@@ -243,6 +412,12 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	// False while existing messages are still being added to the search
 	// index in the background. Search reads every message until then.
 	searchIndexReady = true;
+	// False once a downgrade has removed the index table (open stores only)
+	private hasSearchIndexTable = true;
+
+	// The background build waits until then: a search is going on, and it
+	// goes first
+	private searchingUntil = 0;
 	private finishing = false;
 	private backfill: {
 		timer: NodeJS.Timeout | null;
@@ -262,6 +437,9 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	private clearRows = 1000; // rows per step, adjusted to clearStepMs
 	private tidyPages = 100; // index pages per step, likewise
 	private ftsMergeOff = false;
+	// The storage cleaner has a backlog of old rows to delete. Like clearing
+	// a channel, its deletes leave the index's merging to tidying up after.
+	private cleanerBehind = false;
 
 	constructor(userName: string) {
 		this.userName = userName;
@@ -277,7 +455,8 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 			// Prepare insert statement for batching
 			this.insertStmt = this.database.prepare(
-				"INSERT INTO messages(network, channel, time, type, msg) VALUES(?, ?, ?, ?, ?)"
+				// A message whose msgid the channel already has is ignored (msgidIndex)
+				"INSERT OR IGNORE INTO messages(network, channel, time, type, msg, msgid) VALUES(?, ?, ?, ?, ?, ?)"
 			);
 			this.ftsInsertStmt = this.database.prepare(
 				"INSERT INTO messages_fts(rowid, text) VALUES(?, ?)"
@@ -290,6 +469,14 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		this.isEnabled = true;
 		this.startSearchIndexBuild();
 		this.loadHistoryClears();
+	}
+
+	private searchIndexTableExists(): boolean {
+		return (
+			this.database
+				.prepare("SELECT 1 FROM sqlite_master WHERE name = 'messages_fts'")
+				.get() !== undefined
+		);
 	}
 
 	private option(name: string): string | undefined {
@@ -346,10 +533,15 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			return;
 		}
 
-		// A few ms in between, so that a busy server isn't starved
+		// A few ms in between, so that a busy server isn't starved; longer
+		// while someone searches
+		const wait = Math.max(5, this.searchingUntil - Date.now());
+
 		this.backfill.timer = setTimeout(() => {
 			try {
-				if (this.backfill && !this.buildSearchIndexStep()) {
+				if (Date.now() < this.searchingUntil) {
+					this.scheduleSearchIndexStep();
+				} else if (this.backfill && !this.buildSearchIndexStep()) {
 					this.scheduleSearchIndexStep();
 				}
 			} catch (err) {
@@ -359,7 +551,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 				);
 				this.backfill = null;
 			}
-		}, 5);
+		}, wait);
 	}
 
 	/**
@@ -454,8 +646,8 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 	}
 
-	async enable() {
-		const logsPath = Config.getUserLogsPath();
+	// The storage thread passes the folder, as it doesn't load the config
+	async enable(logsPath = Config.getUserLogsPath()) {
 		const sqlitePath = path.join(logsPath, `${this.userName}.sqlite3`);
 
 		try {
@@ -469,6 +661,25 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		} finally {
 			this.initDone.resolve(); // unblock the instance methods
 		}
+	}
+
+	/**
+	 * Opens the user's existing database as it is, without migrating it
+	 * forward, for `thelounge storage downgrade`. Only the migration helpers
+	 * and close() may be used afterwards: no messages can be stored.
+	 */
+	async open_without_migrating() {
+		const sqlitePath = path.join(Config.getUserLogsPath(), `${this.userName}.sqlite3`);
+
+		try {
+			this.database = new Database(sqlitePath, {fileMustExist: true});
+			await this.run_pragmas();
+		} finally {
+			this.initDone.resolve();
+		}
+
+		// So that close() closes it again
+		this.isEnabled = true;
 	}
 
 	async setup_new_db() {
@@ -508,10 +719,10 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		return storedSchemaVersion;
 	}
 
-	async update_version_in_db() {
+	async update_version_in_db(version: number = currentSchemaVersion) {
 		return this.serialize_run(
 			"UPDATE options SET value = ? WHERE name = 'schema_version'",
-			currentSchemaVersion.toString()
+			version.toString()
 		);
 	}
 
@@ -523,7 +734,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		const to_execute = necessaryMigrations(dbVersion);
 
 		for (const stmt of to_execute.map((m) => m.stmts).flat()) {
-			await this.serialize_run(stmt);
+			applyMigrationStep(this.database, stmt);
 		}
 
 		await this.update_version_in_db();
@@ -569,6 +780,8 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		await this.serialize_run("COMMIT");
+
+		this.hasSearchIndexTable = this.searchIndexTableExists();
 
 		// On an open store, start indexing what the migration left to index.
 		// _enable() does it once it has prepared its statements.
@@ -649,19 +862,25 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		try {
 			// Use transaction for batch insert (much faster than individual inserts)
-			const transaction = this.database.transaction((msgs: BatchedMessage[]) => {
+			const transaction = this.database.transaction((msgs: StoredRow[]) => {
 				for (const msg of msgs) {
 					const inserted = this.insertStmt!.run(
 						msg.network,
 						msg.channel,
 						msg.time,
 						msg.type,
-						msg.msg
+						msg.msg,
+						msg.msgid
 					);
 
 					// Same transaction, so the index can't get ahead of or
-					// fall behind the messages table
-					if (msg.searchText !== null) {
+					// fall behind the messages table. Nothing to index for
+					// a message that was already stored.
+					if (
+						inserted.changes > 0 &&
+						msg.searchText !== null &&
+						this.hasSearchIndexTable
+					) {
 						this.ftsInsertStmt!.run(inserted.lastInsertRowid, msg.searchText);
 					}
 				}
@@ -724,16 +943,44 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		return result;
 	}
 
+	// Despite the name, removes the migrations *newer* than `version`, i.e. the
+	// ones that were just rolled back, together with their rollback steps
 	async delete_migrations_older_than(version: number) {
+		// ON DELETE CASCADE only fires with foreign_keys on, which isn't the
+		// case here, so the steps are removed explicitly
+		await this.serialize_run(
+			"delete from rollback_steps where migration_id in (select id from migrations where version > ?)",
+			version
+		);
 		return this.serialize_run("delete from migrations where migrations.version > ?", version);
 	}
 
 	async _downgrade_to(version: number) {
-		const _rollbacks = await this.fetch_rollbacks(version);
+		const dbVersion = await this.current_version();
 
-		if (_rollbacks.length === 0) {
+		if (dbVersion <= version) {
 			return version;
 		}
+
+		// For every version this build knows, its own rollback is used rather
+		// than the steps stored in the database: those were written by
+		// whichever build ran the migration and can be out of date, and a
+		// migration added later in between (stock 4.5's 1780272000000) has none
+		// stored at all in databases upgraded before it existed. The stored
+		// steps are still what undoes versions only a newer build knows.
+		const byVersion = new Map<number, Rollback>();
+
+		for (const stored of await this.fetch_rollbacks(version)) {
+			byVersion.set(stored.version, stored);
+		}
+
+		for (const own of rollbacks) {
+			if (own.version > version && own.version <= dbVersion) {
+				byVersion.set(own.version, own);
+			}
+		}
+
+		const _rollbacks = [...byVersion.values()].sort((a, b) => b.version - a.version);
 
 		const forbidden = _rollbacks.find((item) => item.rollback_forbidden);
 
@@ -748,15 +995,47 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		await this.delete_migrations_older_than(version);
-		await this.update_version_in_db();
+
+		// Record any migration up to `version` the database has no row for, so
+		// it looks like that build left it. Databases this fork upgraded before
+		// it took over stock 4.5's 1780272000000 are missing that one.
+		const recorded = new Set(
+			(await this.serialize_fetchall("select version from migrations")).map(
+				(row) => (row as Record<string, unknown>).version as number
+			)
+		);
+		await this.insert_rollbacks(
+			rollbacks.filter((r) => r.version <= version && !recorded.has(r.version))
+		);
+
+		// The schema is now the one of `version`, which is what an older build
+		// checks before it agrees to open the database
+		await this.update_version_in_db(version);
 
 		return version;
 	}
 
 	async downgrade_to(version: number) {
-		if (version <= 0) {
+		if (!migrations.some((m) => m.version === version)) {
 			throw Error(`${version} is not a valid version to downgrade to`);
 		}
+
+		const dbVersion = await this.current_version();
+
+		if (version > dbVersion) {
+			throw Error(`the database is at ${dbVersion}, which is already older than ${version}`);
+		}
+
+		// Store what's waiting under the schema it was written for
+		await this.flushBatch();
+
+		// A background search index build would carry on into tables that
+		// are about to go away
+		if (this.backfill?.timer) {
+			clearTimeout(this.backfill.timer);
+		}
+
+		this.backfill = null;
 
 		await this.serialize_run("BEGIN EXCLUSIVE TRANSACTION");
 
@@ -770,6 +1049,12 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		await this.serialize_run("COMMIT");
+
+		// Older schemas have no search index; search reads every message
+		this.hasSearchIndexTable = this.searchIndexTableExists();
+		this.searchIndexReady =
+			this.hasSearchIndexTable && this.option("fts_backfill_next") === undefined;
+
 		return new_version;
 	}
 
@@ -779,8 +1064,11 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	}
 
 	async insert_rollback_since(version: number) {
-		const missing = newRollbacks(version);
+		await this.insert_rollbacks(newRollbacks(version));
+	}
 
+	// Records migrations as applied, with the steps that undo them
+	async insert_rollbacks(missing: Rollback[]) {
 		for (const rollback of missing) {
 			const migration = await this.serialize_get(
 				`insert into migrations
@@ -788,7 +1076,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
                 values (?, ?)
                 returning id`,
 				rollback.version,
-				rollback.rollback_forbidden || 0
+				rollback.rollback_forbidden ? 1 : 0
 			);
 
 			let step = 0;
@@ -808,33 +1096,22 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	}
 
 	async index(network: Network, channel: Chan, msg: Msg) {
+		return this.indexRow(toStoredRow(network.uuid, channel.name, msg));
+	}
+
+	/**
+	 * Stores a message already turned into its row by toStoredRow(), which is
+	 * how the storage thread gets them.
+	 */
+	async indexRow(row: StoredRow) {
 		await this.initDone.promise;
 
 		if (!this.isEnabled) {
 			return;
 		}
 
-		const clonedMsg = Object.keys(msg).reduce((newMsg, prop) => {
-			// previews are not stored because storage is cleared on lounge restart
-			// type and time are stored in a separate column
-			// id IS now stored so it can be retrieved consistently
-			if (prop !== "previews" && prop !== "type" && prop !== "time") {
-				newMsg[prop] = msg[prop];
-			}
-
-			return newMsg;
-		}, {});
-
 		// Add to batch queue instead of immediate insert
-		this.batchQueue.push({
-			network: network.uuid,
-			channel: channel.name.toLowerCase(),
-			time: msg.time.getTime(),
-			type: msg.type,
-			msg: JSON.stringify(clonedMsg),
-			searchText:
-				msg.type === MessageType.MESSAGE && typeof msg.text === "string" ? msg.text : null,
-		});
+		this.batchQueue.push(row);
 
 		// Flush batch if it reaches the size limit
 		if (this.batchQueue.length >= this.batchSize) {
@@ -845,7 +1122,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 	}
 
-	async deleteChannel(network: Network, channel: Channel) {
+	async deleteChannel(network: Pick<Network, "uuid">, channel: Pick<Channel, "name">) {
 		await this.initDone.promise;
 
 		if (!this.isEnabled) {
@@ -890,7 +1167,8 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		const next = this.clears.entries().next();
 
 		if (next.done) {
-			return this.tidySearchIndexStep();
+			// Tidied up once the cleaner is through, which starts it again
+			return this.cleanerBehind || this.tidySearchIndexStep();
 		}
 
 		const [key, clear] = next.value;
@@ -1013,6 +1291,8 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		this.clearsPending = true;
+		// May have been left off, for the cleaner too: tidying turns it on
+		this.ftsMergeOff = true;
 
 		try {
 			for (const clear of JSON.parse(saved) as HistoryClear[]) {
@@ -1059,51 +1339,121 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	async getMessages(
 		network: Network,
 		channel: Channel,
-		ensureIdAbove: (maxId: number) => void
+		ensureIdAbove: (maxId: number) => void,
+		limit = historyLimit(Config.values.maxHistory)
+	): Promise<Message[]> {
+		const messages = await this.getChannelHistory(network.uuid, channel.name, limit);
+
+		// Ensure client.idMsg is higher than any loaded message ID
+		ensureIdAbove(maxMessageId(messages));
+
+		return messages;
+	}
+
+	/**
+	 * The newest `limit` messages of a channel, oldest first. What
+	 * getMessages() reads, for callers that work out the limit themselves.
+	 */
+	async getChannelHistory(
+		networkUuid: string,
+		channelName: string,
+		limit: number
 	): Promise<Message[]> {
 		await this.initDone.promise;
 
-		if (!this.isEnabled || Config.values.maxHistory === 0) {
+		if (!this.isEnabled || limit === 0) {
 			return [];
 		}
 
 		// Flush any pending batched writes before reading
 		await this.flushBatch();
 
-		// If unlimited history is specified, load 100k messages
-		const limit = Config.values.maxHistory < 0 ? 100000 : Config.values.maxHistory;
-
-		const hidden = this.hideCleared(network.uuid, channel.name);
+		const hidden = this.hideCleared(networkUuid, channelName);
 
 		// Select id from SQLite to use as the canonical message ID
 		const rows = await this.serialize_fetchall(
-			`SELECT id, msg, type, time FROM ${hidden.table} WHERE network = ? AND channel = ?${hidden.sql} ORDER BY time DESC, id DESC LIMIT ?`,
-			network.uuid,
-			channel.name.toLowerCase(),
+			`SELECT id, msg, type, time, msgid FROM ${hidden.table} WHERE network = ? AND channel = ?${hidden.sql} ORDER BY time DESC, id DESC LIMIT ?`,
+			networkUuid,
+			channelName.toLowerCase(),
 			...hidden.params,
 			limit
 		);
 
-		// Track max ID so we can update client.idMsg
-		let maxId = 0;
-
-		const messages = rows.reverse().map((row): Message => {
-			const newMsg = rowToMessage(row);
-
-			if (newMsg.id > maxId) {
-				maxId = newMsg.id;
-			}
-
-			return newMsg;
-		});
-
-		// Ensure client.idMsg is higher than any loaded message ID
-		ensureIdAbove(maxId);
-
-		return messages;
+		return rows.reverse().map(rowToMessage);
 	}
 
+	/**
+	 * The stored message of a channel with this IRCv3 msgid, or null. For a
+	 * reply whose parent is older than the history in memory.
+	 */
+	async getMessageByMsgid(
+		networkUuid: string,
+		channelName: string,
+		msgid: string
+	): Promise<Message | null> {
+		await this.initDone.promise;
+
+		if (!this.isEnabled) {
+			return null;
+		}
+
+		await this.flushBatch();
+
+		// Through msgidIndex. A cleared channel hides its rows up to the clear,
+		// checked on the one row found rather than with hideCleared's table.
+		const clear = this.clears.get(clearKey(networkUuid, channelName.toLowerCase()));
+		const rows = await this.serialize_fetchall(
+			`SELECT id, msg, type, time, msgid FROM messages INDEXED BY msgid_unique WHERE network = ? AND channel = ? AND msgid = ?${clear ? " AND id > ?" : ""}`,
+			networkUuid,
+			channelName.toLowerCase(),
+			msgid,
+			...(clear ? [clear.upto] : [])
+		);
+
+		return rows.length ? rowToMessage(rows[0]) : null;
+	}
+
+	/**
+	 * A page of results the old way, all at once, oldest first: the newest
+	 * page for offset 0, then older ones. Built from searchBatch(), which is
+	 * what the server uses.
+	 */
 	async search(query: SearchQuery): Promise<SearchResponse> {
+		const found: Message[] = [];
+		let cursor: SearchCursor | null = null;
+
+		do {
+			const batch = await this.searchBatch({
+				searchTerm: query.searchTerm,
+				networkUuid: query.networkUuid,
+				channelName: query.channelName,
+				cursor,
+				rows: 1000,
+			});
+			found.push(...batch.results);
+			cursor = batch.cursor;
+		} while (cursor && found.length < query.offset + searchPageSize);
+
+		const page = sortNewestFirst(found).slice(query.offset, query.offset + searchPageSize);
+
+		return {...query, results: page.reverse()};
+	}
+
+	/**
+	 * One step of a search, newest first: looks at up to `rows` index hits
+	 * (or messages, when the index can't help) below the cursor, and returns
+	 * the ones that match with the cursor to go on from. Results come in id
+	 * order, not quite time order: see SearchResultsChunk.
+	 *
+	 * Kept short on purpose, so the storage thread can do other work in
+	 * between and a search can stop as soon as it has a page.
+	 */
+	async searchBatch(query: SearchBatchQuery): Promise<{
+		results: Message[];
+		cursor: SearchCursor | null;
+		// Index hits or messages looked at
+		examined: number;
+	}> {
 		await this.initDone.promise;
 
 		if (!this.isEnabled) {
@@ -1114,23 +1464,153 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		// Flush any pending batched writes before searching
-		await this.flushBatch();
+		if (!query.cursor) {
+			await this.flushBatch();
+		}
 
+		const filter = this.searchFilter(query);
+		// The next batch of this search comes soon; the index build can wait
+		this.searchingUntil = Date.now() + 250;
+		const rows = Math.max(1, Math.floor(query.rows));
+		const columns = "m.id, m.msg, m.type, m.time, m.msgid, m.network, m.channel";
+		const fetch = (ids: number[]) =>
+			this.database
+				.prepare(
+					`SELECT ${columns} FROM json_each(?) c CROSS JOIN messages m ON m.id = c.value WHERE ${filter.where}`
+				)
+				.all(JSON.stringify(ids), ...filter.params);
+
+		// A search keeps the way it started: the index may complete meanwhile,
+		// and a lookup cursor means nothing to a scan
+		const plan =
+			query.cursor === null
+				? this.searchPlan(filter.term)
+				: query.cursor.kind === "lookup"
+					? {match: trigramQuery(filter.term)}
+					: {match: null};
+
+		if (plan.match !== null) {
+			const beforeId = query.cursor?.kind === "lookup" ? query.cursor.beforeId : newestCursor;
+			const ids = this.database
+				.prepare(
+					"SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid < ? ORDER BY rowid DESC LIMIT ?"
+				)
+				.pluck()
+				.all(plan.match, beforeId, rows) as number[];
+			const found = ids.length ? fetch(ids) : [];
+
+			return {
+				results: found.map(rowToMessage),
+				cursor: ids.length < rows ? null : {kind: "lookup", beforeId: ids[ids.length - 1]},
+				examined: ids.length,
+			};
+		}
+
+		// Walk the messages in scope newest first, on an index that has them
+		// in that order. Named explicitly because the planner otherwise
+		// prefers msg_type_idx and sorts every message there is.
+		const before =
+			query.cursor?.kind === "scan"
+				? [query.cursor.beforeTime, query.cursor.beforeId]
+				: [newestCursor, newestCursor];
+		const scope = query.networkUuid && query.channelName;
+		const walk = scope
+			? "messages m INDEXED BY network_channel_time WHERE m.network = ? AND m.channel = ? AND"
+			: "messages m INDEXED BY time WHERE";
+		const scopeParams = scope ? [query.networkUuid, query.channelName.toLowerCase()] : [];
+
+		// The oldest row this batch looks at, from the index alone; none when
+		// fewer than `rows` are left
+		const edge = this.database
+			.prepare(
+				`SELECT m.time, m.id FROM ${walk} (m.time, m.id) < (?, ?) ORDER BY m.time DESC, m.id DESC LIMIT 1 OFFSET ?`
+			)
+			.get(...scopeParams, ...before, rows - 1) as {time: number; id: number} | undefined;
+
+		// The matches between the cursor and the edge, in one pass. In no
+		// particular order: the browser and search() sort them anyway, and
+		// sorting here costs a full scan about a fifth of its time.
+		const found = this.database
+			.prepare(
+				`SELECT ${columns} FROM ${walk} (m.time, m.id) < (?, ?)${edge ? " AND (m.time, m.id) >= (?, ?)" : ""} AND ${filter.where}`
+			)
+			.all(
+				...scopeParams,
+				...before,
+				...(edge ? [edge.time, edge.id] : []),
+				...filter.params
+			);
+
+		// Nothing older can match a dateafter: filter
+		const exhausted = !edge || (filter.after !== null && edge.time < filter.after);
+		const examined = edge
+			? rows
+			: (this.database
+					.prepare(`SELECT count(*) FROM ${walk} (m.time, m.id) < (?, ?)`)
+					.pluck()
+					.get(...scopeParams, ...before) as number);
+
+		return {
+			results: found.map(rowToMessage),
+			cursor:
+				exhausted || !edge
+					? null
+					: {kind: "scan", beforeTime: edge.time, beforeId: edge.id},
+			examined,
+		};
+	}
+
+	/**
+	 * The term without its filters (from:, datebefore:, dateafter:, on:,
+	 * has:link), and the
+	 * condition every result has to meet, the text match included. All ways
+	 * of searching check this against the stored row, so they find exactly
+	 * the same messages.
+	 */
+	private searchFilter(
+		query: Pick<SearchBatchQuery, "searchTerm" | "networkUuid" | "channelName">
+	) {
 		const searchTermParts = query.searchTerm.split(" ");
 
 		let userFilter: string | null = null;
 		let dateEndFilter: number | null = null;
 		let dateStartFilter: number | null = null;
+		let dayFilter: number | null = null;
+		let dayEndFilter: number | null = null;
+		let linkFilter = false;
 
 		for (const part of [...searchTermParts]) {
+			if (part.toLowerCase() === "has:link" && !linkFilter) {
+				linkFilter = true;
+				searchTermParts.splice(searchTermParts.indexOf(part), 1);
+			}
+
+			// A whole day from its start: "on:2026-11-01T00:00:00+01:00" is
+			// that day where the searcher lives. The browser also sends when
+			// the next day starts ("…/2026-11-02T00:00:00+00:00"), as a day
+			// the clocks change on is 23 or 25 hours long.
+			if (part.startsWith("on:") && dayFilter === null) {
+				const [startText, endText] = part.slice(3).split("/");
+				const date = new Date(startText);
+				const next = endText === undefined ? null : new Date(endText);
+
+				if (
+					!Number.isNaN(date.getTime()) &&
+					(next === null || next.getTime() > date.getTime())
+				) {
+					dayFilter = date.getTime();
+					dayEndFilter = next === null ? null : next.getTime() - 1;
+					searchTermParts.splice(searchTermParts.indexOf(part), 1);
+				}
+			}
+
 			if (part.startsWith("from:") && userFilter === null) {
 				userFilter = part.slice(5);
 				searchTermParts.splice(searchTermParts.indexOf(part), 1);
 			}
 
 			if (part.startsWith("datebefore:") && dateEndFilter === null) {
-				const dateStr = part.slice(11);
-				const date = new Date(dateStr);
+				const date = new Date(part.slice(11));
 
 				if (!Number.isNaN(date.getTime())) {
 					dateEndFilter = date.getTime();
@@ -1139,8 +1619,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			}
 
 			if (part.startsWith("dateafter:") && dateStartFilter === null) {
-				const dateStr = part.slice(10);
-				const date = new Date(dateStr);
+				const date = new Date(part.slice(10));
 
 				if (!Number.isNaN(date.getTime())) {
 					dateStartFilter = date.getTime();
@@ -1149,39 +1628,50 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			}
 		}
 
-		const searchTerm = searchTermParts.join(" ");
+		if (dayFilter !== null) {
+			const dayEnd = dayEndFilter ?? dayFilter + 24 * 60 * 60 * 1000 - 1;
+			dateStartFilter = Math.max(dateStartFilter ?? dayFilter, dayFilter);
+			dateEndFilter = Math.min(dateEndFilter ?? dayEnd, dayEnd);
+		}
+
+		const term = searchTermParts.join(" ");
 
 		// Using the '@' character to escape '%' and '_' in patterns.
-		const pattern = `%${searchTerm.replace(/([%_@])/g, "@$1")}%`;
+		const pattern = `%${term.replace(/([%_@])/g, "@$1")}%`;
 
-		// Every strategy below ends in this same check against the stored
-		// text, so they all return exactly the same rows.
 		let where = "m.type = 'message' AND json_extract(m.msg, '$.text') LIKE ? ESCAPE '@'";
-		const whereParams: unknown[] = [pattern];
+		const params: unknown[] = [pattern];
 
 		if (query.networkUuid) {
 			where += " AND m.network = ?";
-			whereParams.push(query.networkUuid);
+			params.push(query.networkUuid);
 		}
 
 		if (query.channelName) {
 			where += " AND m.channel = ?";
-			whereParams.push(query.channelName.toLowerCase());
+			params.push(query.channelName.toLowerCase());
 		}
 
 		if (userFilter !== null) {
 			where += " AND LOWER(json_extract(m.msg, '$.from.nick')) = ?";
-			whereParams.push(userFilter.toLowerCase());
+			params.push(userFilter.toLowerCase());
+		}
+
+		if (linkFilter) {
+			where +=
+				" AND (json_extract(m.msg, '$.text') LIKE '%http://%'" +
+				" OR json_extract(m.msg, '$.text') LIKE '%https://%'" +
+				" OR json_extract(m.msg, '$.text') LIKE '%www.%')";
 		}
 
 		if (dateEndFilter !== null) {
 			where += " AND m.time <= ?";
-			whereParams.push(dateEndFilter);
+			params.push(dateEndFilter);
 		}
 
 		if (dateStartFilter !== null) {
 			where += " AND m.time >= ?";
-			whereParams.push(dateStartFilter);
+			params.push(dateStartFilter);
 		}
 
 		// Cleared channels whose rows aren't all deleted yet
@@ -1191,86 +1681,20 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 				(!query.channelName || query.channelName.toLowerCase() === clear.channel)
 			) {
 				where += " AND NOT (m.network = ? AND m.channel = ? AND m.id <= ?)";
-				whereParams.push(clear.network, clear.channel, clear.upto);
+				params.push(clear.network, clear.channel, clear.upto);
 			}
 		}
 
-		const maxResults = 100;
-		const columns = "m.id, m.msg, m.type, m.time, m.network, m.channel";
-		const tail = " ORDER BY m.time DESC, m.id DESC LIMIT ? OFFSET ?";
-		const tailParams = [maxResults, query.offset];
-
-		// An index that hands rows out newest first, so a walk can stop as soon
-		// as it has a page. Named explicitly because the planner otherwise
-		// prefers msg_type_idx and sorts every message there is.
-		const newestFirst =
-			query.networkUuid && query.channelName
-				? "messages m INDEXED BY network_channel_time"
-				: "messages m INDEXED BY time";
-
-		const candidates = this.searchCandidates(searchTerm);
-		let rows: unknown[];
-
-		if (candidates !== null && candidates.length <= searchLimits.direct) {
-			// Few places the term can be: look just those rows up. This is
-			// what makes rare and absent terms fast, they used to mean reading
-			// every message in scope.
-			rows = await this.serialize_fetchall(
-				`SELECT ${columns} FROM json_each(?) c CROSS JOIN messages m ON m.id = c.value WHERE ${where}${tail}`,
-				JSON.stringify(candidates),
-				...whereParams,
-				...tailParams
-			);
-		} else if (candidates !== null) {
-			// Too many to look up one by one, few enough to hold: walk newest
-			// first and skip anything the index rules out without reading it.
-			rows = await this.serialize_fetchall(
-				`SELECT ${columns} FROM ${newestFirst} WHERE m.id IN (SELECT value FROM json_each(?)) AND ${where}${tail}`,
-				JSON.stringify(candidates),
-				...whereParams,
-				...tailParams
-			);
-		} else {
-			// Either the index can't help (under 3 characters) or the term
-			// is everywhere, in which case the newest page fills up at once.
-			rows = await this.serialize_fetchall(
-				`SELECT ${columns} FROM ${newestFirst} WHERE ${where}${tail}`,
-				...whereParams,
-				...tailParams
-			);
-		}
-
-		return {
-			...query,
-			results: rows.map(rowToMessage).reverse(),
-		};
+		return {term, where, params, after: dateStartFilter};
 	}
 
 	/**
-	 * Ids of the messages that could contain `term`, according to the trigram
-	 * index: a superset of the real matches, never missing one. Null when the
-	 * index has nothing useful to say, i.e. the term is shorter than a trigram
-	 * or matches more rows than are worth collecting.
+	 * The search index query for `term`, or null when the index can't say
+	 * where it is: until every message is in the index, it can't say where
+	 * a term isn't, and a term under 3 characters has no trigram.
 	 */
-	private searchCandidates(term: string): number[] | null {
-		// Until every message is in the index, it can't say where a term
-		// isn't, so search reads the messages themselves
-		if (!this.searchIndexReady) {
-			return null;
-		}
-
-		const match = trigramQuery(term);
-
-		if (match === null) {
-			return null;
-		}
-
-		const ids = this.database
-			.prepare("SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? LIMIT ?")
-			.pluck()
-			.all(match, searchLimits.filter + 1) as number[];
-
-		return ids.length > searchLimits.filter ? null : ids;
+	private searchPlan(term: string): {match: string | null} {
+		return {match: this.searchIndexReady ? trigramQuery(term) : null};
 	}
 
 	async deleteMessages(req: DeletionRequest): Promise<number> {
@@ -1279,27 +1703,27 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		// Flush any pending batched writes before deleting
 		await this.flushBatch();
 
-		let sql = "delete from messages where id in (select id from messages where\n";
+		const {sql, params} = deletionQuery(req);
+		const deleted = await this.serialize_run(sql, ...params);
 
-		// We roughly get a timestamp from N days before.
-		// We don't adjust for daylight savings time or other weird time jumps
-		const millisecondsInDay = 24 * 60 * 60 * 1000;
-		const deleteBefore = Date.now() - req.olderThanDays * millisecondsInDay;
-		sql += "time <= ?\n";
-		const params: (string | number)[] = [deleteBefore];
+		if (req.limit > 0 && deleted === req.limit) {
+			// More to come. Merging the index as rows go out made passes
+			// take up to 3s on a big history; it is off until the backlog
+			// is gone, and saved as pending so that a restart turns it back on.
+			if (!this.cleanerBehind) {
+				this.cleanerBehind = true;
+				this.setFtsMerging(false);
+				this.saveHistoryClears();
+			}
+		} else if (this.cleanerBehind) {
+			this.cleanerBehind = false;
 
-		if (req.messageTypes !== null) {
-			const placeholder = new Array(req.messageTypes.length).fill("?").join(",");
-			sql += `and type in (${placeholder})\n`;
-			params.push(...req.messageTypes);
+			if (!this.clearTimer) {
+				this.runClearSteps();
+			}
 		}
 
-		sql += "order by time asc\n";
-		sql += "limit ?\n";
-		params.push(req.limit);
-		sql += ")";
-
-		return this.serialize_run(sql, ...params);
+		return deleted;
 	}
 
 	/**
@@ -1359,7 +1783,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		const hidden = this.hideCleared(networkUuid, channelName);
 		const rows = await this.serialize_fetchall(
-			`SELECT id, msg, type, time FROM ${hidden.table} WHERE network = ? AND channel = ? AND time ${
+			`SELECT id, msg, type, time, msgid FROM ${hidden.table} WHERE network = ? AND channel = ? AND time ${
 				inclusive ? "<=" : "<"
 			} ?${hidden.sql} ORDER BY time DESC, id DESC LIMIT ?`,
 			networkUuid,
@@ -1397,7 +1821,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		// One row more than needed on each side tells whether there is more
 		const beforeRows = await this.serialize_fetchall(
-			`SELECT id, msg, type, time FROM ${hidden.table} WHERE network = ? AND channel = ? AND time <= ?${hidden.sql} ORDER BY time DESC, id DESC LIMIT ?`,
+			`SELECT id, msg, type, time, msgid FROM ${hidden.table} WHERE network = ? AND channel = ? AND time <= ?${hidden.sql} ORDER BY time DESC, id DESC LIMIT ?`,
 			networkUuid,
 			channelName.toLowerCase(),
 			targetTime,
@@ -1406,7 +1830,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		);
 
 		const afterRows = await this.serialize_fetchall(
-			`SELECT id, msg, type, time FROM ${hidden.table} WHERE network = ? AND channel = ? AND time > ?${hidden.sql} ORDER BY time ASC, id ASC LIMIT ?`,
+			`SELECT id, msg, type, time, msgid FROM ${hidden.table} WHERE network = ? AND channel = ? AND time > ?${hidden.sql} ORDER BY time ASC, id ASC LIMIT ?`,
 			networkUuid,
 			channelName.toLowerCase(),
 			targetTime,
@@ -1448,7 +1872,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		const hidden = this.hideCleared(networkUuid, channelName);
 		const rows = await this.serialize_fetchall(
-			`SELECT id, msg, type, time FROM ${hidden.table} WHERE network = ? AND channel = ? AND time >= ?${hidden.sql} ORDER BY time ASC, id ASC LIMIT ?`,
+			`SELECT id, msg, type, time, msgid FROM ${hidden.table} WHERE network = ? AND channel = ? AND time >= ?${hidden.sql} ORDER BY time ASC, id ASC LIMIT ?`,
 			networkUuid,
 			channelName.toLowerCase(),
 			afterTime,
@@ -1491,6 +1915,14 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	}
 }
 
+// Newest first by time, then by id; the order search pages are cut in
+export function sortNewestFirst<T extends {time: Date | number | string; id?: number}>(
+	messages: T[]
+): T[] {
+	const time = (m: T) => new Date(m.time).getTime();
+	return [...messages].sort((a, b) => time(b) - time(a) || (b.id ?? 0) - (a.id ?? 0));
+}
+
 /**
  * FTS5 query matching every row whose text contains all trigrams of `term`.
  *
@@ -1522,8 +1954,8 @@ export function trigramQuery(term: string): string | null {
 	return Array.from(trigrams).join(" AND ");
 }
 
-// Turns a `SELECT id, msg, type, time` row back into a message. Search rows
-// also select `network` and `channel`, which are kept on the message.
+// Turns a `SELECT id, msg, type, time, msgid` row back into a message. Search
+// rows also select `network` and `channel`, which are kept on the message.
 function rowToMessage(row: unknown): Message {
 	const r = row as Record<string, unknown>;
 	const msg = JSON.parse(r.msg as string);
@@ -1538,12 +1970,36 @@ function rowToMessage(row: unknown): Message {
 		msg.channelName = r.channel;
 	}
 
+	if (typeof r.msgid === "string") {
+		msg.msgid = r.msgid;
+	}
+
 	// Use stored ID from JSON if available, fall back to SQLite row ID
 	if (typeof msg.id !== "number") {
 		msg.id = r.id as number;
 	}
 
 	return new Msg(msg);
+}
+
+/**
+ * How many messages of a channel's history are loaded for the `maxHistory`
+ * setting: none for 0, 100k when it's unlimited (negative).
+ */
+export function historyLimit(maxHistory: number): number {
+	return maxHistory < 0 ? 100000 : maxHistory;
+}
+
+export function maxMessageId(messages: Message[]): number {
+	let maxId = 0;
+
+	for (const msg of messages) {
+		if (msg.id > maxId) {
+			maxId = msg.id;
+		}
+	}
+
+	return maxId;
 }
 
 export function necessaryMigrations(since: number): Migration[] {

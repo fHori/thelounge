@@ -1,5 +1,5 @@
 import log from "../../log.js";
-import colors from "chalk";
+import colors from "../../colors.js";
 import {Command} from "commander";
 import fs from "fs";
 import Helper from "../../helper.js";
@@ -61,7 +61,7 @@ program
 	});
 
 function add(manager, name, password, enableLog) {
-	const hash = Helper.password.hash(password);
+	const hash = Helper.password.hashSync(password);
 	manager.addUser(name, hash, enableLog);
 
 	log.info(`User ${colors.bold(name)} created.`);

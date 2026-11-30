@@ -145,7 +145,7 @@ body {
 }
 
 /* Search Form */
-form.message-search input {
+form.message-search .search-box {
 	background-color: #28333d;
 }
 

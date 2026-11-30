@@ -1561,7 +1561,8 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	}
 
 	/**
-	 * The term without its filters (from:, datebefore:, dateafter:), and the
+	 * The term without its filters (from:, datebefore:, dateafter:, on:,
+	 * has:link), and the
 	 * condition every result has to meet, the text match included. All ways
 	 * of searching check this against the stored row, so they find exactly
 	 * the same messages.
@@ -1574,8 +1575,26 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		let userFilter: string | null = null;
 		let dateEndFilter: number | null = null;
 		let dateStartFilter: number | null = null;
+		let dayFilter: number | null = null;
+		let linkFilter = false;
 
 		for (const part of [...searchTermParts]) {
+			if (part.toLowerCase() === "has:link" && !linkFilter) {
+				linkFilter = true;
+				searchTermParts.splice(searchTermParts.indexOf(part), 1);
+			}
+
+			// A whole day from its start: "on:2026-11-01T00:00:00+01:00" is
+			// that day where the searcher lives
+			if (part.startsWith("on:") && dayFilter === null) {
+				const date = new Date(part.slice(3));
+
+				if (!Number.isNaN(date.getTime())) {
+					dayFilter = date.getTime();
+					searchTermParts.splice(searchTermParts.indexOf(part), 1);
+				}
+			}
+
 			if (part.startsWith("from:") && userFilter === null) {
 				userFilter = part.slice(5);
 				searchTermParts.splice(searchTermParts.indexOf(part), 1);
@@ -1600,6 +1619,12 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			}
 		}
 
+		if (dayFilter !== null) {
+			const dayEnd = dayFilter + 24 * 60 * 60 * 1000 - 1;
+			dateStartFilter = Math.max(dateStartFilter ?? dayFilter, dayFilter);
+			dateEndFilter = Math.min(dateEndFilter ?? dayEnd, dayEnd);
+		}
+
 		const term = searchTermParts.join(" ");
 
 		// Using the '@' character to escape '%' and '_' in patterns.
@@ -1621,6 +1646,13 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		if (userFilter !== null) {
 			where += " AND LOWER(json_extract(m.msg, '$.from.nick')) = ?";
 			params.push(userFilter.toLowerCase());
+		}
+
+		if (linkFilter) {
+			where +=
+				" AND (json_extract(m.msg, '$.text') LIKE '%http://%'" +
+				" OR json_extract(m.msg, '$.text') LIKE '%https://%'" +
+				" OR json_extract(m.msg, '$.text') LIKE '%www.%')";
 		}
 
 		if (dateEndFilter !== null) {

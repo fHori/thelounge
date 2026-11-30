@@ -7,6 +7,7 @@ How to use Horizon Lounge's search, sidebar navigation, inline replies, and chat
 When `sqlite` is enabled in `messageStorage` (the default), Horizon Lounge indexes every user's messages with SQLite FTS5.
 
 - **Instant full-history search**: Search results span your entire saved channel history rather than only the lines currently loaded in your browser buffer.
+- **Filters**: `from:nick`, `has:link`, `on:2026-11-01`, `before:2026-11-01` and `after:2026-11-01` narrow a search. Dates are your local days. In the search box they turn into chips: `from:` suggests nicks from the channel, and the date filters open a calendar (arrow keys move the day, Enter picks it). Backspace in an empty box turns the last chip back into text.
 - **Jump straight to context**: Clicking a search result or mention scrolls directly to that timestamp in history, fetching surrounding context on demand even if it sits thousands of lines back.
 - **First-start background indexing**: When migrating an existing database from another build of The Lounge, Horizon Lounge opens immediately and builds the FTS index in the background per user. Search stays available during indexing (falling back to linear scans until indexing finishes) and resumes cleanly across restarts.
 

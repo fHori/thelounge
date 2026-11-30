@@ -54,13 +54,20 @@
 					:parent="replyParent"
 					@scroll-to-parent="scrollToParent"
 				/>
+				<ReplyContext
+					v-else-if="quoteReply"
+					:message="message"
+					:parent-in-history="true"
+					:parent="quoteParent"
+					@scroll-to-parent="scrollToQuoted"
+				/>
 				<StatusmsgMarker :group="prettyMessage.statusmsgGroup" />
 				<Username
 					:user="prettyMessage.from"
 					:network="network"
 					:channel="channel"
 					dir="auto"
-				/>&#32;<ParsedMessage :message="prettyMessage" />
+				/>&#32;<ParsedMessage :message="shownMessage" />
 				<LinkPreview
 					v-for="preview in prettyMessage.previews"
 					:key="preview.link"
@@ -100,6 +107,13 @@
 					:parent="replyParent"
 					@scroll-to-parent="scrollToParent"
 				/>
+				<ReplyContext
+					v-else-if="quoteReply"
+					:message="message"
+					:parent-in-history="true"
+					:parent="quoteParent"
+					@scroll-to-parent="scrollToQuoted"
+				/>
 				<span
 					v-if="prettyMessage.showInActive"
 					aria-label="This message was shown in your active channel"
@@ -107,7 +121,7 @@
 					><span></span
 				></span>
 				<StatusmsgMarker :group="prettyMessage.statusmsgGroup" />
-				<ParsedMessage :network="network" :message="prettyMessage" />
+				<ParsedMessage :network="network" :message="shownMessage" />
 				<LinkPreview
 					v-for="preview in prettyMessage.previews"
 					:key="preview.link"
@@ -209,7 +223,10 @@ import LinkPreview from "./LinkPreview.vue";
 import ParsedMessage from "./ParsedMessage.vue";
 import ReplyContext from "./ReplyContext.vue";
 import {askForParent, lookedUpParent, msgidsOf} from "../js/replyParents";
-import {switchToChannel} from "../js/router";
+import {router, switchToChannel} from "../js/router";
+import {findQuoted, parseQuoteReply, withoutQuote} from "../js/helpers/quoteReply";
+import {serializeSearch} from "../js/helpers/searchQuery";
+import {cleanIrcMessage} from "../../shared/irc";
 import MessageTypes from "./MessageTypes";
 import StatusmsgMarker from "./StatusmsgMarker.vue";
 
@@ -340,6 +357,37 @@ export default defineComponent({
 			return shoutboxParser(props.message, props.network, props.channel);
 		});
 
+		// A reply made with the quote button: shown with a reply preview like
+		// a threaded reply, and the text without the quote
+		const quoteReply = computed(() => {
+			const t = props.message.type;
+
+			if (props.message.replyTo || (t !== MessageType.MESSAGE && t !== MessageType.ACTION)) {
+				return null;
+			}
+
+			return parseQuoteReply(prettyMessage.value.text);
+		});
+
+		const quoteParent = computed(() =>
+			quoteReply.value
+				? {
+						id: 0,
+						time: 0,
+						nick: quoteReply.value.nick,
+						// The quoted message as it shows here: its own reply, not
+						// a quote it carried in turn
+						text: cleanIrcMessage(withoutQuote(quoteReply.value.quote)),
+					}
+				: null
+		);
+
+		const shownMessage = computed(() =>
+			quoteReply.value
+				? {...prettyMessage.value, text: quoteReply.value.rest}
+				: prettyMessage.value
+		);
+
 		// Quote-style reply button (fork setting), for networks without IRCv3
 		// replies. Not mixed with the threaded one: a bouncer that splits a
 		// multiline message gives only its first line a msgid, so lines next
@@ -371,7 +419,8 @@ export default defineComponent({
 
 		const replyToMessage = () => {
 			const nick = prettyMessage.value.from?.nick;
-			const content = prettyMessage.value.text;
+			// Quoting a quote reply quotes its reply, not the whole chain
+			const content = prettyMessage.value.text && withoutQuote(prettyMessage.value.text);
 
 			if (!nick || !content) {
 				return;
@@ -391,6 +440,65 @@ export default defineComponent({
 				msgid: props.message.msgid,
 				nick: prettyMessage.value.from?.nick,
 				text: prettyMessage.value.text,
+			});
+		};
+
+		// Scroll to a message and highlight it for a moment
+		const flash = (el: Element) => {
+			const wasHighlighted = el.classList.contains("highlight");
+
+			el.scrollIntoView({block: "center", behavior: "smooth"});
+			el.classList.add("highlight");
+
+			if (highlightTimer !== null) {
+				clearTimeout(highlightTimer);
+			}
+
+			highlightTimer = setTimeout(() => {
+				highlightTimer = null;
+
+				// We don't want to reset e.g. pings/keyword matches
+				if (!wasHighlighted) {
+					el.classList.remove("highlight");
+				}
+			}, 2000);
+		};
+
+		// The quoted message, if it's loaded; otherwise a search for it
+		const scrollToQuoted = () => {
+			const quote = quoteReply.value;
+
+			if (!quote || !props.channel) {
+				return;
+			}
+
+			const target = findQuoted(
+				props.channel.messages,
+				quote,
+				new Date(props.message.time).getTime()
+			);
+
+			if (target) {
+				const el = document.getElementById("msg-" + target.id);
+
+				if (el) {
+					flash(el);
+				} else {
+					switchToChannel(props.channel, target.id, new Date(target.time).getTime());
+				}
+
+				return;
+			}
+
+			const words = cleanIrcMessage(withoutQuote(quote.quote))
+				.split(/\s+/)
+				.slice(0, 8)
+				.join(" ");
+
+			void router.push({
+				name: "SearchResults",
+				params: {id: props.channel.id},
+				query: {q: serializeSearch([{key: "from", value: quote.nick}], words)},
 			});
 		};
 
@@ -417,23 +525,7 @@ export default defineComponent({
 				return;
 			}
 
-			const wasHighlighted = el.classList.contains("highlight");
-
-			el.scrollIntoView({block: "center", behavior: "smooth"});
-			el.classList.add("highlight");
-
-			if (highlightTimer !== null) {
-				clearTimeout(highlightTimer);
-			}
-
-			highlightTimer = setTimeout(() => {
-				highlightTimer = null;
-
-				// We don't want to reset e.g. pings/keyword matches
-				if (!wasHighlighted) {
-					el.classList.remove("highlight");
-				}
-			}, 2000);
+			flash(el);
 		};
 
 		const onTouchStart = () => {
@@ -473,6 +565,10 @@ export default defineComponent({
 		});
 
 		return {
+			quoteReply,
+			quoteParent,
+			shownMessage,
+			scrollToQuoted,
 			timeFormat,
 			prettyMessage,
 			messageTime,

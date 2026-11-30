@@ -2723,8 +2723,10 @@ textarea.input {
 	justify-content: space-between;
 	gap: 8px;
 	padding: 1px 6px 1px 10px;
-	background: #f0f0f0;
-	border-bottom: 1px solid #e7e7e7;
+
+	/* From the theme's colours, so dark themes get a dark bar */
+	background: color-mix(in srgb, var(--body-color) 6%, var(--window-bg-color));
+	border-bottom: 1px solid color-mix(in srgb, var(--body-color) 10%, var(--window-bg-color));
 	font-size: 12px;
 	line-height: 20px;
 	color: var(--body-color-muted);

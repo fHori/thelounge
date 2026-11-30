@@ -60,7 +60,7 @@
     "file-type": "22.3.0",
     "filenamify": "7.0.3",
     "irc-framework": "patch:irc-framework@npm%3A4.14.0#~/.yarn/patches/irc-framework-npm-4.14.0-807fa50.patch",
-    "ldapts": "8.0.9",
+    "ldapts": "9.3.6",
     "linkify-it": "5.0.2",
     "lodash": "4.18.1",
     "mime": "^4.1.0",

@@ -16,7 +16,10 @@ export default defineComponent({
 			typeof context.text !== "undefined" ? context.text : context.message.text,
 			context.message,
 			context.network,
-			{code: context.$store?.state.settings.codeFormatting !== false}
+			{
+				code: context.$store?.state.settings.codeFormatting !== false,
+				highlight: context.$store?.state.settings.codeHighlighting !== false,
+			}
 		);
 	},
 });

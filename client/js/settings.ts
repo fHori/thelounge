@@ -80,6 +80,10 @@ const defaultConfig = {
 	codeFormatting: {
 		default: true,
 	},
+	// Colours for ``` blocks that name their language
+	codeHighlighting: {
+		default: true,
+	},
 	// Experimental: lines one person sends in quick succession show as one
 	blendLines: {
 		default: false,

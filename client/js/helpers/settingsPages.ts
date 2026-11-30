@@ -88,6 +88,12 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "backtick markdown monospace",
 	},
 	{
+		label: "Colour code blocks",
+		page: "messages",
+		setting: "codeHighlighting",
+		words: "syntax highlighting code colors",
+	},
+	{
 		label: "Join pasted lines",
 		page: "messages",
 		setting: "blendLines",

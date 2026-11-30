@@ -183,6 +183,12 @@ export default defineConfig(({mode}) => ({
 		rollupOptions: {
 			output: {
 				manualChunks: (id) => {
+					// highlight.js loads the first time a code block names its
+					// language; in the vendor chunk it would load with the page
+					if (id.includes("node_modules/highlight.js/")) {
+						return "highlighter";
+					}
+
 					if (id.includes("node_modules")) {
 						return "vendor";
 					}

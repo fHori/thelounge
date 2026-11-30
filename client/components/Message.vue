@@ -125,7 +125,13 @@
 				></span>
 				<StatusmsgMarker :group="prettyMessage.statusmsgGroup" />
 				<span v-if="blend?.code" :class="['blend-code-line', 'blend-code-' + blend.code]"
-					><ParsedMessage :network="network" :message="shownMessage"
+					><code
+						v-if="highlightedLine !== null"
+						class="hljs"
+						v-html="highlightedLine" /><ParsedMessage
+						v-else
+						:network="network"
+						:message="shownMessage"
 				/></span>
 				<ParsedMessage v-else :network="network" :message="shownMessage" />
 				<LinkPreview
@@ -233,6 +239,7 @@ import {askForParent, lookedUpParent, msgidsOf} from "../js/replyParents";
 import {router, switchToChannel} from "../js/router";
 import {findQuoted, parseQuoteReply, withoutQuote} from "../js/helpers/quoteReply";
 import {serializeSearch} from "../js/helpers/searchQuery";
+import {highlight} from "../js/helpers/codeHighlight";
 import {cleanIrcMessage} from "../../shared/irc";
 import MessageTypes from "./MessageTypes";
 import StatusmsgMarker from "./StatusmsgMarker.vue";
@@ -304,6 +311,24 @@ export default defineComponent({
 
 		const messageComponent = computed(() => {
 			return "message-" + (props.message.type || "invalid"); // TODO: force existence of type in sharedmsg
+		});
+
+		// A line of a joined ``` block that names its language, coloured; null
+		// shows it as it is (IRC formatting in it, or the highlighter loading)
+		const highlightedLine = computed(() => {
+			const text = props.message.text;
+
+			if (
+				!props.blend?.language ||
+				!store.state.settings.codeFormatting ||
+				!store.state.settings.codeHighlighting ||
+				!text ||
+				/[\u0000-\u001F]/.test(text)
+			) {
+				return null;
+			}
+
+			return highlight(text, props.blend.language);
 		});
 
 		const canReply = computed(() => {
@@ -574,6 +599,7 @@ export default defineComponent({
 		});
 
 		return {
+			highlightedLine,
 			quoteReply,
 			quoteParent,
 			shownMessage,

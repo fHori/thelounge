@@ -11,6 +11,7 @@ import {mount} from "@vue/test-utils";
 import ParsedMessage from "../../../../client/components/ParsedMessage.vue";
 import type {ClientMessage} from "../../../../client/js/types.js";
 import {store, key} from "../../../../client/js/store.js";
+import {loadHighlighter} from "../../../../client/js/helpers/codeHighlight.js";
 
 function getParsedMessageContents(text: string, message?: Partial<ClientMessage> | string) {
 	const wrapper = mount(ParsedMessage, {
@@ -737,6 +738,47 @@ describe("IRC formatted message parser", () => {
 				);
 			} finally {
 				store.state.settings.codeFormatting = true;
+			}
+		});
+	});
+
+	describe("code highlighting", () => {
+		beforeAll(() => loadHighlighter());
+
+		it("colours a block that names its language", () => {
+			const html = getParsedMessageContents("```sh\nexport A=1 # set it\n```");
+			vitestExpect(html).toContain('<code class="hljs">');
+			vitestExpect(html).toContain('<span class="hljs-built_in">export</span>');
+			vitestExpect(html).toContain('<span class="hljs-comment"># set it</span>');
+		});
+
+		it("escapes the code", () => {
+			const html = getParsedMessageContents("```js\nx = '<img onerror=1>'\n```");
+			vitestExpect(html).toContain("&lt;img onerror=1&gt;");
+			vitestExpect(html).not.toContain("<img");
+		});
+
+		it("leaves blocks with no or an unknown language plain", () => {
+			for (const text of ["```\nexport A=1\n```", "```brainfuck\n+++\n```"]) {
+				vitestExpect(getParsedMessageContents(text)).not.toContain("hljs");
+			}
+		});
+
+		it("keeps IRC formatting instead of colouring", () => {
+			const html = getParsedMessageContents("```sh\n\x02export\x02 A=1\n```");
+			vitestExpect(html).not.toContain("hljs");
+			vitestExpect(html).toContain('<span class="irc-bold">export</span>');
+		});
+
+		it("can be turned off", () => {
+			store.state.settings.codeHighlighting = false;
+
+			try {
+				vitestExpect(getParsedMessageContents("```sh\nexport A=1\n```")).not.toContain(
+					"hljs"
+				);
+			} finally {
+				store.state.settings.codeHighlighting = true;
 			}
 		});
 	});

@@ -176,14 +176,20 @@ textarea#user-specified-css-input {
 }
 
 code,
-.irc-monospace,
-pre.irc-code-block,
-.blend-code-line {
+.irc-monospace {
 	font-size: 13px;
 	padding: 2px 4px;
 	color: #e74c3c;
 	background-color: #f9f2f4;
 	border-radius: 2px;
+}
+
+/* Code blocks, like pre: neutral text, so syntax colours read on them */
+pre.irc-code-block,
+.blend-code-line {
+	font-size: 13px;
+	color: #333;
+	background-color: #f5f5f5;
 }
 
 /* ``` blocks in messages, styled like inline code */
@@ -195,6 +201,83 @@ pre.irc-code-block {
 	white-space: pre-wrap;
 	word-break: normal;
 	overflow-wrap: anywhere;
+}
+
+/* Syntax colours for ``` blocks that name their language. Each hue is
+   mixed with the block's text colour, so it's darker on light blocks and
+   lighter on dark ones, whatever the theme. */
+.irc-code-block .hljs,
+.blend-code-line .hljs {
+	--code-keyword: color-mix(in srgb, #a855c7 78%, currentcolor);
+	--code-string: color-mix(in srgb, #4f9a3f 78%, currentcolor);
+	--code-number: color-mix(in srgb, #c27a22 78%, currentcolor);
+	--code-title: color-mix(in srgb, #3b7dd8 78%, currentcolor);
+	--code-attr: color-mix(in srgb, #c9513f 78%, currentcolor);
+	--code-meta: color-mix(in srgb, #1b8fa6 78%, currentcolor);
+
+	padding: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+}
+
+.hljs-keyword,
+.hljs-built_in,
+.hljs-type,
+.hljs-selector-tag,
+.hljs-doctag {
+	color: var(--code-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-template-tag {
+	color: var(--code-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+	color: var(--code-number);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class {
+	color: var(--code-title);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-property,
+.hljs-deletion {
+	color: var(--code-attr);
+}
+
+.hljs-meta,
+.hljs-tag,
+.hljs-subst {
+	color: var(--code-meta);
+}
+
+.hljs-comment,
+.hljs-quote {
+	opacity: 0.65;
+	font-style: italic;
+}
+
+.hljs-emphasis {
+	font-style: italic;
+}
+
+.hljs-strong {
+	font-weight: bold;
 }
 
 /* Code inside a block is already code */

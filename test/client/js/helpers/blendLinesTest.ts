@@ -67,6 +67,14 @@ describe("blendLines", function () {
 		).toEqual(["|", "fence", "+:first", "+:middle", "+:last", "fence", "+"]);
 	});
 
+	it("gives the code rows the language the fence names", function () {
+		const rows = blendLines([line("```py", 0), line("x = 1", 0), line("```", 0)]);
+		expect(rows[1].language).toBe("py");
+		expect(blendLines([line("```", 0), line("x", 0), line("```", 0)])[1].language).toBe(
+			undefined
+		);
+	});
+
 	it("shows the nick on the first line when the group opens with a fence", function () {
 		expect(summary(blendLines([line("```", 0), line("x", 0), line("```", 1)]))).toEqual([
 			"fence",

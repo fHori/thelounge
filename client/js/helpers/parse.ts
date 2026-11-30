@@ -1,5 +1,6 @@
 import {h as createElement, VNode} from "vue";
 import parseStyle from "./ircmessageparser/parseStyle";
+import {highlight} from "./codeHighlight";
 import findChannels, {ChannelPart} from "./ircmessageparser/findChannels";
 import {findLinks, LinkPart} from "../../../shared/linkify";
 import findEmoji, {EmojiPart} from "./ircmessageparser/findEmoji";
@@ -17,6 +18,8 @@ const emojiModifiersRegex = /[\u{1f3fb}-\u{1f3ff}]|\u{fe0f}/gu;
 export type ParseOptions = {
 	// Show `backtick` spans and ``` fenced blocks as code
 	code?: boolean;
+	// Colour the code in blocks that name their language
+	highlight?: boolean;
 };
 
 type CodePart = {start: number; end: number; ticks: number};
@@ -58,6 +61,8 @@ type CodeBlock = {
 	open: string;
 	close: string;
 	lines: string[];
+	// What the opening fence names, as in ```sh
+	language?: string;
 };
 
 // A ``` fenced block starting at lines[start], if it's closed further down:
@@ -98,28 +103,42 @@ function findBlock(lines: string[], start: number): CodeBlock | null {
 			open: first.slice(0, isLanguage ? first.length : openAt) + "\n",
 			close: "\n" + (last.replace(controlCodesRx, "").trim() ? line.slice(closeAt) : line),
 			lines: body,
+			language: isLanguage ? rest.replace(controlCodesRx, "").trim() || undefined : undefined,
 		};
 	}
 
 	return null;
 }
 
-function renderBlock(block: CodeBlock) {
+// Any IRC formatting: such a block keeps it instead of being highlighted
+const hasFormattingRx = /[\u0000-\u0009\u000B-\u001F]/;
+
+function renderBlock(block: CodeBlock, options: ParseOptions) {
 	const children: (VNode | string)[] = [hiddenTicks(block.open)];
+	const code = block.lines.join("\n");
+	const highlighted =
+		options.highlight !== false && !hasFormattingRx.test(code)
+			? highlight(code, block.language)
+			: null;
 
-	block.lines.forEach((line, i) => {
-		if (i > 0) {
-			children.push("\n");
-		}
-
-		for (const fragment of parseStyle(line)) {
-			const node = createFragment(fragment);
-
-			if (node) {
-				children.push(node);
+	if (highlighted !== null) {
+		// highlight.js escapes the code; only its own token spans are markup
+		children.push(createElement("code", {class: "hljs", innerHTML: highlighted}));
+	} else {
+		block.lines.forEach((line, i) => {
+			if (i > 0) {
+				children.push("\n");
 			}
-		}
-	});
+
+			for (const fragment of parseStyle(line)) {
+				const node = createFragment(fragment);
+
+				if (node) {
+					children.push(node);
+				}
+			}
+		});
+	}
 
 	children.push(hiddenTicks(block.close));
 	return createElement("pre", {class: "irc-code-block", dir: "auto"}, children);
@@ -267,7 +286,7 @@ function parse(
 			const block = options.code !== false ? findBlock(lines, i) : null;
 
 			if (block) {
-				result.push(renderBlock(block));
+				result.push(renderBlock(block, options));
 				i = block.end;
 				afterBlock = true;
 				continue;

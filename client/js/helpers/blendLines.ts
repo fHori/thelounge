@@ -27,6 +27,8 @@ export type BlendRow = {
 	fence: boolean;
 	// Where this line sits in a code block
 	code?: CodeRow;
+	// What the block's opening fence names, as in ```sh
+	language?: string;
 };
 
 const controlCodesRx = /[\u0000-\u001F]/g;
@@ -81,8 +83,11 @@ function markCode(group: BlendEntry[], rows: BlendRow[], fences: boolean) {
 			rows[i].fence = true;
 			rows[close].fence = true;
 
+			const language = plainText(group[i].text).slice(3) || undefined;
+
 			for (let j = i + 1; j < close; j++) {
 				isCode[j] = true;
+				rows[j].language = language;
 			}
 
 			i = close;

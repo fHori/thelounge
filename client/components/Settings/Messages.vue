@@ -52,6 +52,13 @@
 				:checked="store.state.settings.codeFormatting"
 			/>
 			<SettingToggle
+				name="codeHighlighting"
+				label="Colour code blocks"
+				description="Code blocks that name their language, like ```sh or ```js, are coloured."
+				:checked="store.state.settings.codeHighlighting"
+				:disabled="!store.state.settings.codeFormatting"
+			/>
+			<SettingToggle
 				name="blendLines"
 				label="Join pasted lines (experimental)"
 				description="Lines one person sends within 2 seconds of each other show as one message, so a code block pasted on a server without multiline shows as one block."

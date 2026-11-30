@@ -4,6 +4,7 @@ import {Socket} from "net";
 
 import log from "../../log.js";
 import Msg from "../../models/msg.js";
+import type Network from "../../models/network.js";
 import Helper from "../../helper.js";
 import Config from "../../config.js";
 import {MessageType} from "../../../shared/types/msg.js";
@@ -29,6 +30,39 @@ function parseMonitorLimit(raw: unknown): number | null {
 
 	// A limit of zero leaves us nothing to monitor
 	return limit > 0 ? limit : null;
+}
+
+type CapSupport = Pick<
+	Network["serverOptions"],
+	"supportsReply" | "supportsTyping" | "supportsAwayNotify"
+>;
+
+/**
+ * Work out from the capabilities enabled now what this network supports, and
+ * update serverOptions. Returns whether anything changed. Some servers send
+ * their welcome and ISUPPORT before they acknowledge the capabilities we
+ * asked for, so this runs again on every CAP ACK and CAP DEL.
+ */
+export function refreshCapSupport(
+	irc: {network: {supportsTag(tag: string): boolean; cap: {isEnabled(cap: string): boolean}}},
+	network: {serverOptions: CapSupport}
+): boolean {
+	const next: CapSupport = {
+		supportsReply: irc.network.supportsTag("reply"),
+		supportsTyping: irc.network.supportsTag("typing"),
+		supportsAwayNotify: irc.network.cap.isEnabled("away-notify"),
+	};
+
+	let changed = false;
+
+	for (const key of Object.keys(next) as (keyof CapSupport)[]) {
+		if (network.serverOptions[key] !== next[key]) {
+			network.serverOptions[key] = next[key];
+			changed = true;
+		}
+	}
+
+	return changed;
 }
 
 export default <IrcEventHandler>function (irc, network) {
@@ -276,9 +310,7 @@ export default <IrcEventHandler>function (irc, network) {
 		}
 
 		network.serverOptions.NETWORK = data.options.NETWORK;
-		network.serverOptions.supportsReply = irc.network.supportsTag("reply");
-		network.serverOptions.supportsTyping = irc.network.supportsTag("typing");
-		network.serverOptions.supportsAwayNotify = irc.network.cap.isEnabled("away-notify");
+		refreshCapSupport(irc, network);
 		network.serverOptions.MONITOR = parseMonitorLimit(data.options.MONITOR);
 		syncMonitorList();
 
@@ -287,4 +319,17 @@ export default <IrcEventHandler>function (irc, network) {
 			serverOptions: network.serverOptions,
 		});
 	});
+
+	// A capability acknowledged (or withdrawn) after ISUPPORT
+	const onCapChange = () => {
+		if (refreshCapSupport(irc, network)) {
+			this.emit("network:options", {
+				network: network.uuid,
+				serverOptions: network.serverOptions,
+			});
+		}
+	};
+
+	irc.on("cap ack", onCapChange);
+	irc.on("cap del", onCapChange);
 };

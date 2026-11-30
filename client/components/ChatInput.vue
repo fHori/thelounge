@@ -84,6 +84,7 @@ import type {ClientNetwork, ClientChan} from "../js/types";
 import {useStore} from "../js/store";
 import {ChanType} from "../../shared/types/chan";
 import {replyPreviewText} from "../../shared/irc";
+import {startsWithNick} from "../js/helpers/quoteReply";
 import type {TypingStatus} from "../../shared/types/typing";
 
 const TYPING_THROTTLE_MS = 3000;
@@ -261,6 +262,7 @@ export default defineComponent({
 			}
 
 			const replyTo = props.channel.replyingTo?.msgid;
+			const replyNick = props.channel.replyingTo?.nick;
 			const quote = props.channel.replyingTo?.quote;
 			props.channel.replyingTo = null;
 
@@ -292,6 +294,11 @@ export default defineComponent({
 					"/me " +
 					quote +
 					(store.state.settings.codeAsMonospace ? codeAsMonospace(action) : action);
+			}
+
+			// A threaded reply names who it answers, for clients without +reply
+			if (replyTo && replyNick && isMessage && !startsWithNick(sent, replyNick)) {
+				sent = replyNick + ": " + (sent.startsWith("//") ? sent.slice(1) : sent);
 			}
 
 			socket.emit("input", {target, text: sent, ...(replyTo && {replyTo})});
@@ -341,14 +348,6 @@ export default defineComponent({
 				text: replyPreviewText(data.text) || "",
 				quote: data.quote,
 			};
-
-			// Pre-fill with "nick: " so clients without +reply support
-			// can still see who the reply is directed at. A quote names them.
-			if (!data.quote && !props.channel.pendingMessage && data.nick && input.value) {
-				props.channel.pendingMessage = data.nick + ": ";
-				input.value.value = props.channel.pendingMessage;
-				setInputSize();
-			}
 
 			input.value?.focus();
 		};

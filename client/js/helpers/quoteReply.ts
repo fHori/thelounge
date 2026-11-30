@@ -204,3 +204,15 @@ export function findQuoted<T extends Quotable>(
 
 	return undefined;
 }
+
+// Whether a message already starts by naming someone ("nick: …", "@nick …")
+export function startsWithNick(text: string, nick: string): boolean {
+	const body = text.replace(/^@/, "");
+
+	if (body.slice(0, nick.length).toLowerCase() !== nick.toLowerCase()) {
+		return false;
+	}
+
+	const next = body.charAt(nick.length);
+	return next === "" || /[\s:,]/.test(next);
+}

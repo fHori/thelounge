@@ -6,6 +6,7 @@ import {
 	QUOTE_MAX,
 	quoteSearchWords,
 	withoutQuote,
+	startsWithNick,
 } from "../../../client/js/helpers/quoteReply";
 
 describe("Quote replies", function () {
@@ -137,5 +138,14 @@ describe("Quote replies", function () {
 
 		expect(findQuoted(messages, quote, 2000)).toBe(undefined);
 		expect(findQuoted(messages, quote, 2000, view)?.id).to.equal(1);
+	});
+
+	it("sees a message that already names who it answers", function () {
+		expect(startsWithNick("chris: hi", "chris")).toBe(true);
+		expect(startsWithNick("Chris, hi", "chris")).toBe(true);
+		expect(startsWithNick("@chris hi", "chris")).toBe(true);
+		expect(startsWithNick("chris", "chris")).toBe(true);
+		expect(startsWithNick("chrissy: hi", "chris")).toBe(false);
+		expect(startsWithNick("hi chris", "chris")).toBe(false);
 	});
 });

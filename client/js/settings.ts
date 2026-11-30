@@ -232,6 +232,10 @@ const defaultConfig = {
 	enableReplyToMessage: {
 		default: true,
 	},
+	// "threaded": +reply tag where the server has it; "quote": always quote
+	replyStyle: {
+		default: "threaded",
+	},
 	replyToMessagePlainText: {
 		default: false,
 	},

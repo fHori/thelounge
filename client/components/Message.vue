@@ -341,7 +341,11 @@ export default defineComponent({
 		});
 
 		const canReply = computed(() => {
-			if (!props.network.serverOptions.supportsReply) {
+			// Quote replies are wanted everywhere, threaded ones aren't sent
+			if (
+				!props.network.serverOptions.supportsReply ||
+				store.state.settings.replyStyle === "quote"
+			) {
 				return false;
 			}
 

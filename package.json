@@ -119,7 +119,7 @@
     "jsdom": "31.0.1",
     "mousetrap": "1.6.5",
     "normalize.css": "8.0.1",
-    "npm-run-all2": "5.0.0",
+    "npm-run-all2": "9.1.0",
     "postcss": "8.5.33",
     "postcss-import": "17.0.1",
     "postcss-preset-env": "11.6.3",

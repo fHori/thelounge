@@ -1,5 +1,12 @@
 import {expect} from "vitest";
-import {findQuoted, parseQuoteReply, withoutQuote} from "../../../client/js/helpers/quoteReply";
+import {
+	buildQuote,
+	findQuoted,
+	parseQuoteReply,
+	QUOTE_MAX,
+	quoteSearchWords,
+	withoutQuote,
+} from "../../../client/js/helpers/quoteReply";
 
 describe("Quote replies", function () {
 	it("reads the formatted quote", function () {
@@ -71,5 +78,64 @@ describe("Quote replies", function () {
 		expect(
 			findQuoted(messages, {nick: "bob", quote: "follow-up", rest: ""}, 3000)?.id
 		).to.equal(2);
+	});
+
+	it("reads a plain quote whose text holds a closing quote and bracket", function () {
+		expect(parseQuoteReply('bob: (re: "call f("x") now") ok')).toEqual({
+			nick: "bob",
+			quote: 'call f("x") now',
+			rest: "ok",
+		});
+		// No ") leaves the quotes paired: the first one ends it
+		expect(parseQuoteReply('bob: (re: "it"s") ok')).toEqual({
+			nick: "bob",
+			quote: 'it"s',
+			rest: "ok",
+		});
+		expect(parseQuoteReply('bob: (re: "") nothing')).toBe(null);
+	});
+
+	it("quotes a long message shortened, so it fits on one line", function () {
+		const long = "\x02word\x02 ".repeat(60).trim();
+		const quote = buildQuote("carol", long);
+		const parsed = parseQuoteReply(quote + "reply")!;
+
+		expect(parsed.rest).toBe("reply");
+		expect(parsed.quote.endsWith("\u2026")).toBe(true);
+		expect(Array.from(parsed.quote).length).toBeLessThanOrEqual(QUOTE_MAX + 1);
+		expect(parsed.quote).not.toContain("\x02");
+		expect(new TextEncoder().encode(quote + "a short reply").length).toBeLessThan(350);
+
+		// A short one keeps its formatting
+		expect(buildQuote("carol", "\x02hi\x02")).toBe(
+			'\x02carol\x02: \x0314,99"\x1D\x02hi\x02\x1D"\x03\x0f '
+		);
+		expect(buildQuote("carol", "hi", true)).toBe('carol: (re: "hi") ');
+	});
+
+	it("finds the message a shortened quote was taken from", function () {
+		const long = "lorem ipsum ".repeat(30).trim();
+		const messages = [{id: 7, time: 1000, from: {nick: "carol"}, text: long}];
+		const parsed = parseQuoteReply(buildQuote("carol", long) + "reply")!;
+
+		expect(findQuoted(messages, parsed, 2000)?.id).to.equal(7);
+		expect(quoteSearchWords(parsed.quote)).toBe(
+			"lorem ipsum lorem ipsum lorem ipsum lorem ipsum"
+		);
+	});
+
+	it("finds a quoted message as it's shown, such as a shoutbox user's", function () {
+		const messages = [
+			{id: 1, time: 1000, from: {nick: "bridgebot"}, text: "[dave] the build is green"},
+		];
+		const view = (m: (typeof messages)[number]) => ({
+			...m,
+			from: {nick: "dave"},
+			text: m.text.replace(/^\[dave\] /, ""),
+		});
+		const quote = {nick: "dave", quote: "the build is green", rest: ""};
+
+		expect(findQuoted(messages, quote, 2000)).toBe(undefined);
+		expect(findQuoted(messages, quote, 2000, view)?.id).to.equal(1);
 	});
 });

@@ -285,6 +285,13 @@ export default defineComponent({
 			// A reply on a server without +reply quotes the message it answers
 			if (quote && isMessage) {
 				sent = quote + (sent.startsWith("//") ? sent.slice(1) : sent);
+			} else if (quote && /^\/me /i.test(text)) {
+				// An action is a message too: the quote goes in front of its text
+				const action = text.slice(4);
+				sent =
+					"/me " +
+					quote +
+					(store.state.settings.codeAsMonospace ? codeAsMonospace(action) : action);
 			}
 
 			socket.emit("input", {target, text: sent, ...(replyTo && {replyTo})});

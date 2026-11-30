@@ -23,7 +23,9 @@ export const dateKeys: SearchFilterKey[] = ["before", "after", "on"];
 // What has: can look for
 export const hasValues = ["link"];
 
-const datePattern = /^(\d{4}-\d{2}-\d{2})(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
+// A day, as typed or as sent ("2026-11-01T00:00:00+01:00", and for on: the
+// next day's start after a slash)
+const datePattern = /^(\d{4}-\d{2}-\d{2})(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?(\/[\dT:.Z+-]+)?$/;
 
 /** The filter a word sets, if it's one; "before:" and "datebefore:" both work */
 export function filterFromWord(word: string): SearchFilter | null {
@@ -88,10 +90,22 @@ export function utcOffset(day: string): string {
 }
 
 // Dates go out as local midnight, so a day means the searcher's day
-const queryValue = (filter: SearchFilter) =>
-	dateKeys.includes(filter.key)
-		? `${filter.value}T00:00:00${utcOffset(filter.value)}`
-		: filter.value;
+const startOf = (day: string) => `${day}T00:00:00${utcOffset(day)}`;
+
+// The day after `day`, YYYY-MM-DD
+const nextDay = (day: string) => {
+	const [y, m, d] = day.split("-").map(Number);
+	return formatDay(new Date(y, m - 1, d + 1));
+};
+
+const queryValue = (filter: SearchFilter) => {
+	if (filter.key === "on") {
+		// Up to the next day's start: a day the clocks change isn't 24 hours
+		return `${startOf(filter.value)}/${startOf(nextDay(filter.value))}`;
+	}
+
+	return dateKeys.includes(filter.key) ? startOf(filter.value) : filter.value;
+};
 
 export function serializeSearch(filters: SearchFilter[], text: string): string {
 	return [...filters.map((f) => `${queryKeys[f.key]}:${queryValue(f)}`), text.trim()]

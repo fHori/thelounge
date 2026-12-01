@@ -46,6 +46,19 @@ export type SettingsEntry = {
 // link previews) is left in: its page shows why it's not there.
 export const settingsIndex: SettingsEntry[] = [
 	{label: "Theme", page: "", setting: "theme", words: "dark light colours"},
+	{label: "Accent", page: "", setting: "themeAccent", words: "colour color theme"},
+	{
+		label: "Theme style",
+		page: "",
+		setting: "themeStyle",
+		words: "font rounded corners glows shadows layout plain theme",
+	},
+	{
+		label: "Custom colours",
+		page: "",
+		setting: "themeCustomColors",
+		words: "colors background sidebar text theme",
+	},
 	{label: "Compact sidebar", page: "", setting: "compactSidebar"},
 	{label: "Show your nick in the input box", page: "", setting: "showInputNick"},
 	{label: "Jump to box in the sidebar", page: "", setting: "jumpToEnabled", words: "search"},

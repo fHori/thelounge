@@ -18,7 +18,8 @@
 	background: var(--body-bg-color);
 	color: #fff;
 	margin: 10px;
-	border-radius: 5px;
+	border-radius: calc(var(--border-radius) + 2px);
+
 	max-width: 500px;
 }
 

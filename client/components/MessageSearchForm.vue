@@ -128,7 +128,7 @@ form.message-search .search-chip {
 	gap: 3px;
 	max-width: 60%;
 	padding: 0 2px 0 7px;
-	border-radius: 4px;
+	border-radius: calc(var(--border-radius) + 1px);
 	background: color-mix(in srgb, var(--link-color) 20%, transparent);
 	color: var(--body-color);
 	font-size: 13px;
@@ -166,7 +166,7 @@ form.message-search .search-suggestions {
 	background: var(--window-bg-color);
 	border: 1px solid color-mix(in srgb, var(--body-color) 15%, var(--window-bg-color));
 	border-radius: 6px;
-	box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+	box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow-color) 15%, transparent);
 	z-index: 2;
 }
 
@@ -175,7 +175,7 @@ form.message-search .search-suggestions li {
 	align-items: baseline;
 	gap: 8px;
 	padding: 5px 8px;
-	border-radius: 4px;
+	border-radius: calc(var(--border-radius) + 1px);
 	font-size: 13px;
 	line-height: 1.4;
 	cursor: pointer;
@@ -225,7 +225,7 @@ form.message-search.opened .input-wrapper {
 
 #chat form.message-search button {
 	display: flex;
-	color: #607992;
+	color: var(--icon-color);
 }
 </style>
 

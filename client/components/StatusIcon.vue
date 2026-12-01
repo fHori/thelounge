@@ -39,7 +39,7 @@
 }
 
 .status-icon > .status-online::after {
-	background-color: #2ecc40;
+	background-color: var(--success-color);
 }
 
 .status-icon > .status-offline::after {

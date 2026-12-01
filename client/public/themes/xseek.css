@@ -1,0 +1,735 @@
+@import url("default.css");
+
+/*
+ * xseek: OLED black, hairline borders, red used sparingly.
+ *
+ * Colours and readability fixes are unconditional. Everything else sits in one
+ * of the style groups the user can switch off in Settings → Appearance:
+ *   font     Geist / Geist Mono, mono timestamps and badges, tracking tweaks
+ *   rounded  10–14px radii, pill badges and chips
+ *   effects  focus glow on the input bar, deep popup shadows
+ *   layout   flush panes, inset sidebar rows, small-caps section labels,
+ *            the rounded input bar with its accent send key, flat buttons
+ */
+
+@font-face {
+	font-family: Geist;
+	src: url("../fonts/geist/Geist-Variable.woff2") format("woff2");
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "Geist Mono";
+	src: url("../fonts/geist/GeistMono-Variable.woff2") format("woff2");
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+/* ================= Colours (always on) ================= */
+
+:root {
+	/* The logo's orange half takes the accent */
+	--logo-accent-color: var(--button-color);
+
+	color-scheme: dark;
+
+	/* Base */
+	--body-bg-color: #020202;
+	--window-bg-color: #020202;
+	--form-bg-color: transparent;
+	--body-color: #fffbfa;
+	--body-color-muted: #a3a3a3;
+	--window-heading-color: var(--body-color-muted);
+	--overlay-bg-color: rgb(0 0 0 / 70%);
+	--placeholder-color: color-mix(in srgb, var(--body-color-muted) 75%, transparent);
+
+	/* Accent (the Accent setting rewrites these four) */
+	--button-color: #d93b40;
+	--button-text-color-hover: #fffbfa;
+	--link-color: #ff9b9f;
+	--focus-ring-color: color-mix(in srgb, var(--button-color) 35%, transparent);
+
+	/* Markers and mentions: mentions are a quiet accent tint */
+	--date-marker-color: #7d7d7d;
+	--unread-marker-color: var(--button-color);
+	--highlight-bg-color: color-mix(in srgb, var(--button-color) 10%, var(--window-bg-color));
+	--highlight-border-color: var(--button-color);
+	--highlight-time-color: color-mix(in srgb, var(--body-color) 70%, var(--highlight-bg-color));
+
+	/* Sidebar: a step off black */
+	--sidebar-bg-color: #080808;
+	--sidebar-text-color: #a3a3a3;
+	--sidebar-text-strong-color: var(--body-color);
+	--sidebar-heading-color: color-mix(in srgb, var(--sidebar-text-color) 78%, var(--sidebar-bg-color));
+	--sidebar-heading-strong-color: var(--sidebar-text-strong-color);
+	--sidebar-hover-bg-color: color-mix(in srgb, var(--sidebar-text-strong-color) 5%, var(--sidebar-bg-color));
+	--sidebar-active-bg-color: color-mix(in srgb, var(--button-color) 11%, var(--sidebar-bg-color));
+	--sidebar-input-bg-color: color-mix(in srgb, var(--sidebar-text-strong-color) 4%, var(--sidebar-bg-color));
+	--sidebar-warning-strong-color: color-mix(in srgb, var(--warning-color) 70%, #fff);
+	--sidebar-error-strong-color: color-mix(in srgb, var(--error-color) 65%, #fff);
+
+	/* Badges */
+	--badge-bg-color: color-mix(in srgb, var(--sidebar-text-color) 14%, var(--sidebar-bg-color));
+	--badge-text-color: var(--sidebar-text-color);
+	--badge-highlight-bg-color: var(--button-color);
+	--badge-highlight-text-color: var(--button-text-color-hover);
+
+	/* Lines */
+	--border-color: #262626;
+	--border-strong-color: color-mix(in srgb, var(--body-color) 9%, var(--border-color));
+	--border-subtle-color: color-mix(in srgb, var(--border-color) 55%, var(--window-bg-color));
+
+	/* Inputs */
+	--input-bg-color: color-mix(in srgb, var(--body-color) 4%, var(--window-bg-color));
+	--input-text-color: var(--body-color);
+	--input-border-color: var(--border-strong-color);
+	--input-disabled-bg-color: var(--subtle-bg-color);
+	--settings-input-bg-color: var(--input-bg-color);
+	--settings-input-text-color: var(--input-text-color);
+	--settings-input-border-color: var(--input-border-color);
+
+	/* Popups */
+	--surface-color: #111;
+	--surface-text-color: var(--body-color);
+	--surface-hover-color: color-mix(in srgb, var(--body-color) 7%, var(--surface-color));
+	--popup-border-color: var(--border-color);
+	--popup-divider-color: var(--border-color);
+
+	/* Main window */
+	--subtle-bg-color: color-mix(in srgb, var(--body-color) 3%, var(--window-bg-color));
+	--hover-bg-color: color-mix(in srgb, var(--body-color) 4%, transparent);
+	--icon-color: color-mix(in srgb, var(--body-color-muted) 85%, var(--window-bg-color));
+	--userlist-header-bg-color: transparent;
+
+	/* Code */
+	--code-color: var(--body-color);
+	--code-bg-color: color-mix(in srgb, var(--body-color) 8%, var(--window-bg-color));
+	--code-block-color: var(--body-color);
+	--code-block-bg-color: var(--subtle-bg-color);
+
+	/* Status and message types */
+	--success-color: #6bf178;
+	--error-color: #f0595e;
+	--warning-color: #e9b45a;
+	--action-color: #e9b45a;
+	--notice-color: #69b7d4;
+	--note-color: #69b7d4;
+	--toggle-thumb-color: var(--button-text-color-hover);
+	--shadow-color: #000;
+	--scrollbar-color: color-mix(in srgb, var(--body-color) 14%, transparent) transparent;
+
+	/* Radii used below; plain values here, xseek's when "rounded" is on */
+	--xs-radius-md: var(--border-radius);
+	--xs-radius-lg: calc(var(--border-radius) + 2px);
+	--xs-radius-pill: var(--border-radius);
+}
+
+::selection {
+	background: color-mix(in srgb, var(--button-color) 35%, transparent);
+}
+
+#loading .logo,
+.window .logo {
+	display: none;
+}
+
+#loading .logo-inverted,
+.window .logo-inverted {
+	display: inline-block;
+}
+
+/* Active channel: the icon picks up the accent */
+.channel-list-item.active:not([data-type="lobby"])::before {
+	color: var(--button-color);
+}
+
+#footer button.active {
+	color: var(--button-color);
+}
+
+#sidebar .dm-section-header {
+	color: var(--sidebar-heading-color);
+}
+
+#sidebar .dm-section-header:hover {
+	color: var(--sidebar-heading-strong-color);
+}
+
+#chat .msg:hover {
+	background-color: var(--hover-bg-color);
+}
+
+.window h2 {
+	border-bottom-color: var(--border-color);
+}
+
+#chat .date-marker::before {
+	border-top-color: var(--border-color);
+}
+
+#chat .unread-marker::before {
+	border-top-color: color-mix(in srgb, var(--unread-marker-color) 55%, transparent);
+}
+
+#chat .msg[data-type="error"],
+#chat .msg[data-type="error"] .from {
+	color: var(--error-color);
+}
+
+#chat .msg[data-type="warn"],
+#chat .msg[data-type="warn"] .from {
+	color: var(--warning-color);
+}
+
+#chat .msg .msg-actions {
+	background: var(--surface-color);
+	border-color: var(--border-color);
+}
+
+#chat .userlist .count {
+	border-bottom: 1px solid var(--border-color);
+}
+
+.mentions-popup {
+	background-color: var(--surface-color);
+}
+
+.mentions-popup > .mentions-popup-title {
+	color: var(--body-color-muted);
+}
+
+#viewport .lt::after {
+	background-color: var(--button-color);
+}
+
+/* Inputs: hairline that brightens on hover, accent on focus */
+.input:not(:disabled):hover {
+	border-color: color-mix(in srgb, var(--body-color) 22%, var(--input-border-color));
+}
+
+.input:not(:disabled):focus {
+	border-color: color-mix(in srgb, var(--button-color) 60%, var(--input-border-color));
+}
+
+.input:disabled {
+	color: var(--body-color-muted);
+}
+
+/* Keycaps: dark instead of white */
+kbd {
+	color: var(--body-color);
+	text-shadow: none;
+	background: var(--subtle-bg-color);
+	border-color: var(--border-strong-color);
+	box-shadow: 0 1px 0 var(--border-color);
+}
+
+/* Version notice: dark tinted cards instead of light Bootstrap boxes */
+#version-checker.up-to-date {
+	color: var(--success-color);
+	background-color: color-mix(in srgb, var(--success-color) 8%, var(--window-bg-color));
+	border-color: color-mix(in srgb, var(--success-color) 25%, transparent);
+}
+
+#version-checker.loading {
+	color: var(--note-color);
+	background-color: color-mix(in srgb, var(--note-color) 8%, var(--window-bg-color));
+	border-color: color-mix(in srgb, var(--note-color) 25%, transparent);
+}
+
+#version-checker.new-version,
+#version-checker.new-packages {
+	color: var(--warning-color);
+	background-color: color-mix(in srgb, var(--warning-color) 8%, var(--window-bg-color));
+	border-color: color-mix(in srgb, var(--warning-color) 25%, transparent);
+}
+
+#version-checker.error {
+	color: var(--error-color);
+	background-color: color-mix(in srgb, var(--error-color) 8%, var(--window-bg-color));
+	border-color: color-mix(in srgb, var(--error-color) 25%, transparent);
+}
+
+/* Settings toggles: hairline track, grey thumb when off */
+.setting-toggle .toggle-track {
+	background-color: color-mix(in srgb, var(--body-color) 14%, var(--window-bg-color));
+	box-shadow: inset 0 0 0 1px var(--border-strong-color);
+}
+
+.setting-toggle input:not(:checked) + .toggle-track .toggle-thumb {
+	background-color: var(--body-color-muted);
+}
+
+.setting-toggle input:checked + .toggle-track {
+	box-shadow: none;
+}
+
+/* Nick colours, tuned for black */
+.user {
+	color: #c9c4c3;
+}
+
+.user.color-1 { color: #e2a383; }
+.user.color-2 { color: #a8e6cf; }
+.user.color-3 { color: #d963e3; }
+.user.color-4 { color: #a5dd9d; }
+.user.color-5 { color: #9d8ff0; }
+.user.color-6 { color: #dee6a8; }
+.user.color-7 { color: #63aee3; }
+.user.color-8 { color: #ddb59d; }
+.user.color-9 { color: #83e2c2; }
+.user.color-10 { color: #e3a8e6; }
+.user.color-11 { color: #6ee363; }
+.user.color-12 { color: #aa9ddd; }
+.user.color-13 { color: #d2e283; }
+.user.color-14 { color: #a8c9e6; }
+.user.color-15 { color: #e39863; }
+.user.color-16 { color: #9dddca; }
+.user.color-17 { color: #e283e2; }
+.user.color-18 { color: #abe6a8; }
+.user.color-19 { color: #9a80ee; }
+.user.color-20 { color: #cfdd9d; }
+.user.color-21 { color: #83b3e2; }
+.user.color-22 { color: #e6c4a8; }
+.user.color-23 { color: #63e3c3; }
+.user.color-24 { color: #dd9dda; }
+.user.color-25 { color: #83e283; }
+.user.color-26 { color: #baa8e6; }
+.user.color-27 { color: #c3e363; }
+.user.color-28 { color: #9dbadd; }
+.user.color-29 { color: #e2b383; }
+.user.color-30 { color: #a8e6d9; }
+.user.color-31 { color: #e363d9; }
+.user.color-32 { color: #9ddda0; }
+
+/* IRC colours that vanish on black */
+.irc-fg1:not([class*="irc-bg"]) { color: #8a8a8a; }
+.irc-fg2 { color: #5b9bf0; }
+.irc-fg5 { color: #e0709f; }
+.irc-fg6 { color: #cf6ee6; }
+.irc-fg12 { color: #4ea3ff; }
+
+/* ================= Font: Geist, mono details ================= */
+
+:root:not(.theme-no-font) {
+	/* stylelint-disable value-keyword-case -- font names, not keywords */
+	--font-family: Geist, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-family-mono: "Geist Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+	/* stylelint-enable value-keyword-case */
+}
+
+:root:not(.theme-no-font) body {
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+:root:not(.theme-no-font) #chat .time {
+	font-family: var(--font-family-mono);
+	font-size: 12px;
+}
+
+:root:not(.theme-no-font) .channel-list-item .badge,
+:root:not(.theme-no-font) kbd {
+	font-family: var(--font-family-mono);
+}
+
+:root:not(.theme-no-font) kbd {
+	font-size: 12px;
+}
+
+:root:not(.theme-no-font) .window h1 {
+	font-weight: 500;
+	letter-spacing: -0.04em;
+}
+
+:root:not(.theme-no-font) .window h3 {
+	font-weight: 500;
+	letter-spacing: -0.01em;
+}
+
+:root:not(.theme-no-font) .header .title {
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+:root:not(.theme-no-font) #chat .from {
+	font-weight: 500;
+}
+
+:root:not(.theme-no-font) code,
+:root:not(.theme-no-font) pre {
+	font-size: 0.9em;
+}
+
+/* ================= Rounded: radii, pills ================= */
+
+:root:not(.theme-no-rounded) {
+	--border-radius: 8px;
+	--xs-radius-md: 10px;
+	--xs-radius-lg: 14px;
+	--xs-radius-pill: 999px;
+}
+
+:root:not(.theme-no-rounded) .channel-list-item .badge {
+	border-radius: var(--xs-radius-pill);
+}
+
+:root:not(.theme-no-rounded) .jump-to-input .input,
+:root:not(.theme-no-rounded) .input,
+:root:not(.theme-no-rounded) textarea.input,
+:root:not(.theme-no-rounded) #footer button,
+:root:not(.theme-no-rounded) #chat button.mentions,
+:root:not(.theme-no-rounded) #chat button.search,
+:root:not(.theme-no-rounded) #chat button.menu,
+:root:not(.theme-no-rounded) #chat button.close,
+:root:not(.theme-no-rounded) #viewport .lt,
+:root:not(.theme-no-rounded) #viewport .rt,
+:root:not(.theme-no-rounded) #chat .toggle-content,
+:root:not(.theme-no-rounded) #chat .msg .msg-actions,
+:root:not(.theme-no-rounded) #version-checker {
+	border-radius: var(--xs-radius-md);
+}
+
+:root:not(.theme-no-rounded) .mentions-popup,
+:root:not(.theme-no-rounded) #context-menu,
+:root:not(.theme-no-rounded) .textcomplete-menu {
+	border-radius: var(--xs-radius-lg);
+}
+
+:root:not(.theme-no-rounded) kbd {
+	border-radius: 6px;
+}
+
+/* ================= Effects: glow and deep shadows ================= */
+
+:root:not(.theme-no-effects) .mentions-popup,
+:root:not(.theme-no-effects) #context-menu,
+:root:not(.theme-no-effects) .textcomplete-menu {
+	box-shadow: 0 16px 48px color-mix(in srgb, var(--shadow-color) 70%, transparent);
+}
+
+:root:not(.theme-no-effects) #chat .msg .msg-actions {
+	box-shadow: 0 6px 20px color-mix(in srgb, var(--shadow-color) 60%, transparent);
+}
+
+:root:not(.theme-no-layout, .theme-no-effects) #form:focus-within {
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--button-color) 8%, transparent);
+}
+
+/* ================= Layout ================= */
+
+/* Flush panes with a hairline edge instead of a floating window */
+:root:not(.theme-no-layout) #viewport,
+:root:not(.theme-no-layout) #viewport.menu-open {
+	padding: 0;
+}
+
+:root:not(.theme-no-layout) .window {
+	border-radius: 0;
+	box-shadow: none;
+}
+
+:root:not(.theme-no-layout) #sidebar {
+	border-right: 1px solid var(--border-color);
+}
+
+/* Small uppercase letter-spaced section labels */
+:root:not(.theme-no-layout) .window h2,
+:root:not(.theme-no-layout) #settings .setting-section-title,
+:root:not(.theme-no-layout) #connect .setting-section-title,
+:root:not(.theme-no-layout) .mentions-popup > .mentions-popup-title {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+}
+
+:root:not(.theme-no-layout) .window h2 {
+	padding-bottom: 10px;
+}
+
+:root:not(.theme-no-layout) .window h2 small,
+:root:not(.theme-no-layout) .window h2 small a {
+	font-size: 11px;
+	text-transform: none;
+	letter-spacing: 0.02em;
+}
+
+:root:not(.theme-no-layout) #settings .setting-section-title,
+:root:not(.theme-no-layout) #connect .setting-section-title {
+	color: var(--body-color-muted);
+	margin-bottom: 12px;
+}
+
+:root:not(.theme-no-layout) .settings-nav .settings-nav-group {
+	font-size: 10px;
+	letter-spacing: 0.16em;
+}
+
+:root:not(.theme-no-layout) .mentions-popup > .mentions-popup-title {
+	align-items: center;
+}
+
+:root:not(.theme-no-layout) .mentions-popup {
+	padding: 14px 16px;
+}
+
+:root:not(.theme-no-layout) #chat .date-marker,
+:root:not(.theme-no-layout) #chat .unread-marker {
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+}
+
+:root:not(.theme-no-layout) #chat .user-mode::before {
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	padding-top: 12px;
+}
+
+/* Sidebar: inset rows, network names as labels */
+:root:not(.theme-no-layout) .channel-list-item {
+	margin: 1px 8px;
+	padding-left: 6px;
+	padding-right: 6px;
+	border-radius: var(--xs-radius-md);
+	transition: background-color 0.15s, color 0.15s;
+}
+
+:root:not(.theme-no-layout) .channel-list-item.active {
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--button-color) 18%, transparent);
+}
+
+:root:not(.theme-no-layout) .channel-list-item[data-type="query"] > .status-icon {
+	left: 15px;
+}
+
+:root:not(.theme-no-layout) .channel-list-item[data-type="query"] > .status-icon.status-style-away {
+	left: 11px;
+}
+
+:root:not(.theme-no-layout) #sidebar .network {
+	margin-bottom: 18px;
+}
+
+:root:not(.theme-no-layout) .channel-list-item[data-type="lobby"] {
+	margin-top: 4px;
+	padding-left: 0;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	align-items: center;
+}
+
+:root:not(.theme-no-layout) #sidebar .network .collapse-network {
+	width: 30px;
+	padding-left: 6px;
+}
+
+:root:not(.theme-no-layout) #sidebar .dm-section-header {
+	align-items: center;
+}
+
+:root:not(.theme-no-layout) #sidebar .dm-section-title {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+}
+
+:root:not(.theme-no-layout) .channel-list-item .badge {
+	font-weight: 600;
+	min-width: 20px;
+	text-align: center;
+	padding: 3px 7px;
+}
+
+:root:not(.theme-no-layout) .jump-to-input .input {
+	border: 1px solid var(--border-color);
+}
+
+:root:not(.theme-no-layout) #footer {
+	gap: 6px;
+	padding: 4px 0 8px;
+	height: 53px;
+}
+
+:root:not(.theme-no-layout) #footer button.active {
+	background-color: var(--sidebar-active-bg-color);
+}
+
+/* Header icon buttons: hover square instead of fading */
+:root:not(.theme-no-layout) .header button:hover,
+:root:not(.theme-no-layout) #form button:hover {
+	opacity: 1;
+}
+
+:root:not(.theme-no-layout) .header button:hover,
+:root:not(.theme-no-layout) #viewport .lt:hover,
+:root:not(.theme-no-layout) #viewport .rt:hover {
+	background-color: var(--hover-bg-color);
+	color: var(--body-color);
+}
+
+/* Mentions: a thin accent rule */
+:root:not(.theme-no-layout) #chat .chat-view[data-type="channel"] .msg.highlight,
+:root:not(.theme-no-layout) #chat .chat-view[data-type="channel"] .msg.is-focused {
+	border-left-width: 2px;
+}
+
+@media (width >= 480px) {
+	:root:not(.theme-no-layout) #chat .chat-view[data-type="channel"] .msg.highlight .time {
+		padding-left: 22px;
+	}
+}
+
+/* Link previews and code blocks: hairline cards instead of shadows */
+:root:not(.theme-no-layout) #chat .toggle-content {
+	border: 1px solid var(--border-color);
+	box-shadow: none;
+}
+
+:root:not(.theme-no-layout) pre {
+	border: 1px solid var(--border-color);
+}
+
+/* Message input: a rounded search-bar box with an accent send key */
+:root:not(.theme-no-layout) #form {
+	margin: 0 16px 14px;
+	padding: 6px;
+	border: 1px solid var(--input-border-color);
+	border-radius: calc(var(--xs-radius-lg) + 2px);
+	background: var(--input-bg-color);
+	align-items: center;
+	transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+:root:not(.theme-no-layout) #form:focus-within {
+	border-color: color-mix(in srgb, var(--button-color) 55%, var(--input-border-color));
+}
+
+:root:not(.theme-no-layout) #form #input {
+	margin: 5px 6px 5px 8px;
+	color: var(--input-text-color);
+}
+
+:root:not(.theme-no-layout) #form #nick {
+	background: color-mix(in srgb, var(--body-color) 7%, var(--input-bg-color));
+	border: 1px solid var(--border-color);
+	border-radius: var(--xs-radius-pill);
+	color: var(--body-color-muted);
+	font-size: 12px;
+	padding: 0 10px;
+	margin: 0 2px 0 0;
+	align-self: center;
+}
+
+:root:not(.theme-no-layout) #form #upload {
+	border-radius: var(--xs-radius-md);
+}
+
+:root:not(.theme-no-layout) #form #upload:hover {
+	background-color: var(--hover-bg-color);
+	color: var(--body-color);
+}
+
+:root:not(.theme-no-layout) #form #submit {
+	width: 34px;
+	height: 34px;
+	margin-left: 4px;
+	border-radius: var(--xs-radius-md);
+	background: var(--button-color);
+	color: var(--button-text-color-hover);
+	transition: background-color 0.15s;
+}
+
+:root:not(.theme-no-layout) #form #submit:hover {
+	background: color-mix(in srgb, var(--button-color) 85%, #fff);
+}
+
+:root:not(.theme-no-layout) #form #submit[disabled] {
+	opacity: 0.4;
+}
+
+:root:not(.theme-no-layout) #form .reply-bar {
+	border-bottom: 0;
+	border-radius: var(--xs-radius-md);
+	margin-bottom: 4px;
+	padding: 3px 6px 3px 10px;
+}
+
+:root:not(.theme-no-layout) #upload-progressbar {
+	left: 14px;
+	border-radius: 2px;
+}
+
+/* Popups */
+:root:not(.theme-no-layout) .mentions-popup,
+:root:not(.theme-no-layout) #context-menu,
+:root:not(.theme-no-layout) .textcomplete-menu {
+	padding-left: 5px;
+	padding-right: 5px;
+}
+
+/* Buttons: hairline outlines in sentence case; submit is the filled accent key */
+:root:not(.theme-no-layout) .btn {
+	border-width: 1px;
+	border-color: var(--border-strong-color);
+	border-radius: var(--xs-radius-md);
+	color: var(--body-color);
+	font-size: 13px;
+	font-weight: 500;
+	letter-spacing: 0;
+	text-transform: none;
+	word-spacing: normal;
+}
+
+:root:not(.theme-no-layout) .btn:hover,
+:root:not(.theme-no-layout) .btn:focus {
+	background: var(--surface-hover-color);
+	border-color: var(--border-strong-color);
+	color: var(--body-color);
+}
+
+:root:not(.theme-no-layout) .btn[type="submit"],
+:root:not(.theme-no-layout) #sign-in .btn {
+	background: var(--button-color);
+	border-color: var(--button-color);
+	color: var(--button-text-color-hover);
+}
+
+:root:not(.theme-no-layout) .btn[type="submit"]:hover,
+:root:not(.theme-no-layout) .btn[type="submit"]:focus,
+:root:not(.theme-no-layout) #sign-in .btn:hover,
+:root:not(.theme-no-layout) #sign-in .btn:focus {
+	background: color-mix(in srgb, var(--button-color) 85%, #fff);
+	border-color: color-mix(in srgb, var(--button-color) 85%, #fff);
+	color: var(--button-text-color-hover);
+}
+
+/* Help page */
+:root:not(.theme-no-layout) #version-checker {
+	border: 1px solid;
+	padding: 8px 10px;
+}
+
+@media (width <= 768px) {
+	:root:not(.theme-no-layout) #form {
+		margin: 0 8px 8px;
+	}
+
+	:root:not(.theme-no-layout) #sidebar {
+		border-right: 0;
+	}
+
+	:root:not(.theme-no-layout) #chat .userlist {
+		border-left: 1px solid var(--border-color);
+	}
+}

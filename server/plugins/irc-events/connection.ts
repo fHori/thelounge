@@ -154,6 +154,10 @@ export default <IrcEventHandler>function (irc, network) {
 
 		monitorSyncPending = true;
 		syncMonitorList();
+
+		// Fill the gap since the last message we have of each channel and query
+		const connectedAt = Date.now();
+		network.channels.forEach((chan) => void chan.requestPlayback(this, network, connectedAt));
 	});
 
 	irc.on("socket connected", () => {

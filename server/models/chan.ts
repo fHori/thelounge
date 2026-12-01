@@ -362,8 +362,8 @@ class Chan {
 	 * Pulls this channel's stored history into memory, once per session.
 	 *
 	 * `lazy` is the first-open path for a channel that existed at startup. It
-	 * never asks ZNC for playback: live messages have been flowing since
-	 * connect, so a replay would only produce duplicates.
+	 * never asks ZNC for playback: requestPlayback() already did when the
+	 * connection registered.
 	 */
 	loadMessages(client: Client, network: Network, lazy = false) {
 		if (this.historyLoaded) {
@@ -469,6 +469,46 @@ class Chan {
 				this.historyLoaded = false;
 				log.error(`Failed to load messages for ${client.name}: ${err.toString()}`);
 			});
+	}
+
+	/**
+	 * Asks ZNC for what it buffered since the newest message we hold, to fill
+	 * the gap while The Lounge was stopped or disconnected. Runs on every
+	 * registration for the channels already in the list; channels added after
+	 * that ask from loadMessages(). Replayed messages we already have are
+	 * dropped by msgid and messageKey.
+	 *
+	 * Only messages from before `connectedAt` count: ZNC's join burst for
+	 * this connection may be stored before storage is read, and would make
+	 * the gap look filled.
+	 */
+	async requestPlayback(client: Client, network: Network, connectedAt: number) {
+		if (!this.isLoggable() || !network.irc?.network.cap.isEnabled("znc.in/playback")) {
+			return;
+		}
+
+		let newest: Msg | undefined;
+
+		try {
+			if (client.messageProvider) {
+				[newest] = await client.messageProvider.getMessagesBefore(
+					network.uuid,
+					this.name,
+					connectedAt,
+					1
+				);
+			} else {
+				newest = _.findLast(this.messages, (m) => m.time.getTime() < connectedAt);
+			}
+		} catch (err) {
+			log.error(`Failed to read the newest message of ${this.name}: ${String(err)}`);
+		}
+
+		// The connection may have dropped while storage was read
+		if (network.irc?.connected) {
+			const from = newest ? Math.floor(newest.time.getTime() / 1000) : 0;
+			requestZncPlayback(this, network, from);
+		}
 	}
 
 	isLoggable() {

@@ -10,7 +10,10 @@ export type ConfigTheme = {
 	recommends?: {name: string; description?: string; install?: string; installed?: boolean}[];
 	author?: string;
 	repositoryUrl?: string;
+	// Style groups the theme changes beyond colour, each of which the user can turn off
+	styles?: ThemeStyleGroup[];
 };
+export type ThemeStyleGroup = "font" | "rounded" | "effects" | "layout";
 type SharedConfigurationBase = {
 	public: boolean;
 	useHexIp: boolean;

@@ -90,7 +90,7 @@
 	background: var(--window-bg-color);
 	border: 1px solid color-mix(in srgb, var(--body-color) 15%, var(--window-bg-color));
 	border-radius: 8px;
-	box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+	box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow-color) 15%, transparent);
 	z-index: 2;
 	color: var(--body-color);
 	user-select: none;
@@ -104,7 +104,8 @@
 	align-items: center;
 	justify-content: center;
 	padding: 0;
-	border-radius: 4px;
+	border-radius: calc(var(--border-radius) + 1px);
+
 	color: var(--body-color);
 	font-size: 13px;
 	line-height: 1;

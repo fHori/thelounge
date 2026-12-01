@@ -89,6 +89,19 @@
 			themeEl.setAttribute("href", `themes/${userSettings.theme}.css`);
 		}
 
+		// The user's accent for this theme on the loading screen logo; the app
+		// takes over (and removes this) once it starts
+		const theme =
+			typeof userSettings.theme === "string" ? userSettings.theme : themeEl.dataset.serverTheme;
+		const accent =
+			typeof userSettings.themeCustom === "string" && userSettings.themeCustom
+				? JSON.parse(userSettings.themeCustom)?.[theme || ""]?.accent
+				: null;
+
+		if (typeof accent === "string" && /^#[0-9a-f]{6}$/i.test(accent)) {
+			document.documentElement.style.setProperty("--logo-accent-color", accent);
+		}
+
 		if (
 			typeof userSettings.userStyles === "string" &&
 			!/[?&]nocss/.test(window.location.search)

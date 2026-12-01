@@ -1,0 +1,313 @@
+@import url("default.css");
+
+/*
+ * Graphite: dark but not OLED dark. Mid-dark neutral greys, separation by
+ * surface tone rather than lines (sidebar a step darker, popups a step
+ * lighter), soft low-glare text and a warm amber accent. Flat layout,
+ * rounded 6-8px controls. System UI font.
+ *
+ * Every accent use goes through --button-color / --link-color /
+ * --focus-ring-color, and every tint is a color-mix of the base tokens, so the
+ * Accent and Custom colours settings carry through.
+ *
+ * Style groups (Settings > Appearance can switch them off): rounded, layout.
+ */
+
+:root {
+	color-scheme: dark;
+
+	/* Base */
+	--window-bg-color: #2b2d31;
+	--sidebar-bg-color: #232428;
+	--body-bg-color: var(--sidebar-bg-color);
+	--form-bg-color: var(--window-bg-color);
+	--body-color: #dbdee1;
+	--body-color-muted: #949ba4;
+	--window-heading-color: var(--body-color);
+	--border-color: #3a3c42;
+	--border-subtle-color: color-mix(in srgb, var(--border-color) 60%, var(--window-bg-color));
+	--overlay-bg-color: rgb(0 0 0 / 55%);
+	/* stylelint-disable value-keyword-case -- font names, not keywords */
+	--font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+	--font-family-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+	/* stylelint-enable value-keyword-case */
+
+	/* Accent */
+	--button-color: #f0a64b;
+	--button-text-color-hover: #1e1f22;
+	--link-color: #f0a64b;
+	--focus-ring-color: rgb(240 166 75 / 35%);
+	--accent-color: var(--button-color);
+	--upload-progressbar-color: var(--button-color);
+	--logo-accent-color: var(--button-color);
+	--logo-color: var(--sidebar-text-strong-color);
+
+	/* Markers and mentions */
+	--date-marker-color: color-mix(in srgb, var(--body-color-muted) 75%, transparent);
+	--unread-marker-color: #f2777a;
+	--highlight-bg-color: #3b3428;
+	--highlight-border-color: #d9913a;
+
+	/* Sidebar */
+	--sidebar-text-color: #a3a9b2;
+	--sidebar-text-strong-color: #f2f3f5;
+	--sidebar-heading-color: var(--body-color);
+	--sidebar-heading-strong-color: var(--button-color);
+	--sidebar-hover-bg-color: color-mix(in srgb, var(--sidebar-text-color) 8%, var(--sidebar-bg-color));
+	--sidebar-active-bg-color: color-mix(in srgb, var(--sidebar-text-color) 15%, var(--sidebar-bg-color));
+	--sidebar-input-bg-color: color-mix(in srgb, #000 22%, var(--sidebar-bg-color));
+
+	/* Badges */
+	--badge-bg-color: color-mix(in srgb, var(--sidebar-text-color) 16%, var(--sidebar-bg-color));
+	--badge-text-color: var(--sidebar-text-color);
+	--badge-highlight-bg-color: var(--button-color);
+	--badge-highlight-text-color: var(--button-text-color-hover);
+
+	/* Inputs */
+	--input-bg-color: color-mix(in srgb, #000 18%, var(--window-bg-color));
+	--input-text-color: var(--body-color);
+	--input-border-color: var(--border-color);
+	--settings-input-bg-color: var(--input-bg-color);
+	--settings-input-text-color: var(--input-text-color);
+	--settings-input-border-color: var(--input-border-color);
+
+	/* Popups */
+	--surface-color: #313338;
+	--surface-text-color: var(--body-color);
+	--surface-hover-color: color-mix(in srgb, var(--body-color) 8%, var(--surface-color));
+
+	/* Main window */
+	--subtle-bg-color: color-mix(in srgb, #000 12%, var(--window-bg-color));
+	--hover-bg-color: color-mix(in srgb, #000 10%, transparent);
+	--icon-color: var(--body-color-muted);
+
+	/* Code */
+	--code-color: #f0b8a0;
+	--code-bg-color: color-mix(in srgb, #000 22%, var(--window-bg-color));
+	--code-block-color: var(--body-color);
+	--code-block-bg-color: color-mix(in srgb, #000 18%, var(--window-bg-color));
+
+	/* Status */
+	--success-color: #5bbf7a;
+	--error-color: #f2777a;
+	--warning-color: #e8b35c;
+	--shadow-color: #000;
+	--scrollbar-color: color-mix(in srgb, var(--body-color) 20%, transparent) transparent;
+
+	/* Message types, placeholders, mentions */
+	--action-color: #e8a95c;
+	--notice-color: #7ab4f0;
+	--note-color: #7ab4f0;
+	--placeholder-color: color-mix(in srgb, var(--body-color-muted) 85%, transparent);
+	--highlight-time-color: var(--body-color-muted);
+	--userlist-header-bg-color: var(--subtle-bg-color);
+	--sidebar-warning-strong-color: color-mix(in srgb, var(--warning-color) 80%, #fff);
+	--sidebar-error-strong-color: color-mix(in srgb, var(--error-color) 80%, #fff);
+	--popup-border-color: color-mix(in srgb, #fff 6%, var(--surface-color));
+}
+
+/* ==========================================================================
+ * Unconditional: colours and readability (stay when style switches are off)
+ * ======================================================================== */
+
+/* Dark surfaces want the inverted logo everywhere */
+#loading .logo,
+.window .logo {
+	display: none;
+}
+
+#loading .logo-inverted,
+.window .logo-inverted {
+	display: inline-block;
+}
+
+.jump-to-input .input::placeholder,
+.jump-to-input::before {
+	color: var(--body-color-muted);
+}
+
+/* Header line: a soft tone instead of a bright border */
+#chat .header {
+	border-bottom-color: color-mix(in srgb, #000 25%, var(--window-bg-color));
+}
+
+#form #nick {
+	color: var(--body-color-muted);
+}
+
+/* Keyboard keys (help page): core's are light; flat dark keys */
+kbd {
+	color: var(--body-color);
+	text-shadow: none;
+	border-color: var(--border-color);
+	background-color: var(--surface-color);
+	background-image: none;
+	box-shadow: none;
+}
+
+/* ==========================================================================
+ * Rounded corners (off with .theme-no-rounded)
+ * ======================================================================== */
+
+:root:not(.theme-no-rounded) {
+	--border-radius: 6px;
+}
+
+:root:not(.theme-no-rounded) .channel-list-item .badge {
+	border-radius: 999px;
+}
+
+/* ==========================================================================
+ * Layout details (off with .theme-no-layout)
+ * ======================================================================== */
+
+/* Flat: no floating window, surfaces separate by tone */
+:root:not(.theme-no-layout) #viewport,
+:root:not(.theme-no-layout) #viewport.menu-open {
+	padding: 0;
+}
+
+:root:not(.theme-no-layout) .window {
+	border-radius: 0;
+	box-shadow: none;
+}
+
+/* Sidebar rows inset from the edges, active row gets an accent bar */
+:root:not(.theme-no-layout) .channel-list-item {
+	margin: 1px 8px;
+	border-radius: var(--border-radius);
+	padding-left: 10px;
+	padding-right: 10px;
+}
+
+:root:not(.theme-no-layout) .channel-list-item[data-type="lobby"] {
+	padding-left: 0;
+}
+
+:root:not(.theme-no-layout) #sidebar .network .collapse-network {
+	padding-left: 7px;
+	width: 36px;
+}
+
+:root:not(.theme-no-layout) .channel-list-item.active:not([data-type="lobby"]) {
+	box-shadow: inset 3px 0 0 var(--button-color);
+}
+
+:root:not(.theme-no-layout) .channel-list-item .badge,
+:root:not(.theme-no-layout) .header .title {
+	font-weight: 600;
+}
+
+/* Message input: a recessed field, edge only on focus */
+:root:not(.theme-no-layout) #form {
+	margin: 0 12px 12px;
+	border: 1px solid transparent;
+	border-radius: calc(var(--border-radius) + 2px);
+	background: var(--input-bg-color);
+	transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+:root:not(.theme-no-layout) #form:focus-within {
+	border-color: color-mix(in srgb, var(--button-color) 60%, transparent);
+	box-shadow: 0 0 0 3px var(--focus-ring-color);
+}
+
+:root:not(.theme-no-layout) #form #submit {
+	color: var(--button-color);
+}
+
+/* Keycaps with a little depth */
+:root:not(.theme-no-layout) kbd {
+	box-shadow: 0 2px 0 color-mix(in srgb, #000 35%, var(--window-bg-color));
+}
+
+/* ---------- Version checker box (core hardcodes light alert colours) ---------- */
+
+#version-checker.up-to-date {
+	background-color: color-mix(in srgb, var(--success-color) 14%, var(--window-bg-color));
+	color: var(--success-color);
+}
+
+#version-checker.loading {
+	background-color: color-mix(in srgb, var(--link-color) 12%, var(--window-bg-color));
+	color: var(--body-color);
+}
+
+#version-checker.new-version,
+#version-checker.new-packages {
+	background-color: color-mix(in srgb, var(--warning-color) 16%, var(--window-bg-color));
+	color: var(--body-color);
+}
+
+#version-checker.error {
+	background-color: color-mix(in srgb, var(--error-color) 14%, var(--window-bg-color));
+	color: var(--error-color);
+}
+
+/* ---------- Nicknames: >= 4.6:1 on window, sidebar and the mention tint ---------- */
+
+.user { color: #a9b4c6; }
+.user.color-1 { color: #ec828c; }
+.user.color-2 { color: #dc8c84; }
+.user.color-3 { color: #e98668; }
+.user.color-4 { color: #d6906b; }
+.user.color-5 { color: #de8e46; }
+.user.color-6 { color: #c99758; }
+.user.color-7 { color: #c9992f; }
+.user.color-8 { color: #b59f52; }
+.user.color-9 { color: #aca434; }
+.user.color-10 { color: #9ba65b; }
+.user.color-11 { color: #86ac4d; }
+.user.color-12 { color: #7dac6f; }
+.user.color-13 { color: #59b26f; }
+.user.color-14 { color: #5fb089; }
+.user.color-15 { color: #15b593; }
+.user.color-16 { color: #46b1a3; }
+.user.color-17 { color: #00b2b3; }
+.user.color-18 { color: #41b0bd; }
+.user.color-19 { color: #00afd2; }
+.user.color-20 { color: #53aad0; }
+.user.color-21 { color: #44a8e7; }
+.user.color-22 { color: #70a4dc; }
+.user.color-23 { color: #75a0f2; }
+.user.color-24 { color: #8d9de0; }
+.user.color-25 { color: #9b96f1; }
+.user.color-26 { color: #a896db; }
+.user.color-27 { color: #bb8ee4; }
+.user.color-28 { color: #bf90cd; }
+.user.color-29 { color: #d487cd; }
+.user.color-30 { color: #d08cb7; }
+.user.color-31 { color: #e482ae; }
+.user.color-32 { color: #d98a9e; }
+
+/* ---------- IRC colours: lift the dark ones when there's no background ---------- */
+
+.irc-fg1:not([class*="irc-bg"]) { color: #8a8f98; }
+.irc-fg2:not([class*="irc-bg"]) { color: #6f9fe0; }
+.irc-fg5:not([class*="irc-bg"]) { color: #e0749f; }
+.irc-fg6:not([class*="irc-bg"]) { color: #d17be0; }
+.irc-fg12:not([class*="irc-bg"]) { color: #5aa9f0; }
+
+.irc-fg16:not([class*="irc-bg"]),
+.irc-fg28:not([class*="irc-bg"]) { color: #e87a7a; }
+
+.irc-fg17:not([class*="irc-bg"]),
+.irc-fg29:not([class*="irc-bg"]) { color: #e0a060; }
+
+.irc-fg18:not([class*="irc-bg"]),
+.irc-fg30:not([class*="irc-bg"]) { color: #cfc45a; }
+
+.irc-fg19:not([class*="irc-bg"]),
+.irc-fg31:not([class*="irc-bg"]) { color: #a6cc5c; }
+
+.irc-fg20:not([class*="irc-bg"]),
+.irc-fg32:not([class*="irc-bg"]) { color: #6cc46c; }
+
+.irc-fg21:not([class*="irc-bg"]),
+.irc-fg33:not([class*="irc-bg"]) { color: #5cc4a0; }
+.irc-fg22:not([class*="irc-bg"]) { color: #5cc0c0; }
+.irc-fg23:not([class*="irc-bg"]) { color: #6aaee0; }
+.irc-fg24:not([class*="irc-bg"]) { color: #8a94ec; }
+.irc-fg25:not([class*="irc-bg"]) { color: #b08ae8; }
+.irc-fg26:not([class*="irc-bg"]) { color: #d880d8; }
+.irc-fg27:not([class*="irc-bg"]) { color: #e080b0; }

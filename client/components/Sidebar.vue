@@ -2,18 +2,8 @@
 	<aside id="sidebar" ref="sidebar" :class="store.state.settings.compactSidebar ? 'compact' : ''">
 		<div class="scrollable-area">
 			<div class="logo-container">
-				<img
-					:src="`img/logo-${isPublic() ? 'horizontal-' : ''}transparent-bg.svg`"
-					class="logo"
-					alt="The Lounge"
-					role="presentation"
-				/>
-				<img
-					:src="`img/logo-${isPublic() ? 'horizontal-' : ''}transparent-bg-inverted.svg`"
-					class="logo-inverted"
-					alt="The Lounge"
-					role="presentation"
-				/>
+				<ThemedLogo :layout="isPublic() ? 'horizontal' : ''" />
+				<ThemedLogo :layout="isPublic() ? 'horizontal' : ''" inverted />
 				<span
 					v-if="isDevelopment"
 					title="The Lounge has been built in development mode"
@@ -94,10 +84,12 @@ import {defineComponent, nextTick, onMounted, onUnmounted, PropType, ref} from "
 import {useRoute} from "vue-router";
 import {useStore} from "../js/store";
 import NetworkList from "./NetworkList.vue";
+import ThemedLogo from "./ThemedLogo.vue";
 
 export default defineComponent({
 	name: "Sidebar",
 	components: {
+		ThemedLogo,
 		NetworkList,
 	},
 	props: {

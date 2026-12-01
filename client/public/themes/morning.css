@@ -11,10 +11,16 @@
 	--unread-marker-color: #f92772;
 	--highlight-bg-color: #4d4332;
 	--highlight-border-color: #b08c4f;
-}
-
-body {
-	scrollbar-color: rgb(0 0 0 / 30%) rgb(0 0 0 / 5%);
+	--border-color: #28333d;
+	--border-subtle-color: #28333d;
+	--subtle-bg-color: #28333d;
+	--hover-bg-color: rgb(255 255 255 / 8%);
+	--icon-color: #b7c5d1;
+	--code-color: #f3f3f3;
+	--code-bg-color: #28333d;
+	--code-block-color: #f3f3f3;
+	--code-block-bg-color: #28333d;
+	--scrollbar-color: rgb(0 0 0 / 30%) rgb(0 0 0 / 5%);
 }
 
 #chat .chat-view[data-type="channel"] .msg.highlight .time {
@@ -37,14 +43,6 @@ body {
 
 #chat .count::before {
 	color: #b7c5d1;
-}
-
-/* Borders */
-#chat .content,
-#chat .header,
-#chat .user-mode::before,
-#chat .userlist {
-	border-color: #28333d;
 }
 
 /* User list */
@@ -100,21 +98,6 @@ body {
 	color: #607080;
 }
 
-#chat .msg .msg-actions {
-	border-color: #28333d;
-	box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
-}
-
-#chat .msg .msg-actions button {
-	color: #b7c5d1;
-}
-
-#chat .msg .msg-actions button:hover,
-#chat .msg .msg-actions button:focus-visible {
-	background: rgb(255 255 255 / 8%);
-	color: #f3f3f3;
-}
-
 #form .reply-bar {
 	background: #28333d;
 	border-bottom-color: #1e2830;
@@ -122,7 +105,6 @@ body {
 
 /* Message form */
 #form {
-	border-color: #28333d;
 	color: var(--body-color);
 }
 
@@ -135,22 +117,14 @@ body {
 	box-shadow: 0 0 25px rgb(0 0 0 / 75%);
 }
 
-#viewport .lt,
-#viewport .rt,
-#chat button.mentions,
-#chat button.menu,
-#chat button.close,
-#form #submit {
-	color: #b7c5d1;
+/* The upload button keeps the default icon colour */
+#form #upload {
+	color: #607992;
 }
 
 /* Search Form */
 form.message-search .search-box {
 	background-color: #28333d;
-}
-
-#chat form.message-search button {
-	color: #b7c5d1;
 }
 
 /* Setup text colors */
@@ -169,15 +143,6 @@ form.message-search .search-box {
 	color: #4a90d9;
 }
 
-#chat .msg[data-type="monospace_block"] .text,
-code,
-.irc-monospace,
-pre.irc-code-block,
-.blend-code-line {
-	background: #28333d;
-	color: #f3f3f3;
-}
-
 kbd {
 	color: #eee;
 	text-shadow: 0 -1px 0 #000;
@@ -189,7 +154,6 @@ kbd {
 
 /* Embeds */
 #chat .toggle-content {
-	background: #28333d;
 	color: #f3f3f3;
 }
 

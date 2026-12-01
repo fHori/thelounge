@@ -184,11 +184,6 @@
 	color: var(--warning-color);
 }
 
-#chat .msg .msg-actions {
-	background: var(--surface-color);
-	border-color: var(--border-color);
-}
-
 #chat .userlist .count {
 	border-bottom: 1px solid var(--border-color);
 }
@@ -388,7 +383,6 @@ kbd {
 :root:not(.theme-no-rounded) #viewport .lt,
 :root:not(.theme-no-rounded) #viewport .rt,
 :root:not(.theme-no-rounded) #chat .toggle-content,
-:root:not(.theme-no-rounded) #chat .msg .msg-actions,
 :root:not(.theme-no-rounded) #version-checker {
 	border-radius: var(--xs-radius-md);
 }
@@ -409,10 +403,6 @@ kbd {
 :root:not(.theme-no-effects) #context-menu,
 :root:not(.theme-no-effects) .textcomplete-menu {
 	box-shadow: 0 16px 48px color-mix(in srgb, var(--shadow-color) 70%, transparent);
-}
-
-:root:not(.theme-no-effects) #chat .msg .msg-actions {
-	box-shadow: 0 6px 20px color-mix(in srgb, var(--shadow-color) 60%, transparent);
 }
 
 :root:not(.theme-no-layout, .theme-no-effects) #form:focus-within {

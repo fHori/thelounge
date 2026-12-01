@@ -2769,28 +2769,29 @@ textarea.input {
 	font-style: italic;
 }
 
-/* Message actions toolbar — floating overlay, top-right of message */
+/* Reply icon — top-right of the message, inside its first line and the
+   text's right padding, so it covers neither the row above nor the text.
+   A bare icon, shown without a fade: there the moment the pointer is. */
 #chat .msg .msg-actions {
 	display: flex;
-	gap: 1px;
 	position: absolute;
-	top: -8px;
-	right: 6px;
-	background: var(--window-bg-color);
-	border: 1px solid #d0d0d0;
-	border-radius: calc(var(--border-radius) + 1px);
-	padding: 1px;
+	top: 0;
+	right: 2px;
 	opacity: 0;
 	pointer-events: none;
 	z-index: 1;
-	box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 8%, transparent);
-	transition: opacity 0.1s;
 }
 
 #chat .msg:hover .msg-actions,
+#chat .msg.is-focused .msg-actions,
 #chat .msg .msg-actions:focus-within {
 	opacity: 1;
 	pointer-events: auto;
+}
+
+/* No inline line box around the button, or it grows taller than a row */
+#chat .msg .msg-actions .tooltipped {
+	display: flex;
 }
 
 #chat .msg .msg-actions button {
@@ -2799,22 +2800,21 @@ textarea.input {
 	border-radius: var(--border-radius);
 	color: var(--body-color-muted);
 	cursor: pointer;
-	font-size: 14px;
-	width: 26px;
-	height: 24px;
+	font-size: 13px;
+	width: 20px;
+	height: 20px;
 	padding: 0;
 	line-height: 1;
 }
 
 #chat .msg .msg-actions button:hover,
 #chat .msg .msg-actions button:focus-visible {
-	background: var(--hover-bg-color);
 	color: var(--body-color);
 }
 
 #chat .msg .msg-actions button:focus-visible {
 	outline: 2px solid var(--link-color);
-	outline-offset: -1px;
+	outline-offset: -2px;
 }
 
 #chat .msg .msg-action-reply::before {

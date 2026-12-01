@@ -1,5 +1,5 @@
 import {expect} from "vitest";
-import themes from "../../../server/plugins/packages/themes";
+import themes, {parseStyles} from "../../../server/plugins/packages/themes";
 
 describe("themes", function () {
 	it("lists the built-in themes first, in order, with their names, colours and styles", function () {
@@ -25,6 +25,25 @@ describe("themes", function () {
 			name: "xseek",
 			themeColor: "#020202",
 			styles: ["font", "rounded", "effects", "layout"],
+		});
+	});
+
+	it("passes a package theme's style groups through, in a fixed order and without unknowns", function () {
+		expect(parseStyles(["layout", "font", "glow", 3, "font"])).toEqual(["font", "layout"]);
+		expect(parseStyles("font")).toEqual([]);
+
+		themes.addTheme("thelounge-theme-styled", {
+			type: "theme",
+			name: "Styled",
+			themeColor: "#000000",
+			css: "theme.css",
+			styles: ["rounded", "effects"],
+		});
+		expect(themes.getAll().find((theme) => theme.name === "thelounge-theme-styled")).toEqual({
+			displayName: "Styled",
+			name: "thelounge-theme-styled",
+			themeColor: "#000000",
+			styles: ["rounded", "effects"],
 		});
 	});
 });

@@ -16,12 +16,13 @@ The Module API uses its own semver (`MODULE_API_VERSION`, starting at `1.0.0`), 
 
 ### What is covered
 
-| Covered by v1 stability                           | Not covered (best effort)               |
-| ------------------------------------------------- | --------------------------------------- |
-| Signatures & behavior in `thelounge-module-types` | Core DOM structure & element hierarchy  |
-| Manifest keys & capability names                  | Core CSS class names & variables        |
-| Slot names, hook names, and documented props      | Exact visual placement or render timing |
-| Minimum storage/asset quotas & RPC semantics      | Core internals imported outside the API |
+| Covered by v1 stability                                                                | Not covered (best effort)               |
+| -------------------------------------------------------------------------------------- | --------------------------------------- |
+| Signatures & behavior in `thelounge-module-types`                                      | Core DOM structure & element hierarchy  |
+| Manifest keys & capability names                                                       | Other core CSS class names & variables  |
+| [CSS contract](./css.md): colour variables, `theme-no-<group>` classes, logo variables |                                         |
+| Slot names, hook names, and documented props                                           | Exact visual placement or render timing |
+| Minimum storage/asset quotas & RPC semantics                                           | Core internals imported outside the API |
 
 ### Breaking vs. non-breaking changes
 

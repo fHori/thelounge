@@ -1,0 +1,400 @@
+@import url("default.css");
+
+/*
+ * Midnight: a moody purple night. Deep indigo/plum surfaces, an orchid
+ * accent with soft glows on active and focus, warm pink for mentions,
+ * system UI font, round shapes, and a floating window over a sidebar
+ * that fades gently toward the accent.
+ *
+ * Colours are unconditional. Each style group can be switched off in
+ * Settings → Appearance (core sets html.theme-no-<group>):
+ * rounded, effects, layout. The font is a system stack, so it has no switch.
+ */
+
+/* ================= Colours (always on) ================= */
+
+:root {
+	color-scheme: dark;
+
+	/* Base */
+	--sidebar-bg-color: #0e0a19;
+	--body-bg-color: var(--sidebar-bg-color);
+	--window-bg-color: #151024;
+	--form-bg-color: var(--window-bg-color);
+	--body-color: #e4dcf0;
+	--body-color-muted: #a197b8;
+	--window-heading-color: #c3b6dc;
+	--overlay-bg-color: rgb(6 3 14 / 70%);
+
+	/* Accent (Settings → Accent writes button, link, focus ring, hover text) */
+	--button-color: #cf9cf7;
+	--button-text-color-hover: #1a1028;
+	--link-color: #d6a8fa;
+	--focus-ring-color: color-mix(in srgb, var(--button-color) 45%, transparent);
+	--logo-accent-color: var(--button-color);
+	--logo-color: var(--sidebar-text-strong-color);
+
+	/* Markers and mentions: warm pink */
+	--date-marker-color: color-mix(in srgb, var(--body-color-muted) 70%, transparent);
+	--unread-marker-color: color-mix(in srgb, var(--highlight-border-color) 80%, transparent);
+	--highlight-border-color: #f472b6;
+	--highlight-bg-color: color-mix(in srgb, var(--highlight-border-color) 13%, var(--window-bg-color));
+	--highlight-time-color: var(--body-color);
+
+	/* Sidebar */
+	--sidebar-text-color: #b9aed0;
+	--sidebar-text-strong-color: #f6f0ff;
+	--sidebar-heading-color: color-mix(in srgb, var(--button-color) 70%, var(--sidebar-text-strong-color));
+	--sidebar-heading-strong-color: var(--sidebar-text-strong-color);
+	--sidebar-hover-bg-color: color-mix(in srgb, var(--button-color) 8%, transparent);
+	--sidebar-active-bg-color: color-mix(in srgb, var(--button-color) 20%, var(--sidebar-bg-color));
+	--sidebar-input-bg-color: color-mix(in srgb, var(--button-color) 7%, var(--sidebar-bg-color));
+	--sidebar-warning-strong-color: color-mix(in srgb, var(--warning-color) 70%, #fff);
+	--sidebar-error-strong-color: color-mix(in srgb, var(--error-color) 70%, #fff);
+
+	/* Badges */
+	--badge-bg-color: color-mix(in srgb, var(--button-color) 16%, transparent);
+	--badge-text-color: var(--sidebar-text-color);
+	--badge-highlight-bg-color: var(--highlight-border-color);
+	--badge-highlight-text-color: #1f0b18;
+
+	/* Lines, inputs, surfaces */
+	--border-color: #2a2040;
+	--input-bg-color: color-mix(in srgb, var(--window-bg-color), #000 30%);
+	--input-text-color: var(--body-color);
+	--input-border-color: color-mix(in srgb, var(--border-color), #fff 6%);
+	--input-disabled-bg-color: var(--subtle-bg-color);
+	--placeholder-color: color-mix(in srgb, var(--body-color-muted) 80%, transparent);
+	--surface-color: #1f1733;
+	--surface-text-color: var(--body-color);
+	--surface-hover-color: color-mix(in srgb, var(--button-color) 18%, transparent);
+	--popup-border-color: color-mix(in srgb, var(--button-color) 14%, var(--border-color));
+	--popup-divider-color: var(--border-color);
+	--subtle-bg-color: color-mix(in srgb, var(--window-bg-color) 60%, var(--border-color));
+	--userlist-header-bg-color: var(--subtle-bg-color);
+	--hover-bg-color: color-mix(in srgb, var(--button-color) 5%, transparent);
+	--icon-color: var(--body-color-muted);
+	--toggle-thumb-color: #f6f0ff;
+
+	/* Message types */
+	--action-color: color-mix(in srgb, var(--highlight-border-color) 45%, var(--body-color));
+	--notice-color: #a5b4fc;
+	--note-color: var(--link-color);
+
+	/* Code */
+	--code-color: #f0a6cf;
+	--code-bg-color: var(--subtle-bg-color);
+	--code-block-color: var(--body-color);
+	--code-block-bg-color: color-mix(in srgb, var(--window-bg-color), #000 30%);
+
+	/* Status */
+	--success-color: #6ee7b7;
+	--error-color: #fb7185;
+	--warning-color: #fbbf72;
+
+	/* Type: system UI, not a downloaded typeface */
+	/* stylelint-disable value-keyword-case */
+	--font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", sans-serif;
+	--font-family-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+	/* stylelint-enable value-keyword-case */
+
+	--shadow-color: #05020c;
+	--scrollbar-color: color-mix(in srgb, var(--border-color), #fff 12%) transparent;
+}
+
+/* Inverted logo on dark */
+#loading .logo,
+.window .logo {
+	display: none;
+}
+
+#loading .logo-inverted,
+.window .logo-inverted {
+	display: inline-block;
+}
+
+#chat .msg[data-type="message"]:hover,
+#chat .msg[data-type="action"]:hover,
+#chat .msg[data-type="notice"]:hover {
+	background-color: var(--hover-bg-color);
+}
+
+/* Link preview cards */
+#chat .toggle-content {
+	border: 1px solid var(--border-color);
+	color: var(--body-color);
+}
+
+#chat .toggle-content .body {
+	color: var(--body-color-muted);
+}
+
+#form #nick {
+	color: var(--body-color-muted);
+}
+
+#form #submit {
+	color: var(--button-color);
+}
+
+.header .title {
+	font-weight: 600;
+}
+
+/* Sidebar inputs sit on the sidebar, not the window */
+#sidebar ::placeholder {
+	color: var(--sidebar-text-color);
+	opacity: 0.6;
+}
+
+/* Keyboard keys: core's are light */
+kbd {
+	color: var(--body-color);
+	text-shadow: none;
+	border: 1px solid var(--input-border-color);
+	background: var(--subtle-bg-color);
+	box-shadow: inset 0 -2px 0 var(--input-border-color);
+}
+
+/* Version checker on the help page: tinted, not the light pastel boxes */
+#version-checker {
+	border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
+}
+
+#version-checker.loading {
+	color: var(--link-color);
+	background-color: color-mix(in srgb, var(--link-color) 10%, var(--window-bg-color));
+}
+
+#version-checker.up-to-date {
+	color: var(--success-color);
+	background-color: color-mix(in srgb, var(--success-color) 10%, var(--window-bg-color));
+}
+
+#version-checker.new-version,
+#version-checker.new-packages {
+	color: var(--warning-color);
+	background-color: color-mix(in srgb, var(--warning-color) 10%, var(--window-bg-color));
+}
+
+#version-checker.error {
+	color: var(--error-color);
+	background-color: color-mix(in srgb, var(--error-color) 10%, var(--window-bg-color));
+}
+
+/* ================= Rounded: round shapes and pills ================= */
+
+:root:not(.theme-no-rounded) {
+	--border-radius: 10px;
+}
+
+:root:not(.theme-no-rounded) .window {
+	border-radius: 16px;
+}
+
+:root:not(.theme-no-rounded) .channel-list-item .badge,
+:root:not(.theme-no-rounded) #form #nick,
+:root:not(.theme-no-rounded) #chat .unread-marker-text::before,
+:root:not(.theme-no-rounded) #chat .date-marker-text::before {
+	border-radius: 999px;
+}
+
+:root:not(.theme-no-rounded) #footer button {
+	border-radius: 12px;
+}
+
+:root:not(.theme-no-rounded) kbd {
+	border-radius: 6px;
+}
+
+/* ================= Effects: glows and gradients ================= */
+
+:root:not(.theme-no-effects) .window {
+	box-shadow:
+		0 18px 50px color-mix(in srgb, var(--shadow-color) 70%, transparent),
+		0 0 60px color-mix(in srgb, var(--button-color) 6%, transparent);
+}
+
+/* Sidebar fades toward the accent at the bottom */
+:root:not(.theme-no-effects) #sidebar {
+	background-image: linear-gradient(180deg, var(--sidebar-bg-color) 30%, color-mix(in srgb, var(--sidebar-bg-color), var(--button-color) 9%));
+}
+
+:root:not(.theme-no-effects) .channel-list-item.active:not([data-type="lobby"]) {
+	box-shadow: 0 4px 18px color-mix(in srgb, var(--button-color) 18%, transparent);
+}
+
+:root:not(.theme-no-layout, .theme-no-effects) .channel-list-item.active:not([data-type="lobby"]) {
+	box-shadow:
+		inset 0 0 0 1px color-mix(in srgb, var(--button-color) 30%, transparent),
+		0 4px 18px color-mix(in srgb, var(--button-color) 18%, transparent);
+}
+
+:root:not(.theme-no-effects) .channel-list-item .badge.highlight {
+	box-shadow: 0 0 10px color-mix(in srgb, var(--highlight-border-color) 45%, transparent);
+}
+
+:root:not(.theme-no-effects) .input:not(:disabled):focus {
+	box-shadow:
+		0 0 0 3px var(--focus-ring-color),
+		0 0 18px color-mix(in srgb, var(--button-color) 22%, transparent);
+}
+
+:root:not(.theme-no-effects) .btn:hover,
+:root:not(.theme-no-effects) .btn:focus {
+	box-shadow: 0 0 20px color-mix(in srgb, var(--button-color) 35%, transparent);
+}
+
+:root:not(.theme-no-effects) .mentions-popup,
+:root:not(.theme-no-effects) #context-menu,
+:root:not(.theme-no-effects) .textcomplete-menu {
+	box-shadow:
+		0 16px 40px color-mix(in srgb, var(--shadow-color) 65%, transparent),
+		0 0 30px color-mix(in srgb, var(--button-color) 8%, transparent);
+}
+
+/* Sign-in: moonrise */
+:root:not(.theme-no-effects) #sign-in {
+	background:
+		radial-gradient(ellipse 60% 45% at 50% 0%, color-mix(in srgb, var(--button-color) 16%, transparent), transparent 70%),
+		radial-gradient(ellipse 50% 40% at 50% 100%, color-mix(in srgb, var(--highlight-border-color) 8%, transparent), transparent 70%),
+		var(--window-bg-color);
+}
+
+/* ================= Layout: floating window, pill rows and controls ================= */
+
+:root:not(.theme-no-layout) #viewport {
+	padding: 10px;
+}
+
+:root:not(.theme-no-layout) #viewport.menu-open {
+	padding-left: 0;
+}
+
+:root:not(.theme-no-layout) .window {
+	border: 1px solid color-mix(in srgb, var(--button-color) 10%, var(--border-color));
+}
+
+:root:not(.theme-no-layout) .channel-list-item {
+	margin: 2px 8px;
+	border-radius: var(--border-radius);
+	transition: background-color 0.15s, box-shadow 0.15s, color 0.15s;
+}
+
+:root:not(.theme-no-layout) .channel-list-item[data-type="lobby"] {
+	margin-top: 6px;
+}
+
+:root:not(.theme-no-layout) .channel-list-item.active:not([data-type="lobby"]) {
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--button-color) 30%, transparent);
+}
+
+:root:not(.theme-no-layout) #footer button {
+	height: 38px;
+	align-self: center;
+}
+
+/* Message form: a pill inside the window */
+:root:not(.theme-no-layout) #form {
+	margin: 0 14px 14px;
+	padding: 4px 8px;
+	background: var(--input-bg-color);
+	border: 1px solid var(--input-border-color);
+	border-radius: calc(var(--border-radius) + 8px);
+	transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+:root:not(.theme-no-layout) #form:focus-within {
+	border-color: color-mix(in srgb, var(--button-color) 55%, var(--input-border-color));
+}
+
+:root:not(.theme-no-layout, .theme-no-effects) #form:focus-within {
+	box-shadow:
+		0 0 0 3px color-mix(in srgb, var(--button-color) 14%, transparent),
+		0 0 24px color-mix(in srgb, var(--button-color) 16%, transparent);
+}
+
+/* Buttons: soft tinted pills */
+:root:not(.theme-no-layout) .btn {
+	border-width: 1px;
+	border-color: color-mix(in srgb, var(--button-color) 50%, transparent);
+	background: color-mix(in srgb, var(--button-color) 16%, transparent);
+	color: var(--button-color);
+	border-radius: calc(var(--border-radius) * 2);
+	letter-spacing: 0.06em;
+	padding: 9px 20px;
+}
+
+:root:not(.theme-no-layout) .btn:hover,
+:root:not(.theme-no-layout) .btn:focus {
+	background: var(--button-color);
+	border-color: var(--button-color);
+	color: var(--button-text-color-hover);
+}
+
+:root:not(.theme-no-layout) .btn-sm {
+	padding: 4px 12px;
+}
+
+@media (width <= 768px) {
+	:root:not(.theme-no-layout) #viewport,
+	:root:not(.theme-no-layout) #viewport.menu-open {
+		padding: 0;
+	}
+
+	:root:not(.theme-no-layout) .window {
+		border: 0;
+	}
+
+	:root:not(.theme-no-rounded) .window {
+		border-radius: 0;
+	}
+
+	:root:not(.theme-no-layout) #form {
+		margin: 0 8px 8px;
+	}
+}
+
+/* ================= Nick and IRC colours (always on) ================= */
+
+/* IRC colours that vanish on a dark window */
+.irc-fg1 { color: #8a7fa3; }
+.irc-fg2 { color: #8ea2f5; }
+.irc-fg5 { color: #ec7fae; }
+.irc-fg6 { color: #d08ff0; }
+.irc-fg12 { color: #6eaefc; }
+
+/* Nick colours, tuned for #151024 (all >= 6.5:1) */
+.user { color: #b9aed0; }
+.user.color-1 { color: #eb84eb; }
+.user.color-2 { color: #ead6a4; }
+.user.color-3 { color: #84b7eb; }
+.user.color-4 { color: #eaa4e2; }
+.user.color-5 { color: #ebe684; }
+.user.color-6 { color: #a4b8ea; }
+.user.color-7 { color: #eb84d5; }
+.user.color-8 { color: #dbeaa4; }
+.user.color-9 { color: #8d95ec; }
+.user.color-10 { color: #eaa4d3; }
+.user.color-11 { color: #bbeb84; }
+.user.color-12 { color: #aba4ea; }
+.user.color-13 { color: #eb84bc; }
+.user.color-14 { color: #b7eaa4; }
+.user.color-15 { color: #a68dec; }
+.user.color-16 { color: #eaa4c1; }
+.user.color-17 { color: #84eb84; }
+.user.color-18 { color: #c1a4ea; }
+.user.color-19 { color: #eb849f; }
+.user.color-20 { color: #a4eab7; }
+.user.color-21 { color: #bc84eb; }
+.user.color-22 { color: #eaa4ab; }
+.user.color-23 { color: #84ebbb; }
+.user.color-24 { color: #d3a4ea; }
+.user.color-25 { color: #eb8d84; }
+.user.color-26 { color: #a4eadb; }
+.user.color-27 { color: #d584eb; }
+.user.color-28 { color: #eab8a4; }
+.user.color-29 { color: #84e6eb; }
+.user.color-30 { color: #e2a4ea; }
+.user.color-31 { color: #ebb784; }
+.user.color-32 { color: #a4d6ea; }

@@ -103,8 +103,9 @@
 
 .mentions-popup .msg .content {
 	background-color: var(--highlight-bg-color);
-	border-radius: 5px;
+	border-radius: calc(var(--border-radius) + 2px);
 	padding: 6px;
+
 	margin-top: 2px;
 	word-wrap: break-word;
 	word-break: break-word; /* Webkit-specific */

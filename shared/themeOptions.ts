@@ -10,13 +10,16 @@
  *         "choices": {"compact": "Compact", "cozy": "Cozy"},
  *         "css": {"cozy": "cozy.css"}
  *       },
- *       "accent": {"type": "color", "label": "Accent colour", "default": "#5865f2", "cssVar": "--accent"}
+ *       "messageGap": {"type": "range", "label": "Message gap", "default": 4, "min": 0, "max": 16, "unit": "px", "cssVar": "--message-gap"}
  *     }
  *   }
  *
  * For the selected theme, the client sets `data-theme-<kebab-key>="<value>"` on
  * <html>, sets `cssVar` for color and range options, and loads the stylesheet
  * `css` maps the current value to (`"true"` for booleans).
+ *
+ * There is no accent option: core's Accent setting writes `--button-color`,
+ * which themes read and set their default in (see docs/theme-api/css.md).
  *
  * All values are saved in one setting, `themeOptions`: a JSON string
  * `{"<theme name>": {"<key>": value}}` holding only values that differ from the

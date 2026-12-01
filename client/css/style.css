@@ -2657,7 +2657,7 @@ textarea.input {
 	align-items: center;
 	column-gap: 12px;
 	padding: 8px 4px;
-	border-bottom: 1px solid rgb(0 0 0 / 8%);
+	border-bottom: 1px solid var(--border-color);
 }
 
 #chat .channel-browser-name {
@@ -2717,7 +2717,7 @@ textarea.input {
 	min-width: 72px;
 	padding: 4px 10px;
 	border: 1px solid var(--button-color);
-	border-radius: 3px;
+	border-radius: var(--border-radius);
 	background: none;
 	color: var(--button-color);
 	font: inherit;
@@ -3697,7 +3697,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	font: bold 10px/1 sans-serif;
 	padding: 2px 3px;
 	border: 2px solid currentcolor;
-	border-radius: 3px;
+	border-radius: var(--border-radius);
 }
 
 #form #emoji:hover,
@@ -3716,10 +3716,10 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	flex-direction: column;
 	width: min(480px, calc(100vw - 20px));
 	height: min(460px, 70vh);
-	border-radius: 8px;
+	border-radius: calc(var(--border-radius) + 5px);
 	background: var(--window-bg-color);
 	color: var(--body-color);
-	box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+	box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-color) 30%, transparent);
 	overflow: hidden;
 }
 
@@ -3732,13 +3732,13 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 .expression-picker-tab {
 	padding: 4px 10px;
-	border-radius: 4px;
+	border-radius: calc(var(--border-radius) + 1px);
 	color: var(--body-color-muted);
 	font-weight: bold;
 }
 
 .expression-picker-tab[aria-selected="true"] {
-	background: rgb(0 0 0 / 8%);
+	background: var(--hover-bg-color);
 	color: var(--body-color);
 }
 
@@ -3772,7 +3772,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	display: flex;
 	flex: 1;
 	min-height: 0;
-	border-top: 1px solid rgb(0 0 0 / 10%);
+	border-top: 1px solid var(--border-color);
 }
 
 .emoji-picker-rail {
@@ -3788,7 +3788,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 .emoji-picker-rail-item {
 	height: 36px;
-	border-radius: 6px;
+	border-radius: calc(var(--border-radius) + 3px);
 	font-size: 20px;
 	filter: grayscale(1);
 	opacity: 0.7;
@@ -3844,13 +3844,13 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 .emoji-picker-item {
 	height: 44px;
-	border-radius: 6px;
+	border-radius: calc(var(--border-radius) + 3px);
 	font-size: 30px;
 	line-height: 44px;
 }
 
 .emoji-picker-item:hover {
-	background: rgb(0 0 0 / 8%);
+	background: var(--hover-bg-color);
 }
 
 .emoji-picker-footer,
@@ -3861,7 +3861,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	gap: 8px;
 	height: 44px;
 	padding: 0 12px;
-	border-top: 1px solid rgb(0 0 0 / 10%);
+	border-top: 1px solid var(--border-color);
 	color: var(--body-color-muted);
 	font-size: 14px;
 }
@@ -3904,7 +3904,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	position: relative;
 	height: 110px;
 	overflow: hidden;
-	border-radius: 6px;
+	border-radius: calc(var(--border-radius) + 3px);
 	background: rgb(0 0 0 / 30%) center / cover no-repeat;
 	color: #fff;
 	font-size: 16px;
@@ -3952,7 +3952,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	width: 100%;
 	margin-bottom: 8px;
 	overflow: hidden;
-	border-radius: 6px;
+	border-radius: calc(var(--border-radius) + 3px);
 	background: rgb(0 0 0 / 15%);
 	break-inside: avoid;
 }
@@ -3978,7 +3978,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	right: 6px;
 	width: 30px;
 	height: 30px;
-	border-radius: 6px;
+	border-radius: calc(var(--border-radius) + 3px);
 	background: rgb(0 0 0 / 60%);
 	color: #fff;
 	opacity: 0;
@@ -5299,7 +5299,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	padding: 8px 14px;
 	border: 0;
 	background: none;
-	color: #fff;
+	color: var(--sidebar-text-strong-color);
 	font: inherit;
 	font-weight: bold;
 	text-align: left;
@@ -5337,7 +5337,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 #sidebar .home-dms-empty {
 	margin: 4px 14px;
-	color: rgb(255 255 255 / 50%);
+	color: color-mix(in srgb, var(--sidebar-text-strong-color) 50%, transparent);
 	font-size: 13px;
 }
 
@@ -5351,7 +5351,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	right: 36px;
 	top: 50%;
 	transform: translateY(-50%);
-	color: rgb(255 255 255 / 40%);
+	color: color-mix(in srgb, var(--sidebar-text-strong-color) 40%, transparent);
 	font-size: 11px;
 	pointer-events: none;
 }
@@ -5360,7 +5360,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 #chat .header .profile-toggle {
 	width: 36px;
 	height: 36px;
-	color: #607992;
+	color: var(--icon-color);
 }
 
 #chat .header .profile-toggle::before {
@@ -5376,7 +5376,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	flex: none;
 	width: 280px;
 	overflow-y: auto;
-	border-left: 1px solid rgb(0 0 0 / 10%);
+	border-left: 1px solid var(--border-color);
 }
 
 @media (width <= 768px) {
@@ -5415,8 +5415,8 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 .profile-badge,
 .profile-channel {
 	padding: 2px 6px;
-	border-radius: 3px;
-	background: rgb(0 0 0 / 6%);
+	border-radius: var(--border-radius);
+	background: var(--hover-bg-color);
 	font-size: 12px;
 }
 
@@ -5476,17 +5476,17 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	max-height: 65vh;
 	padding: 16px;
 	box-sizing: border-box;
-	border-radius: 5px;
+	border-radius: calc(var(--border-radius) + 2px);
 	background: var(--window-bg-color);
 	color: var(--body-color);
-	box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+	box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-color) 30%, transparent);
 }
 
 .quick-switcher-input {
 	flex: none;
 	padding: 12px;
-	border: 1px solid rgb(0 0 0 / 15%);
-	border-radius: 3px;
+	border: 1px solid var(--input-border-color);
+	border-radius: var(--border-radius);
 	background: transparent;
 	color: inherit;
 	font: inherit;
@@ -5519,7 +5519,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	width: 100%;
 	padding: 7px 8px;
 	border: 0;
-	border-radius: 3px;
+	border-radius: var(--border-radius);
 	background: none;
 	color: inherit;
 	font: inherit;
@@ -5528,7 +5528,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 }
 
 .quick-switcher-item.selected {
-	background: rgb(0 0 0 / 7%);
+	background: var(--hover-bg-color);
 }
 
 .quick-switcher-icon {
@@ -5558,7 +5558,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	padding: 0 6px;
 	border-radius: 8px;
 	background: var(--button-color);
-	color: #fff;
+	color: var(--button-text-color-hover);
 	font-size: 11px;
 }
 
@@ -5591,7 +5591,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 #chat .details-action {
 	width: 36px;
 	height: 36px;
-	color: #607992;
+	color: var(--icon-color);
 }
 
 #chat .details-back::before {
@@ -5650,7 +5650,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	display: flex;
 	gap: 20px;
 	padding: 0 16px;
-	border-bottom: 1px solid rgb(0 0 0 / 10%);
+	border-bottom: 1px solid var(--border-color);
 }
 
 #chat .details-tab {
@@ -5716,8 +5716,8 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	display: block;
 	overflow: hidden;
 	aspect-ratio: 1;
-	border-radius: 4px;
-	background: rgb(0 0 0 / 6%);
+	border-radius: calc(var(--border-radius) + 1px);
+	background: var(--subtle-bg-color);
 }
 
 #chat .details-link-thumb {
@@ -5736,8 +5736,8 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	flex-direction: column;
 	gap: 2px;
 	overflow: hidden;
-	border: 1px solid rgb(0 0 0 / 10%);
-	border-radius: 4px;
+	border: 1px solid var(--border-color);
+	border-radius: calc(var(--border-radius) + 1px);
 	color: inherit;
 	text-decoration: none;
 }

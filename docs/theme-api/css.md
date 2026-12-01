@@ -1,0 +1,86 @@
+# CSS contract
+
+::: warning Open draft — not yet implemented
+The Theme Module API is an open design draft. The variables and classes below are what core ships today; they become part of the v1 contract when it does.
+:::
+
+Themes colour the UI by setting custom properties on `:root`. Core reads these variables everywhere, including the details page, quick switcher, emoji/GIF picker and channel browser, so a theme that sets them covers those too. The user's **Accent** and **Custom colours** (Settings → Appearance) write the same variables after the theme's stylesheet, so they apply to every theme.
+
+The variables, the `theme-no-<group>` classes and the logo variables are covered by the module API's semver (see [Versioning & security](./security.md)): renaming or removing one is a major change, adding one is minor. Other core class names stay best effort.
+
+## Colour variables
+
+Defaults are the Default theme; the full list with comments is the `:root` block at the top of `client/css/style.css`.
+
+| Variable                                                                            | Used for                                               |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `--body-color`, `--body-color-muted`                                                | Text, secondary text                                   |
+| `--body-bg-color`                                                                   | Page background                                        |
+| `--window-bg-color`, `--form-bg-color`                                              | Main window, message form                              |
+| `--window-heading-color`                                                            | Headings in windows                                    |
+| `--button-color`                                                                    | Accent: buttons, active tabs, unread pills, focus ring |
+| `--button-text-color-hover`                                                         | Text on accent backgrounds                             |
+| `--link-color`                                                                      | Links                                                  |
+| `--accent-color`, `--focus-ring-color`                                              | Derived from `--button-color`                          |
+| `--overlay-bg-color`                                                                | Dimmed backdrop behind dialogs and the quick switcher  |
+| `--sidebar-bg-color`, `--sidebar-text-color`, `--sidebar-text-strong-color`         | Sidebar, its text, hovered/active text                 |
+| `--sidebar-heading-color`, `--sidebar-heading-strong-color`                         | Network names                                          |
+| `--sidebar-hover-bg-color`, `--sidebar-active-bg-color`, `--sidebar-input-bg-color` | Sidebar rows, "Jump to" box                            |
+| `--badge-*`                                                                         | Unread count pills                                     |
+| `--border-color`, `--border-subtle-color`                                           | Separators                                             |
+| `--input-bg-color`, `--input-text-color`, `--input-border-color`                    | Inputs                                                 |
+| `--surface-color`, `--surface-text-color`, `--surface-hover-color`                  | Context menu, autocomplete                             |
+| `--popup-border-color`, `--popup-divider-color`                                     | Popup outline, menu dividers                           |
+| `--subtle-bg-color`                                                                 | Link previews, media placeholders                      |
+| `--hover-bg-color`                                                                  | Hovered and selected rows in the main window           |
+| `--icon-color`                                                                      | Header and form icon buttons                           |
+| `--code-*`                                                                          | Inline code and code blocks                            |
+| `--success-color`, `--error-color`, `--warning-color`                               | Status                                                 |
+| `--highlight-bg-color`, `--highlight-border-color`                                  | Mentions                                               |
+| `--shadow-color`                                                                    | Opaque base of every shadow                            |
+| `--scrollbar-color`                                                                 | `scrollbar-color` value                                |
+| `--font-family`, `--font-family-mono`                                               | Font stacks                                            |
+| `--border-radius`                                                                   | Base corner radius; larger corners add to it           |
+
+Settings pages derive their colours from these (`--settings-*` in `client/css/settings.css`).
+
+### Accent
+
+Don't add a colour option for the accent. Set `--button-color` (and `--link-color` if it differs); the user's Accent setting overrides it and picks a readable `--button-text-color-hover`. Theme CSS that wants the accent reads `var(--button-color)`.
+
+## Logo
+
+The logo is inline SVG. `--logo-accent-color` colours its accent half (default `#ff9e18`), `--logo-color` the rest. Set `--logo-accent-color: var(--button-color)` to make it follow the Accent.
+
+## Style switches
+
+A theme can list the style groups it changes beyond colour in its `thelounge` field:
+
+```json
+"thelounge": {
+  "type": "theme",
+  "css": "theme.css",
+  "styles": ["font", "rounded", "effects", "layout"]
+}
+```
+
+| Group     | Setting label     |
+| --------- | ----------------- |
+| `font`    | Theme font        |
+| `rounded` | Rounded corners   |
+| `effects` | Glows and shadows |
+| `layout`  | Layout details    |
+
+Each listed group gets a switch under Appearance. When the user turns one off, core adds `theme-no-<group>` to `<html>`. Put the group's rules behind it:
+
+```css
+:root:not(.theme-no-rounded) {
+  --border-radius: 8px;
+}
+
+:root:not(.theme-no-font) body {
+  font-family: "Inter", var(--font-family);
+}
+```
+
+Unknown groups are ignored. Themes that don't list `styles` get no switches.

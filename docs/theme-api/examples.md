@@ -91,15 +91,21 @@ Themes can declare simple `boolean`, `select`, `color`, and `range` options dire
       "choices": { "compact": "Compact", "cozy": "Cozy" },
       "css": { "cozy": "cozy.css" }
     },
-    "accent": {
-      "type": "color",
-      "label": "Accent colour",
-      "default": "#5865f2",
-      "cssVar": "--dc-brand"
+    "messageGap": {
+      "type": "range",
+      "label": "Space between messages",
+      "default": 4,
+      "min": 0,
+      "max": 16,
+      "unit": "px",
+      "cssVar": "--dc-message-gap"
     }
-  }
+  },
+  "styles": ["font", "rounded"]
 }
 ```
+
+Don't declare an accent option: core's Accent setting writes `--button-color`, so the theme reads `var(--button-color)` and sets its own default there. `styles` lists the [style switches](./css.md#style-switches) the theme supports.
 
 Core renders the UI under **Settings → Appearance**, syncs selections across devices via `themeOptions`, sets `data-theme-<key>` attributes on `<html>`, updates `cssVar` custom properties, and loads per-option stylesheets automatically.
 

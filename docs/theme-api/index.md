@@ -53,6 +53,8 @@ A module package declares its API range, entry points, and requested capabilitie
 | `capabilities` | `string[]`    | Allowed values: `storage`, `assets`, `fetch`, `rpc`, `events`, `irc.whois`. Unknown values fail load.  |
 | `publicMode`   | `boolean`     | Opt in to run when `public: true`. Storage becomes memory-only; `assets` and `fetch` are disabled.     |
 
+CSS themes without a module can still declare `styles` and `options`. The colour variables, style switch classes and logo variables they rely on are listed in the [CSS contract](./css.md).
+
 ## Install & backwards compatibility
 
 - During `thelounge install` (and `thelounge upgrade`), the CLI displays requested capabilities and requires confirmation (`--yes` for non-interactive setups).

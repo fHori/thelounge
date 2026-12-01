@@ -51,10 +51,111 @@
 
 	/* Color of the progress bar that appears as a file is being uploaded to the server. Defaults to button color */
 	--upload-progressbar-color: var(--button-color);
+
+	/* Accent. Core reads --button-color; themes set the accent through that */
+	--accent-color: var(--button-color);
+
+	/* Focus ring on inputs and buttons */
+	--focus-ring-color: color-mix(in srgb, var(--button-color) 50%, transparent);
+
+	/* UI and code font stacks */
+	/* stylelint-disable value-keyword-case -- font names, not keywords */
+	--font-family: -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--font-family-mono: Consolas, Menlo, Monaco, "Lucida Console", "DejaVu Sans Mono", "Courier New", monospace;
+	/* stylelint-enable value-keyword-case */
+
+	/* Base corner radius of buttons, badges and menu items. Inputs, popups and code use it plus or minus a pixel or two */
+	--border-radius: 3px;
+
+	/* Sidebar background, and its text: channels, hovered/active channels, network names */
+	--sidebar-bg-color: var(--body-bg-color);
+	--sidebar-text-color: #b7c5d1;
+	--sidebar-text-strong-color: #fff;
+	--sidebar-heading-color: #84ce88;
+	--sidebar-heading-strong-color: #c0f8c3;
+
+	/* Sidebar channel rows when hovered and active, and the "Jump to..." box */
+	--sidebar-hover-bg-color: rgb(48 62 74 / 50%);
+	--sidebar-active-bg-color: #303e4a;
+	--sidebar-input-bg-color: rgb(255 255 255 / 10%);
+
+	/* Unread count pill in the sidebar, and when it has a highlight */
+	--badge-bg-color: rgb(255 255 255 / 6%);
+	--badge-text-color: #afb6c0;
+	--badge-highlight-bg-color: #fff;
+	--badge-highlight-text-color: #49505a;
+
+	/* Separators: chat header, user list, message form. The subtle one is the line between nick and message */
+	--border-color: #e7e7e7;
+	--border-subtle-color: color-mix(in srgb, var(--border-color) 37.5%, var(--window-bg-color));
+
+	/* Form inputs (.input) */
+	--input-bg-color: #fff;
+	--input-text-color: #222;
+	--input-border-color: #cdd3da;
+
+	/* Popups: context menu, autocomplete. Text on them, and the hovered item */
+	--surface-color: #fff;
+	--surface-text-color: #333;
+	--surface-hover-color: rgb(0 0 0 / 10%);
+
+	/* Slightly off the window background: link previews, monospace blocks, the nick box in the message form */
+	--subtle-bg-color: #f6f6f6;
+
+	/* Hovered buttons in the main window, like the message actions */
+	--hover-bg-color: rgb(0 0 0 / 6%);
+
+	/* Icon buttons in the chat header and the message form */
+	--icon-color: #607992;
+
+	/* Inline code, and ``` code blocks */
+	--code-color: #e74c3c;
+	--code-bg-color: #f9f2f4;
+	--code-block-color: #333;
+	--code-block-bg-color: #f5f5f5;
+
+	/* Status: online dots and joins, errors, warnings */
+	--success-color: #2ecc40;
+	--error-color: #e74c3c;
+	--warning-color: #f39c12;
+
+	/* Base colour of box shadows; each shadow mixes in its own amount of it */
+	--shadow-color: #000;
+
+	/* scrollbar-color for the page: "thumb track", or auto */
+	--scrollbar-color: auto;
+
+	/* Input placeholders */
+	--placeholder-color: rgb(0 0 0 / 35%);
+
+	/* Disabled inputs */
+	--input-disabled-bg-color: #ddd;
+
+	/* Context menu, autocomplete and mentions popup outline, and menu dividers */
+	--popup-border-color: rgb(0 0 0 / 15%);
+	--popup-divider-color: rgb(0 0 0 / 10%);
+
+	/* Bar above the user list holding the count and its search */
+	--userlist-header-bg-color: #fafafa;
+
+	/* Message types: /me actions, notices and wallops, notes from The Lounge */
+	--action-color: #f39c12;
+	--notice-color: #0074d9;
+	--note-color: #3498db;
+
+	/* Timestamp on a mention */
+	--highlight-time-color: #696969;
+
+	/* Sidebar rows for insecure / disconnected networks, hovered or active */
+	--sidebar-warning-strong-color: #f8c572;
+	--sidebar-error-strong-color: #f1978e;
+
+	/* Settings toggle knob */
+	--toggle-thumb-color: #fff;
 }
 
 ::placeholder {
-	color: rgb(0 0 0 / 35%);
+	color: var(--placeholder-color);
 	opacity: 1;
 
 	/* fix opacity in Firefox */
@@ -112,7 +213,8 @@ body {
 body {
 	background: var(--body-bg-color);
 	color: var(--body-color);
-	font: 16px -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	font: 16px var(--font-family);
+	scrollbar-color: var(--scrollbar-color);
 	margin: 0;
 	user-select: none;
 	cursor: default;
@@ -172,31 +274,31 @@ pre,
 .irc-monospace,
 .blend-code-line,
 textarea#user-specified-css-input {
-	font-family: Consolas, Menlo, Monaco, "Lucida Console", "DejaVu Sans Mono", "Courier New", monospace;
+	font-family: var(--font-family-mono);
 }
 
 code,
 .irc-monospace {
 	font-size: 13px;
 	padding: 2px 4px;
-	color: #e74c3c;
-	background-color: #f9f2f4;
-	border-radius: 2px;
+	color: var(--code-color);
+	background-color: var(--code-bg-color);
+	border-radius: calc(var(--border-radius) - 1px);
 }
 
 /* Code blocks, like pre: neutral text, so syntax colours read on them */
 pre.irc-code-block,
 .blend-code-line {
 	font-size: 13px;
-	color: #333;
-	background-color: #f5f5f5;
+	color: var(--code-block-color);
+	background-color: var(--code-block-bg-color);
 }
 
 /* ``` blocks in messages, styled like inline code */
 pre.irc-code-block {
 	margin: 3px 0;
 	padding: 6px 8px;
-	border-radius: 4px;
+	border-radius: calc(var(--border-radius) + 1px);
 	line-height: 1.45;
 	white-space: pre-wrap;
 	word-break: normal;
@@ -300,7 +402,7 @@ pre {
 	/* stylelint-disable-next-line property-no-deprecated -- kept as is, the built CSS stays the same */
 	word-wrap: break-word;
 	background-color: #f5f5f5;
-	border-radius: 4px;
+	border-radius: calc(var(--border-radius) + 1px);
 }
 
 kbd {
@@ -328,7 +430,7 @@ p {
 
 .btn {
 	border: 2px solid var(--button-color);
-	border-radius: 3px;
+	border-radius: var(--border-radius);
 	color: var(--button-color);
 	display: inline-block;
 	font-size: 12px;
@@ -360,7 +462,7 @@ p {
 .btn:active,
 .btn:focus {
 	outline: 0;
-	box-shadow: 0 0 0 3px rgb(132 206 136 / 50%);
+	box-shadow: 0 0 0 3px var(--focus-ring-color);
 }
 
 .btn:active {
@@ -1082,14 +1184,14 @@ p {
 	content: "\f0e0";
 
 	/* https://fontawesome.com/icons/envelope?style=solid */
-	color: #2ecc40;
+	color: var(--success-color);
 }
 
 #chat .msg[data-type="login"] .from::before {
 	content: "\f007";
 
 	/* https://fontawesome.com/icons/user?style=solid */
-	color: #2ecc40;
+	color: var(--success-color);
 }
 
 #chat .msg[data-type="logout"] .from::before {
@@ -1113,7 +1215,7 @@ p {
 	content: "\f0a1";
 
 	/* http://fontawesome.io/icon/bullhorn/ */
-	color: #2ecc40;
+	color: var(--success-color);
 }
 
 #chat .msg[data-type="mode_channel"] .from::before,
@@ -1122,7 +1224,7 @@ p {
 	content: "\f05a";
 
 	/* http://fontawesome.io/icon/info-circle/ */
-	color: #2ecc40;
+	color: var(--success-color);
 }
 
 #chat .msg[data-command="motd"] .from::before {
@@ -1158,7 +1260,7 @@ p {
 	content: "\f007";
 
 	/* http://fontawesome.io/icon/user/ */
-	color: #2ecc40;
+	color: var(--success-color);
 }
 
 #chat .msg[data-type="nick"] .from::before,
@@ -1166,14 +1268,14 @@ p {
 	content: "\f007";
 
 	/* http://fontawesome.io/icon/user/ */
-	color: #2ecc40;
+	color: var(--success-color);
 }
 
 #chat .msg[data-type="join"] .from::before {
 	content: "\f2f6";
 
 	/* https://fontawesome.com/icons/sign-in-alt?style=solid */
-	color: #2ecc40;
+	color: var(--success-color);
 }
 
 #chat .msg[data-type="kick"] .from::before {
@@ -1193,7 +1295,7 @@ p {
 	content: "\f359";
 
 	/* https://fontawesome.com/icons/arrow-alt-circle-left?style=solid */
-	color: #2ecc40;
+	color: var(--success-color);
 }
 
 #chat .msg[data-type="action"] .from::before {
@@ -1232,7 +1334,7 @@ p {
 }
 
 #chat .msg-statusmsg {
-	border-radius: 2px;
+	border-radius: calc(var(--border-radius) - 1px);
 	padding: 2px 4px;
 	background-color: #ff9e18;
 	color: #222;
@@ -1325,7 +1427,7 @@ p {
 #chat button.search,
 #chat button.menu,
 #chat button.close {
-	color: #607992;
+	color: var(--icon-color);
 	display: flex;
 	font-size: 14px;
 	line-height: 1;
@@ -1362,7 +1464,7 @@ p {
 	position: absolute;
 	top: 9px;
 	right: 7px;
-	background-color: #e74c3c;
+	background-color: var(--error-color);
 	width: 10px;
 	height: 10px;
 	border-radius: 50%;
@@ -1388,7 +1490,8 @@ p {
 	width: 220px;
 	max-height: 100%;
 	will-change: transform;
-	color: #b7c5d1;
+	background-color: var(--sidebar-bg-color);
+	color: var(--sidebar-text-color);
 
 	/* same as .channel-list-item color */
 }
@@ -1436,14 +1539,14 @@ p {
 #footer button.active,
 .channel-list-item:hover,
 .channel-list-item.active {
-	color: #fff;
+	color: var(--sidebar-text-strong-color);
 }
 
 /* All lobbies/channels/queries and footer buttons must have a half-transparent
 background on hover (unless active) */
 .channel-list-item:hover,
 #footer button:hover {
-	background-color: rgb(48 62 74 / 50%);
+	background-color: var(--sidebar-hover-bg-color);
 
 	/* #303e4a x 50% alpha */
 }
@@ -1451,7 +1554,7 @@ background on hover (unless active) */
 /* Darker background and default cursor for active channels */
 #footer button.active,
 .channel-list-item.active {
-	background-color: #303e4a;
+	background-color: var(--sidebar-active-bg-color);
 	cursor: default;
 }
 
@@ -1511,7 +1614,7 @@ background on hover (unless active) */
 }
 
 .channel-list-item[data-type="lobby"] {
-	color: #84ce88;
+	color: var(--sidebar-heading-color);
 	font-size: 15px;
 	font-weight: bold;
 	padding-left: 0;
@@ -1525,7 +1628,7 @@ background on hover (unless active) */
 
 .channel-list-item[data-type="lobby"]:hover,
 .channel-list-item[data-type="lobby"].active {
-	color: #c0f8c3;
+	color: var(--sidebar-heading-strong-color);
 }
 
 .channel-list-item .not-connected-tooltip,
@@ -1535,24 +1638,24 @@ background on hover (unless active) */
 }
 
 .channel-list-item.not-secure {
-	color: #f39c12;
+	color: var(--warning-color);
 }
 
 .channel-list-item.not-secure:hover,
 .channel-list-item.not-secure.active {
-	color: #f8c572;
+	color: var(--sidebar-warning-strong-color);
 }
 
 .channel-list-item.not-connected,
 .channel-list-item.parted-channel {
-	color: #e74c3c;
+	color: var(--error-color);
 }
 
 .channel-list-item.not-connected:hover,
 .channel-list-item.not-connected.active,
 .channel-list-item.parted-channel:hover,
 .channel-list-item.parted-channel.active {
-	color: #f1978e;
+	color: var(--sidebar-error-strong-color);
 }
 
 .channel-list-item.is-muted {
@@ -1579,7 +1682,7 @@ background on hover (unless active) */
 .channel-list-item[data-type="query"] > .status-icon span::after {
 	width: 6px;
 	height: 6px;
-	box-shadow: 0 0 0 1.5px var(--body-bg-color);
+	box-shadow: 0 0 0 1.5px var(--sidebar-bg-color);
 }
 
 /* The zzz floats up and to the right of the bubble rather than on it */
@@ -1589,7 +1692,7 @@ background on hover (unless active) */
 }
 
 .channel-list-item[data-type="query"] .status-zzz {
-	text-shadow: 0 0 2px var(--body-bg-color);
+	text-shadow: 0 0 2px var(--sidebar-bg-color);
 }
 
 .channel-list-item .name {
@@ -1613,9 +1716,9 @@ background on hover (unless active) */
 }
 
 .channel-list-item .badge {
-	background: rgb(255 255 255 / 6%);
-	border-radius: 3px;
-	color: #afb6c0;
+	background: var(--badge-bg-color);
+	border-radius: var(--border-radius);
+	color: var(--badge-text-color);
 	font-size: 10px;
 	padding: 4px 6px;
 	transition: background-color 0.2s, color 0.2s;
@@ -1626,8 +1729,8 @@ background on hover (unless active) */
 }
 
 .channel-list-item .badge.highlight {
-	background: #fff;
-	color: #49505a;
+	background: var(--badge-highlight-bg-color);
+	color: var(--badge-highlight-text-color);
 }
 
 .channel-list-item .close {
@@ -1644,7 +1747,7 @@ background on hover (unless active) */
 	line-height: 16px;
 	text-align: center;
 	content: "×";
-	color: #fff;
+	color: var(--sidebar-text-strong-color);
 }
 
 .channel-list-item.active .close {
@@ -1657,7 +1760,7 @@ background on hover (unless active) */
 }
 
 .channel-list-item[data-type="lobby"] .add-channel {
-	border-radius: 3px;
+	border-radius: var(--border-radius);
 	width: 18px;
 	height: 18px;
 	opacity: 0.4;
@@ -1671,7 +1774,7 @@ background on hover (unless active) */
 	line-height: 16px;
 	text-align: center;
 	content: "+";
-	color: #fff;
+	color: var(--sidebar-text-strong-color);
 }
 
 .channel-list-item[data-type="lobby"] .add-channel:hover {
@@ -1706,7 +1809,7 @@ background on hover (unless active) */
 	content: "\f0d7";
 
 	/* http://fontawesome.io/icon/caret-down/ */
-	color: #fff;
+	color: var(--sidebar-text-strong-color);
 }
 
 #sidebar .collapse-network:hover {
@@ -1722,11 +1825,11 @@ background on hover (unless active) */
 }
 
 #footer button {
-	color: #b7c5d1;
+	color: var(--sidebar-text-color);
 	display: inline-block;
 	width: 45px;
 	height: 100%;
-	border-radius: 5px;
+	border-radius: calc(var(--border-radius) + 2px);
 }
 
 #footer .help.notified::after {
@@ -1738,7 +1841,7 @@ background on hover (unless active) */
 	font-size: 10px;
 	border-radius: 50%;
 	color: var(--link-color);
-	background: var(--body-bg-color);
+	background: var(--sidebar-bg-color);
 }
 
 .window li,
@@ -1749,10 +1852,10 @@ background on hover (unless active) */
 }
 
 .input {
-	background-color: white;
-	border: 1px solid #cdd3da;
-	border-radius: 2px;
-	color: #222;
+	background-color: var(--input-bg-color);
+	border: 1px solid var(--input-border-color);
+	border-radius: calc(var(--border-radius) - 1px);
+	color: var(--input-text-color);
 	font-size: 14px;
 	margin: 2px 0;
 	margin-bottom: 10px;
@@ -1764,12 +1867,12 @@ background on hover (unless active) */
 }
 
 .input:disabled {
-	background-color: #ddd;
+	background-color: var(--input-disabled-bg-color);
 }
 
 .input:not(:disabled):hover,
 .input:not(:disabled):focus {
-	border-color: #84ce88;
+	border-color: var(--accent-color);
 }
 
 textarea.input {
@@ -1833,7 +1936,7 @@ textarea.input {
 }
 
 #chat .header {
-	border-bottom: 1px solid #e7e7e7;
+	border-bottom: 1px solid var(--border-color);
 }
 
 .header .title {
@@ -1869,8 +1972,8 @@ textarea.input {
 .header .topic-input {
 	color: inherit;
 	background: transparent;
-	border: 1px solid #cdd3da;
-	border-radius: 2px;
+	border: 1px solid var(--input-border-color);
+	border-radius: calc(var(--border-radius) - 1px);
 	padding-right: 37px;
 	padding-left: 10px;
 	width: 100%;
@@ -1977,7 +2080,7 @@ textarea.input {
 }
 
 #chat .userlist {
-	border-left: 1px solid #e7e7e7;
+	border-left: 1px solid var(--border-color);
 	width: 180px;
 	display: none;
 	flex-direction: column;
@@ -2029,7 +2132,7 @@ textarea.input {
 	pointer-events: auto;
 	padding: 8px 20px;
 	border-radius: 20px;
-	box-shadow: 0 2px 10px rgb(0 0 0 / 30%);
+	box-shadow: 0 2px 10px color-mix(in srgb, var(--shadow-color) 30%, transparent);
 	font-weight: 500;
 }
 
@@ -2066,7 +2169,7 @@ textarea.input {
 	border: 2px solid var(--button-color);
 	text-align: center;
 	transition: background 0.2s, color 0.2s;
-	box-shadow: 0 6px 10px 0 rgb(0 0 0 / 15%);
+	box-shadow: 0 6px 10px 0 color-mix(in srgb, var(--shadow-color) 15%, transparent);
 }
 
 .scroll-down:hover .scroll-down-arrow {
@@ -2225,7 +2328,7 @@ textarea.input {
 	min-width: 0;
 	padding-left: 10px;
 	padding-right: 24px;
-	border-left: 1px solid #f6f6f6;
+	border-left: 1px solid var(--border-subtle-color);
 	overflow: hidden;
 
 	/* Prevents Zalgo text to expand beyond messages */
@@ -2278,16 +2381,16 @@ textarea.input {
 #chat .blend-code-only {
 	margin-top: 3px;
 	padding-top: 6px;
-	border-top-left-radius: 4px;
-	border-top-right-radius: 4px;
+	border-top-left-radius: calc(var(--border-radius) + 1px);
+	border-top-right-radius: calc(var(--border-radius) + 1px);
 }
 
 #chat .blend-code-last,
 #chat .blend-code-only {
 	margin-bottom: 3px;
 	padding-bottom: 6px;
-	border-bottom-left-radius: 4px;
-	border-bottom-right-radius: 4px;
+	border-bottom-left-radius: calc(var(--border-radius) + 1px);
+	border-bottom-right-radius: calc(var(--border-radius) + 1px);
 }
 
 #chat .msg[data-type="unhandled"] .from {
@@ -2503,9 +2606,9 @@ textarea.input {
 }
 
 #chat .msg[data-type="monospace_block"] .text {
-	background: #f6f6f6;
+	background: var(--subtle-bg-color);
 	display: inline-block;
-	border-radius: 4px;
+	border-radius: calc(var(--border-radius) + 1px);
 	padding: 6px;
 }
 
@@ -2527,7 +2630,7 @@ textarea.input {
 #chat .msg[data-type="action"] .from,
 #chat .msg[data-type="action"] .content,
 #chat .msg[data-type="action"] .user {
-	color: #f39c12;
+	color: var(--action-color);
 }
 
 #chat .msg[data-type="notice"] .time,
@@ -2536,7 +2639,7 @@ textarea.input {
 #chat .msg[data-type="wallops"] .content,
 #chat .msg[data-type="notice"] .user,
 #chat .msg[data-type="wallops"] .user {
-	color: #0074d9;
+	color: var(--notice-color);
 }
 
 #chat .msg[data-type="notice"] .from .user::before {
@@ -2553,7 +2656,7 @@ textarea.input {
 
 #chat .msg[data-type="error"],
 #chat .msg[data-type="error"] .from {
-	color: #e74c3c;
+	color: var(--error-color);
 }
 
 #chat .msg[data-type="warn"] .from::before {
@@ -2562,7 +2665,7 @@ textarea.input {
 
 #chat .msg[data-type="warn"],
 #chat .msg[data-type="warn"] .from {
-	color: #f39c12;
+	color: var(--warning-color);
 }
 
 #chat .msg[data-type="note"] .from::before {
@@ -2571,7 +2674,7 @@ textarea.input {
 
 #chat .msg[data-type="note"],
 #chat .msg[data-type="note"] .from {
-	color: #3498db;
+	color: var(--note-color);
 }
 
 #chat .chat-view[data-type="channel"] .msg.highlight {
@@ -2586,7 +2689,7 @@ textarea.input {
 
 #chat .chat-view[data-type="channel"] .msg.highlight .time {
 	padding-left: 19px;
-	color: #696969;
+	color: var(--highlight-time-color);
 }
 
 #chat .chat-view[data-type="channel"] .msg.highlight .content {
@@ -2607,7 +2710,7 @@ textarea.input {
 	min-width: 0;
 	padding: 1px 6px;
 	margin-bottom: 1px;
-	border-radius: 3px;
+	border-radius: var(--border-radius);
 	cursor: pointer;
 	width: fit-content;
 	max-width: 100%;
@@ -2675,12 +2778,12 @@ textarea.input {
 	right: 6px;
 	background: var(--window-bg-color);
 	border: 1px solid #d0d0d0;
-	border-radius: 4px;
+	border-radius: calc(var(--border-radius) + 1px);
 	padding: 1px;
 	opacity: 0;
 	pointer-events: none;
 	z-index: 1;
-	box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+	box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 8%, transparent);
 	transition: opacity 0.1s;
 }
 
@@ -2693,7 +2796,7 @@ textarea.input {
 #chat .msg .msg-actions button {
 	background: none;
 	border: none;
-	border-radius: 3px;
+	border-radius: var(--border-radius);
 	color: var(--body-color-muted);
 	cursor: pointer;
 	font-size: 14px;
@@ -2705,7 +2808,7 @@ textarea.input {
 
 #chat .msg .msg-actions button:hover,
 #chat .msg .msg-actions button:focus-visible {
-	background: rgb(0 0 0 / 6%);
+	background: var(--hover-bg-color);
 	color: var(--body-color);
 }
 
@@ -2800,13 +2903,13 @@ textarea.input {
 }
 
 #chat .toggle-content {
-	background: #f6f6f6;
-	border-radius: 5px;
+	background: var(--subtle-bg-color);
+	border-radius: calc(var(--border-radius) + 2px);
 	max-width: 100%;
 	margin: 0;
 	margin-top: 6px;
 	overflow: hidden;
-	box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+	box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 20%, transparent);
 	display: inline-flex !important;
 	align-items: flex-start;
 	white-space: normal;
@@ -2924,7 +3027,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 }
 
 #chat .userlist .count {
-	background: #fafafa;
+	background: var(--userlist-header-bg-color);
 	height: 45px;
 	flex-shrink: 0;
 	position: relative;
@@ -3086,7 +3189,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 }
 
 #sign-in .error {
-	color: #e74c3c;
+	color: var(--error-color);
 	margin-top: 1em;
 	width: 100%;
 }
@@ -3270,7 +3373,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	align-items: center;
 	padding: 10px;
 	margin-bottom: 16px;
-	border-radius: 2px;
+	border-radius: calc(var(--border-radius) - 1px);
 	transition: color 0.2s, background-color 0.2s;
 }
 
@@ -3358,7 +3461,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 #form {
 	flex: 0 0 auto;
 	border: 0;
-	border-top: 1px solid #e7e7e7;
+	border-top: 1px solid var(--border-color);
 	border-radius: 0;
 	margin: 0;
 	padding: 6px 6px 2px;
@@ -3376,20 +3479,20 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	padding: 10px;
 	word-spacing: 3px;
 	text-transform: uppercase;
-	background: #e74c3c;
+	background: var(--error-color);
 	color: #fff;
 	text-align: center;
 	cursor: pointer;
 }
 
 #form #nick {
-	background: #f6f6f6;
+	background: var(--subtle-bg-color);
 	color: #666;
 	font-size: 13px;
 	margin: 4px;
 	line-height: 24px;
 	padding: 0 8px;
-	border-radius: 2px;
+	border-radius: calc(var(--border-radius) - 1px);
 	display: none;
 }
 
@@ -3426,7 +3529,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 #form #upload,
 #form #submit {
-	color: #607992;
+	color: var(--icon-color);
 	font-size: 14px;
 	height: 32px;
 	width: 32px;
@@ -3466,17 +3569,17 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	padding: 0 6px;
 	min-width: 180px;
 	font-size: 14px;
-	background-color: #fff;
-	box-shadow: 0 3px 12px rgb(0 0 0 / 15%);
-	border: 1px solid rgb(0 0 0 / 15%);
-	border-radius: 5px;
+	background-color: var(--surface-color);
+	box-shadow: 0 3px 12px color-mix(in srgb, var(--shadow-color) 15%, transparent);
+	border: 1px solid var(--popup-border-color);
+	border-radius: calc(var(--border-radius) + 2px);
 	outline: 0;
 }
 
 .context-menu-divider {
 	height: 1px;
 	margin: 6px 0;
-	background-color: rgb(0 0 0 / 10%);
+	background-color: var(--popup-divider-color);
 }
 
 .context-menu-item,
@@ -3484,11 +3587,11 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	cursor: pointer;
 	display: block;
 	padding: 4px 8px;
-	color: #333;
+	color: var(--surface-text-color);
 	margin-top: 6px;
 	margin-bottom: 6px;
 	line-height: 1.4;
-	border-radius: 3px;
+	border-radius: var(--border-radius);
 	white-space: nowrap;
 }
 
@@ -3497,7 +3600,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 .textcomplete-item:hover,
 .textcomplete-menu .active,
 #chat .userlist .user.active {
-	background-color: rgb(0 0 0 / 10%);
+	background-color: var(--surface-hover-color);
 }
 
 .context-menu-item::before,
@@ -3507,7 +3610,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 }
 
 .textcomplete-item a {
-	color: #333;
+	color: var(--surface-text-color);
 }
 
 .textcomplete-item a:hover {
@@ -4393,7 +4496,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 	#sidebar {
 		display: flex;
-		background: var(--body-bg-color);
+		background: var(--sidebar-bg-color);
 		height: 100%;
 		position: absolute;
 		left: -220px;
@@ -4427,7 +4530,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 	#viewport.menu-open #sidebar,
 	#viewport.menu-dragging #sidebar {
-		box-shadow: 0 0 25px 0 rgb(0 0 0 / 50%);
+		box-shadow: 0 0 25px 0 color-mix(in srgb, var(--shadow-color) 50%, transparent);
 	}
 
 	#viewport.menu-open #sidebar-overlay,

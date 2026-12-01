@@ -84,7 +84,7 @@
 }
 
 .dm-section-header {
-	color: rgba(255, 255, 255, 0.7);
+	color: color-mix(in srgb, var(--sidebar-text-strong-color) 70%, transparent);
 	user-select: none;
 }
 
@@ -127,7 +127,7 @@
 
 	&::before {
 		bottom: 0;
-		color: rgba(255, 255, 255, 0.349);
+		color: color-mix(in srgb, var(--sidebar-text-strong-color) 35%, transparent);
 		content: "\f0b0";
 		font-family: "Font Awesome 7 Pro";
 		line-height: 35px !important;
@@ -140,21 +140,21 @@
 
 .dm-filter-input {
 	appearance: none;
-	background-color: rgba(255, 255, 255, 0.102);
+	background-color: var(--sidebar-input-bg-color);
 	border: 0;
-	color: rgb(255, 255, 255);
+	color: var(--sidebar-text-strong-color);
 	margin: 0;
 	padding-right: 35px;
 	width: 100%;
 }
 
 .dm-filter-input::placeholder {
-	color: rgba(255, 255, 255, 0.35);
+	color: color-mix(in srgb, var(--sidebar-text-strong-color) 35%, transparent);
 }
 
 .dm-filter-input:focus {
 	outline: none;
-	background-color: rgba(255, 255, 255, 0.15);
+	background-color: color-mix(in srgb, var(--sidebar-text-strong-color) 15%, transparent);
 }
 
 .dm-list {
@@ -162,7 +162,8 @@
 }
 
 .dm-show-more {
-	color: rgba(255, 255, 255, 0.5);
+	color: color-mix(in srgb, var(--sidebar-text-strong-color) 50%, transparent);
+
 	font-size: 0.85em;
 	justify-content: center;
 }

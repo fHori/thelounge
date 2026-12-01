@@ -5,6 +5,7 @@ import * as fs from "fs";
 import * as crypto from "crypto";
 import {execSync} from "child_process";
 import * as zlib from "zlib";
+import {themableLogo} from "./client/js/themableLogo";
 
 const rootDir = import.meta.dirname;
 
@@ -130,6 +131,33 @@ function precompressPlugin(): Plugin {
 	};
 }
 
+// The loading screen shows before any script runs, so its logo is inlined here
+// (an <img> can't take the theme's colours) and follows the accent like the app's
+function inlineLoadingLogoPlugin(): Plugin {
+	const logo = (file: string, className: string) =>
+		themableLogo(
+			fs.readFileSync(path.resolve(rootDir, "client/public/img", file), "utf-8"),
+			`class="${className}" width="256" height="170"`
+		);
+
+	return {
+		name: "inline-loading-logo",
+		transformIndexHtml(html) {
+			const replaced = html.replace(
+				/<img\s+src="img\/logo-vertical-transparent-bg(-inverted)?\.svg"\s+class="(logo|logo-inverted)"[^>]*\/>/g,
+				(_match, inverted: string | undefined, className: string) =>
+					logo(`logo-vertical-transparent-bg${inverted ?? ""}.svg`, className)
+			);
+
+			if (replaced === html) {
+				throw new Error("the loading screen logo was not found in index.html");
+			}
+
+			return replaced;
+		},
+	};
+}
+
 // The icon font is only found once the stylesheet is parsed; preloading it
 // draws the icons with the first paint. scripts/subset-icons.mjs keeps the
 // subset small enough for that to be worth it.
@@ -234,6 +262,7 @@ export default defineConfig(({mode}) => ({
 		}),
 		serviceWorkerPlugin(mode),
 		hashLoadingHandlersPlugin(),
+		inlineLoadingLogoPlugin(),
 		preloadIconFontPlugin(),
 		...(mode === "production" ? [precompressPlugin()] : []),
 	],

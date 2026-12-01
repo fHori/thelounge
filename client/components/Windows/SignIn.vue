@@ -1,20 +1,8 @@
 <template>
 	<div id="sign-in" class="window" role="tabpanel" aria-label="Sign-in">
 		<form class="container" method="post" action="" @submit="onSubmit">
-			<img
-				src="img/logo-vertical-transparent-bg.svg"
-				class="logo"
-				alt="The Lounge"
-				width="256"
-				height="170"
-			/>
-			<img
-				src="img/logo-vertical-transparent-bg-inverted.svg"
-				class="logo-inverted"
-				alt="The Lounge"
-				width="256"
-				height="170"
-			/>
+			<ThemedLogo layout="vertical" class="sign-in-logo" />
+			<ThemedLogo layout="vertical" inverted class="sign-in-logo" />
 
 			<label for="signin-username">Username</label>
 			<input
@@ -62,11 +50,13 @@
 import storage from "../../js/localStorage";
 import socket from "../../js/socket";
 import RevealPassword from "../RevealPassword.vue";
+import ThemedLogo from "../ThemedLogo.vue";
 import {defineComponent, onBeforeUnmount, onMounted, ref} from "vue";
 
 export default defineComponent({
 	name: "SignIn",
 	components: {
+		ThemedLogo,
 		RevealPassword,
 	},
 	setup() {

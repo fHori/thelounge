@@ -2,7 +2,10 @@ export type ConfigTheme = {
 	displayName: string;
 	name: string;
 	themeColor: string | null;
+	// Style groups the theme changes beyond colour, each of which the user can turn off
+	styles?: ThemeStyleGroup[];
 };
+export type ThemeStyleGroup = "font" | "rounded" | "effects" | "layout";
 type SharedConfigurationBase = {
 	public: boolean;
 	useHexIp: boolean;

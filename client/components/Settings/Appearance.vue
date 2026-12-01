@@ -21,12 +21,13 @@
 						<i :style="{background: palette(theme).window}">
 							<u :style="{width: '80%', background: palette(theme).line}" />
 							<u :style="{width: '60%', background: palette(theme).line}" />
-							<u style="width: 40%; background: var(--button-color)" />
+							<u :style="{width: '40%', background: palette(theme).accent}" />
 						</i>
 					</span>
 					{{ theme.displayName }}
 				</label>
 			</div>
+			<ThemeColors />
 		</SettingCard>
 
 		<SettingCard title="Layout">
@@ -148,25 +149,31 @@ import {BeforeInstallPromptEvent} from "../../js/types";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice from "./SettingChoice.vue";
 import SettingToggle from "./SettingToggle.vue";
+import ThemeColors from "./ThemeColors.vue";
+import {parseThemeCustom} from "../../js/themeColors";
 
 type ThemeInfo = {name: string; themeColor: string | null};
+type Palette = {side: string; window: string; line: string; accent: string};
 
 // Colours for the preview tiles. Themes only say what colour they give the
 // browser's toolbar, so the built-in ones are spelled out and the rest
 // show that colour on a light window.
-const builtInPalettes: Record<string, {side: string; window: string; line: string}> = {
-	default: {side: "#415364", window: "#ffffff", line: "#dde2e6"},
-	morning: {side: "#415364", window: "#303e4a", line: "#52616e"},
+const builtInPalettes: Record<string, Palette> = {
+	default: {side: "#415364", window: "#ffffff", line: "#dde2e6", accent: "#84ce88"},
+	morning: {side: "#415364", window: "#303e4a", line: "#52616e", accent: "#84ce88"},
+	horizon: {side: "#0a0d11", window: "#0e1217", line: "#283342", accent: "#a78bfa"},
+	xseek: {side: "#080808", window: "#020202", line: "#262626", accent: "#d93b40"},
+	midnight: {side: "#0e0a19", window: "#151024", line: "#2a2040", accent: "#cf9cf7"},
+	graphite: {side: "#232428", window: "#2b2d31", line: "#3a3c42", accent: "#f0a64b"},
+	daylight: {side: "#f3f4f6", window: "#ffffff", line: "#d8dee4", accent: "#2563eb"},
 	// Popular community theme, installed as a package
-	"thelounge-theme-zenburn": {side: "#2b2b2b", window: "#3f3f3f", line: "#5f5f5f"},
+	"thelounge-theme-zenburn": {
+		side: "#2b2b2b",
+		window: "#3f3f3f",
+		line: "#5f5f5f",
+		accent: "#8faf9f",
+	},
 };
-
-const palette = (theme: ThemeInfo) =>
-	builtInPalettes[theme.name] ?? {
-		side: theme.themeColor || "#415364",
-		window: "#ffffff",
-		line: "#dde2e6",
-	};
 
 let installPromptEvent: BeforeInstallPromptEvent | null = null;
 
@@ -181,6 +188,7 @@ export default defineComponent({
 		SettingCard,
 		SettingChoice,
 		SettingToggle,
+		ThemeColors,
 	},
 	setup() {
 		const store = useStore();
@@ -192,6 +200,23 @@ export default defineComponent({
 				!!window.navigator.registerProtocolHandler &&
 				!store.state.serverConfiguration?.lockNetwork;
 		});
+
+		// The user's own colours show on their theme's tile
+		const palette = (theme: ThemeInfo): Palette => {
+			const base = builtInPalettes[theme.name] ?? {
+				side: theme.themeColor || "#415364",
+				window: "#ffffff",
+				line: "#dde2e6",
+				accent: "#84ce88",
+			};
+			const custom = parseThemeCustom(store.state.settings.themeCustom)[theme.name] ?? {};
+			return {
+				side: custom.sidebar ?? base.side,
+				window: custom.window ?? base.window,
+				line: custom.border ?? base.line,
+				accent: custom.accent ?? base.accent,
+			};
+		};
 
 		const save = (name: string, value: boolean | string) =>
 			store.dispatch("settings/update", {name, value, sync: true});

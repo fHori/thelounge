@@ -1,5 +1,21 @@
 import socket from "./socket";
 import type {TypedStore} from "./store";
+import {
+	applyThemeColors,
+	applyThemeStyleOff,
+	parseThemeCustom,
+	parseThemeStyleOff,
+} from "./themeColors";
+
+// The user's colours and switched-off style groups for the current theme
+export const applyCurrentThemeColors = (store: TypedStore) => {
+	const theme = store.state.settings.theme ?? "";
+	applyThemeStyleOff(parseThemeStyleOff(store.state.settings.themeStyleOff)[theme]);
+	applyThemeColors(parseThemeCustom(store.state.settings.themeCustom)[theme]);
+};
+
+// The toolbar colour the page loaded with, for themes that don't set one
+let initialThemeColor: string | null = null;
 
 const defaultSettingConfig = {
 	apply() {},
@@ -133,10 +149,14 @@ const defaultConfig = {
 			}
 
 			if (hrefAttr.value === themeUrl) {
+				applyCurrentThemeColors(store);
 				return;
 			}
 
 			hrefAttr.value = themeUrl;
+			// The accent is derived from the theme's colours, so wait for them
+			themeEl.addEventListener("load", () => applyCurrentThemeColors(store), {once: true});
+			applyCurrentThemeColors(store);
 
 			if (!store.state.serverConfiguration) {
 				return;
@@ -152,10 +172,22 @@ const defaultConfig = {
 				throw new Error("theme meta element is not a meta element");
 			}
 
-			if (metaSelector) {
-				const themeColor = newTheme.themeColor || metaSelector.content;
-				metaSelector.content = themeColor;
-			}
+			initialThemeColor ??= metaSelector.content;
+			metaSelector.content = newTheme?.themeColor || initialThemeColor;
+		},
+	},
+	// Accent and custom colours per theme, JSON (see themeColors.ts)
+	themeCustom: {
+		default: "",
+		apply(store: TypedStore) {
+			applyCurrentThemeColors(store);
+		},
+	},
+	// Style groups switched off per theme, JSON (see themeColors.ts)
+	themeStyleOff: {
+		default: "",
+		apply(store: TypedStore) {
+			applyCurrentThemeColors(store);
 		},
 	},
 	media: {

@@ -14,6 +14,7 @@ import eventbus from "./eventbus";
 import "./webpush";
 import "./keybinds";
 import {LoungeWindow} from "./types";
+import {applyCurrentThemeColors} from "./settings";
 
 const favicon = document.getElementById("favicon");
 const faviconNormal = favicon?.getAttribute("href") || "";
@@ -28,6 +29,14 @@ export const VueApp = createApp(App);
 
 VueApp.use(router);
 VueApp.use(store, key);
+
+// The other settings wait for the server, but the theme is already showing
+// (loading-error-handlers.js), so its colours go on now, and again once it has loaded
+document.documentElement.style.removeProperty("--logo-accent-color");
+applyCurrentThemeColors(store);
+document
+	.getElementById("theme")
+	?.addEventListener("load", () => applyCurrentThemeColors(store), {once: true});
 
 VueApp.mount("#app");
 socket.open();

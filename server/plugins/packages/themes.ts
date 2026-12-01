@@ -4,6 +4,7 @@ import _ from "lodash";
 
 import Config from "../../config.js";
 import Utils from "../../command-line/utils.js";
+import type {ThemeStyleGroup} from "../../../shared/types/config.js";
 
 type Module = {
 	type?: string;
@@ -21,9 +22,46 @@ export type ThemeForClient = {
 	filename?: string;
 	name: string;
 	themeColor: string | null;
+	styles?: ThemeStyleGroup[];
 };
 
 const themes = new Map<string, ThemeForClient>();
+
+// Names and browser toolbar colours for the themes in public/themes, in the
+// order they're offered. Other files there are listed after them by file name.
+const builtInThemes: Record<
+	string,
+	{displayName: string; themeColor: string | null; styles?: ThemeStyleGroup[]}
+> = {
+	default: {displayName: "Default", themeColor: null},
+	morning: {displayName: "Morning", themeColor: null},
+	horizon: {
+		displayName: "Horizon",
+		themeColor: "#0a0d11",
+		styles: ["font", "rounded", "effects", "layout"],
+	},
+	xseek: {
+		displayName: "xseek",
+		themeColor: "#020202",
+		styles: ["font", "rounded", "effects", "layout"],
+	},
+	midnight: {
+		displayName: "Midnight",
+		themeColor: "#0e0a19",
+		styles: ["rounded", "effects", "layout"],
+	},
+	graphite: {
+		displayName: "Graphite",
+		themeColor: "#232428",
+		styles: ["rounded", "layout"],
+	},
+	daylight: {
+		displayName: "Daylight",
+		themeColor: "#f3f4f6",
+		styles: ["rounded", "layout"],
+	},
+};
+const builtInOrder = Object.keys(builtInThemes);
 
 export default {
 	addTheme,
@@ -33,9 +71,9 @@ export default {
 };
 
 function loadLocalThemes() {
-	const builtInThemes = fs.readdirSync(Utils.getFileFromRelativeToRoot("public", "themes"));
+	const localThemeFiles = fs.readdirSync(Utils.getFileFromRelativeToRoot("public", "themes"));
 
-	builtInThemes
+	localThemeFiles
 		.filter((theme) => theme.endsWith(".css"))
 		.map(makeLocalThemeObject)
 		.forEach((theme) => themes.set(theme.name, theme));
@@ -53,10 +91,17 @@ function getAll() {
 	const filteredThemes: ThemeForClient[] = [];
 
 	for (const theme of themes.values()) {
-		filteredThemes.push(_.pick(theme, ["displayName", "name", "themeColor"]));
+		filteredThemes.push(_.pick(theme, ["displayName", "name", "themeColor", "styles"]));
 	}
 
-	return _.sortBy(filteredThemes, "displayName");
+	return _.sortBy(
+		filteredThemes,
+		(theme) => {
+			const index = builtInOrder.indexOf(theme.name);
+			return index === -1 ? builtInOrder.length : index;
+		},
+		(theme) => theme.displayName.toLowerCase()
+	);
 }
 
 function getByName(name: string) {
@@ -65,10 +110,12 @@ function getByName(name: string) {
 
 function makeLocalThemeObject(css: string) {
 	const themeName = css.slice(0, -4);
+	const builtIn = Object.hasOwn(builtInThemes, themeName) ? builtInThemes[themeName] : undefined;
 	return {
-		displayName: themeName.charAt(0).toUpperCase() + themeName.slice(1),
+		displayName: builtIn?.displayName ?? themeName.charAt(0).toUpperCase() + themeName.slice(1),
 		name: themeName,
-		themeColor: null,
+		themeColor: builtIn?.themeColor ?? null,
+		...(builtIn?.styles ? {styles: builtIn.styles} : {}),
 	};
 }
 

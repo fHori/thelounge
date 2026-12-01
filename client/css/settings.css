@@ -6,6 +6,11 @@
 	--settings-soft: color-mix(in srgb, var(--body-color) 4%, var(--window-bg-color));
 	--settings-active: color-mix(in srgb, var(--button-color) 18%, var(--window-bg-color));
 	--settings-active-text: color-mix(in srgb, var(--button-color) 45%, var(--body-color));
+
+	/* Inputs on settings and network form pages follow the window, unlike .input elsewhere */
+	--settings-input-bg-color: var(--window-bg-color);
+	--settings-input-text-color: var(--body-color);
+	--settings-input-border-color: color-mix(in srgb, var(--body-color) 22%, var(--window-bg-color));
 }
 
 /* Page shell */
@@ -314,9 +319,9 @@
    (Zenburn, for one) don't leave bright white boxes here */
 .setting-section .input,
 #connect .network-form .input {
-	background-color: var(--window-bg-color);
-	border-color: color-mix(in srgb, var(--body-color) 22%, var(--window-bg-color));
-	color: var(--body-color);
+	background-color: var(--settings-input-bg-color);
+	border-color: var(--settings-input-border-color);
+	color: var(--settings-input-text-color);
 }
 
 .setting-section .input::placeholder,
@@ -366,11 +371,11 @@
 	left: 2px;
 	width: 18px;
 	height: 18px;
-	background-color: #fff;
+	background-color: var(--toggle-thumb-color);
 	border-radius: 50%;
 	transition: transform 0.2s;
 	pointer-events: none;
-	box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
+	box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 15%, transparent);
 }
 
 .setting-toggle input:checked + .toggle-track {
@@ -382,7 +387,7 @@
 }
 
 .setting-toggle input:focus-visible + .toggle-track {
-	box-shadow: 0 0 0 3px color-mix(in srgb, var(--button-color) 50%, transparent);
+	box-shadow: 0 0 0 3px var(--focus-ring-color);
 }
 
 .setting-toggle input:disabled + .toggle-track {
@@ -492,7 +497,7 @@
 }
 
 .theme-tile:has(input:focus-visible) {
-	box-shadow: 0 0 0 3px color-mix(in srgb, var(--button-color) 50%, transparent);
+	box-shadow: 0 0 0 3px var(--focus-ring-color);
 }
 
 .theme-tile input {
@@ -578,12 +583,12 @@
 
 #settings .error,
 #settings .feedback.error {
-	color: #e74c3c;
+	color: var(--error-color);
 	margin: 0;
 }
 
 #settings .feedback.success {
-	color: #2ecc40;
+	color: var(--success-color);
 }
 
 #settings .setting-section .password-container + .password-container {

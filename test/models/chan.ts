@@ -7,6 +7,8 @@ import Prefix from "../../server/models/prefix.js";
 import User from "../../server/models/user.js";
 import Config from "../../server/config.js";
 import type Client from "../../server/client.js";
+import {ChanType} from "../../shared/types/chan.js";
+import {MessageType} from "../../shared/types/msg.js";
 describe("Chan", function () {
 	const network = {
 		network: {
@@ -335,6 +337,105 @@ describe("Chan", function () {
 			expect(messages).to.have.lengthOf(3);
 			expect(messages[0].id).to.equal(13);
 			expect(messages[2].id).to.equal(15);
+		});
+	});
+
+	describe("#requestPlayback(client, network, connectedAt)", function () {
+		const connectedAt = 1700000100000;
+
+		function setup(opts: {cap?: boolean; connected?: boolean; stored?: Msg[]}) {
+			const raw: string[][] = [];
+			const net = {
+				name: "znc",
+				uuid: "net",
+				irc: {
+					connected: opts.connected ?? true,
+					network: {
+						cap: {isEnabled: (cap: string) => cap === "znc.in/playback" && !!opts.cap},
+					},
+					raw: (...args: string[]) => raw.push(args),
+				},
+			} as unknown as Network;
+			const client = {
+				messageProvider: opts.stored
+					? {
+							getMessagesBefore(
+								_n: string,
+								_c: string,
+								before: number,
+								limit: number
+							) {
+								const older = opts.stored!.filter((m) => m.time.getTime() < before);
+								return Promise.resolve(older.slice(-limit));
+							},
+						}
+					: undefined,
+			} as unknown as Client;
+			return {raw, network: net, client};
+		}
+
+		it("should play back from the newest message stored before connecting", async function () {
+			const {
+				raw,
+				network: net,
+				client,
+			} = setup({
+				cap: true,
+				stored: [
+					new Msg({time: new Date(1700000000500)}),
+					// This connection's join, stored before the read
+					new Msg({type: MessageType.JOIN, time: new Date(connectedAt + 200)}),
+				],
+			});
+
+			await new Chan({name: "#chan"}).requestPlayback(client, net, connectedAt);
+
+			expect(raw).to.deep.equal([["ZNC", "*playback", "PLAY", "#chan", "1700000000"]]);
+		});
+
+		it("should play back everything when nothing is stored", async function () {
+			const {raw, network: net, client} = setup({cap: true, stored: []});
+
+			await new Chan({name: "#chan"}).requestPlayback(client, net, connectedAt);
+
+			expect(raw).to.deep.equal([["ZNC", "*playback", "PLAY", "#chan", "0"]]);
+		});
+
+		it("should play back from the newest message in memory without storage", async function () {
+			const {raw, network: net, client} = setup({cap: true});
+			const chan = new Chan({
+				name: "nick",
+				type: ChanType.QUERY,
+				messages: [
+					new Msg({time: new Date(1700000000000)}),
+					new Msg({time: new Date(connectedAt + 200)}),
+				],
+			});
+
+			await chan.requestPlayback(client, net, connectedAt);
+
+			expect(raw).to.deep.equal([["ZNC", "*playback", "PLAY", "nick", "1700000000"]]);
+		});
+
+		it("should not ask without the cap, for the lobby, or once disconnected", async function () {
+			const noCap = setup({cap: false, stored: []});
+			await new Chan({name: "#chan"}).requestPlayback(
+				noCap.client,
+				noCap.network,
+				connectedAt
+			);
+
+			const lobby = setup({cap: true, stored: []});
+			await new Chan({name: "znc", type: ChanType.LOBBY}).requestPlayback(
+				lobby.client,
+				lobby.network,
+				connectedAt
+			);
+
+			const gone = setup({cap: true, connected: false, stored: []});
+			await new Chan({name: "#chan"}).requestPlayback(gone.client, gone.network, connectedAt);
+
+			expect([...noCap.raw, ...lobby.raw, ...gone.raw]).to.deep.equal([]);
 		});
 	});
 });

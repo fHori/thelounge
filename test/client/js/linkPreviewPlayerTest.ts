@@ -9,6 +9,7 @@ vi.mock("vue-router", async (importActual) => ({
 	onBeforeRouteUpdate: vi.fn(),
 }));
 
+import {nextTick} from "vue";
 import {mount} from "@vue/test-utils";
 import LinkPreview from "../../../client/components/LinkPreview.vue";
 import type {ClientChan, ClientLinkPreview} from "../../../client/js/types";
@@ -64,6 +65,29 @@ describe("LinkPreview YouTube player", function () {
 		expect(wrapper.find(".toggle-content").classes()).toContain("playing");
 		expect(wrapper.find(".toggle-content").classes()).not.toContain("vertical");
 		expect(wrapper.find(".head").text()).toBe("A video");
+	});
+
+	it("can play when the thumbnail fails to load", async function () {
+		const wrapper = preview({url: embedUrl, vertical: false});
+
+		await wrapper.get("img.thumb").trigger("error");
+		await wrapper.get("button.btn").trigger("click");
+
+		expect(wrapper.get("iframe").attributes("src")).toBe(`${embedUrl}?autoplay=1`);
+	});
+
+	it("stops playback when disabled without restarting it when enabled", async function () {
+		const wrapper = preview({url: embedUrl, vertical: false});
+		await wrapper.get(".toggle-thumbnail").trigger("click");
+		expect(wrapper.find("iframe").exists()).toBe(true);
+
+		store.state.settings.youtubePlayer = false;
+		await nextTick();
+		expect(wrapper.find("iframe").exists()).toBe(false);
+
+		store.state.settings.youtubePlayer = true;
+		await nextTick();
+		expect(wrapper.find("iframe").exists()).toBe(false);
 	});
 
 	it("uses a vertical player for shorts", async function () {

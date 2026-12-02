@@ -59,6 +59,10 @@ describe("Server", function () {
 			expect(response.status).to.equal(200);
 			expect(body).to.include("<title>The Lounge</title>");
 			expect(body).to.include('type="module"');
+			// Previews are on in the test config, so the inline YouTube player may load
+			expect(response.headers.get("content-security-policy")).to.include(
+				"frame-src https://www.youtube-nocookie.com"
+			);
 		});
 
 		it("should serve static content correctly", async () => {
@@ -139,6 +143,7 @@ describe("Server", function () {
 					expect(data.themes).to.be.an("array");
 					expect(data.lockNetwork).to.equal(false);
 					expect(data.useHexIp).to.equal(false);
+					expect(data.youtubeEmbed).to.equal(true);
 
 					resolve();
 				});

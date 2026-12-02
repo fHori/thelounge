@@ -977,6 +977,10 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			expect(data.body).to.equal("A channel");
 			expect(data.thumb).to.equal(thumbUrl);
 			expect(data.link).to.equal(`https://youtu.be/${id}?si=share`);
+			expect(data.embed).to.deep.equal({
+				url: `https://www.youtube-nocookie.com/embed/${id}`,
+				vertical: false,
+			});
 			expect(requested()).to.have.length(2);
 			expect(requested()[0]).to.match(/^https:\/\/www\.youtube\.com\/oembed\?/);
 			expect(requested()[1]).to.equal(thumbUrl);
@@ -990,6 +994,7 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			expect(data.head).to.equal("A short");
 			expect(data.body).to.equal("");
 			expect(data.thumb).to.equal(thumbUrl);
+			expect(data.embed?.vertical).to.equal(true);
 		});
 
 		it("should preview the page when there is no oEmbed", async function () {
@@ -1006,6 +1011,8 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			expect(data.type).to.equal("link");
 			expect(data.head).to.equal("A video - YouTube");
 			expect(data.thumb).to.equal(thumbUrl);
+			// No oEmbed, the video may not allow embedding
+			expect(data.embed).to.equal(undefined);
 		});
 
 		it("should accept the large headers of other YouTube pages", async function () {
@@ -1042,6 +1049,20 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			expect(data.thumb).to.equal("");
 		});
 
+		it("should not offer the player if youtubeEmbed is off", async function () {
+			Config.values.youtubeEmbed = false;
+			serveOEmbed({title: "A video", thumbnail_url: thumbUrl});
+
+			try {
+				const data = await preview(`https://www.youtube.com/watch?v=${id}`);
+
+				expect(data.thumb).to.equal(thumbUrl);
+				expect(data.embed).to.equal(undefined);
+			} finally {
+				Config.values.youtubeEmbed = true;
+			}
+		});
+
 		it("should not fetch the thumbnail if disableMediaPreview", async function () {
 			Config.values.disableMediaPreview = true;
 			serveOEmbed({title: "A video", thumbnail_url: thumbUrl});
@@ -1050,6 +1071,7 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 
 			expect(data.head).to.equal("A video");
 			expect(data.thumb).to.equal("");
+			expect(data.embed).to.equal(undefined);
 			expect(requested()).to.have.length(1);
 		});
 	});

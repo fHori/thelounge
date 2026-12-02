@@ -117,6 +117,10 @@ const defaultConfig = {
 		default: previewsPerMessage.default,
 		sync: "always",
 	},
+	// Play YouTube links in the preview instead of opening YouTube
+	youtubePlayer: {
+		default: true,
+	},
 	motd: {
 		default: true,
 	},

@@ -113,6 +113,7 @@ export type ConfigType = {
 	prefetchMaxImageSize: number;
 	prefetchMaxSearchSize: number;
 	prefetchTimeout: number;
+	youtubeEmbed: boolean;
 	fileUpload: FileUpload;
 	allowFileUploadBackendSelection: boolean;
 	maskFileHost: boolean;

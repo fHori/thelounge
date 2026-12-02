@@ -57,6 +57,8 @@ export type LinkPreview = {
 	mediaType?: string;
 	maxSize?: number;
 	thumbActualUrl?: string;
+	// A player the client may show in place of the thumbnail (YouTube)
+	embed?: {url: string; vertical: boolean};
 };
 
 export interface WhoisData {

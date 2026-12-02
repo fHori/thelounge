@@ -121,6 +121,12 @@ export const settingsIndex: SettingsEntry[] = [
 	{label: "Expand images and videos", page: "messages", setting: "media", words: "preview"},
 	{label: "Expand website previews", page: "messages", setting: "links", words: "preview link"},
 	{
+		label: "Play YouTube videos here",
+		page: "messages",
+		setting: "youtubePlayer",
+		words: "youtube video player embed inline preview",
+	},
+	{
 		label: "Show bridged messages as the original sender",
 		page: "messages",
 		setting: "beautifyBridgedMessages",

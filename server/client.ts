@@ -1238,7 +1238,10 @@ class Client {
 				: undefined;
 
 		if (parentBouncer && network.bouncerNetId) {
-			parentBouncer.forgetChild(network.bouncerNetId, !opts.internal);
+			parentBouncer.forgetChild(network.bouncerNetId, !opts.internal, {
+				uuid: network.uuid,
+				position: this.networks.indexOf(network),
+			});
 		}
 
 		this.networks = _.without(this.networks, network);

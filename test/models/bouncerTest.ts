@@ -634,6 +634,61 @@ describe("Bouncer model and reconciliation", function () {
 		bouncer.destroy();
 	});
 
+	it("brings a removed network back under its old uuid, so its history shows", function () {
+		const {client, bouncer, irc, list} = setupAutoBouncer();
+		list([
+			["1", "name=Libera"],
+			["2", "name=OFTC"],
+		]);
+		const oldUuid = client.networks.find((n) => n.bouncerNetId === "2")!.uuid;
+
+		// Switched off in the bouncer settings
+		expect(client.detachBouncerNetwork("b-auto", "2")).to.equal(true);
+		expect(bouncer.export().removedNetworks).to.deep.equal({
+			"2": {uuid: oldUuid, position: 1},
+		});
+
+		// The uuid is remembered across a restart
+		const reloaded = new Bouncer(bouncer.export());
+		expect(reloaded.removedNetworks.get("2")).to.deep.equal({uuid: oldUuid, position: 1});
+
+		// Switched back on: same uuid, and nothing left to remember
+		expect(client.attachBouncerNetwork("b-auto", "2")).to.equal(null);
+		expect(client.networks.find((n) => n.bouncerNetId === "2")!.uuid).to.equal(oldUuid);
+		expect(bouncer.export().removedNetworks).to.equal(undefined);
+
+		// /quit remembers it too
+		client.removeNetwork(client.networks.find((n) => n.bouncerNetId === "2")!);
+		expect(bouncer.removedNetworks.get("2")?.uuid).to.equal(oldUuid);
+
+		// Back in its place in the list, not at the end
+		list([
+			["1", "name=Libera"],
+			["2", "name=OFTC"],
+			["3", "name=Ergo"],
+		]);
+		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["1", "3"]);
+		expect(client.attachBouncerNetwork("b-auto", "2")).to.equal(null);
+		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["1", "2", "3"]);
+		client.removeNetwork(client.networks.find((n) => n.bouncerNetId === "2")!);
+
+		// A uuid another network now holds is not reused
+		client.networks[0].uuid = oldUuid;
+		expect(client.attachBouncerNetwork("b-auto", "2")).to.equal(null);
+		expect(client.networks.find((n) => n.bouncerNetId === "2")!.uuid).to.not.equal(oldUuid);
+
+		// Deleted on the bouncer: forgotten
+		client.removeNetwork(client.networks.find((n) => n.bouncerNetId === "2")!);
+		expect(bouncer.removedNetworks.has("2")).to.equal(true);
+		irc.emit("unknown command", {
+			command: "BOUNCER",
+			params: ["NETWORK", "2", "*"],
+		});
+		expect(bouncer.removedNetworks.has("2")).to.equal(false);
+
+		bouncer.destroy();
+	});
+
 	it("takes over a hand-made soju network instead of duplicating it", function () {
 		const {client} = createTestClient();
 		const handMade = client.networkFromConfig({

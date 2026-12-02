@@ -37,7 +37,11 @@ export type BouncerConfig = {
 	syncMode?: BouncerSyncMode;
 	enabledNetIds?: string[];
 	disabledNetIds?: string[];
+	removedNetworks?: Record<string, RemovedNetwork>;
 };
+
+/** What adding a removed network back restores: its history and its place */
+type RemovedNetwork = {uuid: string; position: number};
 
 type BatchCommand = {
 	command?: string;
@@ -56,6 +60,28 @@ const BASE_RECONNECT_WAIT_MS = 2_000;
 // A rejected login is usually a config problem, but soju also rejects logins
 // briefly while it starts, so keep trying, just slowly.
 const AUTH_RETRY_MIN_WAIT_MS = 60_000;
+
+function removedMap(entries: unknown): Map<string, RemovedNetwork> {
+	const map = new Map<string, RemovedNetwork>();
+
+	if (!entries || typeof entries !== "object" || Array.isArray(entries)) {
+		return map;
+	}
+
+	for (const [netId, entry] of Object.entries(entries as Record<string, unknown>)) {
+		const {uuid, position} = (entry ?? {}) as Partial<RemovedNetwork>;
+
+		if (netId && typeof uuid === "string" && uuid.length > 0) {
+			map.set(netId, {
+				uuid: uuid.substring(0, 100),
+				// -1: no known place, it goes at the end
+				position: Number.isInteger(position) ? Math.max(-1, position!) : -1,
+			});
+		}
+	}
+
+	return map;
+}
 
 function idSet(ids: unknown): Set<string> {
 	return new Set(
@@ -104,6 +130,9 @@ export class Bouncer {
 	enabledNetIds: Set<string>;
 	// Auto mode: networks the user removed, which syncing must not add back
 	disabledNetIds: Set<string>;
+	// Networks the user removed, by bouncer id: adding one back reuses its
+	// uuid, which is what its stored history is filed under, and its place
+	removedNetworks: Map<string, RemovedNetwork>;
 	discovered = new Map<string, Record<string, string>>();
 
 	status: BouncerStatus = "disconnected";
@@ -145,6 +174,7 @@ export class Bouncer {
 		this.syncMode = attr.syncMode === "manual" ? "manual" : "auto";
 		this.enabledNetIds = idSet(attr.enabledNetIds);
 		this.disabledNetIds = idSet(attr.disabledNetIds);
+		this.removedNetworks = removedMap(attr.removedNetworks);
 		this.name = cleanString(attr.name, 100) || this.host;
 	}
 
@@ -607,7 +637,17 @@ export class Bouncer {
 			clientId: this.clientId,
 		});
 
+		// A network the user removed comes back under its old uuid, so its
+		// stored history shows again. Unless something else took that uuid.
+		const removed = this.removedNetworks.get(netId);
+		const uuid =
+			removed && !client.networks.some((n) => n.uuid === removed.uuid)
+				? removed.uuid
+				: undefined;
+		this.removedNetworks.delete(netId);
+
 		const formData: NetworkFormData = {
+			uuid,
 			name: displayName,
 			host: this.host,
 			port: this.port,
@@ -621,6 +661,19 @@ export class Bouncer {
 		};
 
 		client.connectToNetwork(formData, false);
+
+		// Back in the spot it had in the network list
+		if (removed && removed.position >= 0) {
+			const added = client.networks.find(
+				(n) => n.bouncerUuid === this.uuid && n.bouncerNetId === netId
+			);
+			const order = client.networks.map((n) => n.uuid).filter((u) => u !== added?.uuid);
+
+			if (added && removed.position < order.length) {
+				order.splice(removed.position, 0, added.uuid);
+				client.sortNetworks(order);
+			}
+		}
 	}
 
 	private consumePendingAddMatch(attrs: Record<string, string>): boolean {
@@ -643,11 +696,15 @@ export class Bouncer {
 	}
 
 	/** Called by Client.removeNetwork; `byUser` removals stick across syncs. */
-	forgetChild(netId: string, byUser: boolean): void {
+	forgetChild(netId: string, byUser: boolean, removed?: RemovedNetwork): void {
 		this.orphaned.delete(netId);
 
 		if (!byUser) {
 			return;
+		}
+
+		if (removed) {
+			this.removedNetworks.set(netId, removed);
 		}
 
 		if (this.syncMode === "manual") {
@@ -780,7 +837,9 @@ export class Bouncer {
 
 	handleNetworkDeleted(client: Client, netId: string): void {
 		this.discovered.delete(netId);
-		const hadIds = this.enabledNetIds.delete(netId) || this.disabledNetIds.delete(netId);
+		const hadIds = [this.enabledNetIds, this.disabledNetIds, this.removedNetworks]
+			.map((ids) => ids.delete(netId))
+			.includes(true);
 
 		const existing = this.findChild(client, netId);
 
@@ -946,6 +1005,14 @@ export class Bouncer {
 			exported.enabledNetIds = Array.from(this.enabledNetIds).sort();
 		} else if (this.disabledNetIds.size > 0) {
 			exported.disabledNetIds = Array.from(this.disabledNetIds).sort();
+		}
+
+		if (this.removedNetworks.size > 0) {
+			exported.removedNetworks = Object.fromEntries(
+				Array.from(this.removedNetworks.entries())
+					.sort(([a], [b]) => a.localeCompare(b))
+					.map(([netId, {uuid, position}]) => [netId, {uuid, position}])
+			);
 		}
 
 		return exported;

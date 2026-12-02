@@ -15,10 +15,16 @@
 
 <style>
 .typing-indicator {
+	/* Starts where the input's text does, like Discord's, so it reads as
+	   part of the message box: the form's padding plus the input's margin.
+	   Themes that move the form set this to match. */
+	--typing-text-left: 11px;
+
 	flex: 0 0 auto;
-	/* Above the input like Discord's; always takes its height so the
-	   messages don't move when someone starts typing */
-	padding: 2px 10px 2px 11px;
+
+	/* Always takes its height so the messages don't move when someone
+	   starts typing */
+	padding: 2px 10px 2px var(--typing-text-left);
 	font-size: 0.65em;
 	line-height: 1.2;
 	min-height: calc(1.2em + 4px);

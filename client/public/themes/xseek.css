@@ -159,10 +159,6 @@
 	color: var(--sidebar-heading-strong-color);
 }
 
-#chat .msg:hover {
-	background-color: var(--hover-bg-color);
-}
-
 .window h2 {
 	border-bottom-color: var(--border-color);
 }
@@ -575,6 +571,12 @@ kbd {
 	border-left-width: 2px;
 }
 
+:root:not(.theme-no-layout) #chat .chat-view[data-type="channel"] .msg.highlight::after,
+:root:not(.theme-no-layout) #chat .chat-view[data-type="channel"] .msg.is-focused::after {
+	left: -2px;
+	width: 2px;
+}
+
 @media (width >= 480px) {
 	:root:not(.theme-no-layout) #chat .chat-view[data-type="channel"] .msg.highlight .time {
 		padding-left: 22px;
@@ -650,10 +652,14 @@ kbd {
 }
 
 :root:not(.theme-no-layout) #form .reply-bar {
+	/* The input's own colour; corners follow the form's, less its padding */
+	background: color-mix(in srgb, var(--body-color) 6%, var(--input-bg-color));
 	border-bottom: 0;
-	border-radius: var(--xs-radius-md);
-	margin-bottom: 4px;
-	padding: 3px 6px 3px 10px;
+	border-radius: calc(var(--xs-radius-lg) - 4px);
+	margin-bottom: 6px;
+
+	/* Lined up with the input text and the send key's centre */
+	padding: 3px 7px 3px 8px;
 }
 
 :root:not(.theme-no-layout) #upload-progressbar {
@@ -722,5 +728,16 @@ kbd {
 
 	:root:not(.theme-no-layout) #chat .userlist {
 		border-left: 1px solid var(--border-color);
+	}
+}
+
+/* Typing line: starts where the input's text does */
+:root:not(.theme-no-layout) .typing-indicator {
+	--typing-text-left: 31px;
+}
+
+@media (width <= 768px) {
+	:root:not(.theme-no-layout) .typing-indicator {
+		--typing-text-left: 23px;
 	}
 }

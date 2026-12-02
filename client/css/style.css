@@ -105,6 +105,9 @@
 	/* Hovered buttons in the main window, like the message actions */
 	--hover-bg-color: rgb(0 0 0 / 6%);
 
+	/* The message under the pointer */
+	--msg-hover-bg-color: color-mix(in srgb, var(--body-color) 7%, transparent);
+
 	/* Icon buttons in the chat header and the message form */
 	--icon-color: #607992;
 
@@ -2775,14 +2778,49 @@ textarea.input {
 	--shadow-color: transparent;
 }
 
-/* Reply icon — top-right of the message, inside its first line and the
-   text's right padding, so it covers neither the row above nor the text.
+/* The message under the pointer, and the one being replied to: a tint and
+   a glowing accent bar at the left edge, so it's clear which row the reply
+   icon belongs to */
+#chat .msg:hover {
+	background-color: var(--msg-hover-bg-color);
+}
+
+#chat .msg:hover::after,
+#chat .msg.is-reply-target::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 2px;
+	background: var(--button-color);
+	box-shadow: 0 0 8px var(--button-color);
+	pointer-events: none;
+}
+
+/* Over the mention border instead of beside it */
+#chat .chat-view[data-type="channel"] .msg.highlight::after,
+#chat .chat-view[data-type="channel"] .msg.is-focused::after {
+	left: -5px;
+	width: 5px;
+}
+
+:root.theme-no-glow #chat .msg::after {
+	box-shadow: none;
+}
+
+/* Reply icon — right of the message, centred on its first line and inside
+   the text's right padding, so it covers neither the row above nor the text.
    A bare icon, shown without a fade: there the moment the pointer is. */
 #chat .msg .msg-actions {
 	display: flex;
+	align-items: center;
 	position: absolute;
 	top: 0;
-	right: 2px;
+	right: 4px;
+
+	/* One line of text plus the columns' 3px padding above and below */
+	height: calc(1lh + 6px);
 	opacity: 0;
 	pointer-events: none;
 	z-index: 1;
@@ -2840,7 +2878,10 @@ textarea.input {
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	padding: 1px 6px 1px 10px;
+
+	/* The icon lines up with the input text (its 5px margin) and the close
+	   button's centre with the send button's */
+	padding: 1px 6px 1px 5px;
 
 	/* From the theme's colours, so dark themes get a dark bar */
 	background: color-mix(in srgb, var(--body-color) 6%, var(--window-bg-color));
@@ -2874,14 +2915,17 @@ textarea.input {
 	cursor: pointer;
 	font-size: 15px;
 	line-height: 1;
-	padding: 0 4px;
+
+	/* Fixed width, so its centre doesn't move with the theme font's × */
+	width: 20px;
+	padding: 0;
+	text-align: center;
 	flex-shrink: 0;
 }
 
 /* The message being replied to, while the reply is being written */
 #chat .msg.is-reply-target {
-	background: color-mix(in srgb, var(--link-color) 12%, transparent);
-	box-shadow: inset 2px 0 0 var(--link-color);
+	background: color-mix(in srgb, var(--button-color) 12%, transparent);
 }
 
 #form .reply-bar-close:hover {
@@ -4610,7 +4654,6 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	}
 
 	.typing-indicator {
-		padding-left: 10px;
 		padding-right: 10px;
 	}
 

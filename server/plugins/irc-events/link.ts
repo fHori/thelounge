@@ -5,6 +5,7 @@ import mime from "mime";
 import log from "../../log.js";
 import Config from "../../config.js";
 import {findLinksWithSchema} from "../../../shared/linkify.js";
+import {cleanIrcMessage} from "../../../shared/irc.js";
 import {clampPreviewsPerMessage} from "../../../shared/settings.js";
 import {LinkPreview} from "../../../shared/types/msg.js";
 import storage from "../storage.js";
@@ -59,17 +60,61 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 		};
 
 		cleanLinks.push(preview);
-
-		const videoId = youtube.getVideoId(url);
-
-		if (videoId) {
-			previewYouTube(client, chan, msg, preview, url, videoId);
-		} else {
-			previewPage(client, chan, msg, preview, url, youTubePageOptions(url));
-		}
+		startPreview(client, chan, msg, preview, url);
 
 		return cleanLinks;
 	}, []);
+}
+
+// Previews someone asked for by hand: these report back even when there
+// turns out to be nothing to show, so the client stops waiting
+const requestedPreviews = new WeakSet<LinkPreview>();
+
+/**
+ * Fetches the preview of one link in a message that has none, such as one
+ * loaded from storage. Only links that are in the message's text count.
+ */
+export function fetchRequestedPreview(client: Client, chan: Chan, msg: Msg, link: string) {
+	if (!Config.values.prefetch) {
+		return false;
+	}
+
+	const found = findLinksWithSchema(cleanIrcMessage(msg.text)).some((l) => l.link === link);
+	const url = found ? normalizeURL(link) : null;
+
+	if (!url) {
+		return false;
+	}
+
+	msg.previews = msg.previews || [];
+	let preview = msg.findPreview(link);
+
+	if (preview && preview.type !== "error") {
+		return false;
+	}
+
+	if (!preview) {
+		preview = {type: "loading", head: "", body: "", thumb: "", size: -1, link, shown: true};
+		msg.previews.push(preview);
+	} else {
+		Object.assign(preview, {type: "loading", head: "", body: "", thumb: "", size: -1});
+		delete preview.error;
+		delete preview.message;
+	}
+
+	requestedPreviews.add(preview);
+	startPreview(client, chan, msg, preview, url);
+	return true;
+}
+
+function startPreview(client: Client, chan: Chan, msg: Msg, preview: LinkPreview, url: string) {
+	const videoId = youtube.getVideoId(url);
+
+	if (videoId) {
+		previewYouTube(client, chan, msg, preview, url, videoId);
+	} else {
+		previewPage(client, chan, msg, preview, url, youTubePageOptions(url));
+	}
 }
 
 function previewPage(
@@ -146,7 +191,7 @@ function previewYouTube(
 		})
 		.catch((err: unknown) => {
 			log.debug(`Could not preview ${preview.link}: ${String(err)}`);
-			removePreview(msg, preview);
+			removePreview(client, chan, msg, preview);
 		});
 }
 
@@ -344,7 +389,7 @@ function parse(msg: Msg, chan: Chan, preview: LinkPreview, res: FetchRequest, cl
 		case "image/webp":
 		case "image/avif":
 			if (!Config.values.prefetchStorage && Config.values.disableMediaPreview) {
-				return removePreview(msg, preview);
+				return removePreview(client, chan, msg, preview);
 			}
 
 			if (res.size > Config.values.prefetchMaxImageSize * 1024) {
@@ -377,7 +422,7 @@ function parse(msg: Msg, chan: Chan, preview: LinkPreview, res: FetchRequest, cl
 			}
 
 			if (Config.values.disableMediaPreview) {
-				return removePreview(msg, preview);
+				return removePreview(client, chan, msg, preview);
 			}
 
 			preview.type = "audio";
@@ -394,7 +439,7 @@ function parse(msg: Msg, chan: Chan, preview: LinkPreview, res: FetchRequest, cl
 			}
 
 			if (Config.values.disableMediaPreview) {
-				return removePreview(msg, preview);
+				return removePreview(client, chan, msg, preview);
 			}
 
 			preview.type = "video";
@@ -404,7 +449,7 @@ function parse(msg: Msg, chan: Chan, preview: LinkPreview, res: FetchRequest, cl
 			break;
 
 		default:
-			return removePreview(msg, preview);
+			return removePreview(client, chan, msg, preview);
 	}
 
 	if (!promise) {
@@ -417,7 +462,7 @@ function parse(msg: Msg, chan: Chan, preview: LinkPreview, res: FetchRequest, cl
 			// The page is whatever a link in a message points at: parsing it
 			// can throw (deeply nested markup overflows the parser's stack)
 			log.debug(`Could not parse the preview of ${preview.link}: ${String(err)}`);
-			removePreview(msg, preview);
+			removePreview(client, chan, msg, preview);
 		});
 }
 
@@ -448,7 +493,7 @@ function handlePreview(
 		// For link previews, drop the thumbnail
 		// For other types, do not display preview at all
 		if (preview.type !== "link") {
-			return removePreview(msg, preview);
+			return removePreview(client, chan, msg, preview);
 		}
 
 		return emitPreview(client, chan, msg, preview);
@@ -468,18 +513,28 @@ function emitPreview(client: Client, chan: Chan, msg: Msg, preview: LinkPreview)
 		if (preview.thumb.length || preview.body.length) {
 			preview.head = "Untitled page";
 		} else {
-			return removePreview(msg, preview);
+			return removePreview(client, chan, msg, preview);
 		}
 	}
 
 	client.emit("msg:preview", {
 		id: msg.id,
 		chan: chan.id,
+		// Ids repeat across a channel's history, the time tells them apart
+		time: new Date(msg.time).getTime(),
 		preview: preview,
 	});
 }
 
-function removePreview(msg: Msg, preview: LinkPreview) {
+function removePreview(client: Client, chan: Chan, msg: Msg, preview: LinkPreview) {
+	// Asked for by hand: say there's nothing, or the client keeps waiting
+	if (requestedPreviews.has(preview)) {
+		requestedPreviews.delete(preview);
+		Object.assign(preview, {type: "error", error: "message", message: "No preview"});
+		emitPreview(client, chan, msg, preview);
+		return;
+	}
+
 	// If a preview fails to load, remove the link from msg object
 	// So that client doesn't attempt to display an preview on page reload
 	const index = msg.previews.indexOf(preview);

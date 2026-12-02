@@ -3,7 +3,8 @@ import path from "path";
 import {expect} from "vitest";
 import util from "../util.js";
 import Config from "../../server/config.js";
-import link from "../../server/plugins/irc-events/link.js";
+import link, {fetchRequestedPreview} from "../../server/plugins/irc-events/link.js";
+import Msg from "../../server/models/msg.js";
 import {LinkPreview} from "../../shared/types/msg.js";
 
 // Requests to YouTube are sent to the test server instead (see "YouTube links")
@@ -924,6 +925,62 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			irc.on("msg:preview", cb);
 		});
 	});
+	describe("previews asked for by hand", function () {
+		const historyMessage = (text: string) =>
+			new Msg({text, time: new Date("2026-01-02T03:04:05.000Z")});
+
+		it("fetches a link in the message and says which message by its time", function () {
+			return new Promise<void>((resolve) => {
+				const url = _makeUrl("asked");
+				const message = historyMessage(`look ${url}`);
+
+				app.get("/asked", function (req, res) {
+					res.send("<title>asked for</title>");
+				});
+
+				irc.once("msg:preview", function (data) {
+					expect(data.preview.head).to.equal("asked for");
+					expect(data.preview.shown).to.equal(true);
+					expect(data.time).to.equal(message.time.getTime());
+					resolve();
+				});
+
+				expect(fetchRequestedPreview(irc, network.channels[0], message, url)).to.equal(
+					true
+				);
+				expect(message.previews[0].type).to.equal("loading");
+			});
+		});
+
+		it("does not fetch a link that isn't in the message", function () {
+			const message = historyMessage("no links here");
+
+			expect(
+				fetchRequestedPreview(irc, network.channels[0], message, _makeUrl("elsewhere"))
+			).to.equal(false);
+			expect(message.previews).to.deep.equal([]);
+		});
+
+		it("reports a page with nothing to show instead of going quiet", function () {
+			return new Promise<void>((resolve) => {
+				const url = _makeUrl("empty");
+				const message = historyMessage(url);
+
+				app.get("/empty", function (req, res) {
+					res.send("<p>nothing</p>");
+				});
+
+				irc.once("msg:preview", function (data) {
+					expect(data.preview.type).to.equal("error");
+					expect(data.preview.message).to.equal("No preview");
+					resolve();
+				});
+
+				fetchRequestedPreview(irc, network.channels[0], message, url);
+			});
+		});
+	});
+
 	describe("YouTube links", function () {
 		const id = "dQw4w9WgXcQ";
 		// YouTube sends about 18 KiB of headers, Node accepts 16 KiB by default

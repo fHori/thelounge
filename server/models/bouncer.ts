@@ -106,6 +106,11 @@ export function parseBouncerLogin(login: string): {user: string; network: string
 	};
 }
 
+/** The bouncer's `host` attribute for a network, as a bare lowercase hostname */
+export function upstreamHostFromAttrs(attrs: Record<string, string>): string | undefined {
+	return (attrs.host ?? "").trim().toLowerCase() || undefined;
+}
+
 function cleanString(value: unknown, maxLen = 300): string {
 	return typeof value === "string"
 		? value
@@ -533,6 +538,37 @@ export class Bouncer {
 		}
 	}
 
+	/**
+	 * Keeps the network's upstream IRC host (the bouncer's `host` attribute)
+	 * current, so trackers from config.js match through the bouncer.
+	 * Returns whether it changed.
+	 */
+	private syncUpstreamHost(
+		client: Client,
+		network: Client["networks"][number],
+		attrs: Record<string, string>,
+		notify = true
+	): boolean {
+		if (!Object.prototype.hasOwnProperty.call(attrs, "host")) {
+			return false;
+		}
+
+		const next = upstreamHostFromAttrs(attrs);
+
+		if (network.bouncerUpstreamHost === next) {
+			return false;
+		}
+
+		network.bouncerUpstreamHost = next;
+
+		if (notify) {
+			network.emitTrackerInfo(client);
+			client.save();
+		}
+
+		return true;
+	}
+
 	private findChild(client: Client, netId: string) {
 		return client.networks.find((n) => n.bouncerUuid === this.uuid && n.bouncerNetId === netId);
 	}
@@ -572,7 +608,12 @@ export class Bouncer {
 		});
 	}
 
-	private adoptNetwork(client: Client, network: Client["networks"][number], netId: string): void {
+	private adoptNetwork(
+		client: Client,
+		network: Client["networks"][number],
+		netId: string,
+		attrs: Record<string, string>
+	): void {
 		const authOptions = buildBouncerAuthOptions({
 			username: this.username,
 			password: this.password,
@@ -582,6 +623,7 @@ export class Bouncer {
 
 		network.bouncerUuid = this.uuid;
 		network.bouncerNetId = netId;
+		this.syncUpstreamHost(client, network, attrs, false);
 		network.tls = this.tls;
 		network.rejectUnauthorized = this.rejectUnauthorized;
 		Object.assign(network, authOptions);
@@ -600,6 +642,7 @@ export class Bouncer {
 			bouncerUuid: this.uuid,
 			bouncerNetId: netId,
 		});
+		network.emitTrackerInfo(client);
 		client.save();
 	}
 
@@ -616,7 +659,7 @@ export class Bouncer {
 		}
 
 		this.disabledNetIds.delete(netId);
-		this.adoptNetwork(client, handMade, netId);
+		this.adoptNetwork(client, handMade, netId, attrs);
 		return true;
 	}
 
@@ -658,6 +701,7 @@ export class Bouncer {
 			...authOptions,
 			bouncerUuid: this.uuid,
 			bouncerNetId: netId,
+			bouncerUpstreamHost: upstreamHostFromAttrs(attrs),
 		};
 
 		client.connectToNetwork(formData, false);
@@ -771,6 +815,7 @@ export class Bouncer {
 
 			if (existing) {
 				this.syncExistingName(client, existing, attrs);
+				this.syncUpstreamHost(client, existing, attrs);
 				this.restoreOrphan(client, existing);
 
 				if (this.syncMode === "manual" && !this.enabledNetIds.has(netId)) {
@@ -812,6 +857,7 @@ export class Bouncer {
 
 		if (existing) {
 			this.syncExistingName(client, existing, attrs);
+			this.syncUpstreamHost(client, existing, attrs);
 			this.restoreOrphan(client, existing);
 			client.emitBouncers();
 			return;
@@ -868,6 +914,7 @@ export class Bouncer {
 		const existing = this.findChild(client, netId);
 
 		if (existing) {
+			this.syncUpstreamHost(client, existing, attrs);
 			this.restoreOrphan(client, existing);
 			client.save();
 			client.emitBouncers();

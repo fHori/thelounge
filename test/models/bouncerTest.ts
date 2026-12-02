@@ -747,6 +747,136 @@ describe("Bouncer model and reconciliation", function () {
 		bouncer.destroy();
 	});
 
+	it("matches trackers from config.js by the upstream host it lists", function () {
+		const savedTrackers = Config.values.trackers;
+		Config.values.trackers = {
+			SP: {name: "Seedpool", network: "irc.seedpool.org"},
+			ATH: {name: "Aither", network: "irc.aither.cc"},
+		};
+
+		try {
+			const {client, emitted} = createTestClient();
+			const saveSpy = sinon.spy();
+			client.save = saveSpy as unknown as Client["save"];
+			const handMade = client.networkFromConfig({
+				name: "Aither",
+				host: "bouncer.example",
+				port: 6697,
+				nick: "alice",
+				username: "alice/aither",
+				password: "alice/aither:secret",
+			});
+			client.networks.push(handMade);
+
+			const bouncer = new Bouncer({
+				uuid: "b-trackers",
+				host: "bouncer.example",
+				port: 6697,
+				username: "alice",
+				password: "secret",
+			});
+			client.bouncers.push(bouncer);
+			sinon.stub(client, "connectToNetwork").callsFake((args) => {
+				const net = client.networkFromConfig(args);
+				net.getLobby().id = client.idChan++;
+				client.networks.push(net);
+			});
+			const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			bouncer.connect(client, () => irc as unknown as IRCClient);
+			irc.emit("registered");
+			irc.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+				id: "1",
+				type: BOUNCER_NETWORKS_CAP,
+				commands: [
+					{
+						command: "BOUNCER",
+						params: ["NETWORK", "1", "name=Seedpool;host=IRC.Seedpool.org"],
+					},
+					{
+						command: "BOUNCER",
+						params: ["NETWORK", "2", "name=aither;host=irc.aither.cc"],
+					},
+				],
+			});
+
+			const seedpool = client.networks.find((n) => n.bouncerNetId === "1")!;
+			const trackerIds = (n: Network) => n.getTrackerInfo().trackers?.map((t) => t.id);
+
+			// A new child and an adopted hand-made one both know their upstream
+			expect(seedpool.bouncerUpstreamHost).to.equal("irc.seedpool.org");
+			expect(trackerIds(seedpool)).to.deep.equal(["SP"]);
+			expect(handMade.bouncerNetId).to.equal("2");
+			expect(handMade.bouncerUpstreamHost).to.equal("irc.aither.cc");
+			expect(trackerIds(handMade)).to.deep.equal(["ATH"]);
+			expect(seedpool.export().bouncerUpstreamHost).to.equal("irc.seedpool.org");
+
+			// The user's own trackers stay keyed on the bouncer
+			const key = seedpool.getTrackerInfo().trackerKey;
+
+			// A live update moving the network refreshes the client and saves
+			const trackerEvents = () =>
+				emitted.filter(
+					(e) =>
+						e.event === "network:trackers" &&
+						(e.data as {network: string}).network === seedpool.uuid
+				);
+			const beforeMove = trackerEvents().length;
+			saveSpy.resetHistory();
+			irc.emit("unknown command", {
+				command: "BOUNCER",
+				params: ["NETWORK", "1", "host=irc.aither.cc"],
+			});
+			expect(seedpool.bouncerUpstreamHost).to.equal("irc.aither.cc");
+			expect(trackerIds(seedpool)).to.deep.equal(["ATH"]);
+			expect(seedpool.getTrackerInfo().trackerKey).to.equal(key);
+			expect(trackerEvents()).to.have.lengthOf(beforeMove + 1);
+			expect(saveSpy.called).to.equal(true);
+
+			// Updates that leave the host alone send nothing
+			irc.emit("unknown command", {
+				command: "BOUNCER",
+				params: ["NETWORK", "1", "state=connected"],
+			});
+			irc.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+				id: "2",
+				type: BOUNCER_NETWORKS_CAP,
+				commands: [
+					{
+						command: "BOUNCER",
+						params: ["NETWORK", "1", "name=Seedpool;host=irc.aither.cc"],
+					},
+					{
+						command: "BOUNCER",
+						params: ["NETWORK", "2", "name=aither;host=irc.aither.cc"],
+					},
+				],
+			});
+			expect(trackerEvents()).to.have.lengthOf(beforeMove + 1);
+
+			// A reconnect listing a new host updates the existing child too
+			irc.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+				id: "3",
+				type: BOUNCER_NETWORKS_CAP,
+				commands: [
+					{
+						command: "BOUNCER",
+						params: ["NETWORK", "1", "name=Seedpool;host=irc.seedpool.org"],
+					},
+					{
+						command: "BOUNCER",
+						params: ["NETWORK", "2", "name=aither;host=irc.aither.cc"],
+					},
+				],
+			});
+			expect(trackerIds(seedpool)).to.deep.equal(["SP"]);
+			expect(trackerEvents()).to.have.lengthOf(beforeMove + 2);
+
+			bouncer.destroy();
+		} finally {
+			Config.values.trackers = savedTrackers;
+		}
+	});
+
 	it("keeps retrying, slowly, after the bouncer rejects the login", function () {
 		const clock = sinon.useFakeTimers();
 		const {client} = createTestClient();

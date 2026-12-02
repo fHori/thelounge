@@ -68,6 +68,20 @@ describe("Config trackers", function () {
 			expect(Config.getTrackersForHost("irc.seedpool.org", "")!.length).to.equal(1);
 		});
 
+		it("also matches extra hosts, like the upstream host a bouncer lists", function () {
+			// Soju gives its own host and its own name in the welcome
+			expect(
+				Config.getTrackersForHost(
+					"bouncer.example",
+					"bouncer.example",
+					"IRC.Seedpool.org"
+				)!.map((t) => t.id)
+			).to.deep.equal(["SP"]);
+			expect(
+				Config.getTrackersForHost("bouncer.example", "bouncer.example", undefined, "")
+			).to.equal(undefined);
+		});
+
 		it("returns every tracker sharing a network, with its channels", function () {
 			const trackers = Config.getTrackersForHost("irc.p2p-network.net")!;
 

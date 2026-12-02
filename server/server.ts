@@ -689,6 +689,7 @@ function initializeClient(
 			data.ignoreList = null;
 			data.bouncerUuid = undefined;
 			data.bouncerNetId = undefined;
+			data.bouncerUpstreamHost = undefined;
 
 			client.connectToNetwork(data);
 		}

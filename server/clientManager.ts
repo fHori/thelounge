@@ -266,6 +266,7 @@ class ClientManager {
 	getDataToSave(client: Client) {
 		const json = Object.assign({}, client.config, {
 			networks: client.networks.map((n) => n.export()),
+			bouncers: client.bouncers.map((b) => b.export()),
 		});
 		const newUser = JSON.stringify(json, null, "\t");
 		const newHash = crypto.createHash("sha256").update(newUser).digest("hex");

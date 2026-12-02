@@ -71,6 +71,18 @@ export function generateChannelContextMenu(
 				class: "edit",
 				link: `/edit-network/${network.uuid}`,
 			},
+			...(network.bouncerManaged && network.bouncerUuid
+				? [
+						{
+							label: "Manage bouncer…",
+							type: "item",
+							class: "edit",
+							link: `/settings/bouncers?edit=${encodeURIComponent(
+								network.bouncerUuid
+							)}`,
+						},
+					]
+				: []),
 			{
 				label: "Join a channel…",
 				type: "item",

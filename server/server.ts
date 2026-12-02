@@ -675,10 +675,12 @@ function initializeClient(
 
 	socket.on("network:new", (data) => {
 		if (_.isPlainObject(data)) {
-			// prevent people from overriding webirc settings
+			// prevent people from overriding webirc settings or bouncer ownership
 			data.uuid = null;
 			data.commands = null;
 			data.ignoreList = null;
+			data.bouncerUuid = undefined;
+			data.bouncerNetId = undefined;
 
 			client.connectToNetwork(data);
 		}
@@ -717,6 +719,91 @@ function initializeClient(
 			client.clearHistory(data);
 		}
 	});
+
+	if (!Config.values.public) {
+		socket.on("bouncer:list", () => {
+			socket.emit(
+				"bouncer:list",
+				client.bouncers.map((b) => b.getFilteredClone(client))
+			);
+		});
+
+		socket.on("bouncer:add", (data) => {
+			if (!_.isPlainObject(data)) {
+				return;
+			}
+
+			const error = client.addBouncer(data);
+
+			if (error) {
+				socket.emit("bouncer:error", {message: error});
+			}
+		});
+
+		socket.on("bouncer:edit", (data) => {
+			if (!_.isPlainObject(data) || typeof data.uuid !== "string") {
+				return;
+			}
+
+			const error = client.editBouncer(data);
+
+			if (error) {
+				socket.emit("bouncer:error", {uuid: data.uuid, message: error});
+			}
+		});
+
+		socket.on("bouncer:remove", (data) => {
+			if (!_.isPlainObject(data) || typeof data.uuid !== "string") {
+				return;
+			}
+
+			client.removeBouncer(data.uuid);
+		});
+
+		socket.on("bouncer:add-network", (data) => {
+			if (
+				!_.isPlainObject(data) ||
+				typeof data.bouncerUuid !== "string" ||
+				typeof data.host !== "string"
+			) {
+				return;
+			}
+
+			const error = client.addBouncerNetwork(data);
+
+			if (error) {
+				socket.emit("bouncer:error", {uuid: data.bouncerUuid, message: error});
+			}
+		});
+
+		socket.on("bouncer:attach-network", (data) => {
+			if (
+				!_.isPlainObject(data) ||
+				typeof data.bouncerUuid !== "string" ||
+				typeof data.netId !== "string"
+			) {
+				return;
+			}
+
+			const error = client.attachBouncerNetwork(data.bouncerUuid, data.netId);
+
+			if (error) {
+				socket.emit("bouncer:error", {uuid: data.bouncerUuid, message: error});
+			}
+		});
+
+		socket.on("bouncer:detach-network", (data) => {
+			if (
+				!_.isPlainObject(data) ||
+				typeof data.bouncerUuid !== "string" ||
+				typeof data.netId !== "string"
+			) {
+				return;
+			}
+
+			client.detachBouncerNetwork(data.bouncerUuid, data.netId);
+		});
+	}
 
 	if (!Config.values.public && !Config.values.ldap.enable) {
 		socket.on("change-password", (data) => {
@@ -1196,6 +1283,7 @@ function initializeClient(
 			networks: client.networks.map((network) =>
 				network.getFilteredClone(openChannel, lastMessage)
 			),
+			bouncers: client.bouncers.map((bouncer) => bouncer.getFilteredClone(client)),
 			token: tokenToSend,
 			storageUnavailable: client.storageUnavailable,
 		});

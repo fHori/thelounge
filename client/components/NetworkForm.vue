@@ -50,8 +50,48 @@
 						</template>
 					</h1>
 					<section v-bind="sectionAttrs('connection')">
-						<template v-if="!config?.lockNetwork">
+						<template v-if="defaults.bouncerManaged">
 							<h2>{{ heading("connection") }}</h2>
+							<div class="connect-row connect-toggle">
+								<span class="connect-row-label">Bouncer</span>
+								<span class="connect-row-value">{{ parentBouncerName }}</span>
+								<router-link
+									v-if="defaults.bouncerUuid"
+									class="btn btn-small"
+									:to="{name: 'Bouncers', query: {edit: defaults.bouncerUuid}}"
+								>
+									Manage
+								</router-link>
+							</div>
+						</template>
+						<template v-else-if="!config?.lockNetwork || viaBouncer">
+							<h2>{{ heading("connection") }}</h2>
+							<slot name="server-top" />
+							<div v-if="showDetectedRow" class="connect-row connect-toggle">
+								<span class="connect-row-label">
+									Bouncer sync<button
+										type="button"
+										class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+										aria-label="This server can list its networks for you. Set it up as a bouncer to add and sync them."
+									>
+										?
+									</button>
+								</span>
+								<router-link
+									class="btn btn-small"
+									:to="{name: 'Bouncers', query: bouncerPrefillQuery}"
+								>
+									Set up
+								</router-link>
+								<button
+									type="button"
+									class="connect-dismiss"
+									aria-label="Dismiss"
+									@click="dismissDetectedBouncer(defaults.uuid)"
+								>
+									×
+								</button>
+							</div>
 							<div class="connect-row">
 								<label for="connect:name">Name</label>
 								<input
@@ -125,7 +165,7 @@
 									<div class="toggle-track"><div class="toggle-thumb" /></div>
 								</div>
 							</div>
-							<div class="connect-row connect-toggle">
+							<div v-if="!viaBouncer" class="connect-row connect-toggle">
 								<label for="connect:rejectUnauthorized"
 									>Only allow trusted certificates</label
 								>
@@ -140,77 +180,81 @@
 								</div>
 							</div>
 
-							<h3 v-if="sectioned">Proxy</h3>
-							<h2 v-else>Proxy Settings</h2>
-							<div class="connect-row connect-toggle">
-								<label for="connect:proxyEnabled">Use a SOCKS proxy</label>
-								<div class="setting-toggle">
-									<input
-										id="connect:proxyEnabled"
-										v-model="defaults.proxyEnabled"
-										name="proxyEnabled"
-										type="checkbox"
-									/>
-									<div class="toggle-track"><div class="toggle-thumb" /></div>
-								</div>
-							</div>
-							<template v-if="defaults.proxyEnabled">
-								<div class="connect-row">
-									<label for="connect:proxyHost">SOCKS Address</label>
-									<div class="input-wrap">
+							<template v-if="!viaBouncer">
+								<h3 v-if="sectioned">Proxy</h3>
+								<h2 v-else>Proxy Settings</h2>
+								<div class="connect-row connect-toggle">
+									<label for="connect:proxyEnabled">Use a SOCKS proxy</label>
+									<div class="setting-toggle">
 										<input
-											id="connect:proxyHost"
-											v-model.trim="defaults.proxyHost"
-											class="input"
-											name="proxyHost"
-											aria-label="Proxy host"
-											maxlength="255"
+											id="connect:proxyEnabled"
+											v-model="defaults.proxyEnabled"
+											name="proxyEnabled"
+											type="checkbox"
 										/>
-										<span id="connect:proxyPortSeparator">:</span>
-										<input
-											id="connect:proxyPort"
-											v-model="defaults.proxyPort"
-											class="input"
-											type="number"
-											min="1"
-											max="65535"
-											name="proxyPort"
-											aria-label="SOCKS port"
-										/>
+										<div class="toggle-track">
+											<div class="toggle-thumb" />
+										</div>
 									</div>
 								</div>
+								<template v-if="defaults.proxyEnabled">
+									<div class="connect-row">
+										<label for="connect:proxyHost">SOCKS Address</label>
+										<div class="input-wrap">
+											<input
+												id="connect:proxyHost"
+												v-model.trim="defaults.proxyHost"
+												class="input"
+												name="proxyHost"
+												aria-label="Proxy host"
+												maxlength="255"
+											/>
+											<span id="connect:proxyPortSeparator">:</span>
+											<input
+												id="connect:proxyPort"
+												v-model="defaults.proxyPort"
+												class="input"
+												type="number"
+												min="1"
+												max="65535"
+												name="proxyPort"
+												aria-label="SOCKS port"
+											/>
+										</div>
+									</div>
 
-								<div class="connect-row">
-									<label for="connect:proxyUsername">Proxy username</label>
-									<input
-										id="connect:proxyUsername"
-										ref="proxyUsernameInput"
-										v-model.trim="defaults.proxyUsername"
-										class="input username"
-										name="proxyUsername"
-										maxlength="100"
-										placeholder="Proxy username"
-									/>
-								</div>
-
-								<div class="connect-row">
-									<label for="connect:proxyPassword">Proxy password</label>
-									<RevealPassword
-										v-slot:default="slotProps"
-										class="input-wrap password-container"
-									>
+									<div class="connect-row">
+										<label for="connect:proxyUsername">Proxy username</label>
 										<input
-											id="connect:proxyPassword"
-											ref="proxyPassword"
-											v-model="defaults.proxyPassword"
-											class="input"
-											:type="slotProps.isVisible ? 'text' : 'password'"
-											placeholder="Proxy password"
-											name="proxyPassword"
-											maxlength="300"
+											id="connect:proxyUsername"
+											ref="proxyUsernameInput"
+											v-model.trim="defaults.proxyUsername"
+											class="input username"
+											name="proxyUsername"
+											maxlength="100"
+											placeholder="Proxy username"
 										/>
-									</RevealPassword>
-								</div>
+									</div>
+
+									<div class="connect-row">
+										<label for="connect:proxyPassword">Proxy password</label>
+										<RevealPassword
+											v-slot:default="slotProps"
+											class="input-wrap password-container"
+										>
+											<input
+												id="connect:proxyPassword"
+												ref="proxyPassword"
+												v-model="defaults.proxyPassword"
+												class="input"
+												:type="slotProps.isVisible ? 'text' : 'password'"
+												placeholder="Proxy password"
+												name="proxyPassword"
+												maxlength="300"
+											/>
+										</RevealPassword>
+									</div>
+								</template>
 							</template>
 						</template>
 						<template
@@ -219,6 +263,7 @@
 							"
 						>
 							<h2>{{ heading("connection") }}</h2>
+							<slot name="server-top" />
 							<div class="connect-row">
 								<label for="connect:name">Name</label>
 								<input
@@ -264,7 +309,7 @@
 								@input="onNickChanged"
 							/>
 						</div>
-						<template v-if="!config?.useHexIp">
+						<template v-if="!config?.useHexIp && !defaults.bouncerManaged">
 							<div class="connect-row">
 								<label for="connect:username">Username</label>
 								<input
@@ -287,7 +332,7 @@
 								maxlength="300"
 							/>
 						</div>
-						<div class="connect-row">
+						<div v-if="!viaBouncer" class="connect-row">
 							<label for="connect:leaveMessage">Leave message</label>
 							<input
 								id="connect:leaveMessage"
@@ -321,7 +366,7 @@
 								/>
 							</div>
 						</template>
-						<template v-else-if="!defaults.uuid">
+						<template v-else-if="!defaults.uuid && !viaBouncer">
 							<div class="connect-row">
 								<label for="connect:channels">Channels</label>
 								<input
@@ -343,7 +388,9 @@
 											v-model="displayPasswordField"
 											type="checkbox"
 										/>
-										<div class="toggle-track"><div class="toggle-thumb" /></div>
+										<div class="toggle-track">
+											<div class="toggle-thumb" />
+										</div>
 									</div>
 								</div>
 								<div v-if="displayPasswordField" class="connect-row">
@@ -367,10 +414,7 @@
 							</template>
 						</template>
 					</section>
-					<section
-						v-if="!store.state.serverConfiguration?.public"
-						v-bind="sectionAttrs('auth')"
-					>
+					<section v-if="hasSection('auth')" v-bind="sectionAttrs('auth')">
 						<h2 id="label-auth">{{ heading("auth") }}</h2>
 						<div class="connect-row connect-toggle">
 							<span class="connect-row-label">
@@ -468,7 +512,7 @@
 						</div>
 					</section>
 
-					<section v-if="sectioned" v-bind="sectionAttrs('highlights')">
+					<section v-if="hasSection('highlights')" v-bind="sectionAttrs('highlights')">
 						<h2>{{ heading("highlights") }}</h2>
 						<div class="connect-row">
 							<label for="connect:highlights">
@@ -551,9 +595,14 @@
 						</div>
 					</section>
 
+					<p v-if="errorMessage" class="error network-form-error" role="alert">
+						{{ errorMessage }}
+					</p>
+
 					<div class="network-form-actions">
 						<button type="submit" class="btn" :disabled="disabled ? true : false">
 							<template v-if="defaults.uuid">Save</template>
+							<template v-else-if="viaBouncer">Add to {{ viaBouncerName }}</template>
 							<template v-else>Connect</template>
 						</button>
 					</div>
@@ -750,6 +799,49 @@
 	margin: 0;
 	user-select: text;
 }
+
+/* A row that shows a value and an action, like "Bouncer  Soju  [Manage]" */
+#connect .network-form .connect-row-value {
+	flex: 1;
+	min-width: 0;
+	color: var(--body-color-muted);
+	text-align: right;
+}
+
+#connect .network-form .connect-row .btn-small {
+	width: auto;
+	flex: none;
+	margin: 0;
+}
+
+#connect .network-form .connect-row-meta {
+	margin-left: 8px;
+	font-weight: 400;
+	font-size: 13px;
+	color: var(--body-color-muted);
+}
+
+#connect .connect-dismiss {
+	appearance: none;
+	border: 0;
+	background: transparent;
+	color: var(--body-color-muted);
+	cursor: pointer;
+	font-size: 18px;
+	line-height: 1;
+	padding: 2px 4px;
+	flex: none;
+}
+
+#connect .connect-dismiss:hover {
+	color: var(--body-color);
+}
+
+#connect .network-form-error {
+	margin: 0 0 12px;
+	font-size: 13px;
+	color: var(--error-color, #e05252);
+}
 </style>
 
 <script lang="ts">
@@ -767,6 +859,7 @@ import {
 } from "vue";
 import {useStore} from "../js/store";
 import {ClientNetwork} from "../js/types";
+import {dismissDetectedBouncer, isDetectedBouncerDismissed} from "../js/helpers/bouncerDismiss";
 
 export type NetworkFormDefaults = Partial<ClientNetwork> & {
 	join?: string;
@@ -791,6 +884,10 @@ export type NetworkFormDefaults = Partial<ClientNetwork> & {
 	proxyUsername?: string;
 	proxyPassword?: string;
 	rejectUnauthorized?: boolean;
+	bouncerUuid?: string;
+	bouncerNetId?: string;
+	bouncerManaged?: boolean;
+	bouncerDetected?: boolean;
 };
 
 export default defineComponent({
@@ -809,6 +906,15 @@ export default defineComponent({
 			required: true,
 		},
 		disabled: Boolean,
+		viaBouncer: Boolean,
+		viaBouncerName: {
+			type: String,
+			default: "bouncer",
+		},
+		errorMessage: {
+			type: String,
+			default: "",
+		},
 	},
 	setup(props) {
 		const store = useStore();
@@ -818,12 +924,10 @@ export default defineComponent({
 
 		const publicPassword = ref<HTMLInputElement | null>(null);
 
-		// Editing an existing network gets a menu that jumps between sections
-		const sectioned = computed(
-			() => !!props.defaults?.uuid && !store.state.serverConfiguration?.public
-		);
+		// The edit and connect pages get a menu that jumps between sections
+		const sectioned = computed(() => !store.state.serverConfiguration?.public);
 
-		const sections = [
+		const allSections = [
 			{
 				id: "connection",
 				name: "Server",
@@ -845,8 +949,33 @@ export default defineComponent({
 			},
 		];
 
+		const hasSection = (id: string) => {
+			switch (id) {
+				case "auth":
+					return (
+						!store.state.serverConfiguration?.public &&
+						!props.viaBouncer &&
+						!props.defaults?.bouncerManaged
+					);
+				case "highlights":
+					return sectioned.value && !!props.defaults?.uuid;
+				default:
+					return true;
+			}
+		};
+
+		const sections = computed(() => allSections.filter((s) => hasSection(s.id)));
+
+		const showDetectedRow = computed(
+			() =>
+				!!props.defaults?.bouncerDetected &&
+				!props.defaults?.bouncerManaged &&
+				!store.state.serverConfiguration?.public &&
+				!isDetectedBouncerDismissed(props.defaults?.uuid)
+		);
+
 		const heading = (id: string) => {
-			const section = sections.find((s) => s.id === id)!;
+			const section = allSections.find((s) => s.id === id)!;
 			return sectioned.value ? section.name : section.connectName;
 		};
 
@@ -854,8 +983,8 @@ export default defineComponent({
 		// scroll, like the settings pages. Sections of the other groups stay
 		// in the form (hidden by CSS), so saving still sends every field.
 		// Phones have no menu and show everything on one page.
-		const groupOf = (id: string) => sections.find((s) => s.id === id)?.group;
-		const activeGroup = ref(sections[0].group);
+		const groupOf = (id: string) => allSections.find((s) => s.id === id)?.group;
+		const activeGroup = ref(allSections[0].group);
 
 		const sectionAttrs = (id: string) => ({
 			id: "section-" + id,
@@ -872,8 +1001,36 @@ export default defineComponent({
 				.join(", ")
 		);
 
+		const parentBouncerName = computed(() => {
+			if (!props.defaults?.bouncerUuid) {
+				return "bouncer";
+			}
+
+			return store.getters.findBouncer(props.defaults.bouncerUuid)?.name || "bouncer";
+		});
+
+		const bouncerPrefillQuery = computed(() => {
+			const rawUser =
+				props.defaults?.sasl === "plain"
+					? props.defaults?.saslAccount
+					: props.defaults?.username;
+			const cleanUser = String(rawUser ?? "")
+				.split("/")[0]
+				.split("@")[0];
+
+			return {
+				name: props.defaults?.name || props.defaults?.host || "",
+				host: props.defaults?.host || "",
+				port: String(props.defaults?.port ?? (props.defaults?.tls ? 6697 : 6667)),
+				tls: props.defaults?.tls ? "1" : "0",
+				rejectUnauthorized: props.defaults?.rejectUnauthorized ? "1" : "0",
+				username: cleanUser,
+				authMethod: props.defaults?.sasl === "plain" ? "sasl" : "pass",
+			};
+		});
+
 		const windowEl = ref<HTMLElement | null>(null);
-		const activeSection = ref(sections[0].id);
+		const activeSection = ref(allSections[0].id);
 		let jumpingUntil = 0;
 
 		// Mark the section whose heading was scrolled past last, or the last
@@ -886,7 +1043,7 @@ export default defineComponent({
 			}
 
 			// Only the sections on screen: the active group's, or all on a phone
-			const present = sections.filter(
+			const present = sections.value.filter(
 				(s) => document.getElementById("section-" + s.id)?.offsetParent
 			);
 
@@ -922,7 +1079,7 @@ export default defineComponent({
 				await nextTick();
 
 				// A new page starts at the top
-				if (sections.find((s) => s.group === group)?.id === id) {
+				if (sections.value.find((s) => s.group === group)?.id === id) {
 					windowEl.value?.scrollTo(0, 0);
 					return;
 				}
@@ -1057,6 +1214,8 @@ export default defineComponent({
 			config,
 			sectioned,
 			sections,
+			hasSection,
+			showDetectedRow,
 			heading,
 			sectionAttrs,
 			windowEl,
@@ -1064,6 +1223,10 @@ export default defineComponent({
 			jumpTo,
 			onInvalid,
 			globalHighlights,
+			parentBouncerName,
+			bouncerPrefillQuery,
+			isDetectedBouncerDismissed,
+			dismissDetectedBouncer,
 			displayPasswordField,
 			publicPassword,
 			commandsInput,

@@ -21,6 +21,10 @@
 	--code-block-color: #f3f3f3;
 	--code-block-bg-color: #28333d;
 	--scrollbar-color: rgb(0 0 0 / 30%) rgb(0 0 0 / 5%);
+	--notice-color: #6baee9;
+	--note-color: #63b0e3;
+	--error-color: #f08e84;
+	--action-color: #f39c12;
 }
 
 #chat .chat-view[data-type="channel"] .msg.highlight .time {

@@ -95,7 +95,7 @@
 	--scrollbar-color: color-mix(in srgb, var(--body-color) 20%, transparent) transparent;
 
 	/* Message types, placeholders, mentions */
-	--action-color: #e8a95c;
+	--action-color: color-mix(in srgb, var(--body-color) 60%, var(--body-color-muted));
 	--notice-color: #7ab4f0;
 	--note-color: #7ab4f0;
 	--placeholder-color: color-mix(in srgb, var(--body-color-muted) 85%, transparent);
@@ -247,38 +247,38 @@ kbd {
 /* ---------- Nicknames: >= 4.6:1 on window, sidebar and the mention tint ---------- */
 
 .user { color: #a9b4c6; }
-.user.color-1 { color: #ec828c; }
-.user.color-2 { color: #dc8c84; }
-.user.color-3 { color: #e98668; }
-.user.color-4 { color: #d6906b; }
-.user.color-5 { color: #de8e46; }
-.user.color-6 { color: #c99758; }
-.user.color-7 { color: #c9992f; }
-.user.color-8 { color: #b59f52; }
-.user.color-9 { color: #aca434; }
-.user.color-10 { color: #9ba65b; }
-.user.color-11 { color: #86ac4d; }
-.user.color-12 { color: #7dac6f; }
-.user.color-13 { color: #59b26f; }
-.user.color-14 { color: #5fb089; }
-.user.color-15 { color: #15b593; }
-.user.color-16 { color: #46b1a3; }
-.user.color-17 { color: #00b2b3; }
-.user.color-18 { color: #41b0bd; }
-.user.color-19 { color: #00afd2; }
-.user.color-20 { color: #53aad0; }
-.user.color-21 { color: #44a8e7; }
-.user.color-22 { color: #70a4dc; }
-.user.color-23 { color: #75a0f2; }
-.user.color-24 { color: #8d9de0; }
-.user.color-25 { color: #9b96f1; }
-.user.color-26 { color: #a896db; }
-.user.color-27 { color: #bb8ee4; }
-.user.color-28 { color: #bf90cd; }
-.user.color-29 { color: #d487cd; }
-.user.color-30 { color: #d08cb7; }
-.user.color-31 { color: #e482ae; }
-.user.color-32 { color: #d98a9e; }
+.user.color-1 { color: #b5bd53; }
+.user.color-2 { color: #8fddff; }
+.user.color-3 { color: #ec92cd; }
+.user.color-4 { color: #62edcb; }
+.user.color-5 { color: #b1a8fc; }
+.user.color-6 { color: #c3df7b; }
+.user.color-7 { color: #53c0fb; }
+.user.color-8 { color: #ffb9da; }
+.user.color-9 { color: #29cfbc; }
+.user.color-10 { color: #d6c7fd; }
+.user.color-11 { color: #97c56a; }
+.user.color-12 { color: #abd7fc; }
+.user.color-13 { color: #f690b4; }
+.user.color-14 { color: #4cece7; }
+.user.color-15 { color: #c89ef6; }
+.user.color-16 { color: #a4e693; }
+.user.color-17 { color: #7cb8ff; }
+.user.color-18 { color: #fdbdc9; }
+.user.color-19 { color: #0accd6; }
+.user.color-20 { color: #e9beff; }
+.user.color-21 { color: #76cb84; }
+.user.color-22 { color: #bad2fd; }
+.user.color-23 { color: #fc9098; }
+.user.color-24 { color: #56e7fd; }
+.user.color-25 { color: #dc97e4; }
+.user.color-26 { color: #82ebae; }
+.user.color-27 { color: #99b0fe; }
+.user.color-28 { color: #ffbeb9; }
+.user.color-29 { color: #2cc7eb; }
+.user.color-30 { color: #feb5f3; }
+.user.color-31 { color: #51cea1; }
+.user.color-32 { color: #c7cdfc; }
 
 /* ---------- IRC colours: lift the dark ones when there's no background ---------- */
 

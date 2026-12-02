@@ -5,7 +5,7 @@ export type ConfigTheme = {
 	// Style groups the theme changes beyond colour, each of which the user can turn off
 	styles?: ThemeStyleGroup[];
 };
-export type ThemeStyleGroup = "font" | "rounded" | "effects" | "layout";
+export type ThemeStyleGroup = "font" | "rounded" | "glow" | "shadows" | "layout";
 type SharedConfigurationBase = {
 	public: boolean;
 	useHexIp: boolean;

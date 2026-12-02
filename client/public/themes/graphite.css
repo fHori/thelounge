@@ -10,7 +10,8 @@
  * --focus-ring-color, and every tint is a color-mix of the base tokens, so the
  * Accent and Custom colours settings carry through.
  *
- * Style groups (Settings > Appearance can switch them off): rounded, layout.
+ * Style groups (Settings > Appearance can switch them off): rounded, shadows
+ * (core's, through --shadow-color), layout.
  */
 
 :root {

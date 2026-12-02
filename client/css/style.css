@@ -2769,6 +2769,12 @@ textarea.input {
 	font-style: italic;
 }
 
+/* Shadows style switch: every shadow is drawn in --shadow-color, so a clear
+   one takes them all away, core's and the theme's */
+:root.theme-no-shadows {
+	--shadow-color: transparent;
+}
+
 /* Reply icon — top-right of the message, inside its first line and the
    text's right padding, so it covers neither the row above nor the text.
    A bare icon, shown without a fade: there the moment the pointer is. */

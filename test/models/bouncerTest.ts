@@ -1,5 +1,5 @@
 import {EventEmitter} from "events";
-import {expect} from "vitest";
+import {expect, vi} from "vitest";
 import sinon from "sinon";
 import type {Client as IRCClient} from "irc-framework";
 import Client, {type UserConfig} from "../../server/client.js";
@@ -298,7 +298,7 @@ describe("Bouncer model and reconciliation", function () {
 		expect(good.validate()).to.equal(null);
 	});
 
-	it("maintains backwards compatibility for user configs without bouncers and persists bouncer metadata", function () {
+	it("maintains backwards compatibility for user configs without bouncers and persists bouncer metadata", async function () {
 		const {manager, client} = createTestClient({
 			networks: [
 				{
@@ -331,6 +331,9 @@ describe("Bouncer model and reconciliation", function () {
 		});
 
 		client.connect();
+		// connectToNetwork loads its IRC event plugins in the background; let
+		// them finish, or they load after the test file is torn down
+		await vi.dynamicImportSettled();
 		expect(client.bouncers).to.deep.equal([]);
 		expect(client.networks).to.have.lengthOf(1);
 

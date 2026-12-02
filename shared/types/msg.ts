@@ -94,6 +94,8 @@ export type SharedMsg = {
 	type?: MessageType;
 	self?: boolean;
 	time: Date;
+	// The time is the server's clock, not a `time` tag from the IRC server
+	localTime?: boolean;
 	hostmask?: string;
 	target?: UserInMessage;
 	// TODO: new_nick is only on MessageType.NICK,

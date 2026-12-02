@@ -7,7 +7,8 @@
  * of the style groups the user can switch off in Settings → Appearance:
  *   font     Geist / Geist Mono, mono timestamps and badges, tracking tweaks
  *   rounded  10–14px radii, pill badges and chips
- *   effects  focus glow on the input bar, deep popup shadows
+ *   glow     focus glow on the input bar
+ *   shadows  deep popup shadows
  *   layout   flush panes, inset sidebar rows, small-caps section labels,
  *            the rounded input bar with its accent send key, flat buttons
  */
@@ -399,13 +400,13 @@ kbd {
 
 /* ================= Effects: glow and deep shadows ================= */
 
-:root:not(.theme-no-effects) .mentions-popup,
-:root:not(.theme-no-effects) #context-menu,
-:root:not(.theme-no-effects) .textcomplete-menu {
+.mentions-popup,
+#context-menu,
+.textcomplete-menu {
 	box-shadow: 0 16px 48px color-mix(in srgb, var(--shadow-color) 70%, transparent);
 }
 
-:root:not(.theme-no-layout, .theme-no-effects) #form:focus-within {
+:root:not(.theme-no-layout, .theme-no-glow) #form:focus-within {
 	box-shadow: 0 0 0 3px color-mix(in srgb, var(--button-color) 8%, transparent);
 }
 

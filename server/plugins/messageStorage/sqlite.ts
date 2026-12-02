@@ -10,6 +10,7 @@ import Helper from "../../helper.js";
 import type {SearchableMessageStorage, DeletionRequest} from "./types.js";
 import Network from "../../models/network.js";
 import type {
+	HistoryCursor,
 	SearchBatchQuery,
 	SearchCursor,
 	SearchQuery,
@@ -1794,6 +1795,39 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		);
 
 		return rows.reverse().map(rowToMessage);
+	}
+
+	async getHistoryPage(
+		networkUuid: string,
+		channelName: string,
+		time: number,
+		rowId: number | undefined,
+		limit: number
+	): Promise<{message: Message; cursor: HistoryCursor}[]> {
+		await this.initDone.promise;
+
+		if (!this.isEnabled) {
+			return [];
+		}
+
+		await this.flushBatch();
+
+		const hidden = this.hideCleared(networkUuid, channelName);
+		const predicate = rowId === undefined ? "time <= ?" : "(time, id) < (?, ?)";
+		const boundary = rowId === undefined ? [time] : [time, rowId];
+		const rows = await this.serialize_fetchall(
+			`SELECT id, msg, type, time, msgid FROM ${hidden.table} WHERE network = ? AND channel = ? AND ${predicate}${hidden.sql} ORDER BY time DESC, id DESC LIMIT ?`,
+			networkUuid,
+			channelName.toLowerCase(),
+			...boundary,
+			...hidden.params,
+			limit
+		);
+
+		return rows.map((row) => {
+			const {id, time: rowTime} = row as {id: number; time: number};
+			return {message: rowToMessage(row), cursor: {rowId: id, time: rowTime}};
+		});
 	}
 
 	/**

@@ -343,7 +343,12 @@ describe("Chan", function () {
 	describe("#requestPlayback(client, network, connectedAt)", function () {
 		const connectedAt = 1700000100000;
 
-		function setup(opts: {cap?: boolean; connected?: boolean; stored?: Msg[]}) {
+		function setup(opts: {
+			cap?: boolean;
+			connected?: boolean;
+			stored?: Msg[];
+			clearedAt?: number;
+		}) {
 			const raw: string[][] = [];
 			const net = {
 				name: "znc",
@@ -357,6 +362,7 @@ describe("Chan", function () {
 				},
 			} as unknown as Network;
 			const client = {
+				getHistoryClearedAt: () => opts.clearedAt ?? 0,
 				messageProvider: opts.stored
 					? {
 							getMessagesBefore(
@@ -399,6 +405,22 @@ describe("Chan", function () {
 			await new Chan({name: "#chan"}).requestPlayback(client, net, connectedAt);
 
 			expect(raw).to.deep.equal([["ZNC", "*playback", "PLAY", "#chan", "0"]]);
+		});
+
+		it("uses the persisted clear time when storage has no messages", async function () {
+			const {
+				raw,
+				network: net,
+				client,
+			} = setup({
+				cap: true,
+				stored: [],
+				clearedAt: 1700000000500,
+			});
+
+			await new Chan({name: "#chan"}).requestPlayback(client, net, connectedAt);
+
+			expect(raw).to.deep.equal([["ZNC", "*playback", "PLAY", "#chan", "1700000000"]]);
 		});
 
 		it("should play back from the newest message in memory without storage", async function () {

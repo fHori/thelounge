@@ -47,6 +47,7 @@ export type State = {
 	appLoaded: boolean;
 	activeChannel?: NetChan;
 	currentUserVisibleError: string | null;
+	storageUnavailable: boolean;
 	desktopNotificationState: DesktopNotificationState;
 	isAutoCompleting: boolean;
 	isConnected: boolean;
@@ -89,6 +90,7 @@ export type State = {
 		// Results go on from here: "Show older messages" asks for more
 		cursor: SearchCursor | null;
 		done: boolean;
+		error?: "storage-unavailable" | "search-failed";
 		// Older results than the first page
 		more: boolean;
 	} | null;
@@ -99,6 +101,7 @@ const state = (): State => ({
 	appLoaded: false,
 	activeChannel: undefined,
 	currentUserVisibleError: null,
+	storageUnavailable: false,
 	desktopNotificationState: detectDesktopNotificationState(),
 	isAutoCompleting: false,
 	isConnected: false,
@@ -217,6 +220,7 @@ type Mutations = {
 	appLoaded(state: State): void;
 	activeChannel(state: State, netChan: State["activeChannel"]): void;
 	currentUserVisibleError(state: State, error: State["currentUserVisibleError"]): void;
+	storageUnavailable(state: State, unavailable: boolean): void;
 	refreshDesktopNotificationState(state: State): void;
 	isAutoCompleting(state: State, isAutoCompleting: State["isAutoCompleting"]): void;
 	isConnected(state: State, payload: State["isConnected"]): void;
@@ -256,6 +260,9 @@ const mutations: Mutations = {
 	},
 	activeChannel(state, netChan) {
 		state.activeChannel = netChan;
+	},
+	storageUnavailable(state, unavailable) {
+		state.storageUnavailable = unavailable;
 	},
 	currentUserVisibleError(state, error) {
 		state.currentUserVisibleError = error;

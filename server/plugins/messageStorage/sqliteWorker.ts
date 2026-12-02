@@ -85,6 +85,8 @@ const methods = {
 		store: number,
 		...args: Parameters<SqliteMessageStorage["getMessagesBefore"]>
 	) => get(store).getMessagesBefore(...args),
+	getHistoryPage: (store: number, ...args: Parameters<SqliteMessageStorage["getHistoryPage"]>) =>
+		get(store).getHistoryPage(...args),
 	getMessagesAround: (
 		store: number,
 		...args: Parameters<SqliteMessageStorage["getMessagesAround"]>

@@ -1,7 +1,11 @@
+import type {Worker} from "node:worker_threads";
 import fs from "fs";
 import path from "path";
 import {expect} from "chai";
+import {vi} from "vitest";
 import Database from "better-sqlite3";
+import Client from "../../server/client.js";
+import Chan, {type Channel} from "../../server/models/chan.js";
 import Msg from "../../server/models/msg.js";
 import {MessageType} from "../../shared/types/msg.js";
 import Config from "../../server/config.js";
@@ -10,7 +14,6 @@ import ThreadedSqliteMessageStorage, {
 	stopStorageThread,
 } from "../../server/plugins/messageStorage/sqliteThread.js";
 import type Network from "../../server/models/network.js";
-import type {Channel} from "../../server/models/chan.js";
 import type {SearchCursor} from "../../shared/types/storage.js";
 
 const net = {uuid: "thread-net"} as Network;
@@ -98,6 +101,42 @@ describe("SQLite message storage thread", function () {
 		});
 		expect(found.results.map((m) => m.text)).to.deep.equal(["hello number 4"]);
 		expect(found.results[0]).to.be.instanceOf(Msg);
+	});
+
+	it("continues a full in-memory history page through SQLite rows sharing its timestamp", async function () {
+		const time = 9000;
+		const history = new Chan({name: "#boundary"});
+		const rows = Array.from({length: 305}, (_, index) => message(index + 1000, time, "row"));
+		history.messages = rows.slice(-100);
+
+		for (const row of rows) {
+			await store.index(net, history, row);
+		}
+
+		const client = Object.assign(Object.create(Client.prototype), {
+			find: () => ({chan: history, network: net}),
+			messageProvider: store,
+			massEventAggregator: {coveredByMassEvent: () => () => false},
+		}) as Client;
+		const request = {target: 1, lastId: -1, condensed: false};
+		let page = (await client.more(request))!;
+		expect(page.messages).to.have.lengthOf(100);
+		expect(page.hasMore).to.equal(true);
+
+		const ids = page.messages.map((row) => row.id);
+
+		for (let i = 0; i < 3 && page.hasMore; i++) {
+			page = (await client.more({
+				...request,
+				lastId: ids[0],
+				beforeTime: time,
+				storageCursor: page.storageCursor,
+			}))!;
+			ids.unshift(...page.messages.map((row) => row.id));
+		}
+
+		expect(page.hasMore).to.equal(false);
+		expect(ids).to.deep.equal(rows.map((row) => row.id));
 	});
 
 	it("passes storage errors back to the caller", async function () {
@@ -233,5 +272,38 @@ describe("SQLite message storage thread", function () {
 		const db = new Database(dbPath);
 		db.pragma("journal_mode = DELETE");
 		db.close();
+	});
+	it("rejects an outstanding read and reports an unexpected exit to every open store", async function () {
+		const affected: string[] = [];
+		const first = new ThreadedSqliteMessageStorage("threadUser", () => affected.push("first"));
+		const second = new ThreadedSqliteMessageStorage("threadUserPeer", () =>
+			affected.push("second")
+		);
+		const secondPath = path.join(Config.getHomePath(), "logs", "threadUserPeer.sqlite3");
+
+		try {
+			await Promise.all([first.enable(), second.enable()]);
+			const {worker} = (first as unknown as {thread: {worker: Worker}}).thread;
+			// Leave the next call pending until the worker emits exit.
+			vi.spyOn(worker, "postMessage").mockImplementationOnce(() => {});
+			const read = first.getMessagesBefore(net.uuid, chan.name, Date.now(), 1);
+			const result = read.then(
+				() => null,
+				(err: unknown) => err
+			);
+			await worker.terminate();
+
+			expect(await result).to.be.instanceOf(Error);
+			expect(affected).to.deep.equal(["first", "second"]);
+			expect(first.unavailable && second.unavailable).to.equal(true);
+			expect(first.canProvideMessages() || second.canProvideMessages()).to.equal(false);
+		} finally {
+			await Promise.all([first.close(), second.close()]);
+			await stopStorageThread();
+
+			for (const suffix of ["", "-wal", "-shm"]) {
+				fs.rmSync(secondPath + suffix, {force: true});
+			}
+		}
 	});
 });

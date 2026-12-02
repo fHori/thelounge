@@ -49,6 +49,9 @@
 					/>
 					<span v-if="canPlay" class="play-button" aria-hidden="true" />
 				</a>
+				<button v-else-if="canPlay" type="button" class="btn" @click="playVideo">
+					Play video
+				</button>
 				<div class="toggle-text" dir="auto">
 					<div class="head">
 						<div class="overflowable">
@@ -278,12 +281,23 @@ export default defineComponent({
 
 		const isPlaying = ref(false);
 
+		watch(canPlay, (allowed) => {
+			if (!allowed && isPlaying.value) {
+				isPlaying.value = false;
+				props.keepScrollPosition();
+			}
+		});
+
+		const playVideo = () => {
+			isPlaying.value = true;
+			props.keepScrollPosition();
+		};
+
 		const onThumbnailClick = (e: MouseEvent) => {
 			e.preventDefault();
 
 			if (canPlay.value) {
-				isPlaying.value = true;
-				props.keepScrollPosition();
+				playVideo();
 				return;
 			}
 
@@ -355,6 +369,7 @@ export default defineComponent({
 		});
 
 		return {
+			playVideo,
 			canPlay,
 			isPlaying,
 			playerUrl,

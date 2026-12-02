@@ -613,6 +613,18 @@ function initializeClient(
 				delete data.beforeTime;
 			}
 
+			const cursor = data.storageCursor;
+
+			if (
+				!cursor ||
+				!_.isPlainObject(cursor) ||
+				!Number.isSafeInteger(cursor.time) ||
+				!Number.isSafeInteger(cursor.rowId) ||
+				cursor.rowId <= 0
+			) {
+				delete data.storageCursor;
+			}
+
 			const history = await client.more(data);
 
 			if (history !== null) {
@@ -1115,6 +1127,11 @@ function initializeClient(
 			const answer = (chunk: Omit<SearchResultsChunk, "id">) =>
 				socket.emit("search:results", {id, ...chunk});
 
+			if (client.storageUnavailable) {
+				answer({results: [], done: true, cursor: null, error: "storage-unavailable"});
+				return;
+			}
+
 			try {
 				const cursor = await client.searchStream(
 					{
@@ -1133,7 +1150,12 @@ function initializeClient(
 			} catch (err) {
 				// Always answer, the client waits for it
 				log.error(`Search failed for ${client.name}: ${String(err)}`);
-				answer({results: [], done: true, cursor: null});
+				answer({
+					results: [],
+					done: true,
+					cursor: null,
+					error: client.storageUnavailable ? "storage-unavailable" : "search-failed",
+				});
 			}
 		});
 
@@ -1263,6 +1285,7 @@ function initializeClient(
 			),
 			bouncers: client.bouncers.map((bouncer) => bouncer.getFilteredClone(client)),
 			token: tokenToSend,
+			storageUnavailable: client.storageUnavailable,
 		});
 		socket.emit("commands", inputs.getCommands());
 	};

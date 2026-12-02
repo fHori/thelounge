@@ -3626,6 +3626,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	position: relative;
 }
 
+.storage-warning,
 #user-visible-error {
 	font-size: 14px;
 	line-height: 1.5;
@@ -3636,6 +3637,9 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	background: var(--error-color);
 	color: #fff;
 	text-align: center;
+}
+
+#user-visible-error {
 	cursor: pointer;
 }
 
@@ -3683,6 +3687,16 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	height: 32px;
 	width: 32px;
 	flex: 0 0 auto;
+
+	/* The button's line height sat the icon about 2px high */
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+#form #upload::before,
+#form #submit::before {
+	line-height: 1;
 }
 
 #form #upload[disabled],

@@ -6,7 +6,7 @@ import {SharedMsg, LinkPreview, ReplyParent} from "./msg";
 import {SharedUser} from "./user";
 import {SharedChangelogData} from "./changelog";
 import {SharedConfiguration, LockedSharedConfiguration} from "./config";
-import {SearchRequest, SearchResultsChunk} from "./storage";
+import {HistoryCursor, SearchRequest, SearchResultsChunk} from "./storage";
 import {BouncerAddNetworkData, BouncerFormData, SharedBouncer} from "./bouncer";
 
 type Session = {
@@ -122,6 +122,7 @@ interface ServerToClientEvents {
 		messages: SharedMsg[];
 		totalMessages: number;
 		hasMore: boolean;
+		storageCursor?: HistoryCursor;
 	}>;
 
 	// The message a reply answers, looked up by its msgid: null when the
@@ -152,7 +153,9 @@ interface ServerToClientEvents {
 		networks: SharedNetwork[];
 		bouncers?: SharedBouncer[];
 		token?: string;
+		storageUnavailable?: boolean;
 	}>;
+	"storage:unavailable": NoPayloadEventHandler;
 
 	"search:results": EventHandler<SearchResultsChunk>;
 
@@ -252,6 +255,7 @@ interface ClientToServerEvents {
 		// Time of the oldest message the client holds, used to page from
 		// storage once the server no longer has that message in memory
 		beforeTime?: number;
+		storageCursor?: HistoryCursor;
 	}>;
 
 	"messages:around": EventHandler<{target: number; time: number}>;

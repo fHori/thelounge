@@ -35,8 +35,19 @@ export default defineComponent({
 					return `Cannot join ${chan} - Bad channel key.`;
 				case "banned_from_channel":
 					return `Cannot join ${chan} - You have been banned from the channel.`;
+				case "banned_from_network":
+					return props.message.reason
+						? `Banned from the network: ${props.message.reason}`
+						: "You are banned from the network.";
 				case "cannot_send_to_channel":
-					return `Cannot send to channel ${chan}`;
+					// The reason usually says why, like a moderated channel (+m)
+					return props.message.reason
+						? `${chan}: ${props.message.reason}`
+						: `Cannot send to channel ${chan}`;
+				case "cannot_send_to_user":
+					return props.message.reason
+						? `${nick}: ${props.message.reason}`
+						: `Cannot send to ${nick}`;
 				case "channel_is_full":
 					return `Cannot join ${chan} - Channel is full.`;
 				case "chanop_privs_needed":
@@ -45,6 +56,8 @@ export default defineComponent({
 					return `Cannot join ${chan} - Channel is invite only.`;
 				case "no_such_nick":
 					return `User ${nick} hasn't logged in or does not exist.`;
+				case "no_such_server":
+					return "No such server.";
 				case "not_on_channel":
 					return "Cannot perform action: You're not on the channel.";
 				case "password_mismatch":
@@ -58,6 +71,9 @@ export default defineComponent({
 					return `User ${nick} is not on the channel.`;
 				case "user_on_channel":
 					return `User ${nick} is already on the channel.`;
+				case "irc":
+					// A server ERROR, such as the reason it closed the connection
+					return props.message.reason || "Server error.";
 				default:
 					if (props.message.reason) {
 						return `${props.message.reason} (${

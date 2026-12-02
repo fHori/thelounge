@@ -1,10 +1,11 @@
 {
   "editor.formatOnSave": true,
-  "prettier.useEditorConfig": true,
   "prettier.requireConfig": true,
-  "prettier.disableLanguages": [],
-  "eslint.packageManager": "yarn",
   "eslint.codeActionsOnSave.mode": "all",
+  "stylelint.validate": ["css", "vue"],
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "[css]": {"editor.defaultFormatter": "esbenp.prettier-vscode"},
+  "[javascript]": {"editor.defaultFormatter": "esbenp.prettier-vscode"},
   "[typescript]": {"editor.defaultFormatter": "esbenp.prettier-vscode"},
   "[vue]": {"editor.defaultFormatter": "esbenp.prettier-vscode"}
 }

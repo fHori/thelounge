@@ -37,7 +37,10 @@ window.addEventListener("storage", (e) => {
 	}
 });
 
+socket.on("storage:unavailable", () => store.commit("storageUnavailable", true));
+
 socket.on("init", async function (data) {
+	store.commit("storageUnavailable", !!data.storageUnavailable);
 	socket.emit("window:visible", isWindowVisible());
 	forgetParents();
 

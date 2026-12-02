@@ -3493,11 +3493,6 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	line-height: 24px;
 	padding: 0 8px;
 	border-radius: calc(var(--border-radius) - 1px);
-	display: none;
-}
-
-.public #form #nick {
-	display: block;
 }
 
 #form #input {

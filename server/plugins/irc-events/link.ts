@@ -126,6 +126,10 @@ function previewYouTube(
 			preview.head = video.title.substr(0, 100);
 			preview.body = video.author.substr(0, 300);
 
+			if (youtube.embedAllowed()) {
+				preview.embed = youtube.getEmbed(videoId, url);
+			}
+
 			if (!Config.values.prefetchStorage && Config.values.disableMediaPreview) {
 				return handlePreview(client, chan, msg, preview, null);
 			}

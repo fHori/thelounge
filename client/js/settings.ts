@@ -111,6 +111,10 @@ const defaultConfig = {
 	links: {
 		default: true,
 	},
+	// Play YouTube links in the preview instead of opening YouTube
+	youtubePlayer: {
+		default: true,
+	},
 	motd: {
 		default: true,
 	},

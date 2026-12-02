@@ -1,3 +1,5 @@
+import Config from "../../config.js";
+
 // YouTube watch pages are over a megabyte and their Open Graph tags sit far
 // past `prefetchMaxSearchSize`, so the generic HTML preview never sees the
 // title or thumbnail. Video links are previewed from oEmbed instead.
@@ -15,6 +17,10 @@ const pathPrefixes = ["shorts", "live", "embed", "v"];
 
 // Watch pages send around 18 KiB of headers, past Node's 16 KiB default
 export const maxHeaderSize = 64 * 1024;
+
+// Where the inline player loads from: the no-cookie domain doesn't set
+// tracking cookies until the video plays
+export const embedOrigin = "https://www.youtube-nocookie.com";
 
 export type YouTubeOEmbed = {
 	title: string;
@@ -61,6 +67,28 @@ export function getVideoId(link: string): string | null {
 	}
 
 	return id && videoIdRegex.test(id) ? id : null;
+}
+
+/** Whether previews may carry the player: never when media previews are off */
+export function embedAllowed() {
+	return (
+		Config.values.prefetch &&
+		Config.values.youtubeEmbed !== false &&
+		!Config.values.disableMediaPreview
+	);
+}
+
+/** The player for a video; shorts get a vertical one */
+export function getEmbed(videoId: string, link: string) {
+	let vertical = false;
+
+	try {
+		vertical = new URL(link).pathname.startsWith("/shorts/");
+	} catch {
+		// getVideoId already accepted the link
+	}
+
+	return {url: `${embedOrigin}/embed/${videoId}`, vertical};
 }
 
 export function getOEmbedUrl(videoId: string) {

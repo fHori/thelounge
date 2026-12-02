@@ -42,6 +42,7 @@ storagePolicy: {
 | `prefetchMaxImageSize`  | `2048`  | Maximum image size in KB (`2048` = 2 MB).                                                            |
 | `prefetchMaxSearchSize` | `50`    | Maximum HTML head response size in KB when reading Open Graph tags.                                  |
 | `prefetchTimeout`       | `5000`  | Timeout in milliseconds for outbound preview fetches.                                                |
+| `youtubeEmbed`          | `true`  | Let users play YouTube videos in previews. Pressing play sends the user's IP address to YouTube.     |
 
 ## Netsplit collapsing (`massEventDetection`)
 

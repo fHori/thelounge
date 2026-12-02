@@ -196,6 +196,19 @@ export default {
 	// This value is set to `5000` milliseconds by default.
 	prefetchTimeout: 5000,
 
+	// ### `youtubeEmbed`
+	//
+	// When set to `true`, users can play YouTube videos inside link previews
+	// (each user can turn this off in their settings). Pressing play loads
+	// YouTube's player from `youtube-nocookie.com` in the user's browser, which
+	// sends their IP address to YouTube.
+	//
+	// This has no effect if `prefetch` is `false` or `disableMediaPreview` is
+	// `true`.
+	//
+	// This value is set to `true` by default.
+	youtubeEmbed: true,
+
 	// ### `fileUpload`
 	//
 	// Allow uploading files to the server hosting The Lounge.

@@ -67,6 +67,7 @@ export function refreshCapSupport(
 
 export default <IrcEventHandler>function (irc, network) {
 	network.typingObserved = false;
+	network.typingRefusals.reset();
 
 	const sendStatus = () => {
 		const status = network.getNetworkStatus();
@@ -216,6 +217,7 @@ export default <IrcEventHandler>function (irc, network) {
 		network.serverOptions.supportsTyping = false;
 		network.serverOptions.supportsReply = false;
 		network.typingObserved = false;
+		network.typingRefusals.reset();
 
 		network.channels.forEach((chan) => {
 			chan.users = new Map();

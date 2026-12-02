@@ -7,6 +7,7 @@ import Prefix from "./prefix.js";
 import Helper, {Hostmask} from "../helper.js";
 import Config, {WebIRC} from "../config.js";
 import STSPolicies from "../plugins/sts.js";
+import TypingRefusals from "../plugins/typingRefusals.js";
 import {compileHighlightRegex} from "../highlights.js";
 import ClientCertificate, {ClientCertificateType} from "../plugins/clientCertificate.js";
 import Client from "../client.js";
@@ -185,6 +186,8 @@ class Network {
 	monitorList!: string[];
 	toBeMonitored!: string[];
 	typingObserved!: boolean;
+	// Nicks the server refuses typing notices for, on this connection
+	typingRefusals!: TypingRefusals;
 
 	// TODO: this is only available on export
 	hasSTSPolicy!: boolean;
@@ -244,6 +247,7 @@ class Network {
 			monitorList: [],
 			toBeMonitored: [],
 			typingObserved: false,
+			typingRefusals: new TypingRefusals(),
 			customHighlightRegex: null,
 			customHighlightExceptionRegex: null,
 		});

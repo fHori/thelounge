@@ -594,7 +594,15 @@ function initializeClient(
 			return;
 		}
 
+		if (chan.type === ChanType.QUERY && !network.typingRefusals.canSend(chan.name)) {
+			return;
+		}
+
 		irc.tagmsg(chan.name, {"+typing": status});
+
+		if (chan.type === ChanType.QUERY) {
+			network.typingRefusals.noteSent(chan.name);
+		}
 	});
 
 	socket.on("more", async (data) => {

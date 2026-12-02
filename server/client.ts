@@ -496,6 +496,7 @@ class Client {
 			proxyPassword: args.proxyPassword || "",
 			bouncerUuid: args.bouncerUuid || undefined,
 			bouncerNetId: args.bouncerNetId || undefined,
+			bouncerUpstreamHost: args.bouncerUpstreamHost || undefined,
 		});
 	}
 

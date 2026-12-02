@@ -2235,8 +2235,25 @@ textarea.input {
 	}
 }
 
+/* Height of the reply preview above a reply's text (its 0.8em x 1.4 line,
+   2px padding, 1px margin), worked out in the row's font size: registered so
+   it's a length there, not re-read in the smaller time column font */
+@property --reply-context-height {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 0;
+}
+
+/* The time and nick go on the reply's first line of text, below the
+   preview. Pushed down rather than bottom-aligned, which put them by the
+   last link preview or wrapped line instead. */
 #chat .msg:has(.reply-context) {
-	align-items: flex-end;
+	--reply-context-height: calc(0.8em * 1.4 + 3px);
+}
+
+#chat .msg:has(.reply-context) > .time,
+#chat .msg:has(.reply-context) > .from {
+	margin-top: var(--reply-context-height);
 }
 
 #chat .unread-marker {
@@ -2865,11 +2882,9 @@ textarea.input {
 	content: "\f3e5"; /* fa-reply */
 }
 
-/* When a reply-context is present, anchor the toolbar to the bottom row
-   (the actual message) instead of the reply preview above it. */
+/* On a reply, the icon goes on its first line of text, below the preview */
 #chat .msg:has(.reply-context) .msg-actions {
-	top: auto;
-	bottom: 0;
+	top: var(--reply-context-height);
 }
 
 /* Reply bar above message input */

@@ -38,27 +38,27 @@ const builtInThemes: Record<
 	horizon: {
 		displayName: "Horizon",
 		themeColor: "#0a0d11",
-		styles: ["font", "rounded", "effects", "layout"],
+		styles: ["font", "rounded", "glow", "shadows", "layout"],
 	},
 	xseek: {
 		displayName: "xseek",
 		themeColor: "#020202",
-		styles: ["font", "rounded", "effects", "layout"],
+		styles: ["font", "rounded", "glow", "shadows", "layout"],
 	},
 	midnight: {
 		displayName: "Midnight",
 		themeColor: "#0e0a19",
-		styles: ["rounded", "effects", "layout"],
+		styles: ["rounded", "glow", "shadows", "layout"],
 	},
 	graphite: {
 		displayName: "Graphite",
 		themeColor: "#232428",
-		styles: ["rounded", "layout"],
+		styles: ["rounded", "shadows", "layout"],
 	},
 	daylight: {
 		displayName: "Daylight",
 		themeColor: "#f3f4f6",
-		styles: ["rounded", "layout"],
+		styles: ["rounded", "shadows", "layout"],
 	},
 };
 const builtInOrder = Object.keys(builtInThemes);

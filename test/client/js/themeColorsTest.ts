@@ -94,12 +94,15 @@ describe("Theme colours", function () {
 		expect(
 			parseThemeStyleOff(
 				JSON.stringify({
-					xseek: ["font", "bogus", "font", "effects"],
+					xseek: ["font", "bogus", "font", "glow"],
 					horizon: [],
 					x: "font",
 				})
 			)
-		).toEqual({xseek: ["font", "effects"]});
+		).toEqual({xseek: ["font", "glow"]});
+		expect(parseThemeStyleOff('{"midnight":["effects","glow"]}')).toEqual({
+			midnight: ["glow", "shadows"],
+		});
 		expect(parseThemeStyleOff("{")).toEqual({});
 		expect(serializeThemeStyleOff({a: [], b: ["layout"]})).toBe('{"b":["layout"]}');
 		expect(serializeThemeStyleOff({a: []})).toBe("");

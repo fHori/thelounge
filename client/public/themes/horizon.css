@@ -7,7 +7,7 @@
  *
  * Colours are unconditional. Each style group can be switched off in
  * Settings → Appearance (core sets html.theme-no-<group>):
- * font, rounded, effects, layout.
+ * font, rounded, glow, shadows, layout.
  */
 
 @font-face {
@@ -227,20 +227,20 @@ kbd {
 /* ================= Effects: glows and elevation ================= */
 
 /* Faint violet glow behind the sidebar header, like the docs hero */
-:root:not(.theme-no-effects) #sidebar .logo-container {
+:root:not(.theme-no-glow) #sidebar .logo-container {
 	background: radial-gradient(ellipse 80% 90% at 50% 0%, color-mix(in srgb, var(--button-color) 16%, transparent), transparent 75%);
 }
 
 /* Sign-in: the hero glow */
-:root:not(.theme-no-effects) #sign-in {
+:root:not(.theme-no-glow) #sign-in {
 	background:
 		radial-gradient(ellipse 34% 40% at 50% 36%, color-mix(in srgb, var(--button-color) 15%, transparent), color-mix(in srgb, var(--button-color) 6%, transparent) 55%, transparent),
 		var(--window-bg-color);
 }
 
-:root:not(.theme-no-effects) .mentions-popup,
-:root:not(.theme-no-effects) #context-menu,
-:root:not(.theme-no-effects) .textcomplete-menu {
+.mentions-popup,
+#context-menu,
+.textcomplete-menu {
 	box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-color) 45%, transparent);
 }
 
@@ -297,7 +297,17 @@ kbd {
 	border-color: color-mix(in srgb, var(--button-color) 60%, var(--input-border-color));
 }
 
-:root:not(.theme-no-layout, .theme-no-effects) #form:focus-within {
+/* Reply bar: a strip of the input's own colour, its corners following the
+   form's (the form's radius less its padding), with the same gap above the
+   input as around it */
+:root:not(.theme-no-layout) #form .reply-bar {
+	background: color-mix(in srgb, var(--body-color) 6%, var(--input-bg-color));
+	border-bottom: 0;
+	border-radius: max(var(--border-radius) - 2px, 2px);
+	margin-bottom: 4px;
+}
+
+:root:not(.theme-no-layout, .theme-no-glow) #form:focus-within {
 	box-shadow: 0 0 0 3px color-mix(in srgb, var(--button-color) 14%, transparent);
 }
 
@@ -376,3 +386,14 @@ kbd {
 .user.color-30 { color: #49ebee; }
 .user.color-31 { color: #fc9381; }
 .user.color-32 { color: #9be79a; }
+
+/* Typing line: starts where the input's text does */
+:root:not(.theme-no-layout) .typing-indicator {
+	--typing-text-left: 24px;
+}
+
+@media (width <= 768px) {
+	:root:not(.theme-no-layout) .typing-indicator {
+		--typing-text-left: 20px;
+	}
+}

@@ -77,6 +77,13 @@
 				label="Expand website previews"
 				:checked="store.state.settings.links"
 			/>
+			<SettingToggle
+				v-if="store.state.serverConfiguration?.youtubeEmbed"
+				name="youtubePlayer"
+				label="Play YouTube videos here"
+				description="Pressing play loads YouTube's player (youtube-nocookie.com), which sends your IP address to YouTube."
+				:checked="store.state.settings.youtubePlayer"
+			/>
 		</SettingCard>
 
 		<SettingCard title="Bridged shoutbox messages">

@@ -41,6 +41,7 @@ import {isSearchCursor} from "./searchCursor.js";
 import {LoginThrottle, ipKey, userKey} from "./login-throttle.js";
 import {precompressed, setStaticHeaders} from "./staticAssets.js";
 import {setBrowserVisible} from "./plugins/readMarker.js";
+import * as youtube from "./plugins/irc-events/youtube.js";
 import {
 	LockedSharedConfiguration,
 	SharedConfiguration,
@@ -48,7 +49,11 @@ import {
 	LockedConfigNetDefaults,
 } from "../shared/types/config.js";
 import {userTrackerLimits, userTrackersSetting} from "../shared/trackers.js";
-import {serverOwnedSettings} from "../shared/settings.js";
+import {
+	clampPreviewsPerMessage,
+	previewsPerMessage,
+	serverOwnedSettings,
+} from "../shared/settings.js";
 
 type ServerOptions = {
 	dev: boolean;
@@ -464,6 +469,11 @@ function addSecurityHeaders(_req: Request, res: Response, next: NextFunction) {
 		policies.unshift("block-all-mixed-content");
 	} else {
 		policies.push("img-src http: https: data:");
+	}
+
+	// The inline YouTube player, loaded only when the user presses play
+	if (youtube.embedAllowed()) {
+		policies.push(`frame-src ${youtube.embedOrigin}`);
 	}
 
 	res.setHeader("Content-Security-Policy", policies.join("; "));
@@ -957,6 +967,10 @@ function initializeClient(
 				return;
 			}
 
+			if (newSetting.name === previewsPerMessage.name) {
+				newSetting.value = clampPreviewsPerMessage(newSetting.value);
+			}
+
 			// We do not need to do write operations and emit events if nothing changed.
 			if (client.config.clientSettings[newSetting.name] !== newSetting.value) {
 				client.config.clientSettings[newSetting.name] = newSetting.value;
@@ -1205,6 +1219,7 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 		public: Config.values.public,
 		useHexIp: Config.values.useHexIp,
 		prefetch: Config.values.prefetch,
+		youtubeEmbed: youtube.embedAllowed(),
 		fileUploadMaxFileSize: Uploader ? Uploader.getMaxFileSize() : undefined, // TODO can't be undefined?
 		allowFileUploadBackendSelection: Config.values.allowFileUploadBackendSelection,
 		maskFileHost: Config.values.maskFileHost,

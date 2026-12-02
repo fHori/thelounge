@@ -2235,8 +2235,25 @@ textarea.input {
 	}
 }
 
+/* Height of the reply preview above a reply's text (its 0.8em x 1.4 line,
+   2px padding, 1px margin), worked out in the row's font size: registered so
+   it's a length there, not re-read in the smaller time column font */
+@property --reply-context-height {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 0;
+}
+
+/* The time and nick go on the reply's first line of text, below the
+   preview. Pushed down rather than bottom-aligned, which put them by the
+   last link preview or wrapped line instead. */
 #chat .msg:has(.reply-context) {
-	align-items: flex-end;
+	--reply-context-height: calc(0.8em * 1.4 + 3px);
+}
+
+#chat .msg:has(.reply-context) > .time,
+#chat .msg:has(.reply-context) > .from {
+	margin-top: var(--reply-context-height);
 }
 
 #chat .unread-marker {
@@ -2876,11 +2893,9 @@ textarea.input {
 	content: "\f3e5"; /* fa-reply */
 }
 
-/* When a reply-context is present, anchor the toolbar to the bottom row
-   (the actual message) instead of the reply preview above it. */
+/* On a reply, the icon goes on its first line of text, below the preview */
 #chat .msg:has(.reply-context) .msg-actions {
-	top: auto;
-	bottom: 0;
+	top: var(--reply-context-height);
 }
 
 /* Reply bar above message input */
@@ -2957,8 +2972,18 @@ textarea.input {
 	transform: rotate(90deg);
 }
 
+/* Previews of one message share a wrapping row: images sit side by side,
+   every other kind takes a row of its own */
+#chat .previews {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 6px;
+}
+
 #chat .preview {
 	display: flex;
+	flex-basis: 100%;
+	min-width: 0;
 
 	/* Fix odd margin added by inline-flex in .toggle-content */
 }
@@ -3003,6 +3028,69 @@ textarea.input {
 #chat .toggle-content .thumb {
 	max-height: 54px;
 	max-width: 96px;
+}
+
+#chat .toggle-thumbnail.playable {
+	position: relative;
+	display: block;
+}
+
+#chat .toggle-thumbnail.playable img {
+	cursor: pointer;
+}
+
+#chat .play-button {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 30px;
+	height: 21px;
+	margin: -10.5px 0 0 -15px;
+	border-radius: 6px;
+	background: rgb(0 0 0 / 70%);
+	pointer-events: none;
+	transition: background-color 0.1s;
+}
+
+#chat .play-button::before {
+	content: "";
+	position: absolute;
+	top: 5.5px;
+	left: 12px;
+	border-style: solid;
+	border-width: 5px 0 5px 8px;
+	border-color: transparent transparent transparent #fff;
+}
+
+#chat .toggle-thumbnail.playable:hover .play-button,
+#chat .toggle-thumbnail.playable:focus-visible .play-button {
+	background: #f00;
+}
+
+/* The inline YouTube player replaces the thumbnail, text goes below it */
+#chat .toggle-content.playing {
+	flex-direction: column;
+	align-items: stretch;
+	width: 480px;
+}
+
+#chat .toggle-content.playing.vertical {
+	width: 270px;
+}
+
+#chat .toggle-player {
+	aspect-ratio: 16 / 9;
+}
+
+#chat .toggle-content.vertical .toggle-player {
+	aspect-ratio: 9 / 16;
+}
+
+#chat .toggle-player iframe {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
 }
 
 #chat .toggle-type-error,
@@ -3083,8 +3171,13 @@ textarea.input {
 
 /* Do not display an empty div when there are no previews. Useful for example in
 part/quit messages where we don't load previews (adds a blank line otherwise) */
-#chat .preview:empty {
+#chat .preview:empty,
+#chat .previews:empty {
 	display: none;
+}
+
+#chat .preview-type-image {
+	flex-basis: auto;
 }
 
 #chat .userlist .count {

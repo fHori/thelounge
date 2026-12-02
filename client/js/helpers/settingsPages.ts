@@ -84,6 +84,12 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "away presence indicator",
 	},
 	{label: "Status style", page: "", setting: "statusStyle", words: "away zzz dots presence"},
+	{
+		label: "Previews per message",
+		page: "",
+		setting: "previewsPerMessage",
+		words: "link image preview limit",
+	},
 	{label: "Custom stylesheet", page: "", setting: "userStyles", words: "css"},
 	{label: "Clock", page: "messages", setting: "use12hClock", words: "12-hour 24-hour time am pm"},
 	{label: "Show seconds", page: "messages", setting: "showSeconds", words: "timestamp time"},
@@ -114,6 +120,12 @@ export const settingsIndex: SettingsEntry[] = [
 	},
 	{label: "Expand images and videos", page: "messages", setting: "media", words: "preview"},
 	{label: "Expand website previews", page: "messages", setting: "links", words: "preview link"},
+	{
+		label: "Play YouTube videos here",
+		page: "messages",
+		setting: "youtubePlayer",
+		words: "youtube video player embed inline preview",
+	},
 	{
 		label: "Show bridged messages as the original sender",
 		page: "messages",

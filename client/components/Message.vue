@@ -72,13 +72,15 @@
 					:channel="channel"
 					dir="auto"
 				/>&#32;<ParsedMessage :message="shownMessage" />
-				<LinkPreview
-					v-for="preview in prettyMessage.previews"
-					:key="preview.link"
-					:keep-scroll-position="keepScrollPosition"
-					:link="preview"
-					:channel="channel"
-				/>
+				<div v-if="prettyMessage.previews?.length" class="previews">
+					<LinkPreview
+						v-for="preview in prettyMessage.previews"
+						:key="preview.link"
+						:keep-scroll-position="keepScrollPosition"
+						:link="preview"
+						:channel="channel"
+					/>
+				</div>
 			</span>
 		</template>
 		<template v-else>
@@ -136,13 +138,15 @@
 						:message="shownMessage"
 				/></span>
 				<ParsedMessage v-else :network="network" :message="shownMessage" />
-				<LinkPreview
-					v-for="preview in prettyMessage.previews"
-					:key="preview.link"
-					:keep-scroll-position="keepScrollPosition"
-					:link="preview"
-					:channel="channel"
-				/>
+				<div v-if="prettyMessage.previews?.length" class="previews">
+					<LinkPreview
+						v-for="preview in prettyMessage.previews"
+						:key="preview.link"
+						:keep-scroll-position="keepScrollPosition"
+						:link="preview"
+						:channel="channel"
+					/>
+				</div>
 			</span>
 			<span :class="['actions', {'beside-msg-actions': hasReplyButton}]">
 				<i

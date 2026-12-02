@@ -10,7 +10,8 @@ import storage from "../storage.js";
 import Client from "../../client.js";
 import Chan from "../../models/chan.js";
 import Msg from "../../models/msg.js";
-import outgoingFetch from "../outgoingFetch.js";
+import outgoingFetch, {OutgoingFetchOptions} from "../outgoingFetch.js";
+import * as youtube from "./youtube.js";
 
 type FetchRequest = {
 	data: Buffer;
@@ -56,22 +57,111 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 
 		cleanLinks.push(preview);
 
-		fetch(url, {
-			accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-			language: client.config.browser?.language || "",
-		})
-			.then((res) => {
-				parse(msg, chan, preview, res, client);
-			})
-			.catch((err) => {
-				preview.type = "error";
-				preview.error = "message";
-				preview.message = err.message;
-				emitPreview(client, chan, msg, preview);
-			});
+		const videoId = youtube.getVideoId(url);
+
+		if (videoId) {
+			previewYouTube(client, chan, msg, preview, url, videoId);
+		} else {
+			previewPage(client, chan, msg, preview, url, youTubePageOptions(url));
+		}
 
 		return cleanLinks;
 	}, []);
+}
+
+function previewPage(
+	client: Client,
+	chan: Chan,
+	msg: Msg,
+	preview: LinkPreview,
+	url: string,
+	options: OutgoingFetchOptions = {}
+) {
+	fetch(
+		url,
+		{
+			accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+			language: client.config.browser?.language || "",
+		},
+		options
+	)
+		.then((res) => {
+			parse(msg, chan, preview, res, client);
+		})
+		.catch((err) => {
+			preview.type = "error";
+			preview.error = "message";
+			preview.message = err.message;
+			emitPreview(client, chan, msg, preview);
+		});
+}
+
+// YouTube pages send more headers than Node accepts by default
+function youTubePageOptions(url: string): OutgoingFetchOptions {
+	return youtube.isYouTubeLink(url) ? {maxHeaderSize: youtube.maxHeaderSize} : {};
+}
+
+function previewYouTube(
+	client: Client,
+	chan: Chan,
+	msg: Msg,
+	preview: LinkPreview,
+	url: string,
+	videoId: string
+) {
+	const language = client.config.browser?.language || "";
+
+	fetch(youtube.getOEmbedUrl(videoId), {accept: "application/json", language})
+		.then(
+			(res) => youtube.parseOEmbed(res.type, res.data),
+			() => null
+		)
+		.then((video) => {
+			// No oEmbed for this video, preview the page as any other link
+			if (!video) {
+				return previewPage(client, chan, msg, preview, url, youTubePageOptions(url));
+			}
+
+			preview.type = "link";
+			preview.head = video.title.substr(0, 100);
+			preview.body = video.author.substr(0, 300);
+
+			if (!Config.values.prefetchStorage && Config.values.disableMediaPreview) {
+				return handlePreview(client, chan, msg, preview, null);
+			}
+
+			const thumb =
+				normalizeURL(video.thumbnail, undefined, true) || youtube.getThumbnailUrl(videoId);
+
+			return fetchThumbnail(preview, thumb, client).then((resThumb) =>
+				handlePreview(client, chan, msg, preview, resThumb)
+			);
+		})
+		.catch((err: unknown) => {
+			log.debug(`Could not preview ${preview.link}: ${String(err)}`);
+			removePreview(msg, preview);
+		});
+}
+
+// Uses the thumbnail if it is an image under the allowed size
+function fetchThumbnail(
+	preview: LinkPreview,
+	thumb: string,
+	client: Client
+): Promise<FetchRequest | null> {
+	return fetch(thumb, {language: client.config.browser?.language || ""})
+		.then((resThumb) => {
+			if (
+				resThumb !== null &&
+				imageTypeRegex.test(resThumb.type) &&
+				resThumb.size <= Config.values.prefetchMaxImageSize * 1024
+			) {
+				preview.thumbActualUrl = thumb;
+			}
+
+			return resThumb;
+		})
+		.catch(() => null);
 }
 
 function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client) {
@@ -117,21 +207,18 @@ function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client) {
 					thumb = normalizeURL(thumb, preview.link) || "";
 				}
 
+				// A YouTube page cut off before its og:image still has a known thumbnail
+				if (!thumb.length) {
+					const videoId = youtube.getVideoId(preview.link);
+
+					if (videoId) {
+						thumb = youtube.getThumbnailUrl(videoId);
+					}
+				}
+
 				// Verify that thumbnail pic exists and is under allowed size
 				if (thumb.length) {
-					fetch(thumb, {language: client.config.browser?.language || ""})
-						.then((resThumb) => {
-							if (
-								resThumb !== null &&
-								imageTypeRegex.test(resThumb.type) &&
-								resThumb.size <= Config.values.prefetchMaxImageSize * 1024
-							) {
-								preview.thumbActualUrl = thumb;
-							}
-
-							resolve(resThumb);
-						})
-						.catch(() => resolve(null));
+					void fetchThumbnail(preview, thumb, client).then(resolve);
 				} else {
 					resolve(res);
 				}
@@ -415,9 +502,9 @@ function getRequestHeaders(headers: Record<string, string>): HeadersInit {
 
 // We know link prefetch can be used for SSRF, see https://github.com/thelounge/thelounge/issues/1990
 // This feature is disabled by default, do not report this as a security vulnerability.
-function fetch(uri: string, headers: Record<string, string>) {
+function fetch(uri: string, headers: Record<string, string>, options: OutgoingFetchOptions = {}) {
 	// Stringify the object otherwise the objects won't compute to the same value
-	const cacheKey = JSON.stringify([uri, headers]);
+	const cacheKey = JSON.stringify([uri, headers, options]);
 	let promise = currentFetchPromises.get(cacheKey);
 
 	if (promise) {
@@ -445,7 +532,7 @@ function fetch(uri: string, headers: Record<string, string>) {
 				signal: AbortSignal.timeout(prefetchTimeout || 5000),
 			};
 
-			outgoingFetch(uri, requestOptions)
+			outgoingFetch(uri, requestOptions, options)
 				.then(async (response) => {
 					contentLength = parseInt(response.headers.get("content-length") || "0", 10);
 					contentType = response.headers.get("content-type") || undefined;

@@ -1183,19 +1183,32 @@ class Client {
 		}
 	}
 
-	removeNetwork(network: Network, quitMessage?: string) {
+	/**
+	 * Removes a network from this client. For a bouncer network, a removal the
+	 * user asked for is remembered so syncing does not add it back; pass
+	 * `internal` when the bouncer itself dropped the network.
+	 */
+	removeNetwork(
+		network: Network,
+		quitMessage?: string,
+		opts: {internal?: boolean; silent?: boolean} = {}
+	) {
 		const parentBouncer =
 			network.bouncerUuid && network.bouncerNetId
 				? this.bouncers.find((b) => b.uuid === network.bouncerUuid)
 				: undefined;
 
-		if (parentBouncer && parentBouncer.syncMode === "manual" && network.bouncerNetId) {
-			parentBouncer.enabledNetIds.delete(network.bouncerNetId);
+		if (parentBouncer && network.bouncerNetId) {
+			parentBouncer.forgetChild(network.bouncerNetId, !opts.internal);
 		}
 
 		this.networks = _.without(this.networks, network);
 		network.destroy(this);
-		this.save();
+
+		if (!opts.silent) {
+			this.save();
+		}
+
 		this.emit("quit", {
 			network: network.uuid,
 		});
@@ -1203,7 +1216,7 @@ class Client {
 		network.quit(quitMessage);
 		ClientCertificate.remove(network.uuid);
 
-		if (parentBouncer) {
+		if (parentBouncer && !opts.silent) {
 			this.emitBouncers();
 		}
 	}
@@ -1364,6 +1377,8 @@ class Client {
 			} else {
 				bouncer.enabledNetIds.clear();
 			}
+
+			bouncer.disabledNetIds.clear();
 		}
 
 		this.save();
@@ -1392,7 +1407,7 @@ class Client {
 		const managed = this.networks.filter((n) => n.bouncerUuid === uuid);
 
 		for (const network of managed) {
-			this.removeNetwork(network);
+			this.removeNetwork(network, undefined, {internal: true, silent: true});
 		}
 
 		this.save();

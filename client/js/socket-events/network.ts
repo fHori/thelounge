@@ -86,6 +86,17 @@ socket.on("network:name", function (data) {
 	}
 });
 
+socket.on("network:bouncer-managed", function (data) {
+	const network = store.getters.findNetwork(data.network);
+
+	if (network) {
+		network.bouncerUuid = data.bouncerUuid;
+		network.bouncerNetId = data.bouncerNetId;
+		network.bouncerManaged = true;
+		network.bouncerDetected = false;
+	}
+});
+
 socket.on("network:bouncer-detected", function (data) {
 	const network = store.getters.findNetwork(data.network);
 

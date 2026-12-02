@@ -78,6 +78,11 @@ interface ServerToClientEvents {
 		trackerKey: string;
 		trackers?: SharedNetwork["trackers"];
 	}>;
+	"network:bouncer-managed": EventHandler<{
+		network: string;
+		bouncerUuid: string;
+		bouncerNetId: string;
+	}>;
 	"network:bouncer-detected": EventHandler<{
 		network: string;
 		detected: boolean;

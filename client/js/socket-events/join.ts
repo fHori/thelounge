@@ -19,6 +19,12 @@ socket.on("join", function (data) {
 		return;
 	}
 
+	// Bouncer networks connect in the background; their channels only take
+	// focus when the user is already looking at that network (e.g. /join).
+	if (network.bouncerManaged && store.state.activeChannel?.network.uuid !== network.uuid) {
+		return;
+	}
+
 	const chan = store.getters.findChannel(data.chan.id);
 
 	if (chan) {

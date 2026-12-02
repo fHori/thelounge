@@ -192,6 +192,7 @@ class Network {
 	bouncerUuid?: string;
 	bouncerNetId?: string;
 	bouncerDetected = false;
+	bouncerBindInstalled = false;
 
 	constructor(attr?: Partial<Network>) {
 		_.defaults(this, attr, {
@@ -403,12 +404,25 @@ class Network {
 			"seedpool/enhanced", // THC enhanced client features
 		];
 
+		this.irc.requestCap(customCaps);
+
 		if (this.bouncerNetId) {
-			customCaps.push(BOUNCER_NETWORKS_CAP);
-			installBouncerBindHook(this.irc, () => this.bouncerNetId);
+			this.enableBouncerBind();
+		}
+	}
+
+	/**
+	 * Makes this connection bind to `bouncerNetId` on its next registration.
+	 * Safe to call more than once, and on a network adopted while running.
+	 */
+	enableBouncerBind(this: NetworkWithIrcFramework) {
+		if (!this.irc || this.bouncerBindInstalled) {
+			return;
 		}
 
-		this.irc.requestCap(customCaps);
+		this.bouncerBindInstalled = true;
+		this.irc.requestCap([BOUNCER_NETWORKS_CAP]);
+		installBouncerBindHook(this.irc, () => this.bouncerNetId);
 	}
 
 	setIrcFrameworkOptions(this: NetworkWithIrcFramework, client: Client) {

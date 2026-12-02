@@ -199,7 +199,7 @@ describe("Bouncer model and reconciliation", function () {
 		expect(bouncer.status).to.equal("disconnected");
 		bouncer.destroy();
 
-		// Reconnect diff removes netid=3 (deleted while offline) and keeps netid=1 UUID
+		// Reconnect diff keeps netid=3 (missing from the list) disconnected, keeps netid=1 UUID
 		const {irc: irc2} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
 		bouncer.connect(client, () => irc2 as unknown as IRCClient);
 		irc2.emit("registered");
@@ -213,9 +213,19 @@ describe("Bouncer model and reconciliation", function () {
 				},
 			],
 		});
-		expect(client.networks).to.have.lengthOf(1);
+		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["1", "3"]);
 		expect(client.networks[0].uuid).to.equal(liberaUuid);
 		expect(client.networks[0].name).to.equal("Libera");
+		expect(client.networks[0].userDisconnected).to.equal(false);
+		expect(client.networks[1].userDisconnected).to.equal(true);
+
+		// netid=3 coming back reconnects the same network
+		irc2.emit("unknown command", {
+			command: "BOUNCER",
+			params: ["NETWORK", "3", "name=Ergo;host=ergo.local"],
+		});
+		expect(client.networks).to.have.lengthOf(2);
+		expect(client.networks[1].userDisconnected).to.equal(false);
 
 		bouncer.destroy();
 	});
@@ -549,5 +559,166 @@ describe("Bouncer model and reconciliation", function () {
 		expect(bouncer.export().enabledNetIds).to.deep.equal(["1", "2", "3", "4"]);
 
 		bouncer.destroy();
+	});
+
+	function setupAutoBouncer(extra: Record<string, unknown> = {}) {
+		const ctx = createTestClient(extra.userConfig as Partial<UserConfig>);
+		const bouncer = new Bouncer({
+			uuid: "b-auto",
+			host: "soju.example",
+			port: 6697,
+			username: "alice",
+			password: "secret",
+			...(extra.bouncer as object),
+		});
+		ctx.client.bouncers.push(bouncer);
+		sinon.stub(ctx.client, "connectToNetwork").callsFake((args) => {
+			const net = ctx.client.networkFromConfig(args);
+			net.getLobby().id = ctx.client.idChan++;
+			ctx.client.networks.push(net);
+		});
+		const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+		bouncer.connect(ctx.client, () => irc as unknown as IRCClient);
+		irc.emit("registered");
+		const list = (ids: Array<[string, string]>) =>
+			irc.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+				id: "x",
+				type: BOUNCER_NETWORKS_CAP,
+				commands: ids.map(([id, attrs]) => ({
+					command: "BOUNCER",
+					params: ["NETWORK", id, attrs],
+				})),
+			});
+
+		return {...ctx, bouncer, irc, list};
+	}
+
+	it("keeps a network the user removed in auto mode from coming back", function () {
+		const {client, bouncer, irc, list} = setupAutoBouncer();
+		list([
+			["1", "name=Libera"],
+			["2", "name=OFTC"],
+		]);
+		expect(client.networks).to.have.lengthOf(2);
+
+		// What /quit does
+		client.removeNetwork(client.networks.find((n) => n.bouncerNetId === "2")!);
+		expect(bouncer.export().disabledNetIds).to.deep.equal(["2"]);
+
+		// Neither a state update nor a fresh list brings it back
+		irc.emit("unknown command", {
+			command: "BOUNCER",
+			params: ["NETWORK", "2", "state=connected"],
+		});
+		list([
+			["1", "name=Libera"],
+			["2", "name=OFTC"],
+		]);
+		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["1"]);
+
+		// Adding it again on purpose clears the removal
+		expect(client.attachBouncerNetwork("b-auto", "2")).to.equal(null);
+		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["1", "2"]);
+		expect(bouncer.export().disabledNetIds).to.equal(undefined);
+
+		// The removal survives a restart via the saved config
+		client.removeNetwork(client.networks.find((n) => n.bouncerNetId === "2")!);
+		const reloaded = new Bouncer(bouncer.export());
+		expect(Array.from(reloaded.disabledNetIds)).to.deep.equal(["2"]);
+
+		bouncer.destroy();
+	});
+
+	it("takes over a hand-made soju network instead of duplicating it", function () {
+		const {client} = createTestClient();
+		const handMade = client.networkFromConfig({
+			name: "My Libera",
+			host: "soju.example",
+			port: 6697,
+			tls: true,
+			nick: "alice",
+			sasl: "plain",
+			saslAccount: "alice/libera@phone",
+			saslPassword: "secret",
+		});
+		handMade.highlights = "important";
+		client.networks.push(handMade);
+		const other = client.networkFromConfig({
+			name: "Someone else",
+			host: "soju.example",
+			port: 6697,
+			nick: "bob",
+			username: "bob/libera",
+			password: "bob/libera:pw",
+		});
+		client.networks.push(other);
+
+		const bouncer = new Bouncer({
+			uuid: "b-adopt",
+			host: "soju.example",
+			port: 6697,
+			username: "alice",
+			password: "secret",
+		});
+		client.bouncers.push(bouncer);
+		const connectStub = sinon.stub(client, "connectToNetwork").callsFake((args) => {
+			const net = client.networkFromConfig(args);
+			client.networks.push(net);
+		});
+		const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+		bouncer.connect(client, () => irc as unknown as IRCClient);
+		irc.emit("registered");
+		irc.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+			id: "1",
+			type: BOUNCER_NETWORKS_CAP,
+			commands: [
+				{command: "BOUNCER", params: ["NETWORK", "7", "name=Libera;host=irc.libera.chat"]},
+			],
+		});
+
+		expect(connectStub.called).to.equal(false);
+		expect(client.networks).to.have.lengthOf(2);
+		expect(handMade.bouncerUuid).to.equal("b-adopt");
+		expect(handMade.bouncerNetId).to.equal("7");
+		expect(handMade.saslAccount).to.equal("alice@thelounge");
+		expect(handMade.highlights).to.equal("important");
+		expect(other.bouncerUuid).to.equal(undefined);
+
+		bouncer.destroy();
+	});
+
+	it("keeps retrying, slowly, after the bouncer rejects the login", function () {
+		const clock = sinon.useFakeTimers();
+		const {client} = createTestClient();
+		const bouncer = new Bouncer({
+			uuid: "b-auth",
+			host: "soju.example",
+			username: "alice",
+			password: "wrong",
+		});
+		client.bouncers.push(bouncer);
+		const ircs: ReturnType<typeof createFakeControlIrc>["irc"][] = [];
+
+		const factory = () => {
+			const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			ircs.push(irc);
+			return irc as unknown as IRCClient;
+		};
+
+		bouncer.connect(client, factory);
+		const connectSpy = sinon.stub(bouncer, "connect").callsFake(() => {});
+
+		ircs[0].emit("sasl failed", {message: "Invalid credentials"});
+		ircs[0].emit("socket close");
+		expect(bouncer.status).to.equal("error");
+		expect(bouncer.error).to.include("Invalid credentials");
+
+		clock.tick(59_000);
+		expect(connectSpy.called).to.equal(false);
+		clock.tick(5_000);
+		expect(connectSpy.calledOnce).to.equal(true);
+
+		bouncer.destroy();
+		clock.restore();
 	});
 });

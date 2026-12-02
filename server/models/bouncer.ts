@@ -11,6 +11,8 @@ import {
 import type Client from "../client.js";
 import Config from "../config.js";
 import log from "../log.js";
+import Msg from "./msg.js";
+import {MessageType} from "../../shared/types/msg.js";
 import {
 	BOUNCER_NETWORKS_CAP,
 	BOUNCER_NETWORKS_NOTIFY_CAP,
@@ -34,6 +36,7 @@ export type BouncerConfig = {
 	clientId: string;
 	syncMode?: BouncerSyncMode;
 	enabledNetIds?: string[];
+	disabledNetIds?: string[];
 };
 
 type BatchCommand = {
@@ -50,6 +53,32 @@ type BatchEndEvent = {
 
 const MAX_RECONNECT_WAIT_MS = 300_000;
 const BASE_RECONNECT_WAIT_MS = 2_000;
+// A rejected login is usually a config problem, but soju also rejects logins
+// briefly while it starts, so keep trying, just slowly.
+const AUTH_RETRY_MIN_WAIT_MS = 60_000;
+
+function idSet(ids: unknown): Set<string> {
+	return new Set(
+		Array.isArray(ids)
+			? ids.filter((id): id is string => typeof id === "string" && id.length > 0)
+			: []
+	);
+}
+
+/**
+ * Pulls the network part out of a soju/ZNC login such as `user/net@client`,
+ * `user@client/net` or `user/net`, along with the bare account name.
+ */
+export function parseBouncerLogin(login: string): {user: string; network: string} {
+	const slash = login.indexOf("/");
+	const before = slash === -1 ? login : login.slice(0, slash);
+	const after = slash === -1 ? "" : login.slice(slash + 1);
+
+	return {
+		user: before.split("@")[0].trim().toLowerCase(),
+		network: after.split("@")[0].trim().toLowerCase(),
+	};
+}
 
 function cleanString(value: unknown, maxLen = 300): string {
 	return typeof value === "string"
@@ -73,6 +102,8 @@ export class Bouncer {
 	clientId: string;
 	syncMode: BouncerSyncMode;
 	enabledNetIds: Set<string>;
+	// Auto mode: networks the user removed, which syncing must not add back
+	disabledNetIds: Set<string>;
 	discovered = new Map<string, Record<string, string>>();
 
 	status: BouncerStatus = "disconnected";
@@ -84,6 +115,8 @@ export class Bouncer {
 	private authFailed = false;
 	private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 	private reconnectAttempts = 0;
+	// Networks that dropped out of LISTNETWORKS; kept disconnected until they return
+	private orphaned = new Set<string>();
 	private pendingAddMatches: Array<{host: string; name?: string; expiresAt: number}> = [];
 
 	constructor(attr: Partial<BouncerConfig> = {}) {
@@ -110,13 +143,8 @@ export class Bouncer {
 		this.authMethod = attr.authMethod === "pass" ? "pass" : "sasl";
 		this.clientId = cleanString(attr.clientId, 64) || "thelounge";
 		this.syncMode = attr.syncMode === "manual" ? "manual" : "auto";
-		this.enabledNetIds = new Set(
-			Array.isArray(attr.enabledNetIds)
-				? attr.enabledNetIds.filter(
-						(id): id is string => typeof id === "string" && id.length > 0
-					)
-				: []
-		);
+		this.enabledNetIds = idSet(attr.enabledNetIds);
+		this.disabledNetIds = idSet(attr.disabledNetIds);
 		this.name = cleanString(attr.name, 100) || this.host;
 	}
 
@@ -176,7 +204,6 @@ export class Bouncer {
 		this.destroyed = false;
 		this.unsupported = false;
 		this.authFailed = false;
-		this.error = null;
 		this.status = "connecting";
 
 		const irc = ircFactory
@@ -227,7 +254,6 @@ export class Bouncer {
 			}
 
 			this.status = "connecting";
-			this.error = null;
 			client.emitBouncers();
 		});
 
@@ -400,16 +426,21 @@ export class Bouncer {
 				return;
 			}
 
-			if (!this.authFailed && !this.unsupported) {
+			if (this.unsupported) {
+				return;
+			}
+
+			if (!this.authFailed) {
 				this.status = "disconnected";
 				client.emitBouncers();
-				this.scheduleReconnect(client);
 			}
+
+			this.scheduleReconnect(client);
 		});
 	}
 
 	private scheduleReconnect(client: Client): void {
-		if (this.destroyed || this.unsupported || this.authFailed || this.reconnectTimer) {
+		if (this.destroyed || this.unsupported || this.reconnectTimer) {
 			return;
 		}
 
@@ -417,7 +448,10 @@ export class Bouncer {
 		this.reconnectAttempts++;
 		const backoff = Math.min(
 			MAX_RECONNECT_WAIT_MS,
-			BASE_RECONNECT_WAIT_MS * Math.pow(2, attempt)
+			Math.max(
+				BASE_RECONNECT_WAIT_MS * Math.pow(2, attempt),
+				this.authFailed ? AUTH_RETRY_MIN_WAIT_MS : 0
+			)
 		);
 		const jitter = Math.floor(Math.random() * 2000);
 		const delay = backoff + jitter;
@@ -425,7 +459,7 @@ export class Bouncer {
 		this.reconnectTimer = setTimeout(() => {
 			this.reconnectTimer = null;
 
-			if (!this.destroyed && !this.unsupported && !this.authFailed) {
+			if (!this.destroyed && !this.unsupported) {
 				this.connect(client);
 			}
 		}, delay);
@@ -469,11 +503,102 @@ export class Bouncer {
 		}
 	}
 
+	private findChild(client: Client, netId: string) {
+		return client.networks.find((n) => n.bouncerUuid === this.uuid && n.bouncerNetId === netId);
+	}
+
+	private wantsNetwork(netId: string): boolean {
+		return this.syncMode === "auto"
+			? !this.disabledNetIds.has(netId)
+			: this.enabledNetIds.has(netId);
+	}
+
+	/**
+	 * Finds a network the user set up by hand for this bouncer account
+	 * (`user/<network>@client` and friends) so it can be taken over instead of
+	 * duplicated, keeping its UUID, history and settings.
+	 */
+	private findHandMadeNetwork(client: Client, netId: string, attrs: Record<string, string>) {
+		const wanted = new Set(
+			[attrs.name, netId].filter(Boolean).map((v) => v.trim().toLowerCase())
+		);
+		const account = this.username.trim().toLowerCase();
+
+		return client.networks.find((n) => {
+			if (n.bouncerUuid || n.host.toLowerCase() !== this.host || n.port !== this.port) {
+				return false;
+			}
+
+			const logins = [n.saslAccount, n.username, n.password.split(":")[0]];
+
+			return logins.some((login) => {
+				if (!login) {
+					return false;
+				}
+
+				const parsed = parseBouncerLogin(login);
+				return parsed.user === account && parsed.network && wanted.has(parsed.network);
+			});
+		});
+	}
+
+	private adoptNetwork(client: Client, network: Client["networks"][number], netId: string): void {
+		const authOptions = buildBouncerAuthOptions({
+			username: this.username,
+			password: this.password,
+			authMethod: this.authMethod,
+			clientId: this.clientId,
+		});
+
+		network.bouncerUuid = this.uuid;
+		network.bouncerNetId = netId;
+		network.tls = this.tls;
+		network.rejectUnauthorized = this.rejectUnauthorized;
+		Object.assign(network, authOptions);
+
+		// The running connection stays as it is; the next one logs in with the
+		// bouncer's account and binds with BOUNCER BIND.
+		if (network.irc) {
+			const withIrc = network as NetworkWithIrcFramework;
+			withIrc.setIrcFrameworkOptions(client);
+			withIrc.enableBouncerBind();
+		}
+
+		log.info(`Bouncer "${this.name}" took over network ${network.name} (${network.uuid})`);
+		client.emit("network:bouncer-managed", {
+			network: network.uuid,
+			bouncerUuid: this.uuid,
+			bouncerNetId: netId,
+		});
+		client.save();
+	}
+
+	/** Takes over a matching hand-made network, whatever the sync mode. */
+	private adoptHandMade(client: Client, netId: string, attrs: Record<string, string>): boolean {
+		const handMade = this.findHandMadeNetwork(client, netId, attrs);
+
+		if (!handMade) {
+			return false;
+		}
+
+		if (this.syncMode === "manual") {
+			this.enabledNetIds.add(netId);
+		}
+
+		this.disabledNetIds.delete(netId);
+		this.adoptNetwork(client, handMade, netId);
+		return true;
+	}
+
 	private connectChildNetwork(
 		client: Client,
 		netId: string,
 		attrs: Record<string, string>
 	): void {
+		if (this.adoptHandMade(client, netId, attrs)) {
+			return;
+		}
+
 		const displayName = attrs.name || attrs.host || netId;
 		const authOptions = buildBouncerAuthOptions({
 			username: this.username,
@@ -517,6 +642,50 @@ export class Bouncer {
 		return true;
 	}
 
+	/** Called by Client.removeNetwork; `byUser` removals stick across syncs. */
+	forgetChild(netId: string, byUser: boolean): void {
+		this.orphaned.delete(netId);
+
+		if (!byUser) {
+			return;
+		}
+
+		if (this.syncMode === "manual") {
+			this.enabledNetIds.delete(netId);
+		} else if (this.discovered.has(netId)) {
+			this.disabledNetIds.add(netId);
+		}
+	}
+
+	private orphanNetwork(client: Client, network: Client["networks"][number]): void {
+		if (!network.bouncerNetId || this.orphaned.has(network.bouncerNetId)) {
+			return;
+		}
+
+		this.orphaned.add(network.bouncerNetId);
+		network.quit();
+		network.userDisconnected = true;
+		network.getLobby().pushMessage(
+			client,
+			new Msg({
+				type: MessageType.ERROR,
+				text: `${this.name} no longer lists this network. Disconnected; /quit removes it.`,
+			}),
+			true
+		);
+		client.save();
+	}
+
+	private restoreOrphan(client: Client, network: Client["networks"][number]): void {
+		if (!network.bouncerNetId || !this.orphaned.delete(network.bouncerNetId)) {
+			return;
+		}
+
+		network.userDisconnected = false;
+		network.irc?.connect();
+		client.save();
+	}
+
 	reconcileSnapshot(client: Client, snapshot: Map<string, Record<string, string>>): void {
 		this.discovered.clear();
 
@@ -524,41 +693,54 @@ export class Bouncer {
 			this.discovered.set(netId, {...attrs});
 		}
 
-		let enabledChanged = false;
+		let idsChanged = false;
 
 		for (const netId of Array.from(this.enabledNetIds)) {
-			if (!snapshot.has(netId)) {
+			if (!snapshot.has(netId) && !this.findChild(client, netId)) {
 				this.enabledNetIds.delete(netId);
-				enabledChanged = true;
+				idsChanged = true;
+			}
+		}
+
+		for (const netId of Array.from(this.disabledNetIds)) {
+			if (!snapshot.has(netId)) {
+				this.disabledNetIds.delete(netId);
+				idsChanged = true;
 			}
 		}
 
 		for (const [netId, attrs] of snapshot.entries()) {
-			const existing = client.networks.find(
-				(n) => n.bouncerUuid === this.uuid && n.bouncerNetId === netId
-			);
+			const existing = this.findChild(client, netId);
 
 			if (existing) {
 				this.syncExistingName(client, existing, attrs);
+				this.restoreOrphan(client, existing);
 
 				if (this.syncMode === "manual" && !this.enabledNetIds.has(netId)) {
 					this.enabledNetIds.add(netId);
-					enabledChanged = true;
+					idsChanged = true;
 				}
-			} else if (this.syncMode === "auto" || this.enabledNetIds.has(netId)) {
+			} else if (this.adoptHandMade(client, netId, attrs)) {
+				idsChanged = true;
+			} else if (this.wantsNetwork(netId)) {
 				this.connectChildNetwork(client, netId, attrs);
 			}
 		}
 
-		const stale = client.networks.filter(
-			(n) => n.bouncerUuid === this.uuid && n.bouncerNetId && !snapshot.has(n.bouncerNetId)
-		);
-
-		for (const network of stale) {
-			client.removeNetwork(network);
+		// A network missing from the list may be a bouncer hiccup or migration,
+		// so keep it (and its settings) disconnected rather than deleting it.
+		// Explicit `BOUNCER NETWORK <id> *` deletions still remove it.
+		for (const network of client.networks) {
+			if (
+				network.bouncerUuid === this.uuid &&
+				network.bouncerNetId &&
+				!snapshot.has(network.bouncerNetId)
+			) {
+				this.orphanNetwork(client, network);
+			}
 		}
 
-		if (enabledChanged) {
+		if (idsChanged) {
 			client.save();
 		}
 
@@ -569,12 +751,16 @@ export class Bouncer {
 		const merged = {...(this.discovered.get(netId) ?? {}), ...attrs};
 		this.discovered.set(netId, merged);
 
-		const existing = client.networks.find(
-			(n) => n.bouncerUuid === this.uuid && n.bouncerNetId === netId
-		);
+		const existing = this.findChild(client, netId);
 
 		if (existing) {
 			this.syncExistingName(client, existing, attrs);
+			this.restoreOrphan(client, existing);
+			client.emitBouncers();
+			return;
+		}
+
+		if (this.adoptHandMade(client, netId, merged)) {
 			client.emitBouncers();
 			return;
 		}
@@ -585,7 +771,7 @@ export class Bouncer {
 			}
 		}
 
-		if (this.syncMode === "auto" || this.enabledNetIds.has(netId)) {
+		if (this.wantsNetwork(netId)) {
 			this.connectChildNetwork(client, netId, merged);
 		}
 
@@ -594,15 +780,13 @@ export class Bouncer {
 
 	handleNetworkDeleted(client: Client, netId: string): void {
 		this.discovered.delete(netId);
-		const hadEnabled = this.enabledNetIds.delete(netId);
+		const hadIds = this.enabledNetIds.delete(netId) || this.disabledNetIds.delete(netId);
 
-		const existing = client.networks.find(
-			(n) => n.bouncerUuid === this.uuid && n.bouncerNetId === netId
-		);
+		const existing = this.findChild(client, netId);
 
 		if (existing) {
-			client.removeNetwork(existing);
-		} else if (hadEnabled) {
+			client.removeNetwork(existing, undefined, {internal: true});
+		} else if (hadIds) {
 			client.save();
 		}
 
@@ -620,11 +804,12 @@ export class Bouncer {
 			this.enabledNetIds.add(netId);
 		}
 
-		const existing = client.networks.find(
-			(n) => n.bouncerUuid === this.uuid && n.bouncerNetId === netId
-		);
+		this.disabledNetIds.delete(netId);
+
+		const existing = this.findChild(client, netId);
 
 		if (existing) {
+			this.restoreOrphan(client, existing);
 			client.save();
 			client.emitBouncers();
 			return null;
@@ -636,15 +821,12 @@ export class Bouncer {
 	}
 
 	detachDiscoveredNetwork(client: Client, netId: string): boolean {
-		this.enabledNetIds.delete(netId);
-
-		const existing = client.networks.find(
-			(n) => n.bouncerUuid === this.uuid && n.bouncerNetId === netId
-		);
+		const existing = this.findChild(client, netId);
 
 		if (existing) {
 			client.removeNetwork(existing);
 		} else {
+			this.forgetChild(netId, true);
 			client.save();
 		}
 
@@ -776,6 +958,8 @@ export class Bouncer {
 
 		if (this.syncMode === "manual") {
 			exported.enabledNetIds = Array.from(this.enabledNetIds).sort();
+		} else if (this.disabledNetIds.size > 0) {
+			exported.disabledNetIds = Array.from(this.disabledNetIds).sort();
 		}
 
 		return exported;

@@ -146,6 +146,16 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 			}
 		}
 
+		// ZNC playback starts at whole seconds. Discard any earlier messages from
+		// the same second as the clear, including playback already in flight.
+		if (
+			data.time &&
+			irc.network.cap.isEnabled("znc.in/playback") &&
+			data.time <= this.getHistoryClearedAt(network, chan)
+		) {
+			return;
+		}
+
 		// A message we already have, played back again by a bouncer after a
 		// reconnect. Storage ignores these too, for channels whose history
 		// isn't in memory yet.

@@ -35,7 +35,7 @@ class StorageThread {
 	private nextId = 1;
 	private stopping = false;
 
-	constructor(private onExit: (thread: StorageThread) => void) {
+	constructor(private onExit: (thread: StorageThread, unexpected: boolean) => void) {
 		// Run from source (the tests), the worker needs a TypeScript loader of its own
 		const fromSource = import.meta.url.endsWith(".ts");
 		this.worker = fromSource
@@ -67,7 +67,7 @@ class StorageThread {
 			}
 
 			this.pending.clear();
-			this.onExit(this);
+			this.onExit(this, !this.stopping);
 		});
 	}
 
@@ -139,17 +139,22 @@ const open = new Set<ThreadedSqliteMessageStorage>();
 
 function getThread(): StorageThread {
 	if (!thread) {
-		thread = new StorageThread((exited) => {
+		thread = new StorageThread((exited, unexpected) => {
 			if (thread === exited) {
 				thread = null;
 			}
 
 			// Their databases are gone with the thread
-			for (const storage of open) {
-				storage.isEnabled = false;
-			}
-
+			const affected = [...open];
 			open.clear();
+
+			for (const storage of affected) {
+				storage.isEnabled = false;
+
+				if (unexpected) {
+					storage.reportUnavailable();
+				}
+			}
 		});
 	}
 
@@ -189,13 +194,25 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 	private store = nextStore++;
 	private thread: StorageThread | null = null;
 
-	constructor(private userName: string) {}
+	unavailable = false;
+
+	constructor(
+		private userName: string,
+		private onUnavailable?: () => void
+	) {}
+
+	reportUnavailable() {
+		if (!this.unavailable) {
+			this.unavailable = true;
+			this.onUnavailable?.();
+		}
+	}
 
 	async enable() {
-		this.thread = getThread();
 		open.add(this);
 
 		try {
+			this.thread = getThread();
 			const enabled = await this.thread.call<boolean>(
 				this.store,
 				"open",
@@ -205,8 +222,17 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 
 			// Unless it was closed while opening
 			this.isEnabled = enabled && open.has(this);
+
+			if (!enabled && open.delete(this)) {
+				this.reportUnavailable();
+			}
 		} catch (err) {
 			this.isEnabled = false;
+
+			if (open.delete(this)) {
+				this.reportUnavailable();
+			}
+
 			throw err;
 		}
 	}

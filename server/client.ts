@@ -170,7 +170,14 @@ class Client {
 
 		if (!Config.values.public && this.config.log) {
 			if (Config.values.messageStorage.includes("sqlite")) {
-				this.messageProvider = new ThreadedSqliteMessageStorage(this.name);
+				this.messageProvider = new ThreadedSqliteMessageStorage(this.name, () => {
+					this.config.clientSettings.searchEnabled = false;
+
+					if (this.manager?.sockets) {
+						this.emit("setting:new", {name: "searchEnabled", value: false});
+						this.emit("storage:unavailable");
+					}
+				});
 
 				if (Config.values.storagePolicy.enabled) {
 					log.info(
@@ -901,6 +908,13 @@ class Client {
 	 * are found; see ThreadedSqliteMessageStorage.searchStream. Resolves with
 	 * the cursor for older results, null when there are none.
 	 */
+	get storageUnavailable() {
+		return (
+			this.messageProvider instanceof ThreadedSqliteMessageStorage &&
+			this.messageProvider.unavailable
+		);
+	}
+
 	async searchStream(
 		request: Omit<SearchRequest, "id">,
 		onResults: (results: Msg[]) => void,

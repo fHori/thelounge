@@ -134,7 +134,13 @@ interface ServerToClientEvents {
 	"msg:special": EventHandler<{chan: number; data?: unknown}>;
 	msg: EventHandler<{msg: SharedMsg; chan: number; highlight?: number; unread?: number}>;
 
-	init: EventHandler<{active: number; networks: SharedNetwork[]; token?: string}>;
+	init: EventHandler<{
+		active: number;
+		networks: SharedNetwork[];
+		token?: string;
+		storageUnavailable?: boolean;
+	}>;
+	"storage:unavailable": NoPayloadEventHandler;
 
 	"search:results": EventHandler<SearchResultsChunk>;
 

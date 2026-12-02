@@ -1,6 +1,8 @@
+import type {Worker} from "node:worker_threads";
 import fs from "fs";
 import path from "path";
 import {expect} from "chai";
+import {vi} from "vitest";
 import Database from "better-sqlite3";
 import Msg from "../../server/models/msg.js";
 import {MessageType} from "../../shared/types/msg.js";
@@ -233,5 +235,38 @@ describe("SQLite message storage thread", function () {
 		const db = new Database(dbPath);
 		db.pragma("journal_mode = DELETE");
 		db.close();
+	});
+	it("rejects an outstanding read and reports an unexpected exit to every open store", async function () {
+		const affected: string[] = [];
+		const first = new ThreadedSqliteMessageStorage("threadUser", () => affected.push("first"));
+		const second = new ThreadedSqliteMessageStorage("threadUserPeer", () =>
+			affected.push("second")
+		);
+		const secondPath = path.join(Config.getHomePath(), "logs", "threadUserPeer.sqlite3");
+
+		try {
+			await Promise.all([first.enable(), second.enable()]);
+			const {worker} = (first as unknown as {thread: {worker: Worker}}).thread;
+			// Leave the next call pending until the worker emits exit.
+			vi.spyOn(worker, "postMessage").mockImplementationOnce(() => {});
+			const read = first.getMessagesBefore(net.uuid, chan.name, Date.now(), 1);
+			const result = read.then(
+				() => null,
+				(err: unknown) => err
+			);
+			await worker.terminate();
+
+			expect(await result).to.be.instanceOf(Error);
+			expect(affected).to.deep.equal(["first", "second"]);
+			expect(first.unavailable && second.unavailable).to.equal(true);
+			expect(first.canProvideMessages() || second.canProvideMessages()).to.equal(false);
+		} finally {
+			await Promise.all([first.close(), second.close()]);
+			await stopStorageThread();
+
+			for (const suffix of ["", "-wal", "-shm"]) {
+				fs.rmSync(secondPath + suffix, {force: true});
+			}
+		}
 	});
 });

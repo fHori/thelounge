@@ -19,6 +19,7 @@ interface MessageOptions {
 class MockClient extends EventEmitter {
 	config: {
 		browser: BrowserConfig;
+		clientSettings: Record<string, unknown>;
 	};
 
 	constructor() {
@@ -26,6 +27,7 @@ class MockClient extends EventEmitter {
 
 		this.config = {
 			browser: {},
+			clientSettings: {},
 		};
 	}
 

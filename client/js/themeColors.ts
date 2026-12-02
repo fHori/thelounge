@@ -306,11 +306,13 @@ export function applyThemeColors(colors: ThemeColors | undefined) {
 }
 
 // Style groups a theme changes beyond colour; the user can turn each off per theme.
-// Themes guard those rules with :root:not(.theme-no-<group>).
+// Themes guard those rules with :root:not(.theme-no-<group>); "shadows" also
+// clears --shadow-color, so core's popup shadows go too.
 export const styleGroups = [
 	{key: "font", label: "Theme font"},
 	{key: "rounded", label: "Rounded corners"},
-	{key: "effects", label: "Glows and shadows"},
+	{key: "glow", label: "Glows"},
+	{key: "shadows", label: "Shadows"},
 	{key: "layout", label: "Layout details"},
 ] as const;
 
@@ -344,7 +346,15 @@ export function parseThemeStyleOff(raw: unknown): ThemeStyleOff {
 			continue;
 		}
 
-		const clean = [...new Set(groups.filter((g): g is StyleGroup => groupKeys.has(g)))];
+		// "effects" was glows and shadows in one switch
+		const expanded = groups.flatMap((g: unknown) =>
+			g === "effects" ? ["glow", "shadows"] : [g]
+		);
+		const clean = [
+			...new Set(
+				expanded.filter((g): g is StyleGroup => typeof g === "string" && groupKeys.has(g))
+			),
+		];
 
 		if (clean.length > 0) {
 			result[theme] = clean;

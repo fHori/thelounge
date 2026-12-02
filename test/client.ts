@@ -3,6 +3,7 @@ import {NetworkConfig} from "../server/models/network.js";
 import {ChanType} from "../shared/types/chan.js";
 import ClientManager from "../server/clientManager.js";
 import Client from "../server/client.js";
+import Chan from "../server/models/chan.js";
 import Msg from "../server/models/msg.js";
 import log from "../server/log.js";
 import Config from "../server/config.js";
@@ -107,6 +108,58 @@ describe("Client", function () {
 		expect(network.channels[1].type).to.equal(ChanType.QUERY);
 		expect(network.channels[2].name).to.equal("&foobar");
 		expect(network.channels[2].type).to.equal(ChanType.CHANNEL);
+	});
+
+	it("persists a history clear and uses it for ZNC playback after loading the user again", async function () {
+		const manager = new ClientManager();
+		const saveUser = sinon.stub(manager, "saveUser");
+		const client = new Client(manager, "test", {
+			log: false,
+			password: "foo",
+			sessions: {},
+			clientSettings: {},
+			networks: [],
+		});
+		const network = client.networkFromConfig(commonNetworkConfig);
+		const channel = new Chan({name: "#History"});
+		const timestamp = sinon.stub(Date, "now").returns(1700000000500);
+		sinon.stub(client, "find").returns({network, chan: channel});
+		sinon.stub(client, "emit");
+
+		const wasPublic = Config.values.public;
+		Config.values.public = false;
+
+		try {
+			client.clearHistory({target: channel.id});
+			sinon.assert.calledOnce(saveUser);
+			const saved = JSON.parse(manager.getDataToSave(client).newUser);
+			const reloaded = new Client(manager, "test", saved);
+			const restoredNetwork = reloaded.networkFromConfig(commonNetworkConfig);
+			const raw = sinon.stub();
+			restoredNetwork.irc = {
+				connected: true,
+				network: {cap: {isEnabled: () => true}},
+				raw,
+			} as unknown as typeof restoredNetwork.irc;
+
+			await new Chan({name: "#history"}).requestPlayback(
+				reloaded,
+				restoredNetwork,
+				1700000010000
+			);
+
+			sinon.assert.calledOnceWithExactly(
+				raw,
+				"ZNC",
+				"*playback",
+				"PLAY",
+				"#history",
+				"1700000000"
+			);
+		} finally {
+			Config.values.public = wasPublic;
+			timestamp.restore();
+		}
 	});
 
 	describe("renamed settings", function () {

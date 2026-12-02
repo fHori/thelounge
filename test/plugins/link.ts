@@ -724,6 +724,62 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 		});
 	});
 
+	describe("previews per message", function () {
+		// Twelve different image links in one message
+		const manyImages = () =>
+			Array.from({length: 12}, (_, i) => _makeUrl(`real-test-image.png?n=${i}`)).join(" ");
+
+		// Builds the previews and waits for every fetch to finish
+		const previewCount = (setting?: unknown) =>
+			new Promise<number>((resolve) => {
+				if (setting !== undefined) {
+					irc.config.clientSettings.previewsPerMessage = setting;
+				}
+
+				const message = irc.createMessage({text: manyImages()});
+				link(irc, network.channels[0], message, message.text);
+
+				const expected = message.previews.length;
+				let done = 0;
+
+				irc.on("msg:preview", () => {
+					if (++done === expected) {
+						resolve(expected);
+					}
+				});
+			});
+
+		it("gives 5 previews by default", async function () {
+			expect(await previewCount()).to.equal(5);
+		});
+
+		it("gives as many previews as the user's setting", async function () {
+			expect(await previewCount(2)).to.equal(2);
+			irc.removeAllListeners("msg:preview");
+			expect(await previewCount(8)).to.equal(8);
+		});
+
+		it("keeps the first links in the message", function () {
+			irc.config.clientSettings.previewsPerMessage = 3;
+			const message = irc.createMessage({text: manyImages()});
+			link(irc, network.channels[0], message, message.text);
+
+			expect(message.previews.map((p: LinkPreview) => p.link)).to.deep.equal([
+				_makeUrl("real-test-image.png?n=0"),
+				_makeUrl("real-test-image.png?n=1"),
+				_makeUrl("real-test-image.png?n=2"),
+			]);
+		});
+
+		it("clamps a stored value outside 1 to 10", async function () {
+			expect(await previewCount(50)).to.equal(10);
+			irc.removeAllListeners("msg:preview");
+			expect(await previewCount(0)).to.equal(1);
+			irc.removeAllListeners("msg:preview");
+			expect(await previewCount("nonsense")).to.equal(5);
+		});
+	});
+
 	it("should not fetch links without a schema", function () {
 		const message = irc.createMessage({
 			text: `//${host}:${port} ${host}:${port} //${host}:${port}/test ${host}:${port}/test`,

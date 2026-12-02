@@ -49,7 +49,11 @@ import {
 	LockedConfigNetDefaults,
 } from "../shared/types/config.js";
 import {userTrackerLimits, userTrackersSetting} from "../shared/trackers.js";
-import {serverOwnedSettings} from "../shared/settings.js";
+import {
+	clampPreviewsPerMessage,
+	previewsPerMessage,
+	serverOwnedSettings,
+} from "../shared/settings.js";
 
 type ServerOptions = {
 	dev: boolean;
@@ -961,6 +965,10 @@ function initializeClient(
 					newSetting.value.length > userTrackerLimits.storedLength)
 			) {
 				return;
+			}
+
+			if (newSetting.name === previewsPerMessage.name) {
+				newSetting.value = clampPreviewsPerMessage(newSetting.value);
 			}
 
 			// We do not need to do write operations and emit events if nothing changed.

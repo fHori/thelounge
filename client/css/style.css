@@ -28,7 +28,7 @@
 	--overlay-bg-color: rgb(0 0 0 / 50%);
 
 	/* Links and link-looking buttons */
-	--link-color: #50a656;
+	--link-color: #3f8344;
 
 	/* Background color of the main window */
 	--window-bg-color: #fff;
@@ -40,7 +40,7 @@
 	--window-heading-color: #6c797a;
 
 	/* Color of the date marker, text and separator */
-	--date-marker-color: rgb(0 107 59 / 50%);
+	--date-marker-color: rgb(0 107 59 / 75%);
 
 	/* Color of the unread message marker, text and separator */
 	--unread-marker-color: rgb(231 76 60 / 50%);
@@ -112,14 +112,14 @@
 	--icon-color: #607992;
 
 	/* Inline code, and ``` code blocks */
-	--code-color: #e74c3c;
+	--code-color: #c24032;
 	--code-bg-color: #f9f2f4;
 	--code-block-color: #333;
 	--code-block-bg-color: #f5f5f5;
 
 	/* Status: online dots and joins, errors, warnings */
 	--success-color: #2ecc40;
-	--error-color: #e74c3c;
+	--error-color: #c24032;
 	--warning-color: #f39c12;
 
 	/* Base colour of box shadows; each shadow mixes in its own amount of it */
@@ -129,7 +129,7 @@
 	--scrollbar-color: auto;
 
 	/* Input placeholders */
-	--placeholder-color: rgb(0 0 0 / 35%);
+	--placeholder-color: rgb(0 0 0 / 50%);
 
 	/* Disabled inputs */
 	--input-disabled-bg-color: #ddd;
@@ -142,9 +142,9 @@
 	--userlist-header-bg-color: #fafafa;
 
 	/* Message types: /me actions, notices and wallops, notes from The Lounge */
-	--action-color: #f39c12;
+	--action-color: #a3690c;
 	--notice-color: #0074d9;
-	--note-color: #3498db;
+	--note-color: #2a7aaf;
 
 	/* Timestamp on a mention */
 	--highlight-time-color: #696969;
@@ -2651,6 +2651,17 @@ textarea.input {
 #chat .msg[data-type="action"] .content,
 #chat .msg[data-type="action"] .user {
 	color: var(--action-color);
+}
+
+/* Links in messages are underlined and actions italic, so neither relies on colour alone */
+#chat .msg[data-type="action"] .content {
+	font-style: italic;
+}
+
+#chat .content a:not(.preview a) {
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, currentcolor 45%, transparent);
+	text-underline-offset: 2px;
 }
 
 #chat .msg[data-type="notice"] .time,

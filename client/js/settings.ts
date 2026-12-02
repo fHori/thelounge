@@ -6,6 +6,7 @@ import {
 	parseThemeCustom,
 	parseThemeStyleOff,
 } from "./themeColors";
+import {previewsPerMessage} from "../../shared/settings";
 
 // The user's colours and switched-off style groups for the current theme
 export const applyCurrentThemeColors = (store: TypedStore) => {
@@ -110,6 +111,11 @@ const defaultConfig = {
 	},
 	links: {
 		default: true,
+	},
+	// Read by the server when a message arrives, so it syncs even with settings sync off
+	previewsPerMessage: {
+		default: previewsPerMessage.default,
+		sync: "always",
 	},
 	motd: {
 		default: true,

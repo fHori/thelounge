@@ -5,6 +5,7 @@ import mime from "mime";
 import log from "../../log.js";
 import Config from "../../config.js";
 import {findLinksWithSchema} from "../../../shared/linkify.js";
+import {clampPreviewsPerMessage} from "../../../shared/settings.js";
 import {LinkPreview} from "../../../shared/types/msg.js";
 import storage from "../storage.js";
 import Client from "../../client.js";
@@ -27,6 +28,8 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 		return;
 	}
 
+	const maxPreviews = clampPreviewsPerMessage(client.config.clientSettings.previewsPerMessage);
+
 	msg.previews = findLinksWithSchema(cleanText).reduce((cleanLinks: LinkPreview[], link) => {
 		const url = normalizeURL(link.link);
 
@@ -35,8 +38,8 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 			return cleanLinks;
 		}
 
-		// If there are too many urls in this message, only fetch first X valid links
-		if (cleanLinks.length > 4) {
+		// Only the first valid links get a preview, as many as the user's setting
+		if (cleanLinks.length >= maxPreviews) {
 			return cleanLinks;
 		}
 

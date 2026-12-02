@@ -84,6 +84,12 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "away presence indicator",
 	},
 	{label: "Status style", page: "", setting: "statusStyle", words: "away zzz dots presence"},
+	{
+		label: "Previews per message",
+		page: "",
+		setting: "previewsPerMessage",
+		words: "link image preview limit",
+	},
 	{label: "Custom stylesheet", page: "", setting: "userStyles", words: "css"},
 	{label: "Clock", page: "messages", setting: "use12hClock", words: "12-hour 24-hour time am pm"},
 	{label: "Show seconds", page: "messages", setting: "showSeconds", words: "timestamp time"},

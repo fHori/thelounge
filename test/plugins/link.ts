@@ -846,4 +846,113 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			irc.on("msg:preview", cb);
 		});
 	});
+	describe("YouTube links", function () {
+		const id = "dQw4w9WgXcQ";
+		const thumbUrl = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+		const realFetch = globalThis.fetch;
+		let requested: string[];
+
+		// Requests to YouTube go to the test server, under /yt/<host>/<path>
+		beforeEach(function () {
+			requested = [];
+
+			vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+				const url = new URL(input instanceof Request ? input.url : input);
+
+				if (/(^|\.)(youtube\.com|ytimg\.com)$/.test(url.hostname)) {
+					requested.push(url.toString());
+					input = _makeUrl(`yt/${url.hostname}${url.pathname}${url.search}`);
+				}
+
+				return realFetch(input, init);
+			});
+
+			app.get(`/yt/i.ytimg.com/vi/${id}/hqdefault.jpg`, function (req, res) {
+				res.type("png").send(testImage);
+			});
+		});
+
+		afterEach(function () {
+			vi.restoreAllMocks();
+			Config.values.disableMediaPreview = false;
+		});
+
+		const serveOEmbed = (body: unknown) => {
+			app.get("/yt/www.youtube.com/oembed", function (req, res) {
+				expect(req.query.url).to.equal(`https://www.youtube.com/watch?v=${id}`);
+				res.json(body);
+			});
+		};
+
+		const preview = (text: string) =>
+			new Promise<LinkPreview>((resolve) => {
+				const message = irc.createMessage({text});
+				irc.once("msg:preview", (data) => resolve(data.preview));
+				link(irc, network.channels[0], message, message.text);
+			});
+
+		it("should preview a youtu.be link from oEmbed", async function () {
+			serveOEmbed({title: "A video", author_name: "A channel", thumbnail_url: thumbUrl});
+
+			const data = await preview(`https://youtu.be/${id}?si=share`);
+
+			expect(data.type).to.equal("link");
+			expect(data.head).to.equal("A video");
+			expect(data.body).to.equal("A channel");
+			expect(data.thumb).to.equal(thumbUrl);
+			expect(data.link).to.equal(`https://youtu.be/${id}?si=share`);
+			expect(requested).to.have.length(2);
+			expect(requested[0]).to.match(/^https:\/\/www\.youtube\.com\/oembed\?/);
+			expect(requested[1]).to.equal(thumbUrl);
+		});
+
+		it("should use the video's hqdefault thumbnail when oEmbed has none", async function () {
+			serveOEmbed({title: "A short"});
+
+			const data = await preview(`https://www.youtube.com/shorts/${id}`);
+
+			expect(data.head).to.equal("A short");
+			expect(data.body).to.equal("");
+			expect(data.thumb).to.equal(thumbUrl);
+		});
+
+		it("should preview the page when there is no oEmbed", async function () {
+			app.get("/yt/www.youtube.com/oembed", function (req, res) {
+				res.status(401).send("Unauthorized");
+			});
+			app.get("/yt/m.youtube.com/watch", function (req, res) {
+				expect(req.query.v).to.equal(id);
+				res.send("<title>A video - YouTube</title>");
+			});
+
+			const data = await preview(`https://m.youtube.com/watch?v=${id}`);
+
+			expect(data.type).to.equal("link");
+			expect(data.head).to.equal("A video - YouTube");
+			expect(data.thumb).to.equal(thumbUrl);
+		});
+
+		it("should not send a thumbnail that doesn't load", async function () {
+			serveOEmbed({
+				title: "A video",
+				thumbnail_url: `https://i.ytimg.com/vi/${id}/missing.jpg`,
+			});
+
+			const data = await preview(`https://www.youtube.com/watch?v=${id}`);
+
+			expect(data.head).to.equal("A video");
+			expect(data.thumb).to.equal("");
+		});
+
+		it("should not fetch the thumbnail if disableMediaPreview", async function () {
+			Config.values.disableMediaPreview = true;
+			serveOEmbed({title: "A video", thumbnail_url: thumbUrl});
+
+			const data = await preview(`https://www.youtube.com/watch?v=${id}`);
+
+			expect(data.head).to.equal("A video");
+			expect(data.thumb).to.equal("");
+			expect(requested).to.have.length(1);
+		});
+	});
 });

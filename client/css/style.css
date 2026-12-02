@@ -278,6 +278,7 @@ pre,
 .blend-code-line,
 textarea#user-specified-css-input {
 	font-family: var(--font-family-mono);
+	tab-size: 4;
 }
 
 code,

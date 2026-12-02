@@ -2946,8 +2946,18 @@ textarea.input {
 	transform: rotate(90deg);
 }
 
+/* Previews of one message share a wrapping row: images sit side by side,
+   every other kind takes a row of its own */
+#chat .previews {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 6px;
+}
+
 #chat .preview {
 	display: flex;
+	flex-basis: 100%;
+	min-width: 0;
 
 	/* Fix odd margin added by inline-flex in .toggle-content */
 }
@@ -3072,8 +3082,13 @@ textarea.input {
 
 /* Do not display an empty div when there are no previews. Useful for example in
 part/quit messages where we don't load previews (adds a blank line otherwise) */
-#chat .preview:empty {
+#chat .preview:empty,
+#chat .previews:empty {
 	display: none;
+}
+
+#chat .preview-type-image {
+	flex-basis: auto;
 }
 
 #chat .userlist .count {

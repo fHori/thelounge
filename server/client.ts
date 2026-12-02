@@ -6,6 +6,7 @@ import colors from "./colors.js";
 import log from "./log.js";
 import Chan, {ChanConfig} from "./models/chan.js";
 import Msg from "./models/msg.js";
+import {fetchRequestedPreview} from "./plugins/irc-events/link.js";
 import Config from "./config.js";
 import {carryFormatting} from "../shared/ircFormatting.js";
 import {condensedTypes, replyPreviewText} from "../shared/irc.js";
@@ -1022,6 +1023,47 @@ class Client {
 					text: replyPreviewText(parent.text),
 				}
 			: null;
+	}
+
+	/**
+	 * Fetches a link preview for a message that has none, such as one from
+	 * storage. Messages paged from storage aren't kept in memory, so it is
+	 * looked up there by its id and time.
+	 */
+	async fetchLinkPreview(data: {target: number; msgId: number; time: number; link: string}) {
+		const target = this.find(data.target);
+
+		if (
+			!target ||
+			typeof data.msgId !== "number" ||
+			typeof data.time !== "number" ||
+			typeof data.link !== "string"
+		) {
+			return;
+		}
+
+		const {network, chan} = target;
+		const key = messageKey({id: data.msgId, time: data.time});
+		let msg = chan.messages.find((m) => messageKey(m) === key);
+
+		if (!msg && this.messageProvider?.isEnabled && chan.isLoggable()) {
+			try {
+				const stored = await this.messageProvider.getMessagesBefore(
+					network.uuid,
+					chan.name,
+					data.time,
+					50,
+					true
+				);
+				msg = stored.find((m) => messageKey(m) === key);
+			} catch (err) {
+				log.error(`Failed to find a message for its preview: ${String(err)}`);
+			}
+		}
+
+		if (msg && [MessageType.MESSAGE, MessageType.ACTION].includes(msg.type)) {
+			fetchRequestedPreview(this, chan, msg, data.link);
+		}
 	}
 
 	async getMessagesAround(data: {target: number; time: number}) {

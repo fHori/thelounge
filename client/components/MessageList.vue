@@ -89,6 +89,7 @@ import {
 	onMounted,
 	onUnmounted,
 	PropType,
+	provide,
 	ref,
 	toRaw,
 	watch,
@@ -866,6 +867,12 @@ export default defineComponent({
 			await nextTick();
 			followNewest();
 		};
+
+		// Lets a link without a preview ask for one in this channel
+		provide(
+			"messageListChannel",
+			computed(() => props.channel)
+		);
 
 		const onLinkPreviewToggle = async (preview: ClientLinkPreview, message: ClientMessage) => {
 			await keepScrollPosition();

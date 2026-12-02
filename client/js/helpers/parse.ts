@@ -10,10 +10,12 @@ import findNames, {NamePart} from "./ircmessageparser/findNames";
 import merge, {MergedParts} from "./ircmessageparser/merge";
 import emojiMap from "./fullnamemap.json" with {type: "json"};
 import LinkPreviewToggle from "../../components/LinkPreviewToggle.vue";
+import LinkPreviewFetch from "../../components/LinkPreviewFetch.vue";
 import LinkPreviewFileSize from "../../components/LinkPreviewFileSize.vue";
 import InlineChannel from "../../components/InlineChannel.vue";
 import Username from "../../components/Username.vue";
 import {ClientMessage, ClientNetwork} from "../types";
+import {MessageType} from "../../../shared/types/msg";
 
 const emojiModifiersRegex = /[\u{1f3fb}-\u{1f3ff}]|\u{fe0f}/gu;
 
@@ -378,6 +380,18 @@ function parseLine(
 			);
 
 			if (!preview) {
+				// No preview yet, as with history from before a restart: one
+				// can be asked for
+				if (
+					message?.previews &&
+					(message.type === MessageType.MESSAGE || message.type === MessageType.ACTION)
+				) {
+					return createElement("span", {dir: "auto"}, [
+						link,
+						createElement(LinkPreviewFetch, {link: textPart.link, message}),
+					]);
+				}
+
 				return link;
 			}
 

@@ -9,7 +9,11 @@ socket.on("msg:preview", function (data) {
 	let message: (typeof messages)[number] | undefined;
 
 	for (let i = messages.length - 1; i >= 0; i--) {
-		if (messages[i].id === data.id) {
+		if (
+			messages[i].id === data.id &&
+			// Ids repeat across history, a time says which message it is
+			(data.time === undefined || new Date(messages[i].time).getTime() === data.time)
+		) {
 			message = messages[i];
 			break;
 		}

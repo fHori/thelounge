@@ -921,6 +921,12 @@ function initializeClient(
 	// In public mode only one client can be connected,
 	// so there's no need to handle msg:preview:toggle
 	if (!Config.values.public) {
+		socket.on("msg:preview:fetch", (data) => {
+			if (_.isPlainObject(data)) {
+				void client.fetchLinkPreview(data);
+			}
+		});
+
 		socket.on("msg:preview:toggle", (data) => {
 			if (!_.isPlainObject(data)) {
 				return;

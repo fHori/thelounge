@@ -144,7 +144,7 @@ interface ServerToClientEvents {
 
 	"messages:after": EventHandler<{chan: number; messages: SharedMsg[]; hasMore: boolean}>;
 
-	"msg:preview": EventHandler<{id: number; chan: number; preview: LinkPreview}>;
+	"msg:preview": EventHandler<{id: number; chan: number; time?: number; preview: LinkPreview}>;
 	"msg:special": EventHandler<{chan: number; data?: unknown}>;
 	msg: EventHandler<{msg: SharedMsg; chan: number; highlight?: number; unread?: number}>;
 
@@ -263,6 +263,7 @@ interface ClientToServerEvents {
 
 	"messages:after": EventHandler<{target: number; afterTime: number}>;
 
+	"msg:preview:fetch": EventHandler<{target: number; msgId: number; time: number; link: string}>;
 	"msg:preview:toggle": EventHandler<{
 		target: number;
 		messageIds?: number[];

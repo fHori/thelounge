@@ -2235,11 +2235,15 @@ textarea.input {
 		html:not(.webkit) #chat .msg {
 			content-visibility: auto;
 			contain-intrinsic-size: auto 24px;
+
+			/* Skipping also clips what's drawn outside the row; this lets
+			   tooltips (reply icon, time) and the hover bar's glow show past
+			   it. Hover doesn't switch skipping off instead: that moved the
+			   row's lines by a pixel or two on scaled displays. */
+			overflow-clip-margin: 12px;
 		}
 
-		/* Skipping also clips what's drawn outside the row, like the reply
-		   toolbar; a row being pointed at is on screen anyway */
-		html:not(.webkit) #chat .msg:is(:hover, :focus-within) {
+		html:not(.webkit) #chat .msg:focus-within {
 			content-visibility: visible;
 		}
 	}

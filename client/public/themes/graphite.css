@@ -202,6 +202,7 @@ kbd {
 /* Message input: a recessed field, edge only on focus */
 :root:not(.theme-no-layout) #form {
 	margin: 0 12px 12px;
+	padding: 4px 6px;
 	border: 1px solid transparent;
 	border-radius: calc(var(--border-radius) + 2px);
 	background: var(--input-bg-color);
@@ -211,6 +212,16 @@ kbd {
 :root:not(.theme-no-layout) #form:focus-within {
 	border-color: color-mix(in srgb, var(--button-color) 60%, transparent);
 	box-shadow: 0 0 0 3px var(--focus-ring-color);
+}
+
+/* Reply bar: a strip of the input's own colour, its corners following the
+   form's (the form's radius less its padding), with the same gap above the
+   input as around it */
+:root:not(.theme-no-layout) #form .reply-bar {
+	background: color-mix(in srgb, var(--body-color) 6%, var(--input-bg-color));
+	border-bottom: 0;
+	border-radius: max(var(--border-radius) - 2px, 2px);
+	margin-bottom: 4px;
 }
 
 :root:not(.theme-no-layout) #form #submit {
@@ -312,3 +323,8 @@ kbd {
 .irc-fg25:not([class*="irc-bg"]) { color: #b08ae8; }
 .irc-fg26:not([class*="irc-bg"]) { color: #d880d8; }
 .irc-fg27:not([class*="irc-bg"]) { color: #e080b0; }
+
+/* Typing line: starts where the input's text does */
+:root:not(.theme-no-layout) .typing-indicator {
+	--typing-text-left: 24px;
+}

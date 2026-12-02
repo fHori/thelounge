@@ -181,7 +181,7 @@
 
 /* Leave room for the reply icon (.msg-actions) at the right edge */
 #chat .msg .actions.beside-msg-actions {
-	right: 28px;
+	right: 30px;
 }
 
 #chat .msg:hover .actions,

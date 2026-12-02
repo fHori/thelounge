@@ -1,5 +1,6 @@
 import {expect} from "vitest";
 import {
+	getEmbed,
 	getOEmbedUrl,
 	getThumbnailUrl,
 	getVideoId,
@@ -74,6 +75,16 @@ describe("YouTube links", function () {
 			`https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D${id}`
 		);
 		expect(getThumbnailUrl(id)).to.equal(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`);
+	});
+
+	it("builds the player url, vertical for shorts", function () {
+		const url = `https://www.youtube-nocookie.com/embed/${id}`;
+
+		expect(getEmbed(id, `https://youtu.be/${id}`)).to.deep.equal({url, vertical: false});
+		expect(getEmbed(id, `https://www.youtube.com/shorts/${id}`)).to.deep.equal({
+			url,
+			vertical: true,
+		});
 	});
 
 	it("reads an oEmbed reply", function () {

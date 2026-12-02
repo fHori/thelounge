@@ -10,6 +10,8 @@ type SharedConfigurationBase = {
 	public: boolean;
 	useHexIp: boolean;
 	prefetch: boolean;
+	// Link previews may carry an inline YouTube player
+	youtubeEmbed: boolean;
 	fileUpload: boolean;
 	ldapEnabled: boolean;
 	isUpdateAvailable: boolean;

@@ -8,14 +8,32 @@
 	>
 		<div
 			ref="content"
-			:class="['toggle-content', 'toggle-type-' + link.type, {opened: isContentShown}]"
+			:class="[
+				'toggle-content',
+				'toggle-type-' + link.type,
+				{
+					opened: isContentShown,
+					playing: isPlaying,
+					vertical: isPlaying && link.embed?.vertical,
+				},
+			]"
 		>
 			<template v-if="link.type === 'link'">
+				<div v-if="isPlaying" class="toggle-player">
+					<iframe
+						:src="playerUrl"
+						:title="link.head"
+						allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+						allowfullscreen
+						referrerpolicy="strict-origin-when-cross-origin"
+					/>
+				</div>
 				<a
-					v-if="link.thumb"
+					v-else-if="link.thumb"
 					v-show="link.sourceLoaded"
 					:href="link.link"
-					class="toggle-thumbnail"
+					:class="['toggle-thumbnail', {playable: canPlay}]"
+					:aria-label="canPlay ? 'Play video' : undefined"
 					target="_blank"
 					rel="noopener"
 					@click="onThumbnailClick"
@@ -29,6 +47,7 @@
 						@abort="onThumbnailError"
 						@load="onPreviewReady"
 					/>
+					<span v-if="canPlay" class="play-button" aria-hidden="true" />
 				</a>
 				<div class="toggle-text" dir="auto">
 					<div class="head">
@@ -241,8 +260,32 @@ export default defineComponent({
 			onPreviewReady();
 		};
 
+		// Only YouTube's no-cookie player, the one origin the page may frame
+		const playerUrl = computed(() => {
+			const url = props.link.embed?.url;
+
+			return url?.startsWith("https://www.youtube-nocookie.com/embed/")
+				? `${url}?autoplay=1`
+				: "";
+		});
+
+		const canPlay = computed(
+			() =>
+				!!playerUrl.value &&
+				store.state.settings.youtubePlayer &&
+				!!store.state.serverConfiguration?.youtubeEmbed
+		);
+
+		const isPlaying = ref(false);
+
 		const onThumbnailClick = (e: MouseEvent) => {
 			e.preventDefault();
+
+			if (canPlay.value) {
+				isPlaying.value = true;
+				props.keepScrollPosition();
+				return;
+			}
 
 			if (!imageViewer?.value) {
 				return;
@@ -312,6 +355,9 @@ export default defineComponent({
 		});
 
 		return {
+			canPlay,
+			isPlaying,
+			playerUrl,
 			moreButtonLabel,
 			imageMaxSize,
 			onThumbnailClick,

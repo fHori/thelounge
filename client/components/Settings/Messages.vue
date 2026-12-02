@@ -77,6 +77,13 @@
 				label="Expand website previews"
 				:checked="store.state.settings.links"
 			/>
+			<SettingToggle
+				v-if="store.state.serverConfiguration?.youtubeEmbed"
+				name="youtubePlayer"
+				label="Play YouTube videos here"
+				description="Pressing play on a YouTube preview loads YouTube's player (youtube-nocookie.com) in the chat."
+				:checked="store.state.settings.youtubePlayer"
+			/>
 		</SettingCard>
 
 		<SettingCard title="Bridged shoutbox messages">

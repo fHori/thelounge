@@ -993,6 +993,20 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			expect(data.thumb).to.equal("");
 		});
 
+		it("should not offer the player if youtubeEmbed is off", async function () {
+			Config.values.youtubeEmbed = false;
+			serveOEmbed({title: "A video", thumbnail_url: thumbUrl});
+
+			try {
+				const data = await preview(`https://www.youtube.com/watch?v=${id}`);
+
+				expect(data.thumb).to.equal(thumbUrl);
+				expect(data.embed).to.equal(undefined);
+			} finally {
+				Config.values.youtubeEmbed = true;
+			}
+		});
+
 		it("should not fetch the thumbnail if disableMediaPreview", async function () {
 			Config.values.disableMediaPreview = true;
 			serveOEmbed({title: "A video", thumbnail_url: thumbUrl});

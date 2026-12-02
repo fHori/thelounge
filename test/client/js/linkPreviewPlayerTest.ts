@@ -43,7 +43,7 @@ describe("LinkPreview YouTube player", function () {
 	});
 
 	afterEach(function () {
-		store.state.settings.youtubePlayer = false;
+		store.state.settings.youtubePlayer = true;
 		store.state.serverConfiguration = null;
 	});
 

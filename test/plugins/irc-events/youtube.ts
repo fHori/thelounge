@@ -1,5 +1,7 @@
 import {expect} from "vitest";
+import Config from "../../../server/config.js";
 import {
+	embedAllowed,
 	getEmbed,
 	getOEmbedUrl,
 	getThumbnailUrl,
@@ -85,6 +87,32 @@ describe("YouTube links", function () {
 			url,
 			vertical: true,
 		});
+	});
+
+	it("allows the player only while media previews are on", function () {
+		const {prefetch, youtubeEmbed, disableMediaPreview} = Config.values;
+
+		try {
+			Object.assign(Config.values, {
+				prefetch: true,
+				youtubeEmbed: true,
+				disableMediaPreview: false,
+			});
+			expect(embedAllowed()).to.equal(true);
+
+			Config.values.youtubeEmbed = false;
+			expect(embedAllowed()).to.equal(false);
+
+			Config.values.youtubeEmbed = true;
+			Config.values.disableMediaPreview = true;
+			expect(embedAllowed()).to.equal(false);
+
+			Config.values.disableMediaPreview = false;
+			Config.values.prefetch = false;
+			expect(embedAllowed()).to.equal(false);
+		} finally {
+			Object.assign(Config.values, {prefetch, youtubeEmbed, disableMediaPreview});
+		}
 	});
 
 	it("reads an oEmbed reply", function () {

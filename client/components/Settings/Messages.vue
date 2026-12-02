@@ -81,7 +81,7 @@
 				v-if="store.state.serverConfiguration?.youtubeEmbed"
 				name="youtubePlayer"
 				label="Play YouTube videos here"
-				description="Pressing play on a YouTube preview loads YouTube's player (youtube-nocookie.com) in the chat."
+				description="Pressing play loads YouTube's player (youtube-nocookie.com), which sends your IP address to YouTube."
 				:checked="store.state.settings.youtubePlayer"
 			/>
 		</SettingCard>

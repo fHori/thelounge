@@ -71,7 +71,11 @@ export function getVideoId(link: string): string | null {
 
 /** Whether previews may carry the player: never when media previews are off */
 export function embedAllowed() {
-	return Config.values.prefetch && !Config.values.disableMediaPreview;
+	return (
+		Config.values.prefetch &&
+		Config.values.youtubeEmbed !== false &&
+		!Config.values.disableMediaPreview
+	);
 }
 
 /** The player for a video; shorts get a vertical one */

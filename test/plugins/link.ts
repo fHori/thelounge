@@ -6,6 +6,28 @@ import Config from "../../server/config.js";
 import link from "../../server/plugins/irc-events/link.js";
 import {LinkPreview} from "../../shared/types/msg.js";
 
+// Requests to YouTube are sent to the test server instead (see "YouTube links")
+const youtubeRedirect = vi.hoisted(() => ({
+	to: null as ((url: string) => string | null) | null,
+	requests: [] as {url: string; maxHeaderSize?: number}[],
+}));
+
+vi.mock("../../server/plugins/outgoingFetch.js", async (importActual) => {
+	const actual = await importActual<typeof import("../../server/plugins/outgoingFetch.js")>();
+
+	return {
+		default(...[url, init, options]: Parameters<typeof actual.default>) {
+			const redirected = youtubeRedirect.to?.(url);
+
+			if (redirected) {
+				youtubeRedirect.requests.push({url, maxHeaderSize: options?.maxHeaderSize});
+			}
+
+			return actual.default(redirected || url, init, options);
+		},
+	};
+});
+
 // The test server sends this from memory, read once
 const testImage = fs.readFileSync(path.resolve("client/public/img/logo-grey-bg-120x120px.png"));
 
@@ -848,24 +870,22 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 	});
 	describe("YouTube links", function () {
 		const id = "dQw4w9WgXcQ";
+		// YouTube sends about 18 KiB of headers, Node accepts 16 KiB by default
+		const bigHeader = "a".repeat(20 * 1024);
 		const thumbUrl = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
-		const realFetch = globalThis.fetch;
-		let requested: string[];
+		const requested = () => youtubeRedirect.requests.map((r) => r.url);
 
 		// Requests to YouTube go to the test server, under /yt/<host>/<path>
 		beforeEach(function () {
-			requested = [];
+			youtubeRedirect.requests = [];
 
-			vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-				const url = new URL(input instanceof Request ? input.url : input);
+			youtubeRedirect.to = (target) => {
+				const url = new URL(target);
 
-				if (/(^|\.)(youtube\.com|ytimg\.com)$/.test(url.hostname)) {
-					requested.push(url.toString());
-					input = _makeUrl(`yt/${url.hostname}${url.pathname}${url.search}`);
-				}
-
-				return realFetch(input, init);
-			});
+				return /(^|\.)(youtube\.com|ytimg\.com)$/.test(url.hostname)
+					? _makeUrl(`yt/${url.hostname}${url.pathname}${url.search}`)
+					: null;
+			};
 
 			app.get(`/yt/i.ytimg.com/vi/${id}/hqdefault.jpg`, function (req, res) {
 				res.type("png").send(testImage);
@@ -873,7 +893,7 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 		});
 
 		afterEach(function () {
-			vi.restoreAllMocks();
+			youtubeRedirect.to = null;
 			Config.values.disableMediaPreview = false;
 		});
 
@@ -901,9 +921,9 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			expect(data.body).to.equal("A channel");
 			expect(data.thumb).to.equal(thumbUrl);
 			expect(data.link).to.equal(`https://youtu.be/${id}?si=share`);
-			expect(requested).to.have.length(2);
-			expect(requested[0]).to.match(/^https:\/\/www\.youtube\.com\/oembed\?/);
-			expect(requested[1]).to.equal(thumbUrl);
+			expect(requested()).to.have.length(2);
+			expect(requested()[0]).to.match(/^https:\/\/www\.youtube\.com\/oembed\?/);
+			expect(requested()[1]).to.equal(thumbUrl);
 		});
 
 		it("should use the video's hqdefault thumbnail when oEmbed has none", async function () {
@@ -922,7 +942,7 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			});
 			app.get("/yt/m.youtube.com/watch", function (req, res) {
 				expect(req.query.v).to.equal(id);
-				res.send("<title>A video - YouTube</title>");
+				res.set("X-Large", bigHeader).send("<title>A video - YouTube</title>");
 			});
 
 			const data = await preview(`https://m.youtube.com/watch?v=${id}`);
@@ -930,6 +950,28 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			expect(data.type).to.equal("link");
 			expect(data.head).to.equal("A video - YouTube");
 			expect(data.thumb).to.equal(thumbUrl);
+		});
+
+		it("should accept the large headers of other YouTube pages", async function () {
+			app.get("/yt/www.youtube.com/@channel", function (req, res) {
+				res.set("X-Large", bigHeader).send("<title>A channel - YouTube</title>");
+			});
+
+			const data = await preview("https://www.youtube.com/@channel");
+
+			expect(data.type).to.equal("link");
+			expect(data.head).to.equal("A channel - YouTube");
+			expect(youtubeRedirect.requests[0].maxHeaderSize).to.equal(64 * 1024);
+		});
+
+		it("should keep the default header limit for other sites", async function () {
+			app.get("/large-headers", function (req, res) {
+				res.set("X-Large", bigHeader).send("<title>Too big</title>");
+			});
+
+			const data = await preview(_makeUrl("large-headers"));
+
+			expect(data.type).to.equal("error");
 		});
 
 		it("should not send a thumbnail that doesn't load", async function () {
@@ -952,7 +994,7 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 
 			expect(data.head).to.equal("A video");
 			expect(data.thumb).to.equal("");
-			expect(requested).to.have.length(1);
+			expect(requested()).to.have.length(1);
 		});
 	});
 });

@@ -13,11 +13,24 @@ const watchHosts = new Set([
 ]);
 const pathPrefixes = ["shorts", "live", "embed", "v"];
 
+// Watch pages send around 18 KiB of headers, past Node's 16 KiB default
+export const maxHeaderSize = 64 * 1024;
+
 export type YouTubeOEmbed = {
 	title: string;
 	author: string;
 	thumbnail: string;
 };
+
+/** Whether the link is on a YouTube site (any page, not only videos) */
+export function isYouTubeLink(link: string): boolean {
+	try {
+		const host = new URL(link).hostname.toLowerCase();
+		return host === "youtu.be" || watchHosts.has(host);
+	} catch {
+		return false;
+	}
+}
 
 /** The video id of a YouTube video link, or null for any other link */
 export function getVideoId(link: string): string | null {

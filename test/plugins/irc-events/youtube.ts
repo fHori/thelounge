@@ -3,6 +3,7 @@ import {
 	getOEmbedUrl,
 	getThumbnailUrl,
 	getVideoId,
+	isYouTubeLink,
 	parseOEmbed,
 } from "../../../server/plugins/irc-events/youtube.js";
 
@@ -57,6 +58,15 @@ describe("YouTube links", function () {
 		]) {
 			expect(getVideoId(link), link).to.equal(null);
 		}
+	});
+
+	it("knows which links are on YouTube", function () {
+		expect(isYouTubeLink("https://www.youtube.com/@RickAstleyYT")).to.equal(true);
+		expect(isYouTubeLink(`https://youtu.be/${id}`)).to.equal(true);
+		expect(isYouTubeLink("https://m.youtube.com/")).to.equal(true);
+		expect(isYouTubeLink("https://youtube.com.example.com/")).to.equal(false);
+		expect(isYouTubeLink("https://example.com/youtube.com")).to.equal(false);
+		expect(isYouTubeLink("not a url")).to.equal(false);
 	});
 
 	it("builds the oEmbed and thumbnail urls", function () {

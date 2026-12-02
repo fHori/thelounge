@@ -101,6 +101,7 @@ export type UserConfig = {
 		isSecure?: boolean;
 	};
 	networks?: NetworkConfig[];
+	historyClearedAt?: Record<string, number>;
 };
 
 class Client {
@@ -857,11 +858,24 @@ class Client {
 		return {batchSize: 100, maxBatchSize: 1000};
 	}
 
+	getHistoryClearedAt(network: Network, channel: Chan): number {
+		return this.config.historyClearedAt?.[`${network.uuid}:${channel.name.toLowerCase()}`] ?? 0;
+	}
+
 	clearHistory(data) {
 		const target = this.find(data.target);
 
 		if (!target) {
 			return;
+		}
+
+		if (target.chan.isLoggable()) {
+			const key = `${target.network.uuid}:${target.chan.name.toLowerCase()}`;
+			this.config.historyClearedAt = {...this.config.historyClearedAt, [key]: Date.now()};
+
+			if (!Config.values.public) {
+				this.manager.saveUser(this);
+			}
 		}
 
 		target.chan.clearMessages();

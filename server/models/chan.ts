@@ -389,7 +389,7 @@ class Chan {
 			if (!lazy && network.irc.network.cap.isEnabled("znc.in/playback")) {
 				// if we do have a message provider we might be able to only fetch partial history,
 				// so delay the cap in this case.
-				requestZncPlayback(this, network, 0);
+				requestZncPlayback(client, this, network, 0);
 			}
 
 			return;
@@ -409,7 +409,7 @@ class Chan {
 			.then((stored) => {
 				if (stored.length === 0) {
 					if (!lazy && network.irc!.network.cap.isEnabled("znc.in/playback")) {
-						requestZncPlayback(this, network, 0);
+						requestZncPlayback(client, this, network, 0);
 					}
 
 					if (lazy) {
@@ -461,7 +461,7 @@ class Chan {
 				if (!lazy && network.irc!.network.cap.isEnabled("znc.in/playback")) {
 					const from = Math.floor(stored[stored.length - 1].time.getTime() / 1000);
 
-					requestZncPlayback(this, network, from);
+					requestZncPlayback(client, this, network, from);
 				}
 			})
 			.catch((err: Error) => {
@@ -507,7 +507,7 @@ class Chan {
 		// The connection may have dropped while storage was read
 		if (network.irc?.connected) {
 			const from = newest ? Math.floor(newest.time.getTime() / 1000) : 0;
-			requestZncPlayback(this, network, from);
+			requestZncPlayback(client, this, network, from);
 		}
 	}
 
@@ -525,14 +525,15 @@ function historyLimit() {
 	return Config.values.maxHistory < 0 ? 100000 : Config.values.maxHistory;
 }
 
-function requestZncPlayback(channel: Chan, network: Network, from: number) {
+function requestZncPlayback(client: Client, channel: Chan, network: Network, from: number) {
 	if (!network.irc) {
 		throw new Error(
 			`requestZncPlayback: no irc field on network "${network.name}", this is a bug`
 		);
 	}
 
-	network.irc.raw("ZNC", "*playback", "PLAY", channel.name, from.toString());
+	const earliest = Math.floor(client.getHistoryClearedAt(network, channel) / 1000);
+	network.irc.raw("ZNC", "*playback", "PLAY", channel.name, Math.max(from, earliest).toString());
 }
 
 export default Chan;

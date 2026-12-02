@@ -30,6 +30,7 @@ socket.on("more", async (data) => {
 	}
 
 	channel.moreHistoryAvailable = data.hasMore;
+	channel.storageHistoryCursor = data.storageCursor;
 	prependMessages(channel, data.messages);
 
 	await nextTick();

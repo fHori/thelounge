@@ -13,6 +13,7 @@ import type {Channel} from "../../models/chan.js";
 import type Network from "../../models/network.js";
 import type {DeletionRequest, MessageProvider} from "./types.js";
 import type {
+	HistoryCursor,
 	SearchCursor,
 	SearchQuery,
 	SearchRequest,
@@ -413,6 +414,25 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 		);
 
 		return messages.map(toMsg);
+	}
+
+	async getHistoryPage(
+		networkUuid: string,
+		channelName: string,
+		time: number,
+		rowId: number | undefined,
+		limit: number
+	) {
+		const rows = await this.read<{message: Message; cursor: HistoryCursor}[]>(
+			[],
+			"getHistoryPage",
+			networkUuid,
+			channelName,
+			time,
+			rowId,
+			limit
+		);
+		return rows.map(({message, cursor}) => ({message: toMsg(message), cursor}));
 	}
 
 	async getMessagesAround(

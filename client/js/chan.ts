@@ -157,6 +157,7 @@ export function showMessagesAround(
 		channel.historySlice = {hasNewer: true, loadingNewer: false, live: [], liveDropped: false};
 	}
 
+	channel.storageHistoryCursor = undefined;
 	channel.moreHistoryAvailable = data.hasMoreBefore;
 }
 
@@ -315,6 +316,7 @@ export function leaveHistorySlice(channel: ClientChan): void {
 
 	channel.historySlice = undefined;
 	channel.messages = [];
+	channel.storageHistoryCursor = undefined;
 	channel.moreHistoryAvailable = true;
 }
 
@@ -332,6 +334,7 @@ export function trimMessages(channel: ClientChan, limit: number): void {
 	}
 
 	channel.messages.splice(0, channel.messages.length - limit);
+	channel.storageHistoryCursor = undefined;
 	channel.moreHistoryAvailable = true;
 }
 

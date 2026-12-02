@@ -402,6 +402,7 @@ export default defineComponent({
 				// Lets the server keep paging from storage once this
 				// message is no longer in its memory
 				beforeTime: oldest ? timeOf(oldest) : undefined,
+				storageCursor: last ? props.channel.storageHistoryCursor : undefined,
 			});
 		};
 

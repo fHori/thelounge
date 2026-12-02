@@ -613,6 +613,18 @@ function initializeClient(
 				delete data.beforeTime;
 			}
 
+			const cursor = data.storageCursor;
+
+			if (
+				!cursor ||
+				!_.isPlainObject(cursor) ||
+				!Number.isSafeInteger(cursor.time) ||
+				!Number.isSafeInteger(cursor.rowId) ||
+				cursor.rowId <= 0
+			) {
+				delete data.storageCursor;
+			}
+
 			const history = await client.more(data);
 
 			if (history !== null) {

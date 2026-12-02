@@ -1,7 +1,7 @@
 import {Channel} from "../../models/channel.js";
 import {Message} from "../../models/message.js";
 import {Network} from "../../models/network.js";
-import {SearchQuery, SearchResponse} from "../../../shared/types/storage.js";
+import {HistoryCursor, SearchQuery, SearchResponse} from "../../../shared/types/storage.js";
 import type {MessageType} from "../../../shared/types/msg.js";
 
 export type DeletionRequest = {
@@ -57,6 +57,14 @@ export interface MessageProvider extends SearchableMessageStorage {
 		limit: number,
 		inclusive?: boolean
 	): Promise<Message[]>;
+
+	getHistoryPage(
+		networkUuid: string,
+		channelName: string,
+		time: number,
+		rowId: number | undefined,
+		limit: number
+	): Promise<{message: Message; cursor: HistoryCursor}[]>;
 
 	getMessagesAround(
 		networkUuid: string,

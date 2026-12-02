@@ -7,6 +7,7 @@ import Config from "../../server/config.js";
 import MassEventAggregator from "../../server/plugins/massEventAggregator.js";
 import {ChanType} from "../../shared/types/chan.js";
 import {MessageType} from "../../shared/types/msg.js";
+import type {HistoryCursor} from "../../shared/types/storage.js";
 import {messageKey} from "../../shared/messageKey.js";
 
 // In-memory stand-in for SqliteMessageStorage, holding rows oldest first
@@ -28,17 +29,27 @@ function fakeProvider(stored: Msg[]) {
 			ensureIdAbove(Math.max(0, ...page.map((m) => m.id)));
 			return Promise.resolve(page);
 		},
-		getMessagesBefore(
+		getHistoryPage(
 			_uuid: string,
 			_name: string,
-			beforeTime: number,
-			limit: number,
-			inclusive = false
+			time: number,
+			rowId: number | undefined,
+			limit: number
 		) {
-			const older = stored.filter((m) =>
-				inclusive ? m.time.getTime() <= beforeTime : m.time.getTime() < beforeTime
+			const rows = stored.map((msg, i) => ({
+				message: msg,
+				cursor: {time: msg.time.getTime(), rowId: i + 1},
+			}));
+			return Promise.resolve(
+				rows
+					.filter(
+						({cursor}) =>
+							cursor.time < time ||
+							(cursor.time === time && (rowId === undefined || cursor.rowId < rowId))
+					)
+					.reverse()
+					.slice(0, limit)
 			);
-			return Promise.resolve(older.slice(-limit));
 		},
 	};
 }
@@ -122,10 +133,12 @@ describe("History paging", function () {
 			const seen = emitted[0].data.messages.map((m: Msg) => m.id) as number[];
 			let hasMore = true;
 			let requests = 0;
+			let storageCursor: HistoryCursor | undefined;
 
 			while (hasMore) {
 				const page = await client.more({
 					target: chan.id,
+					storageCursor,
 					lastId: seen[0],
 					condensed: false,
 					beforeTime: seen[0] * 1000,
@@ -135,6 +148,7 @@ describe("History paging", function () {
 				const fresh = page!.messages.map((m) => m.id).filter((id) => !seen.includes(id));
 				seen.unshift(...fresh);
 				hasMore = page!.hasMore;
+				storageCursor = page!.storageCursor;
 
 				expect(++requests).to.be.lessThan(20, "paging did not terminate");
 			}
@@ -216,10 +230,12 @@ describe("History paging", function () {
 		let lastId = -1;
 		let hasMore = true;
 		let requests = 0;
+		let storageCursor: HistoryCursor | undefined;
 
 		while (hasMore) {
 			const page = await client.more({
 				target: chan.id,
+				storageCursor,
 				lastId,
 				condensed: false,
 				beforeTime: seen.length ? seen[0] * 1000 : undefined,
@@ -229,6 +245,7 @@ describe("History paging", function () {
 			seen.unshift(...fresh);
 			lastId = seen[0];
 			hasMore = page!.hasMore;
+			storageCursor = page!.storageCursor;
 
 			expect(++requests).to.be.lessThan(20, "paging did not terminate");
 		}
@@ -274,10 +291,12 @@ describe("History paging", function () {
 		let oldest: Msg | undefined;
 		let hasMore = true;
 		let requests = 0;
+		let storageCursor: HistoryCursor | undefined;
 
 		while (hasMore) {
 			const page = await client.more({
 				target: chan.id,
+				storageCursor,
 				lastId: oldest ? oldest.id : -1,
 				lastTime: oldest ? oldest.time.getTime() : undefined,
 				condensed: false,
@@ -290,6 +309,7 @@ describe("History paging", function () {
 
 			oldest = page!.messages[0] ?? oldest;
 			hasMore = page!.hasMore;
+			storageCursor = page!.storageCursor;
 			expect(++requests).to.be.lessThan(20, "paging did not terminate");
 		}
 

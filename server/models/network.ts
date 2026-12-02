@@ -15,6 +15,8 @@ import {ChanType} from "../../shared/types/chan.js";
 import {SharedNetwork} from "../../shared/types/network.js";
 import {bouncerNetworkName, trackerNetworkKey} from "../plugins/trackerNetworks.js";
 import {READ_MARKER_CAP} from "../plugins/readMarker.js";
+import {BOUNCER_NETWORKS_CAP} from "../plugins/bouncerAttrs.js";
+import {installBouncerBindHook} from "../plugins/irc-events/bouncer.js";
 
 type NetworkIrcOptions = {
 	host: string;
@@ -87,6 +89,8 @@ export type NetworkConfig = {
 	proxyEnabled: boolean;
 	highlightRegex?: string;
 	ignoreList: IgnoreListItem[];
+	bouncerUuid?: string;
+	bouncerNetId?: string;
 };
 
 // Form data coming from network create/edit forms
@@ -119,6 +123,8 @@ export type NetworkFormData = {
 	proxyUsername?: string;
 	proxyPassword?: string;
 	join?: string; // backwards compatibility
+	bouncerUuid?: string;
+	bouncerNetId?: string;
 };
 
 class Network {
@@ -182,6 +188,10 @@ class Network {
 
 	// TODO: this is only available on export
 	hasSTSPolicy!: boolean;
+
+	bouncerUuid?: string;
+	bouncerNetId?: string;
+	bouncerDetected = false;
 
 	constructor(attr?: Partial<Network>) {
 		_.defaults(this, attr, {
@@ -392,6 +402,12 @@ class Network {
 			READ_MARKER_CAP, // Read position shared with the user's other clients
 			"seedpool/enhanced", // THC enhanced client features
 		];
+
+		if (this.bouncerNetId) {
+			customCaps.push(BOUNCER_NETWORKS_CAP);
+			installBouncerBindHook(this.irc, () => this.bouncerNetId);
+		}
+
 		this.irc.requestCap(customCaps);
 	}
 
@@ -480,6 +496,21 @@ class Network {
 		const oldNetworkName = this.name;
 		const oldNick = this.nick;
 		const oldRealname = this.realname;
+		const isBouncerManaged = Boolean(this.bouncerUuid && this.bouncerNetId);
+		const preservedBouncerFields = isBouncerManaged
+			? {
+					name: this.name,
+					host: this.host,
+					port: this.port,
+					tls: this.tls,
+					rejectUnauthorized: this.rejectUnauthorized,
+					password: this.password,
+					username: this.username,
+					sasl: this.sasl,
+					saslAccount: this.saslAccount,
+					saslPassword: this.saslPassword,
+				}
+			: null;
 
 		this.keepNick = null;
 		this.nick = String(args.nick ?? "");
@@ -498,6 +529,10 @@ class Network {
 		this.sasl = String(args.sasl ?? "");
 		this.saslAccount = String(args.saslAccount ?? "");
 		this.saslPassword = String(args.saslPassword ?? "");
+
+		if (preservedBouncerFields) {
+			Object.assign(this, preservedBouncerFields);
+		}
 
 		this.proxyHost = String(args.proxyHost ?? "");
 		this.proxyPort = parseInt(String(args.proxyPort ?? 1080), 10);
@@ -605,7 +640,7 @@ class Network {
 	}
 
 	getFilteredClone(lastActiveChannel?: number, lastMessage?: number): SharedNetwork {
-		return {
+		const clone: SharedNetwork = {
 			uuid: this.uuid,
 			name: this.name,
 			...this.getTrackerInfo(),
@@ -616,6 +651,16 @@ class Network {
 				channel.getFilteredClone(lastActiveChannel, lastMessage)
 			),
 		};
+
+		if (this.bouncerUuid && this.bouncerNetId) {
+			clone.bouncerUuid = this.bouncerUuid;
+			clone.bouncerNetId = this.bouncerNetId;
+			clone.bouncerManaged = true;
+		} else if (this.bouncerDetected) {
+			clone.bouncerDetected = true;
+		}
+
+		return clone;
 	}
 
 	/**
@@ -627,7 +672,7 @@ class Network {
 		return {
 			trackerKey: trackerNetworkKey(
 				this.host,
-				bouncerNetworkName(this.username, this.password)
+				this.bouncerNetId || bouncerNetworkName(this.username, this.password)
 			),
 			trackers: Config.getTrackersForHost(this.host, this.irc?.network?.server),
 		};
@@ -702,20 +747,16 @@ class Network {
 	}
 
 	exportForEdit() {
+		const isBouncerManaged = Boolean(this.bouncerUuid && this.bouncerNetId);
 		const fieldsToReturn = [
 			"uuid",
 			"name",
 			"nick",
-			"password",
-			"username",
 			"realname",
 			"leaveMessage",
 			"highlights",
 			"highlightExceptions",
 			"ignoreGlobalHighlights",
-			"sasl",
-			"saslAccount",
-			"saslPassword",
 			"commands",
 
 			"proxyEnabled",
@@ -725,16 +766,33 @@ class Network {
 			"proxyPassword",
 		];
 
-		if (!Config.values.lockNetwork) {
-			fieldsToReturn.push("host");
-			fieldsToReturn.push("port");
-			fieldsToReturn.push("tls");
-			fieldsToReturn.push("rejectUnauthorized");
+		if (!isBouncerManaged) {
+			fieldsToReturn.push("password", "username", "sasl", "saslAccount", "saslPassword");
+
+			if (!Config.values.lockNetwork) {
+				fieldsToReturn.push("host");
+				fieldsToReturn.push("port");
+				fieldsToReturn.push("tls");
+				fieldsToReturn.push("rejectUnauthorized");
+			}
 		}
 
-		const data = _.pick(this, fieldsToReturn) as Network;
+		const data = _.pick(this, fieldsToReturn) as Network & {
+			bouncerManaged?: boolean;
+			bouncerDetected?: boolean;
+		};
 
-		data.hasSTSPolicy = !!STSPolicies.get(this.host);
+		if (isBouncerManaged) {
+			data.bouncerUuid = this.bouncerUuid;
+			data.bouncerNetId = this.bouncerNetId;
+			data.bouncerManaged = true;
+		} else {
+			data.hasSTSPolicy = !!STSPolicies.get(this.host);
+
+			if (this.bouncerDetected) {
+				data.bouncerDetected = true;
+			}
+		}
 
 		return data;
 	}
@@ -769,6 +827,14 @@ class Network {
 			"proxyEnabled",
 			"proxyPassword",
 		]) as Network;
+
+		if (this.bouncerUuid) {
+			network.bouncerUuid = this.bouncerUuid;
+		}
+
+		if (this.bouncerNetId) {
+			network.bouncerNetId = this.bouncerNetId;
+		}
 
 		network.channels = this.channels
 			.filter(function (channel) {

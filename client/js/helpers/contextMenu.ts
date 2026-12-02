@@ -71,6 +71,18 @@ export function generateChannelContextMenu(
 				class: "edit",
 				link: `/edit-network/${network.uuid}`,
 			},
+			...(network.bouncerManaged && network.bouncerUuid
+				? [
+						{
+							label: "Manage bouncer…",
+							type: "item",
+							class: "edit",
+							link: `/settings/bouncers?edit=${encodeURIComponent(
+								network.bouncerUuid
+							)}`,
+						},
+					]
+				: []),
 			{
 				label: "Join a channel…",
 				type: "item",
@@ -252,15 +264,17 @@ export function generateChannelContextMenu(
 		});
 	}
 
-	// Add close menu item
-	items.push({
-		label: closeMap[channel.type],
-		type: "item",
-		class: "close",
-		action() {
-			closeChannel();
-		},
-	});
+	// Add close menu item (bouncer-managed networks are removed via their parent bouncer)
+	if (!(channel.type === ChanType.LOBBY && network.bouncerManaged)) {
+		items.push({
+			label: closeMap[channel.type],
+			type: "item",
+			class: "close",
+			action() {
+				closeChannel();
+			},
+		});
+	}
 
 	return items;
 }

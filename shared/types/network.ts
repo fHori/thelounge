@@ -48,6 +48,10 @@ export type SharedNetwork = {
 	channels: SharedNetworkChan[];
 	// Trackers whose users chat on this network, if any
 	trackers?: TrackerInfo[];
+	bouncerUuid?: string;
+	bouncerNetId?: string;
+	bouncerManaged?: boolean;
+	bouncerDetected?: boolean;
 };
 
 // A tracker whose users chat on an IRC network, as written in config.js

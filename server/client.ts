@@ -24,12 +24,15 @@ import Network, {
 	NetworkFormData,
 	NetworkWithIrcFramework,
 } from "./models/network.js";
+import Bouncer, {BouncerConfig} from "./models/bouncer.js";
+import ClientCertificate from "./plugins/clientCertificate.js";
 import ClientManager from "./clientManager.js";
 import {MessageStorage, MessageProvider} from "./plugins/messageStorage/types.js";
 import {StorageCleaner} from "./storageCleaner.js";
 import {SearchCursor, SearchQuery, SearchRequest, SearchResponse} from "../shared/types/storage.js";
 import {SharedChan, ChanType} from "../shared/types/chan.js";
 import {SharedNetwork} from "../shared/types/network.js";
+import {BouncerAddNetworkData, BouncerFormData, BouncerSyncMode} from "../shared/types/bouncer.js";
 import {ServerToClientEvents} from "../shared/types/socket-events.js";
 import MassEventAggregator from "./plugins/massEventAggregator.js";
 import UserIdentLookup from "./plugins/userIdentLookup.js";
@@ -40,6 +43,7 @@ const USERS_NOTICE_MS = 500;
 
 const events = [
 	"away",
+	"bouncer",
 	"cap",
 	"connection",
 	"unhandled",
@@ -101,6 +105,7 @@ export type UserConfig = {
 		isSecure?: boolean;
 	};
 	networks?: NetworkConfig[];
+	bouncers?: BouncerConfig[];
 };
 
 class Client {
@@ -121,6 +126,7 @@ class Client {
 	idChan!: number;
 	name!: string;
 	networks!: Network[];
+	bouncers!: Bouncer[];
 	mentions!: SharedMention[];
 	manager!: ClientManager;
 	messageStorage!: MessageStorage[];
@@ -153,6 +159,7 @@ class Client {
 			idMsg: 1,
 			name: name,
 			networks: [],
+			bouncers: [],
 			mentions: [],
 			manager: manager,
 			messageStorage: [],
@@ -231,15 +238,27 @@ class Client {
 	}
 
 	connect() {
-		if (this.networks.length !== 0) {
+		if (this.networks.length !== 0 || this.bouncers.length !== 0) {
 			throw new Error(`${this.name} is already connected`);
 		}
 
 		(this.config.networks || []).forEach((network) => this.connectToNetwork(network, true));
+		(this.config.bouncers || []).forEach((bouncerConfig) => {
+			const bouncer = new Bouncer(bouncerConfig);
+			const validationError = bouncer.validate();
 
-		// Networks are stored directly in the client object
-		// We don't need to keep it in the config object
+			if (validationError) {
+				bouncer.status = "error";
+				bouncer.error = validationError;
+			}
+
+			this.bouncers.push(bouncer);
+		});
+
+		// Networks and bouncers are stored directly in the client object
+		// We don't need to keep them in the config object
 		delete this.config.networks;
+		delete this.config.bouncers;
 
 		if (this.name) {
 			log.info(`User ${colors.bold(this.name)} loaded`);
@@ -257,6 +276,18 @@ class Client {
 					}, delay);
 
 					delay += 1000 + Math.floor(Math.random() * 1000);
+				});
+
+				this.bouncers.forEach((bouncer) => {
+					if (bouncer.status === "error") {
+						return;
+					}
+
+					setTimeout(() => {
+						bouncer.connect(this);
+					}, delay);
+
+					delay += 500;
 				});
 			};
 
@@ -448,6 +479,8 @@ class Client {
 			proxyPort: parseInt(String(args.proxyPort ?? 1080), 10),
 			proxyUsername: args.proxyUsername || "",
 			proxyPassword: args.proxyPassword || "",
+			bouncerUuid: args.bouncerUuid || undefined,
+			bouncerNetId: args.bouncerNetId || undefined,
 		});
 	}
 
@@ -1141,9 +1174,231 @@ class Client {
 			network.destroy(this);
 		});
 
+		this.bouncers.forEach((bouncer) => {
+			bouncer.destroy();
+		});
+
 		for (const messageStorage of this.messageStorage) {
 			messageStorage.close().catch((e) => log.error(e));
 		}
+	}
+
+	removeNetwork(network: Network, quitMessage?: string) {
+		const parentBouncer =
+			network.bouncerUuid && network.bouncerNetId
+				? this.bouncers.find((b) => b.uuid === network.bouncerUuid)
+				: undefined;
+
+		if (parentBouncer && parentBouncer.syncMode === "manual" && network.bouncerNetId) {
+			parentBouncer.enabledNetIds.delete(network.bouncerNetId);
+		}
+
+		this.networks = _.without(this.networks, network);
+		network.destroy(this);
+		this.save();
+		this.emit("quit", {
+			network: network.uuid,
+		});
+
+		network.quit(quitMessage);
+		ClientCertificate.remove(network.uuid);
+
+		if (parentBouncer) {
+			this.emitBouncers();
+		}
+	}
+
+	emitBouncers() {
+		this.emit(
+			"bouncer:list",
+			this.bouncers.map((b) => b.getFilteredClone(this))
+		);
+	}
+
+	addBouncer(data: BouncerFormData): string | null {
+		const bouncer = new Bouncer({
+			name: data.name,
+			host: data.host,
+			port: data.port !== undefined ? parseInt(String(data.port), 10) : undefined,
+			tls: data.tls !== undefined ? Boolean(data.tls) : true,
+			rejectUnauthorized:
+				data.rejectUnauthorized !== undefined ? Boolean(data.rejectUnauthorized) : true,
+			username: data.username,
+			password: data.password,
+			authMethod: data.authMethod === "pass" ? "pass" : "sasl",
+			clientId: data.clientId,
+			syncMode: data.syncMode === "manual" ? "manual" : "auto",
+		});
+
+		const error = bouncer.validate();
+
+		if (error) {
+			return error;
+		}
+
+		this.bouncers.push(bouncer);
+
+		for (const network of this.networks) {
+			if (
+				network.bouncerDetected &&
+				network.host === bouncer.host &&
+				network.port === bouncer.port
+			) {
+				network.bouncerDetected = false;
+				this.emit("network:bouncer-detected", {
+					network: network.uuid,
+					detected: false,
+				});
+			}
+		}
+
+		this.save();
+		this.emitBouncers();
+		bouncer.connect(this);
+
+		return null;
+	}
+
+	addBouncerNetwork(data: BouncerAddNetworkData): string | null {
+		const bouncer = this.bouncers.find((b) => b.uuid === data.bouncerUuid);
+
+		if (!bouncer) {
+			return "Bouncer not found.";
+		}
+
+		return bouncer.addUpstreamNetwork(data);
+	}
+
+	attachBouncerNetwork(bouncerUuid: string, netId: string): string | null {
+		const bouncer = this.bouncers.find((b) => b.uuid === bouncerUuid);
+
+		if (!bouncer) {
+			return "Bouncer not found.";
+		}
+
+		return bouncer.attachDiscoveredNetwork(this, netId);
+	}
+
+	detachBouncerNetwork(bouncerUuid: string, netId: string): boolean {
+		const bouncer = this.bouncers.find((b) => b.uuid === bouncerUuid);
+
+		if (!bouncer) {
+			return false;
+		}
+
+		return bouncer.detachDiscoveredNetwork(this, netId);
+	}
+
+	editBouncer(data: BouncerFormData & {uuid: string}): string | null {
+		const bouncer = this.bouncers.find((b) => b.uuid === data.uuid);
+
+		if (!bouncer) {
+			return "Bouncer not found.";
+		}
+
+		const prev = bouncer.export();
+		const nextTls = data.tls !== undefined ? Boolean(data.tls) : prev.tls;
+		const nextPort =
+			data.port !== undefined && data.port !== ""
+				? parseInt(String(data.port), 10)
+				: prev.port;
+		const nextSyncMode: BouncerSyncMode =
+			data.syncMode === "manual"
+				? "manual"
+				: data.syncMode === "auto"
+					? "auto"
+					: (prev.syncMode ?? "auto");
+
+		const candidate = new Bouncer({
+			uuid: prev.uuid,
+			name: data.name !== undefined ? data.name : prev.name,
+			host: data.host !== undefined ? data.host : prev.host,
+			port: nextPort,
+			tls: nextTls,
+			rejectUnauthorized:
+				data.rejectUnauthorized !== undefined
+					? Boolean(data.rejectUnauthorized)
+					: prev.rejectUnauthorized,
+			username: data.username !== undefined ? data.username : prev.username,
+			password: data.password ? data.password : prev.password,
+			authMethod: data.authMethod !== undefined ? data.authMethod : prev.authMethod,
+			clientId: data.clientId !== undefined ? data.clientId : prev.clientId,
+			syncMode: nextSyncMode,
+		});
+
+		const error = candidate.validate();
+
+		if (error) {
+			return error;
+		}
+
+		const connectionChanged =
+			candidate.host !== prev.host ||
+			candidate.port !== prev.port ||
+			candidate.tls !== prev.tls ||
+			candidate.rejectUnauthorized !== prev.rejectUnauthorized ||
+			candidate.username !== prev.username ||
+			candidate.password !== prev.password ||
+			candidate.authMethod !== prev.authMethod ||
+			candidate.clientId !== prev.clientId;
+		const syncModeChanged = nextSyncMode !== (prev.syncMode ?? "auto");
+
+		bouncer.name = candidate.name;
+		bouncer.host = candidate.host;
+		bouncer.port = candidate.port;
+		bouncer.tls = candidate.tls;
+		bouncer.rejectUnauthorized = candidate.rejectUnauthorized;
+		bouncer.username = candidate.username;
+		bouncer.password = candidate.password;
+		bouncer.authMethod = candidate.authMethod;
+		bouncer.clientId = candidate.clientId;
+		bouncer.syncMode = nextSyncMode;
+
+		if (syncModeChanged) {
+			if (nextSyncMode === "manual") {
+				for (const network of this.networks) {
+					if (network.bouncerUuid === bouncer.uuid && network.bouncerNetId) {
+						bouncer.enabledNetIds.add(network.bouncerNetId);
+					}
+				}
+			} else {
+				bouncer.enabledNetIds.clear();
+			}
+		}
+
+		this.save();
+		this.emitBouncers();
+
+		if (connectionChanged) {
+			bouncer.updateChildNetworks(this);
+			bouncer.connect(this);
+		} else if (syncModeChanged && nextSyncMode === "auto") {
+			bouncer.syncAllDiscovered(this);
+		}
+
+		return null;
+	}
+
+	removeBouncer(uuid: string): boolean {
+		const bouncer = this.bouncers.find((b) => b.uuid === uuid);
+
+		if (!bouncer) {
+			return false;
+		}
+
+		bouncer.destroy();
+		this.bouncers = this.bouncers.filter((b) => b.uuid !== uuid);
+
+		const managed = this.networks.filter((n) => n.bouncerUuid === uuid);
+
+		for (const network of managed) {
+			this.removeNetwork(network);
+		}
+
+		this.save();
+		this.emitBouncers();
+
+		return true;
 	}
 
 	clientAttach(socketId: string, token: string, visible?: boolean) {

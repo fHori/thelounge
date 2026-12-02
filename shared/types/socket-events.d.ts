@@ -7,6 +7,7 @@ import {SharedUser} from "./user";
 import {SharedChangelogData} from "./changelog";
 import {SharedConfiguration, LockedSharedConfiguration} from "./config";
 import {SearchRequest, SearchResultsChunk} from "./storage";
+import {BouncerAddNetworkData, BouncerFormData, SharedBouncer} from "./bouncer";
 
 type Session = {
 	current: boolean;
@@ -24,6 +25,9 @@ interface ServerToClientEvents {
 	"auth:start": (serverHash: number) => void;
 	"auth:failed": (data?: {retryAfter: number}) => void;
 	"auth:success": NoPayloadEventHandler;
+
+	"bouncer:list": EventHandler<SharedBouncer[]>;
+	"bouncer:error": EventHandler<{uuid?: string; message: string}>;
 
 	"upload:auth": (token: string) => void;
 
@@ -73,6 +77,10 @@ interface ServerToClientEvents {
 		network: string;
 		trackerKey: string;
 		trackers?: SharedNetwork["trackers"];
+	}>;
+	"network:bouncer-detected": EventHandler<{
+		network: string;
+		detected: boolean;
 	}>;
 
 	nick: EventHandler<{network: string; nick: string}>;
@@ -134,7 +142,12 @@ interface ServerToClientEvents {
 	"msg:special": EventHandler<{chan: number; data?: unknown}>;
 	msg: EventHandler<{msg: SharedMsg; chan: number; highlight?: number; unread?: number}>;
 
-	init: EventHandler<{active: number; networks: SharedNetwork[]; token?: string}>;
+	init: EventHandler<{
+		active: number;
+		networks: SharedNetwork[];
+		bouncers?: SharedBouncer[];
+		token?: string;
+	}>;
 
 	"search:results": EventHandler<SearchResultsChunk>;
 
@@ -173,6 +186,14 @@ type AuthPerformData =
 
 interface ClientToServerEvents {
 	"auth:perform": EventHandler<AuthPerformData>;
+
+	"bouncer:list": NoPayloadEventHandler;
+	"bouncer:add": EventHandler<BouncerFormData>;
+	"bouncer:edit": EventHandler<BouncerFormData & {uuid: string}>;
+	"bouncer:remove": EventHandler<{uuid: string}>;
+	"bouncer:add-network": EventHandler<BouncerAddNetworkData>;
+	"bouncer:attach-network": EventHandler<{bouncerUuid: string; netId: string}>;
+	"bouncer:detach-network": EventHandler<{bouncerUuid: string; netId: string}>;
 
 	changelog: NoPayloadEventHandler;
 

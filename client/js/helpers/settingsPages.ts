@@ -26,6 +26,7 @@ export function settingsPages(): SettingsPage[] {
 	pages.push({name: "Trackers", path: "trackers", group: "Integrations", icon: "trackers"});
 
 	if (!config()?.public) {
+		pages.push({name: "Bouncers", path: "bouncers", group: "Integrations", icon: "bouncers"});
 		pages.push({name: "Account", path: "account", group: "You", icon: "account"});
 	}
 
@@ -185,6 +186,7 @@ export const settingsIndex: SettingsEntry[] = [
 	{label: "Strip image metadata", page: "uploads", setting: "uploadCanvas", words: "exif"},
 	{label: "Upload to", page: "uploads", setting: "uploadTo", words: "backend host"},
 	{label: "Trackers", page: "trackers", setting: "", words: "profile link"},
+	{label: "Bouncers", page: "bouncers", setting: "", words: "soju znc bouncer autodiscovery"},
 	{label: "Change password", page: "account", setting: "password"},
 	{label: "Away message", page: "account", setting: "awayMessage"},
 	{

@@ -1,0 +1,553 @@
+import {EventEmitter} from "events";
+import {expect} from "vitest";
+import sinon from "sinon";
+import type {Client as IRCClient} from "irc-framework";
+import Client, {type UserConfig} from "../../server/client.js";
+import ClientManager from "../../server/clientManager.js";
+import Config from "../../server/config.js";
+import Bouncer from "../../server/models/bouncer.js";
+import Network from "../../server/models/network.js";
+import {BOUNCER_NETWORKS_CAP} from "../../server/plugins/bouncerAttrs.js";
+
+function createTestClient(userConfig: Partial<UserConfig> = {}) {
+	const manager = new ClientManager();
+	const emitted: Array<{event: string; data: unknown}> = [];
+	const client = new Client(manager, "bouncer-test", {
+		log: false,
+		password: "hash",
+		sessions: {},
+		clientSettings: {},
+		...userConfig,
+	});
+	client.emit = ((event: string, data: unknown) => {
+		emitted.push({event, data});
+	}) as Client["emit"];
+	client.save = (() => {}) as unknown as Client["save"];
+
+	return {manager, client, emitted};
+}
+
+function createFakeControlIrc(caps: string[]) {
+	const raw: string[][] = [];
+	let ended = false;
+	const irc = Object.assign(new EventEmitter(), {
+		connected: false,
+		options: {},
+		network: {
+			cap: {
+				isEnabled: (cap: string) => caps.includes(cap),
+			},
+		},
+		connection: {
+			end() {
+				ended = true;
+			},
+		},
+		requestCap() {},
+		connect() {},
+		raw(...args: string[]) {
+			raw.push(args);
+		},
+		isEnded() {
+			return ended;
+		},
+	});
+
+	return {irc, raw};
+}
+
+describe("Bouncer model and reconciliation", function () {
+	let wasPublic: boolean;
+	let wasLockNetwork: boolean;
+	let prevDefaultsHost: string;
+
+	beforeEach(function () {
+		wasPublic = Config.values.public;
+		wasLockNetwork = Config.values.lockNetwork;
+		prevDefaultsHost = Config.values.defaults.host;
+		Config.values.public = false;
+		Config.values.lockNetwork = false;
+	});
+
+	afterEach(function () {
+		Config.values.public = wasPublic;
+		Config.values.lockNetwork = wasLockNetwork;
+		Config.values.defaults.host = prevDefaultsHost;
+		sinon.restore();
+	});
+
+	it("handles LISTNETWORKS batch, live add, rename preserving UUID, live delete, and reconnect diff", function () {
+		const {client, emitted} = createTestClient();
+		const bouncer = new Bouncer({
+			uuid: "bouncer-1",
+			name: "My Soju",
+			host: "soju.example",
+			port: 6697,
+			tls: true,
+			username: "alice",
+			password: "secret",
+			authMethod: "sasl",
+			clientId: "thelounge",
+		});
+		client.bouncers.push(bouncer);
+
+		// Prevent child network creation from opening real TCP sockets
+		const connectToNetworkStub = sinon.stub(client, "connectToNetwork").callsFake((args) => {
+			const net = client.networkFromConfig(args);
+			net.getLobby().id = client.idChan++;
+			client.networks.push(net);
+		});
+
+		const {irc, raw} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+		bouncer.connect(client, () => irc as unknown as IRCClient);
+
+		irc.emit("registered");
+		expect(raw).to.deep.equal([["BOUNCER", "LISTNETWORKS"]]);
+
+		// Initial LISTNETWORKS batch
+		irc.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+			id: "1",
+			type: BOUNCER_NETWORKS_CAP,
+			commands: [
+				{
+					command: "BOUNCER",
+					params: [
+						"NETWORK",
+						"1",
+						"name=Libera\\sChat;host=irc.libera.chat;nickname=alice",
+					],
+				},
+				{
+					command: "BOUNCER",
+					params: ["NETWORK", "2", "name=OFTC;host=irc.oftc.net"],
+				},
+			],
+		});
+
+		expect(connectToNetworkStub.callCount).to.equal(2);
+		expect(client.networks).to.have.lengthOf(2);
+		const liberaUuid = client.networks[0].uuid;
+		expect(client.networks[0].name).to.equal("Libera Chat");
+		expect(client.networks[0].bouncerUuid).to.equal("bouncer-1");
+		expect(client.networks[0].bouncerNetId).to.equal("1");
+
+		// Duplicate batch is idempotent (no duplicate networks)
+		irc.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+			id: "2",
+			type: BOUNCER_NETWORKS_CAP,
+			commands: [
+				{
+					command: "BOUNCER",
+					params: ["NETWORK", "1", "name=Libera\\sChat;host=irc.libera.chat"],
+				},
+				{
+					command: "BOUNCER",
+					params: ["NETWORK", "2", "name=OFTC;host=irc.oftc.net"],
+				},
+			],
+		});
+		expect(client.networks).to.have.lengthOf(2);
+
+		// Live update: rename netid=1 preserves UUID
+		irc.emit("unknown command", {
+			command: "BOUNCER",
+			params: ["NETWORK", "1", "name=Libera\\;Renamed;host=irc.libera.chat"],
+		});
+		expect(client.networks[0].uuid).to.equal(liberaUuid);
+		expect(client.networks[0].name).to.equal("Libera;Renamed");
+		expect(client.networks[0].getLobby().name).to.equal("Libera;Renamed");
+		expect(
+			emitted.some(
+				(e) =>
+					e.event === "network:name" &&
+					(e.data as {uuid: string; name: string}).uuid === liberaUuid &&
+					(e.data as {uuid: string; name: string}).name === "Libera;Renamed"
+			)
+		).to.equal(true);
+
+		// Live partial update without name= must preserve existing display name and UUID
+		const emittedCountBeforePartial = emitted.length;
+		irc.emit("unknown command", {
+			command: "BOUNCER",
+			params: ["NETWORK", "1", "state=connected;error"],
+		});
+		expect(client.networks[0].uuid).to.equal(liberaUuid);
+		expect(client.networks[0].name).to.equal("Libera;Renamed");
+		expect(client.networks[0].getLobby().name).to.equal("Libera;Renamed");
+		expect(
+			emitted.slice(emittedCountBeforePartial).some((e) => e.event === "network:name")
+		).to.equal(false);
+
+		// Live add: netid=3
+		irc.emit("unknown command", {
+			command: "BOUNCER",
+			params: ["NETWORK", "3", "name=Ergo;host=ergo.local"],
+		});
+		expect(client.networks).to.have.lengthOf(3);
+		expect(client.networks[2].bouncerNetId).to.equal("3");
+
+		// Live delete: netid=2 with '*'
+		irc.emit("unknown command", {
+			command: "BOUNCER",
+			params: ["NETWORK", "2", "*"],
+		});
+		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["1", "3"]);
+
+		// Control socket disconnect must NOT remove child networks
+		irc.emit("socket close");
+		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["1", "3"]);
+		expect(bouncer.status).to.equal("disconnected");
+		bouncer.destroy();
+
+		// Reconnect diff removes netid=3 (deleted while offline) and keeps netid=1 UUID
+		const {irc: irc2} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+		bouncer.connect(client, () => irc2 as unknown as IRCClient);
+		irc2.emit("registered");
+		irc2.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+			id: "3",
+			type: BOUNCER_NETWORKS_CAP,
+			commands: [
+				{
+					command: "BOUNCER",
+					params: ["NETWORK", "1", "name=Libera;host=irc.libera.chat"],
+				},
+			],
+		});
+		expect(client.networks).to.have.lengthOf(1);
+		expect(client.networks[0].uuid).to.equal(liberaUuid);
+		expect(client.networks[0].name).to.equal("Libera");
+
+		bouncer.destroy();
+	});
+
+	it("surfaces an error and stops retrying when server lacks soju.im/bouncer-networks", function () {
+		const {client} = createTestClient();
+		const bouncer = new Bouncer({
+			host: "irc.example.com",
+			username: "alice",
+			password: "secret",
+		});
+
+		const {irc} = createFakeControlIrc([]);
+		bouncer.connect(client, () => irc as unknown as IRCClient);
+		irc.emit("registered");
+
+		expect(bouncer.status).to.equal("error");
+		expect(bouncer.error).to.include(BOUNCER_NETWORKS_CAP);
+		expect(irc.isEnded()).to.equal(true);
+		bouncer.destroy();
+	});
+
+	it("never leaks bouncer passwords in SharedBouncer or Network.exportForEdit()", function () {
+		const {client} = createTestClient();
+		const bouncer = new Bouncer({
+			uuid: "b-1",
+			name: "Soju",
+			host: "soju.example",
+			username: "alice",
+			password: "super-secret-password",
+		});
+		client.bouncers.push(bouncer);
+
+		const shared = bouncer.getFilteredClone(client);
+		expect(shared).to.not.have.property("password");
+		expect(JSON.stringify(shared)).to.not.include("super-secret-password");
+
+		const child = new Network({
+			name: "Ergo",
+			host: "soju.example",
+			password: "alice@thelounge:super-secret-password",
+			sasl: "plain",
+			saslAccount: "alice@thelounge",
+			saslPassword: "super-secret-password",
+			bouncerUuid: "b-1",
+			bouncerNetId: "1",
+		});
+		const editPayload = child.exportForEdit() as unknown as Record<string, unknown>;
+		expect(editPayload.bouncerManaged).to.equal(true);
+		expect(editPayload).to.not.have.property("password");
+		expect(editPayload).to.not.have.property("saslPassword");
+	});
+
+	it("enforces lockNetwork in Bouncer.validate()", function () {
+		Config.values.lockNetwork = true;
+		Config.values.defaults.host = "locked.bouncer.local";
+
+		const bad = new Bouncer({
+			host: "other.host",
+			username: "alice",
+			password: "pw",
+		});
+		expect(bad.validate()).to.include("not allowed");
+
+		const good = new Bouncer({
+			host: "locked.bouncer.local",
+			username: "alice",
+			password: "pw",
+		});
+		expect(good.validate()).to.equal(null);
+	});
+
+	it("maintains backwards compatibility for user configs without bouncers and persists bouncer metadata", function () {
+		const {manager, client} = createTestClient({
+			networks: [
+				{
+					uuid: "11111111-1111-1111-1111-111111111111",
+					awayMessage: "",
+					name: "Plain Net",
+					nick: "alice",
+					host: "irc.example.org",
+					port: 6667,
+					tls: false,
+					userDisconnected: true,
+					rejectUnauthorized: true,
+					password: "",
+					username: "alice",
+					realname: "alice",
+					leaveMessage: "",
+					sasl: "",
+					saslAccount: "",
+					saslPassword: "",
+					commands: [],
+					ignoreList: [],
+					proxyHost: "",
+					proxyPort: 1080,
+					proxyUsername: "",
+					proxyEnabled: false,
+					proxyPassword: "",
+					channels: [],
+				},
+			],
+		});
+
+		client.connect();
+		expect(client.bouncers).to.deep.equal([]);
+		expect(client.networks).to.have.lengthOf(1);
+
+		const bouncer = new Bouncer({
+			uuid: "b-persist",
+			name: "Soju",
+			host: "soju.local",
+			port: 6697,
+			tls: true,
+			username: "alice",
+			password: "pw",
+			authMethod: "sasl",
+			clientId: "thelounge",
+		});
+		client.bouncers.push(bouncer);
+		client.networks[0].bouncerUuid = "b-persist";
+		client.networks[0].bouncerNetId = "7";
+
+		const saved = JSON.parse(manager.getDataToSave(client).newUser);
+		expect(saved.bouncers).to.have.lengthOf(1);
+		expect(saved.bouncers[0].uuid).to.equal("b-persist");
+		expect(saved.networks[0].bouncerUuid).to.equal("b-persist");
+		expect(saved.networks[0].bouncerNetId).to.equal("7");
+	});
+
+	it("sends BOUNCER ADDNETWORK and forwards FAIL BOUNCER replies", function () {
+		const {client, emitted} = createTestClient();
+		const bouncer = new Bouncer({
+			uuid: "b-add",
+			name: "My Soju",
+			host: "soju.example",
+			port: 6697,
+			tls: true,
+			username: "alice",
+			password: "pw",
+		});
+
+		expect(bouncer.addUpstreamNetwork({host: "irc.libera.chat"})).to.equal(
+			"Bouncer is not connected."
+		);
+
+		const {irc, raw} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+		bouncer.connect(client, () => irc as unknown as IRCClient);
+		irc.emit("registered");
+		irc.connected = true;
+
+		raw.length = 0;
+		const err = bouncer.addUpstreamNetwork({
+			name: "Libera Chat",
+			host: "irc.libera.chat",
+			port: 6697,
+			tls: true,
+			nick: "alice",
+			realname: "Alice User",
+		});
+		expect(err).to.equal(null);
+		expect(raw).to.deep.equal([
+			[
+				"BOUNCER",
+				"ADDNETWORK",
+				"name=Libera\\sChat;host=irc.libera.chat;port=6697;tls=1;nickname=alice;realname=Alice\\sUser",
+			],
+		]);
+
+		irc.emit("standard reply", {
+			type: "FAIL",
+			command: "BOUNCER",
+			code: "INVALID",
+			description: "Network limit reached",
+		});
+		expect(
+			emitted.some(
+				(e) =>
+					e.event === "bouncer:error" &&
+					(e.data as {uuid?: string; message: string}).uuid === "b-add" &&
+					(e.data as {uuid?: string; message: string}).message === "Network limit reached"
+			)
+		).to.equal(true);
+
+		bouncer.destroy();
+	});
+
+	it("discovers without auto-adding in manual syncMode and supports attach/detach and mode switching", function () {
+		const {client} = createTestClient();
+		const bouncer = new Bouncer({
+			uuid: "b-manual",
+			name: "My Soju",
+			host: "soju.example",
+			port: 6697,
+			tls: true,
+			username: "alice",
+			password: "secret",
+			syncMode: "manual",
+		});
+		expect(bouncer.syncMode).to.equal("manual");
+		expect(
+			new Bouncer({host: "legacy.example", username: "u", password: "p"}).syncMode
+		).to.equal("auto");
+		client.bouncers.push(bouncer);
+
+		sinon.stub(client, "connectToNetwork").callsFake((args) => {
+			const net = client.networkFromConfig(args);
+			net.getLobby().id = client.idChan++;
+			client.networks.push(net);
+		});
+
+		const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+		bouncer.connect(client, () => irc as unknown as IRCClient);
+		irc.emit("registered");
+		irc.connected = true;
+
+		// LISTNETWORKS populates discoveredNetworks with added=false, does NOT auto-add
+		irc.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+			id: "1",
+			type: BOUNCER_NETWORKS_CAP,
+			commands: [
+				{
+					command: "BOUNCER",
+					params: [
+						"NETWORK",
+						"1",
+						"name=Libera;host=irc.libera.chat;port=6697;state=connected",
+					],
+				},
+				{
+					command: "BOUNCER",
+					params: [
+						"NETWORK",
+						"2",
+						"name=OFTC;host=irc.oftc.net;port=6697;state=connected",
+					],
+				},
+			],
+		});
+		expect(client.networks).to.have.lengthOf(0);
+		const shared = bouncer.getFilteredClone(client);
+		expect(shared.syncMode).to.equal("manual");
+		expect(shared.networkCount).to.equal(0);
+		expect(shared.discoveredNetworks).to.deep.equal([
+			{
+				netId: "1",
+				name: "Libera",
+				host: "irc.libera.chat",
+				port: 6697,
+				state: "connected",
+				added: false,
+			},
+			{
+				netId: "2",
+				name: "OFTC",
+				host: "irc.oftc.net",
+				port: 6697,
+				state: "connected",
+				added: false,
+			},
+		]);
+
+		// Live BOUNCER NETWORK upsert also stays unattached
+		irc.emit("unknown command", {
+			command: "BOUNCER",
+			params: ["NETWORK", "3", "name=Ergo;host=irc.ergo.chat;port=6697"],
+		});
+		expect(client.networks).to.have.lengthOf(0);
+		expect(bouncer.getFilteredClone(client).discoveredNetworks).to.have.lengthOf(3);
+
+		// Attach net 1 explicitly
+		expect(client.attachBouncerNetwork("b-manual", "1")).to.equal(null);
+		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["1"]);
+		expect(bouncer.export().enabledNetIds).to.deep.equal(["1"]);
+
+		// Reconnect LISTNETWORKS keeps net 1 and does not re-add net 2 or 3
+		irc.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+			id: "2",
+			type: BOUNCER_NETWORKS_CAP,
+			commands: [
+				{command: "BOUNCER", params: ["NETWORK", "1", "name=Libera;host=irc.libera.chat"]},
+				{command: "BOUNCER", params: ["NETWORK", "2", "name=OFTC;host=irc.oftc.net"]},
+				{command: "BOUNCER", params: ["NETWORK", "3", "name=Ergo;host=irc.ergo.chat"]},
+			],
+		});
+		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["1"]);
+
+		// Detach removes from client.networks and enabledNetIds without deleting on bouncer
+		expect(client.detachBouncerNetwork("b-manual", "1")).to.equal(true);
+		expect(client.networks).to.have.lengthOf(0);
+		expect(bouncer.export().enabledNetIds).to.deep.equal([]);
+		expect(
+			bouncer.getFilteredClone(client).discoveredNetworks.find((n) => n.netId === "1")?.added
+		).to.equal(false);
+
+		// Removing a child network via removeNetwork in manual mode also clears enabledNetIds
+		expect(client.attachBouncerNetwork("b-manual", "2")).to.equal(null);
+		expect(client.networks).to.have.lengthOf(1);
+		client.removeNetwork(client.networks[0]);
+		expect(bouncer.export().enabledNetIds).to.deep.equal([]);
+
+		// ADDNETWORK from Connect screen in manual mode auto-attaches the created network
+		expect(bouncer.addUpstreamNetwork({name: "NewNet", host: "irc.new.example"})).to.equal(
+			null
+		);
+		irc.emit("unknown command", {
+			command: "BOUNCER",
+			params: ["ADDNETWORK", "4"],
+		});
+		irc.emit("unknown command", {
+			command: "BOUNCER",
+			params: ["NETWORK", "4", "name=NewNet;host=irc.new.example"],
+		});
+		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["4"]);
+		expect(bouncer.export().enabledNetIds).to.deep.equal(["4"]);
+
+		// Switch manual -> auto (no IRC reconnect, remaining discovered networks attached)
+		const connectSpy = sinon.spy(bouncer, "connect");
+		expect(client.editBouncer({uuid: "b-manual", syncMode: "auto"})).to.equal(null);
+		expect(connectSpy.called).to.equal(false);
+		expect(client.networks.map((n) => n.bouncerNetId).sort()).to.deep.equal([
+			"1",
+			"2",
+			"3",
+			"4",
+		]);
+
+		// Switch auto -> manual (no IRC reconnect, currently attached networks seeded into enabledNetIds)
+		expect(client.editBouncer({uuid: "b-manual", syncMode: "manual"})).to.equal(null);
+		expect(connectSpy.called).to.equal(false);
+		expect(bouncer.export().enabledNetIds).to.deep.equal(["1", "2", "3", "4"]);
+
+		bouncer.destroy();
+	});
+});

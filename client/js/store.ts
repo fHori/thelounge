@@ -11,6 +11,7 @@ import type {SearchCursor} from "../../shared/types/storage";
 import mergeSearchResults from "./helpers/mergeSearchResults";
 import {markMsgsRaw} from "./chan";
 import {SharedConfiguration, LockedSharedConfiguration} from "../../shared/types/config";
+import {SharedBouncer} from "../../shared/types/bouncer";
 
 const appName = document.title;
 
@@ -50,6 +51,7 @@ export type State = {
 	isAutoCompleting: boolean;
 	isConnected: boolean;
 	networks: ClientNetwork[];
+	bouncers: SharedBouncer[];
 	// TODO: type
 	mentions: ClientMention[];
 	hasServiceWorker: boolean;
@@ -101,6 +103,7 @@ const state = (): State => ({
 	isAutoCompleting: false,
 	isConnected: false,
 	networks: [],
+	bouncers: [],
 	mentions: [],
 	hasServiceWorker: false,
 	pushNotificationState: "unsupported",
@@ -132,6 +135,7 @@ type Getters = {
 		channel: ClientChan;
 	} | null;
 	findNetwork: (state: State) => (uuid: string) => ClientNetwork | null;
+	findBouncer: (state: State) => (uuid: string) => SharedBouncer | null;
 	highlightCount(state: State): number;
 	title(state: State, getters: Omit<Getters, "title">): string;
 };
@@ -181,6 +185,9 @@ const getters: Getters = {
 
 		return null;
 	},
+	findBouncer: (state) => (uuid: string) => {
+		return state.bouncers.find((b) => b.uuid === uuid) ?? null;
+	},
 	highlightCount(state) {
 		let highlightCount = 0;
 
@@ -214,6 +221,7 @@ type Mutations = {
 	isAutoCompleting(state: State, isAutoCompleting: State["isAutoCompleting"]): void;
 	isConnected(state: State, payload: State["isConnected"]): void;
 	networks(state: State, networks: State["networks"]): void;
+	bouncers(state: State, bouncers: State["bouncers"]): void;
 	mentions(state: State, mentions: State["mentions"]): void;
 
 	removeNetwork(state: State, networkUuid: string): void;
@@ -263,6 +271,9 @@ const mutations: Mutations = {
 	},
 	networks(state, networks) {
 		state.networks = networks;
+	},
+	bouncers(state, bouncers) {
+		state.bouncers = bouncers;
 	},
 	mentions(state, mentions) {
 		state.mentions = mentions;

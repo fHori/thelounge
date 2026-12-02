@@ -23,6 +23,7 @@ const UploadSettings = () => import("../components/Settings/Uploads.vue");
 const AccountSettings = () => import("../components/Settings/Account.vue");
 const NotificationSettings = () => import("../components/Settings/Notifications.vue");
 const TrackerSettings = () => import("../components/Settings/Trackers.vue");
+const BouncerSettings = () => import("../components/Settings/Bouncers.vue");
 
 const lazyWindows = [
 	Settings,
@@ -36,6 +37,7 @@ const lazyWindows = [
 	AccountSettings,
 	NotificationSettings,
 	TrackerSettings,
+	BouncerSettings,
 ];
 
 /** Fetches the lazily loaded windows, for when the page has nothing else to do */
@@ -127,6 +129,19 @@ const router = createRouter({
 					name: "Trackers",
 					path: "trackers",
 					component: TrackerSettings,
+				},
+				{
+					name: "Bouncers",
+					path: "bouncers",
+					component: BouncerSettings,
+					beforeEnter(to, from, next) {
+						if (store.state.serverConfiguration?.public) {
+							next({name: "Appearance"});
+							return;
+						}
+
+						next();
+					},
 				},
 			],
 		},

@@ -20,9 +20,10 @@ type HighlightLists = {
 };
 
 function setup(notifyAllMessages?: boolean, highlights: HighlightLists = {}) {
+	const isEnabled: (name: string) => boolean = () => false;
 	const irc = Object.assign(new EventEmitter(), {
 		user: {nick: "me"},
-		network: {cap: {isEnabled: (_name: string): boolean => false}},
+		network: {cap: {isEnabled}},
 	});
 	const chan = new Chan({name: "#test", state: ChanState.JOINED});
 	const network = new Network({host: "example.com", channels: [chan]});

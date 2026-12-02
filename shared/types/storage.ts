@@ -37,6 +37,7 @@ export type SearchResultsChunk = {
 	results: SharedMsg[];
 	done: boolean;
 	cursor: SearchCursor | null;
+	error?: "storage-unavailable" | "search-failed";
 };
 
 // One step of a search on the storage side

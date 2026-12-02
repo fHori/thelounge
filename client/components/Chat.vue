@@ -121,6 +121,9 @@
 		>
 			{{ store.state.currentUserVisibleError }}
 		</div>
+		<div v-if="store.state.storageUnavailable" class="storage-warning" role="status">
+			Message history and search are unavailable. You can still use live chat.
+		</div>
 		<TypingIndicator v-if="showTypingIndicator" :channel="channel" />
 		<ChatInput :network="network" :channel="channel" />
 	</div>

@@ -14,6 +14,11 @@ socket.on("search:results", (chunk) => {
 	}
 
 	if (chunk.done) {
-		store.commit("messageSearch", {...search, done: true, cursor: chunk.cursor});
+		store.commit("messageSearch", {
+			...search,
+			done: true,
+			cursor: chunk.cursor,
+			error: chunk.error,
+		});
 	}
 });

@@ -59,7 +59,25 @@
 						</div>
 
 						<div
-							v-if="searching && !messages.length && !more"
+							v-if="store.state.storageUnavailable"
+							class="search-status"
+							role="status"
+						>
+							Message history and search are unavailable.
+						</div>
+						<div
+							v-else-if="store.state.messageSearch?.error"
+							class="search-status"
+							role="status"
+						>
+							{{
+								store.state.messageSearch.error === "storage-unavailable"
+									? "Message history and search are unavailable."
+									: "Search failed."
+							}}
+						</div>
+						<div
+							v-else-if="searching && !messages.length && !more"
 							class="search-skeleton"
 							aria-label="Searching…"
 						>

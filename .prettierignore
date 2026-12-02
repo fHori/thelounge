@@ -13,16 +13,12 @@ test/fixtures/.thelounge/sts-policies.json
 *.ico
 *.wav
 *.sh
-*.opts
 *.txt
 yarn.lock
 .gitignore
-.npmrc
-.npmignore
 .prettierignore
 .thelounge_home
 .editorconfig
-.eslintignore
 .gitattributes
 .browserslistrc
 .dockerignore

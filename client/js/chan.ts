@@ -4,6 +4,7 @@ import {SharedNetworkChan} from "../../shared/types/network";
 import {SharedMsg, MessageType} from "../../shared/types/msg";
 import {ChanType} from "../../shared/types/chan";
 import {messageKey} from "../../shared/messageKey";
+import {insertByTime} from "../../shared/insertByTime";
 import {extractInputHistory} from "./helpers/inputHistory";
 import drafts from "./drafts";
 
@@ -203,11 +204,11 @@ export function receiveLiveMessage(channel: ClientChan, message: SharedMsg): boo
 	const slice = channel.historySlice;
 
 	if (!slice) {
-		channel.messages.push(markMsgRaw(message));
+		insertByTime(channel.messages, markMsgRaw(message));
 		return true;
 	}
 
-	slice.live.push(markMsgRaw(message));
+	insertByTime(slice.live, markMsgRaw(message));
 
 	if (slice.live.length > maxBufferedLive) {
 		slice.live = [];

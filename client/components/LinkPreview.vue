@@ -3,7 +3,7 @@
 		v-if="link.shown"
 		v-show="link.sourceLoaded || link.type === 'link'"
 		ref="container"
-		class="preview"
+		:class="['preview', 'preview-type-' + link.type]"
 		dir="ltr"
 	>
 		<div

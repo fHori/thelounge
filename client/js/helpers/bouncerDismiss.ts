@@ -1,15 +1,6 @@
 import {ref} from "vue";
 
-const HINT_KEY = "thelounge.bouncerHintDismissed";
 const DETECTED_KEY = "thelounge.bouncerDetectedDismissed";
-
-function readFlag(key: string): boolean {
-	try {
-		return window.localStorage.getItem(key) === "1";
-	} catch {
-		return false;
-	}
-}
 
 function readList(key: string): string[] {
 	try {
@@ -28,18 +19,7 @@ function readList(key: string): string[] {
 	}
 }
 
-export const bouncerHintDismissed = ref<boolean>(readFlag(HINT_KEY));
 const dismissedDetectedIds = ref<string[]>(readList(DETECTED_KEY));
-
-export function dismissBouncerHint(): void {
-	bouncerHintDismissed.value = true;
-
-	try {
-		window.localStorage.setItem(HINT_KEY, "1");
-	} catch {
-		// Ignore storage errors (private browsing / restricted storage)
-	}
-}
 
 export function isDetectedBouncerDismissed(networkUuid?: string): boolean {
 	if (!networkUuid) {

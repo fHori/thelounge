@@ -542,21 +542,23 @@ describe("Bouncer model and reconciliation", function () {
 		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["4"]);
 		expect(bouncer.export().enabledNetIds).to.deep.equal(["4"]);
 
-		// Switch manual -> auto (no IRC reconnect, remaining discovered networks attached)
+		// Switch manual -> auto: only networks listed later are added; the
+		// ones already listed keep their state (no IRC reconnect either)
 		const connectSpy = sinon.spy(bouncer, "connect");
 		expect(client.editBouncer({uuid: "b-manual", syncMode: "auto"})).to.equal(null);
 		expect(connectSpy.called).to.equal(false);
-		expect(client.networks.map((n) => n.bouncerNetId).sort()).to.deep.equal([
-			"1",
-			"2",
-			"3",
-			"4",
-		]);
+		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["4"]);
+		expect(bouncer.export().disabledNetIds).to.deep.equal(["1", "2", "3"]);
+		irc.emit("unknown command", {
+			command: "BOUNCER",
+			params: ["NETWORK", "5", "name=Later;host=irc.later.example"],
+		});
+		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["4", "5"]);
 
-		// Switch auto -> manual (no IRC reconnect, currently attached networks seeded into enabledNetIds)
+		// Switch auto -> manual (attached networks seeded into enabledNetIds)
 		expect(client.editBouncer({uuid: "b-manual", syncMode: "manual"})).to.equal(null);
 		expect(connectSpy.called).to.equal(false);
-		expect(bouncer.export().enabledNetIds).to.deep.equal(["1", "2", "3", "4"]);
+		expect(bouncer.export().enabledNetIds).to.deep.equal(["4", "5"]);
 
 		bouncer.destroy();
 	});

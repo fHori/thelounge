@@ -49,613 +49,560 @@
 							<template v-if="config?.lockNetwork"> to {{ defaults.name }} </template>
 						</template>
 					</h1>
-					<slot name="mode-switch" />
-					<div
-						v-if="
-							defaults.bouncerDetected &&
-							!defaults.bouncerManaged &&
-							!store.state.serverConfiguration?.public &&
-							!isDetectedBouncerDismissed(defaults.uuid)
-						"
-						class="connect-bouncer-detected"
-					>
-						<div class="connect-row connect-bouncer-notice">
-							<p>
-								This server supports bouncer auto-discovery
-								(<code>soju.im/bouncer-networks</code>). Set it up in Settings to
-								discover and manage all its networks.
-							</p>
-							<div class="bouncer-notice-actions">
+					<section v-bind="sectionAttrs('connection')">
+						<template v-if="defaults.bouncerManaged">
+							<h2>{{ heading("connection") }}</h2>
+							<div class="connect-row connect-toggle">
+								<span class="connect-row-label">Bouncer</span>
+								<span class="connect-row-value">{{ parentBouncerName }}</span>
+								<router-link
+									v-if="defaults.bouncerUuid"
+									class="btn btn-small"
+									:to="{name: 'Bouncers', query: {edit: defaults.bouncerUuid}}"
+								>
+									Manage
+								</router-link>
+							</div>
+						</template>
+						<template v-else-if="!config?.lockNetwork || viaBouncer">
+							<h2>{{ heading("connection") }}</h2>
+							<slot name="server-top" />
+							<div v-if="showDetectedRow" class="connect-row connect-toggle">
+								<span class="connect-row-label">
+									Bouncer sync<button
+										type="button"
+										class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+										aria-label="This server can list its networks for you. Set it up as a bouncer to add and sync them."
+									>
+										?
+									</button>
+								</span>
 								<router-link
 									class="btn btn-small"
 									:to="{name: 'Bouncers', query: bouncerPrefillQuery}"
 								>
-									Set up as bouncer…
+									Set up
 								</router-link>
 								<button
 									type="button"
-									class="bouncer-dismiss-btn"
+									class="connect-dismiss"
 									aria-label="Dismiss"
-									title="Dismiss"
 									@click="dismissDetectedBouncer(defaults.uuid)"
 								>
 									×
 								</button>
 							</div>
-						</div>
-					</div>
-					<template v-if="!hideForm">
-						<section v-bind="sectionAttrs('connection')">
-							<template v-if="defaults.bouncerManaged">
-								<h2>{{ heading("connection") }}</h2>
-								<div class="connect-row connect-bouncer-notice">
-									<p>
-										Connection settings for this network are managed by bouncer
-										<strong>{{ parentBouncerName }}</strong>.
-									</p>
-									<router-link
-										v-if="defaults.bouncerUuid"
-										class="btn btn-small"
-										:to="{
-											name: 'Bouncers',
-											query: {edit: defaults.bouncerUuid},
-										}"
-									>
-										Manage bouncer…
-									</router-link>
-								</div>
-							</template>
-							<template v-else-if="!config?.lockNetwork || viaBouncer">
-								<h2>{{ heading("connection") }}</h2>
-								<div class="connect-row">
-									<label for="connect:name">Name</label>
-									<input
-										id="connect:name"
-										v-model.trim="defaults.name"
-										class="input"
-										name="name"
-										maxlength="100"
-									/>
-								</div>
-								<div class="connect-row">
-									<label for="connect:host">Server</label>
-									<div class="input-wrap">
-										<input
-											id="connect:host"
-											v-model.trim="defaults.host"
-											class="input"
-											name="host"
-											aria-label="Server address"
-											maxlength="255"
-											required
-										/>
-										<span id="connect:portseparator">:</span>
-										<input
-											id="connect:port"
-											v-model="defaults.port"
-											class="input"
-											type="number"
-											min="1"
-											max="65535"
-											name="port"
-											aria-label="Server port"
-										/>
-									</div>
-								</div>
-								<div class="connect-row">
-									<label for="connect:password">Password</label>
-									<RevealPassword
-										v-slot:default="slotProps"
-										class="input-wrap password-container"
-									>
-										<input
-											id="connect:password"
-											v-model="defaults.password"
-											class="input"
-											:type="slotProps.isVisible ? 'text' : 'password'"
-											placeholder="Server password (optional)"
-											name="password"
-											maxlength="300"
-										/>
-									</RevealPassword>
-								</div>
-								<div class="connect-row connect-toggle">
-									<label for="connect:tls">
-										Use secure connection (TLS)
-										<span
-											v-if="defaults.hasSTSPolicy"
-											class="tooltipped tooltipped-n tooltipped-no-delay"
-											aria-label="This network has a strict transport security policy, you will be unable to disable TLS"
-											>🔒 STS</span
-										>
-									</label>
-									<div class="setting-toggle">
-										<input
-											id="connect:tls"
-											v-model="defaults.tls"
-											name="tls"
-											:disabled="defaults.hasSTSPolicy"
-											type="checkbox"
-										/>
-										<div class="toggle-track"><div class="toggle-thumb" /></div>
-									</div>
-								</div>
-								<div v-if="!viaBouncer" class="connect-row connect-toggle">
-									<label for="connect:rejectUnauthorized"
-										>Only allow trusted certificates</label
-									>
-									<div class="setting-toggle">
-										<input
-											id="connect:rejectUnauthorized"
-											v-model="defaults.rejectUnauthorized"
-											name="rejectUnauthorized"
-											type="checkbox"
-										/>
-										<div class="toggle-track"><div class="toggle-thumb" /></div>
-									</div>
-								</div>
-
-								<template v-if="!viaBouncer">
-									<h3 v-if="sectioned">Proxy</h3>
-									<h2 v-else>Proxy Settings</h2>
-									<div class="connect-row connect-toggle">
-										<label for="connect:proxyEnabled">Use a SOCKS proxy</label>
-										<div class="setting-toggle">
-											<input
-												id="connect:proxyEnabled"
-												v-model="defaults.proxyEnabled"
-												name="proxyEnabled"
-												type="checkbox"
-											/>
-											<div class="toggle-track">
-												<div class="toggle-thumb" />
-											</div>
-										</div>
-									</div>
-									<template v-if="defaults.proxyEnabled">
-										<div class="connect-row">
-											<label for="connect:proxyHost">SOCKS Address</label>
-											<div class="input-wrap">
-												<input
-													id="connect:proxyHost"
-													v-model.trim="defaults.proxyHost"
-													class="input"
-													name="proxyHost"
-													aria-label="Proxy host"
-													maxlength="255"
-												/>
-												<span id="connect:proxyPortSeparator">:</span>
-												<input
-													id="connect:proxyPort"
-													v-model="defaults.proxyPort"
-													class="input"
-													type="number"
-													min="1"
-													max="65535"
-													name="proxyPort"
-													aria-label="SOCKS port"
-												/>
-											</div>
-										</div>
-
-										<div class="connect-row">
-											<label for="connect:proxyUsername"
-												>Proxy username</label
-											>
-											<input
-												id="connect:proxyUsername"
-												ref="proxyUsernameInput"
-												v-model.trim="defaults.proxyUsername"
-												class="input username"
-												name="proxyUsername"
-												maxlength="100"
-												placeholder="Proxy username"
-											/>
-										</div>
-
-										<div class="connect-row">
-											<label for="connect:proxyPassword"
-												>Proxy password</label
-											>
-											<RevealPassword
-												v-slot:default="slotProps"
-												class="input-wrap password-container"
-											>
-												<input
-													id="connect:proxyPassword"
-													ref="proxyPassword"
-													v-model="defaults.proxyPassword"
-													class="input"
-													:type="
-														slotProps.isVisible ? 'text' : 'password'
-													"
-													placeholder="Proxy password"
-													name="proxyPassword"
-													maxlength="300"
-												/>
-											</RevealPassword>
-										</div>
-									</template>
-								</template>
-							</template>
-							<template
-								v-else-if="
-									config.lockNetwork && !store.state.serverConfiguration?.public
-								"
-							>
-								<h2>{{ heading("connection") }}</h2>
-								<div class="connect-row">
-									<label for="connect:name">Name</label>
-									<input
-										id="connect:name"
-										v-model.trim="defaults.name"
-										class="input"
-										name="name"
-										maxlength="100"
-									/>
-								</div>
-								<div class="connect-row">
-									<label for="connect:password">Password</label>
-									<RevealPassword
-										v-slot:default="slotProps"
-										class="input-wrap password-container"
-									>
-										<input
-											id="connect:password"
-											v-model="defaults.password"
-											class="input"
-											:type="slotProps.isVisible ? 'text' : 'password'"
-											placeholder="Server password (optional)"
-											name="password"
-											maxlength="300"
-										/>
-									</RevealPassword>
-								</div>
-							</template>
-						</section>
-
-						<section v-bind="sectionAttrs('identity')">
-							<h2>{{ heading("identity") }}</h2>
 							<div class="connect-row">
-								<label for="connect:nick">Nick</label>
+								<label for="connect:name">Name</label>
 								<input
-									id="connect:nick"
-									v-model="defaults.nick"
-									class="input nick"
-									name="nick"
-									pattern="[^\s:!@]+"
+									id="connect:name"
+									v-model.trim="defaults.name"
+									class="input"
+									name="name"
 									maxlength="100"
-									required
-									@input="onNickChanged"
 								/>
 							</div>
-							<template v-if="!config?.useHexIp && !defaults.bouncerManaged">
-								<div class="connect-row">
-									<label for="connect:username">Username</label>
+							<div class="connect-row">
+								<label for="connect:host">Server</label>
+								<div class="input-wrap">
 									<input
-										id="connect:username"
-										ref="usernameInput"
-										v-model.trim="defaults.username"
-										class="input username"
-										name="username"
-										maxlength="100"
-									/>
-								</div>
-							</template>
-							<div class="connect-row">
-								<label for="connect:realname">Real name</label>
-								<input
-									id="connect:realname"
-									v-model.trim="defaults.realname"
-									class="input"
-									name="realname"
-									maxlength="300"
-								/>
-							</div>
-							<div v-if="!viaBouncer" class="connect-row">
-								<label for="connect:leaveMessage">Leave message</label>
-								<input
-									id="connect:leaveMessage"
-									v-model.trim="defaults.leaveMessage"
-									autocomplete="off"
-									class="input"
-									name="leaveMessage"
-									placeholder="The Lounge - https://thelounge.chat"
-								/>
-							</div>
-							<template
-								v-if="defaults.uuid && !store.state.serverConfiguration?.public"
-							>
-								<div class="connect-row">
-									<label for="connect:commands">
-										Commands
-										<button
-											type="button"
-											class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-											aria-label="One /command per line. Each command will be executed in the server tab on new connection"
-										>
-											?
-										</button>
-									</label>
-									<textarea
-										id="connect:commands"
-										ref="commandsInput"
-										autocomplete="off"
-										:value="
-											defaults.commands ? defaults.commands.join('\n') : ''
-										"
+										id="connect:host"
+										v-model.trim="defaults.host"
 										class="input"
-										name="commands"
-										@input="resizeCommandsInput"
+										name="host"
+										aria-label="Server address"
+										maxlength="255"
+										required
 									/>
-								</div>
-							</template>
-							<template v-else-if="!defaults.uuid && !viaBouncer">
-								<div class="connect-row">
-									<label for="connect:channels">Channels</label>
+									<span id="connect:portseparator">:</span>
 									<input
-										id="connect:channels"
-										v-model.trim="defaults.join"
+										id="connect:port"
+										v-model="defaults.port"
 										class="input"
-										name="join"
+										type="number"
+										min="1"
+										max="65535"
+										name="port"
+										aria-label="Server port"
 									/>
 								</div>
-							</template>
-
-							<template v-if="store.state.serverConfiguration?.public">
-								<template v-if="config?.lockNetwork">
-									<div class="connect-row connect-toggle">
-										<label for="connect:hasPassword">I have a password</label>
-										<div class="setting-toggle">
-											<input
-												id="connect:hasPassword"
-												v-model="displayPasswordField"
-												type="checkbox"
-											/>
-											<div class="toggle-track">
-												<div class="toggle-thumb" />
-											</div>
-										</div>
-									</div>
-									<div v-if="displayPasswordField" class="connect-row">
-										<label for="connect:password">Password</label>
-										<RevealPassword
-											v-slot:default="slotProps"
-											class="input-wrap password-container"
-										>
-											<input
-												id="connect:password"
-												ref="publicPassword"
-												v-model="defaults.password"
-												class="input"
-												:type="slotProps.isVisible ? 'text' : 'password'"
-												placeholder="Server password (optional)"
-												name="password"
-												maxlength="300"
-											/>
-										</RevealPassword>
-									</div>
-								</template>
-							</template>
-						</section>
-						<section
-							v-if="!store.state.serverConfiguration?.public && !viaBouncer"
-							v-bind="sectionAttrs('auth')"
-						>
-							<h2 id="label-auth">{{ heading("auth") }}</h2>
-							<div
-								v-if="defaults.bouncerManaged"
-								class="connect-row connect-bouncer-notice"
-							>
-								<p>
-									Authentication is handled by bouncer
-									<strong>{{ parentBouncerName }}</strong>.
-								</p>
-								<router-link
-									v-if="defaults.bouncerUuid"
-									class="btn btn-small"
-									:to="{
-										name: 'Bouncers',
-										query: {edit: defaults.bouncerUuid},
-									}"
+							</div>
+							<div class="connect-row">
+								<label for="connect:password">Password</label>
+								<RevealPassword
+									v-slot:default="slotProps"
+									class="input-wrap password-container"
 								>
-									Manage bouncer…
-								</router-link>
-							</div>
-							<template v-else>
-								<div class="connect-row connect-toggle">
-									<span class="connect-row-label">
-										Sign in with<button
-											type="button"
-											class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-											aria-label="Password signs in to your services account with SASL PLAIN. Certificate uses SASL EXTERNAL, and needs TLS."
-										>
-											?
-										</button>
-									</span>
-									<div
-										class="setting-choice"
-										role="radiogroup"
-										aria-labelledby="label-auth"
-									>
-										<label>
-											<input
-												:checked="!defaults.sasl"
-												type="radio"
-												name="sasl"
-												value=""
-												@change="setSaslAuth('')"
-											/>
-											<span>None</span>
-										</label>
-										<label>
-											<input
-												:checked="defaults.sasl === 'plain'"
-												type="radio"
-												name="sasl"
-												value="plain"
-												@change="setSaslAuth('plain')"
-											/>
-											<span>Password</span>
-										</label>
-										<label
-											v-if="
-												!store.state.serverConfiguration?.public &&
-												defaults.tls
-											"
-										>
-											<input
-												:checked="defaults.sasl === 'external'"
-												type="radio"
-												name="sasl"
-												value="external"
-												@change="setSaslAuth('external')"
-											/>
-											<span>Certificate</span>
-										</label>
-									</div>
-								</div>
-
-								<template v-if="defaults.sasl === 'plain'">
-									<div class="connect-row">
-										<label for="connect:username">Account</label>
-										<input
-											id="connect:saslAccount"
-											v-model.trim="defaults.saslAccount"
-											class="input"
-											name="saslAccount"
-											maxlength="100"
-											required
-										/>
-									</div>
-									<div class="connect-row">
-										<label for="connect:password">Password</label>
-										<RevealPassword
-											v-slot:default="slotProps"
-											class="input-wrap password-container"
-										>
-											<input
-												id="connect:saslPassword"
-												v-model="defaults.saslPassword"
-												class="input"
-												:type="slotProps.isVisible ? 'text' : 'password'"
-												name="saslPassword"
-												maxlength="300"
-												required
-											/>
-										</RevealPassword>
-									</div>
-								</template>
-								<div
-									v-else-if="defaults.sasl === 'external'"
-									class="connect-row connect-sasl-external"
-								>
-									<p>
-										The Lounge automatically generates and manages the client
-										certificate.
-									</p>
-									<p>
-										On the IRC server, you will need to tell the services to
-										attach the certificate fingerprint (certfp) to your account,
-										for example:
-									</p>
-									<pre><code>/msg NickServ CERT ADD</code></pre>
-								</div>
-							</template>
-						</section>
-
-						<section v-if="sectioned" v-bind="sectionAttrs('highlights')">
-							<h2>{{ heading("highlights") }}</h2>
-							<div class="connect-row">
-								<label for="connect:highlights">
-									Words
-									<button
-										type="button"
-										class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-										aria-label="Comma-separated. Messages on this network containing any of these are highlighted."
-									>
-										?
-									</button>
-								</label>
-								<input
-									id="connect:highlights"
-									v-model="defaults.highlights"
-									autocomplete="off"
-									class="input"
-									name="highlights"
-									maxlength="2000"
-									placeholder="e.g. deploy, on call"
-								/>
-							</div>
-							<div class="connect-row">
-								<label for="connect:highlightExceptions">
-									Exceptions
-									<button
-										type="button"
-										class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-										aria-label="Comma-separated. Messages containing any of these are never highlighted, even if they mention your nick."
-									>
-										?
-									</button>
-								</label>
-								<input
-									id="connect:highlightExceptions"
-									v-model="defaults.highlightExceptions"
-									autocomplete="off"
-									class="input"
-									name="highlightExceptions"
-									maxlength="2000"
-								/>
-							</div>
-							<div class="connect-row">
-								<label for="connect:globalHighlights">
-									Global
-									<button
-										type="button"
-										class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-										aria-label="Your highlights from Settings → Notifications. Global exceptions always apply."
-									>
-										?
-									</button>
-								</label>
-								<input
-									id="connect:globalHighlights"
-									:class="[
-										'input',
-										'global-highlights',
-										{ignored: defaults.ignoreGlobalHighlights},
-									]"
-									:value="globalHighlights"
-									placeholder="None"
-									readonly
-								/>
+									<input
+										id="connect:password"
+										v-model="defaults.password"
+										class="input"
+										:type="slotProps.isVisible ? 'text' : 'password'"
+										placeholder="Server password (optional)"
+										name="password"
+										maxlength="300"
+									/>
+								</RevealPassword>
 							</div>
 							<div class="connect-row connect-toggle">
-								<label for="connect:ignoreGlobalHighlights"
-									>Ignore global highlights</label
-								>
+								<label for="connect:tls">
+									Use secure connection (TLS)
+									<span
+										v-if="defaults.hasSTSPolicy"
+										class="tooltipped tooltipped-n tooltipped-no-delay"
+										aria-label="This network has a strict transport security policy, you will be unable to disable TLS"
+										>🔒 STS</span
+									>
+								</label>
 								<div class="setting-toggle">
 									<input
-										id="connect:ignoreGlobalHighlights"
-										v-model="defaults.ignoreGlobalHighlights"
-										name="ignoreGlobalHighlights"
-										value="true"
+										id="connect:tls"
+										v-model="defaults.tls"
+										name="tls"
+										:disabled="defaults.hasSTSPolicy"
 										type="checkbox"
 									/>
 									<div class="toggle-track"><div class="toggle-thumb" /></div>
 								</div>
 							</div>
-						</section>
-					</template>
+							<div v-if="!viaBouncer" class="connect-row connect-toggle">
+								<label for="connect:rejectUnauthorized"
+									>Only allow trusted certificates</label
+								>
+								<div class="setting-toggle">
+									<input
+										id="connect:rejectUnauthorized"
+										v-model="defaults.rejectUnauthorized"
+										name="rejectUnauthorized"
+										type="checkbox"
+									/>
+									<div class="toggle-track"><div class="toggle-thumb" /></div>
+								</div>
+							</div>
+
+							<template v-if="!viaBouncer">
+								<h3 v-if="sectioned">Proxy</h3>
+								<h2 v-else>Proxy Settings</h2>
+								<div class="connect-row connect-toggle">
+									<label for="connect:proxyEnabled">Use a SOCKS proxy</label>
+									<div class="setting-toggle">
+										<input
+											id="connect:proxyEnabled"
+											v-model="defaults.proxyEnabled"
+											name="proxyEnabled"
+											type="checkbox"
+										/>
+										<div class="toggle-track">
+											<div class="toggle-thumb" />
+										</div>
+									</div>
+								</div>
+								<template v-if="defaults.proxyEnabled">
+									<div class="connect-row">
+										<label for="connect:proxyHost">SOCKS Address</label>
+										<div class="input-wrap">
+											<input
+												id="connect:proxyHost"
+												v-model.trim="defaults.proxyHost"
+												class="input"
+												name="proxyHost"
+												aria-label="Proxy host"
+												maxlength="255"
+											/>
+											<span id="connect:proxyPortSeparator">:</span>
+											<input
+												id="connect:proxyPort"
+												v-model="defaults.proxyPort"
+												class="input"
+												type="number"
+												min="1"
+												max="65535"
+												name="proxyPort"
+												aria-label="SOCKS port"
+											/>
+										</div>
+									</div>
+
+									<div class="connect-row">
+										<label for="connect:proxyUsername">Proxy username</label>
+										<input
+											id="connect:proxyUsername"
+											ref="proxyUsernameInput"
+											v-model.trim="defaults.proxyUsername"
+											class="input username"
+											name="proxyUsername"
+											maxlength="100"
+											placeholder="Proxy username"
+										/>
+									</div>
+
+									<div class="connect-row">
+										<label for="connect:proxyPassword">Proxy password</label>
+										<RevealPassword
+											v-slot:default="slotProps"
+											class="input-wrap password-container"
+										>
+											<input
+												id="connect:proxyPassword"
+												ref="proxyPassword"
+												v-model="defaults.proxyPassword"
+												class="input"
+												:type="slotProps.isVisible ? 'text' : 'password'"
+												placeholder="Proxy password"
+												name="proxyPassword"
+												maxlength="300"
+											/>
+										</RevealPassword>
+									</div>
+								</template>
+							</template>
+						</template>
+						<template
+							v-else-if="
+								config.lockNetwork && !store.state.serverConfiguration?.public
+							"
+						>
+							<h2>{{ heading("connection") }}</h2>
+							<slot name="server-top" />
+							<div class="connect-row">
+								<label for="connect:name">Name</label>
+								<input
+									id="connect:name"
+									v-model.trim="defaults.name"
+									class="input"
+									name="name"
+									maxlength="100"
+								/>
+							</div>
+							<div class="connect-row">
+								<label for="connect:password">Password</label>
+								<RevealPassword
+									v-slot:default="slotProps"
+									class="input-wrap password-container"
+								>
+									<input
+										id="connect:password"
+										v-model="defaults.password"
+										class="input"
+										:type="slotProps.isVisible ? 'text' : 'password'"
+										placeholder="Server password (optional)"
+										name="password"
+										maxlength="300"
+									/>
+								</RevealPassword>
+							</div>
+						</template>
+					</section>
+
+					<section v-bind="sectionAttrs('identity')">
+						<h2>{{ heading("identity") }}</h2>
+						<div class="connect-row">
+							<label for="connect:nick">Nick</label>
+							<input
+								id="connect:nick"
+								v-model="defaults.nick"
+								class="input nick"
+								name="nick"
+								pattern="[^\s:!@]+"
+								maxlength="100"
+								required
+								@input="onNickChanged"
+							/>
+						</div>
+						<template v-if="!config?.useHexIp && !defaults.bouncerManaged">
+							<div class="connect-row">
+								<label for="connect:username">Username</label>
+								<input
+									id="connect:username"
+									ref="usernameInput"
+									v-model.trim="defaults.username"
+									class="input username"
+									name="username"
+									maxlength="100"
+								/>
+							</div>
+						</template>
+						<div class="connect-row">
+							<label for="connect:realname">Real name</label>
+							<input
+								id="connect:realname"
+								v-model.trim="defaults.realname"
+								class="input"
+								name="realname"
+								maxlength="300"
+							/>
+						</div>
+						<div v-if="!viaBouncer" class="connect-row">
+							<label for="connect:leaveMessage">Leave message</label>
+							<input
+								id="connect:leaveMessage"
+								v-model.trim="defaults.leaveMessage"
+								autocomplete="off"
+								class="input"
+								name="leaveMessage"
+								placeholder="The Lounge - https://thelounge.chat"
+							/>
+						</div>
+						<template v-if="defaults.uuid && !store.state.serverConfiguration?.public">
+							<div class="connect-row">
+								<label for="connect:commands">
+									Commands
+									<button
+										type="button"
+										class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+										aria-label="One /command per line. Each command will be executed in the server tab on new connection"
+									>
+										?
+									</button>
+								</label>
+								<textarea
+									id="connect:commands"
+									ref="commandsInput"
+									autocomplete="off"
+									:value="defaults.commands ? defaults.commands.join('\n') : ''"
+									class="input"
+									name="commands"
+									@input="resizeCommandsInput"
+								/>
+							</div>
+						</template>
+						<template v-else-if="!defaults.uuid && !viaBouncer">
+							<div class="connect-row">
+								<label for="connect:channels">Channels</label>
+								<input
+									id="connect:channels"
+									v-model.trim="defaults.join"
+									class="input"
+									name="join"
+								/>
+							</div>
+						</template>
+
+						<template v-if="store.state.serverConfiguration?.public">
+							<template v-if="config?.lockNetwork">
+								<div class="connect-row connect-toggle">
+									<label for="connect:hasPassword">I have a password</label>
+									<div class="setting-toggle">
+										<input
+											id="connect:hasPassword"
+											v-model="displayPasswordField"
+											type="checkbox"
+										/>
+										<div class="toggle-track">
+											<div class="toggle-thumb" />
+										</div>
+									</div>
+								</div>
+								<div v-if="displayPasswordField" class="connect-row">
+									<label for="connect:password">Password</label>
+									<RevealPassword
+										v-slot:default="slotProps"
+										class="input-wrap password-container"
+									>
+										<input
+											id="connect:password"
+											ref="publicPassword"
+											v-model="defaults.password"
+											class="input"
+											:type="slotProps.isVisible ? 'text' : 'password'"
+											placeholder="Server password (optional)"
+											name="password"
+											maxlength="300"
+										/>
+									</RevealPassword>
+								</div>
+							</template>
+						</template>
+					</section>
+					<section v-if="hasSection('auth')" v-bind="sectionAttrs('auth')">
+						<h2 id="label-auth">{{ heading("auth") }}</h2>
+						<div class="connect-row connect-toggle">
+							<span class="connect-row-label">
+								Sign in with<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Password signs in to your services account with SASL PLAIN. Certificate uses SASL EXTERNAL, and needs TLS."
+								>
+									?
+								</button>
+							</span>
+							<div
+								class="setting-choice"
+								role="radiogroup"
+								aria-labelledby="label-auth"
+							>
+								<label>
+									<input
+										:checked="!defaults.sasl"
+										type="radio"
+										name="sasl"
+										value=""
+										@change="setSaslAuth('')"
+									/>
+									<span>None</span>
+								</label>
+								<label>
+									<input
+										:checked="defaults.sasl === 'plain'"
+										type="radio"
+										name="sasl"
+										value="plain"
+										@change="setSaslAuth('plain')"
+									/>
+									<span>Password</span>
+								</label>
+								<label
+									v-if="!store.state.serverConfiguration?.public && defaults.tls"
+								>
+									<input
+										:checked="defaults.sasl === 'external'"
+										type="radio"
+										name="sasl"
+										value="external"
+										@change="setSaslAuth('external')"
+									/>
+									<span>Certificate</span>
+								</label>
+							</div>
+						</div>
+
+						<template v-if="defaults.sasl === 'plain'">
+							<div class="connect-row">
+								<label for="connect:username">Account</label>
+								<input
+									id="connect:saslAccount"
+									v-model.trim="defaults.saslAccount"
+									class="input"
+									name="saslAccount"
+									maxlength="100"
+									required
+								/>
+							</div>
+							<div class="connect-row">
+								<label for="connect:password">Password</label>
+								<RevealPassword
+									v-slot:default="slotProps"
+									class="input-wrap password-container"
+								>
+									<input
+										id="connect:saslPassword"
+										v-model="defaults.saslPassword"
+										class="input"
+										:type="slotProps.isVisible ? 'text' : 'password'"
+										name="saslPassword"
+										maxlength="300"
+										required
+									/>
+								</RevealPassword>
+							</div>
+						</template>
+						<div
+							v-else-if="defaults.sasl === 'external'"
+							class="connect-row connect-sasl-external"
+						>
+							<p>
+								The Lounge automatically generates and manages the client
+								certificate.
+							</p>
+							<p>
+								On the IRC server, you will need to tell the services to attach the
+								certificate fingerprint (certfp) to your account, for example:
+							</p>
+							<pre><code>/msg NickServ CERT ADD</code></pre>
+						</div>
+					</section>
+
+					<section v-if="hasSection('highlights')" v-bind="sectionAttrs('highlights')">
+						<h2>{{ heading("highlights") }}</h2>
+						<div class="connect-row">
+							<label for="connect:highlights">
+								Words
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Comma-separated. Messages on this network containing any of these are highlighted."
+								>
+									?
+								</button>
+							</label>
+							<input
+								id="connect:highlights"
+								v-model="defaults.highlights"
+								autocomplete="off"
+								class="input"
+								name="highlights"
+								maxlength="2000"
+								placeholder="e.g. deploy, on call"
+							/>
+						</div>
+						<div class="connect-row">
+							<label for="connect:highlightExceptions">
+								Exceptions
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Comma-separated. Messages containing any of these are never highlighted, even if they mention your nick."
+								>
+									?
+								</button>
+							</label>
+							<input
+								id="connect:highlightExceptions"
+								v-model="defaults.highlightExceptions"
+								autocomplete="off"
+								class="input"
+								name="highlightExceptions"
+								maxlength="2000"
+							/>
+						</div>
+						<div class="connect-row">
+							<label for="connect:globalHighlights">
+								Global
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Your highlights from Settings → Notifications. Global exceptions always apply."
+								>
+									?
+								</button>
+							</label>
+							<input
+								id="connect:globalHighlights"
+								:class="[
+									'input',
+									'global-highlights',
+									{ignored: defaults.ignoreGlobalHighlights},
+								]"
+								:value="globalHighlights"
+								placeholder="None"
+								readonly
+							/>
+						</div>
+						<div class="connect-row connect-toggle">
+							<label for="connect:ignoreGlobalHighlights"
+								>Ignore global highlights</label
+							>
+							<div class="setting-toggle">
+								<input
+									id="connect:ignoreGlobalHighlights"
+									v-model="defaults.ignoreGlobalHighlights"
+									name="ignoreGlobalHighlights"
+									value="true"
+									type="checkbox"
+								/>
+								<div class="toggle-track"><div class="toggle-thumb" /></div>
+							</div>
+						</div>
+					</section>
 
 					<p v-if="errorMessage" class="error network-form-error" role="alert">
 						{{ errorMessage }}
 					</p>
 
-					<div v-if="!hideForm" class="network-form-actions">
+					<div class="network-form-actions">
 						<button type="submit" class="btn" :disabled="disabled ? true : false">
 							<template v-if="defaults.uuid">Save</template>
-							<template v-else-if="viaBouncer">Add to bouncer</template>
+							<template v-else-if="viaBouncer">Add to {{ viaBouncerName }}</template>
 							<template v-else>Connect</template>
 						</button>
 					</div>
@@ -853,60 +800,41 @@
 	user-select: text;
 }
 
-#connect .network-form .connect-bouncer-notice {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
+/* A row that shows a value and an action, like "Bouncer  Soju  [Manage]" */
+#connect .network-form .connect-row-value {
+	flex: 1;
+	min-width: 0;
 	color: var(--body-color-muted);
-	font-size: 13px;
+	text-align: right;
 }
 
-#connect .network-form .connect-bouncer-notice p {
-	margin: 0;
-}
-
-#connect .network-form .connect-bouncer-notice .btn {
+#connect .network-form .connect-row .btn-small {
 	width: auto;
 	flex: none;
 	margin: 0;
-	padding: 6px 12px;
-	font-size: 12px;
-	white-space: nowrap;
 }
 
-#connect .bouncer-notice-actions {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex: none;
+#connect .network-form .connect-row-meta {
+	margin-left: 8px;
+	font-weight: 400;
+	font-size: 13px;
+	color: var(--body-color-muted);
 }
 
-#connect .bouncer-dismiss-btn {
+#connect .connect-dismiss {
 	appearance: none;
-	border: none;
+	border: 0;
 	background: transparent;
 	color: var(--body-color-muted);
 	cursor: pointer;
 	font-size: 18px;
 	line-height: 1;
-	padding: 2px 6px;
-	border-radius: 4px;
+	padding: 2px 4px;
 	flex: none;
 }
 
-#connect .bouncer-dismiss-btn:hover {
+#connect .connect-dismiss:hover {
 	color: var(--body-color);
-	background: rgba(255, 255, 255, 0.08);
-}
-
-#connect .network-form .connect-bouncer-detected {
-	margin-bottom: 22px;
-}
-
-#connect .network-form .connect-bouncer-detected > .connect-row {
-	border-top-width: 1px;
-	border-radius: 8px;
 }
 
 #connect .network-form-error {
@@ -979,7 +907,10 @@ export default defineComponent({
 		},
 		disabled: Boolean,
 		viaBouncer: Boolean,
-		hideForm: Boolean,
+		viaBouncerName: {
+			type: String,
+			default: "bouncer",
+		},
 		errorMessage: {
 			type: String,
 			default: "",
@@ -993,12 +924,10 @@ export default defineComponent({
 
 		const publicPassword = ref<HTMLInputElement | null>(null);
 
-		// Editing an existing network gets a menu that jumps between sections
-		const sectioned = computed(
-			() => !!props.defaults?.uuid && !store.state.serverConfiguration?.public
-		);
+		// The edit and connect pages get a menu that jumps between sections
+		const sectioned = computed(() => !store.state.serverConfiguration?.public);
 
-		const sections = [
+		const allSections = [
 			{
 				id: "connection",
 				name: "Server",
@@ -1020,8 +949,33 @@ export default defineComponent({
 			},
 		];
 
+		const hasSection = (id: string) => {
+			switch (id) {
+				case "auth":
+					return (
+						!store.state.serverConfiguration?.public &&
+						!props.viaBouncer &&
+						!props.defaults?.bouncerManaged
+					);
+				case "highlights":
+					return sectioned.value && !!props.defaults?.uuid;
+				default:
+					return true;
+			}
+		};
+
+		const sections = computed(() => allSections.filter((s) => hasSection(s.id)));
+
+		const showDetectedRow = computed(
+			() =>
+				!!props.defaults?.bouncerDetected &&
+				!props.defaults?.bouncerManaged &&
+				!store.state.serverConfiguration?.public &&
+				!isDetectedBouncerDismissed(props.defaults?.uuid)
+		);
+
 		const heading = (id: string) => {
-			const section = sections.find((s) => s.id === id)!;
+			const section = allSections.find((s) => s.id === id)!;
 			return sectioned.value ? section.name : section.connectName;
 		};
 
@@ -1029,8 +983,8 @@ export default defineComponent({
 		// scroll, like the settings pages. Sections of the other groups stay
 		// in the form (hidden by CSS), so saving still sends every field.
 		// Phones have no menu and show everything on one page.
-		const groupOf = (id: string) => sections.find((s) => s.id === id)?.group;
-		const activeGroup = ref(sections[0].group);
+		const groupOf = (id: string) => allSections.find((s) => s.id === id)?.group;
+		const activeGroup = ref(allSections[0].group);
 
 		const sectionAttrs = (id: string) => ({
 			id: "section-" + id,
@@ -1076,7 +1030,7 @@ export default defineComponent({
 		});
 
 		const windowEl = ref<HTMLElement | null>(null);
-		const activeSection = ref(sections[0].id);
+		const activeSection = ref(allSections[0].id);
 		let jumpingUntil = 0;
 
 		// Mark the section whose heading was scrolled past last, or the last
@@ -1089,7 +1043,7 @@ export default defineComponent({
 			}
 
 			// Only the sections on screen: the active group's, or all on a phone
-			const present = sections.filter(
+			const present = sections.value.filter(
 				(s) => document.getElementById("section-" + s.id)?.offsetParent
 			);
 
@@ -1125,7 +1079,7 @@ export default defineComponent({
 				await nextTick();
 
 				// A new page starts at the top
-				if (sections.find((s) => s.group === group)?.id === id) {
+				if (sections.value.find((s) => s.group === group)?.id === id) {
 					windowEl.value?.scrollTo(0, 0);
 					return;
 				}
@@ -1260,6 +1214,8 @@ export default defineComponent({
 			config,
 			sectioned,
 			sections,
+			hasSection,
+			showDetectedRow,
 			heading,
 			sectionAttrs,
 			windowEl,

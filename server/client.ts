@@ -1406,18 +1406,25 @@ class Client {
 		bouncer.clientId = candidate.clientId;
 		bouncer.syncMode = nextSyncMode;
 
+		// The sync mode only decides what happens to networks the bouncer
+		// lists later; the ones already listed keep whatever state they have.
 		if (syncModeChanged) {
-			if (nextSyncMode === "manual") {
-				for (const network of this.networks) {
-					if (network.bouncerUuid === bouncer.uuid && network.bouncerNetId) {
-						bouncer.enabledNetIds.add(network.bouncerNetId);
-					}
-				}
-			} else {
-				bouncer.enabledNetIds.clear();
-			}
+			const added = new Set(
+				this.networks
+					.filter((n) => n.bouncerUuid === bouncer.uuid && n.bouncerNetId)
+					.map((n) => n.bouncerNetId as string)
+			);
 
+			bouncer.enabledNetIds.clear();
 			bouncer.disabledNetIds.clear();
+
+			for (const netId of nextSyncMode === "manual" ? added : bouncer.discovered.keys()) {
+				if (nextSyncMode === "manual") {
+					bouncer.enabledNetIds.add(netId);
+				} else if (!added.has(netId)) {
+					bouncer.disabledNetIds.add(netId);
+				}
+			}
 		}
 
 		this.save();
@@ -1426,8 +1433,6 @@ class Client {
 		if (connectionChanged) {
 			bouncer.updateChildNetworks(this);
 			bouncer.connect(this);
-		} else if (syncModeChanged && nextSyncMode === "auto") {
-			bouncer.syncAllDiscovered(this);
 		}
 
 		return null;

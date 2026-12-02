@@ -834,20 +834,6 @@ export class Bouncer {
 		return true;
 	}
 
-	syncAllDiscovered(client: Client): void {
-		for (const [netId, attrs] of this.discovered.entries()) {
-			const existing = client.networks.find(
-				(n) => n.bouncerUuid === this.uuid && n.bouncerNetId === netId
-			);
-
-			if (!existing) {
-				this.connectChildNetwork(client, netId, attrs);
-			}
-		}
-
-		client.emitBouncers();
-	}
-
 	addUpstreamNetwork(data: Omit<BouncerAddNetworkData, "bouncerUuid">): string | null {
 		if (this.status !== "connected" || !this.irc?.connected) {
 			return "Bouncer is not connected.";

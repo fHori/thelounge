@@ -1,5 +1,7 @@
 import {SharedMsg} from "./msg";
 
+export type HistoryCursor = {time: number; rowId: number};
+
 export type SearchQuery = {
 	searchTerm: string;
 	networkUuid: string;

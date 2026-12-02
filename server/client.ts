@@ -27,7 +27,13 @@ import Network, {
 import ClientManager from "./clientManager.js";
 import {MessageStorage, MessageProvider} from "./plugins/messageStorage/types.js";
 import {StorageCleaner} from "./storageCleaner.js";
-import {SearchCursor, SearchQuery, SearchRequest, SearchResponse} from "../shared/types/storage.js";
+import {
+	HistoryCursor,
+	SearchCursor,
+	SearchQuery,
+	SearchRequest,
+	SearchResponse,
+} from "../shared/types/storage.js";
 import {SharedChan, ChanType} from "../shared/types/chan.js";
 import {SharedNetwork} from "../shared/types/network.js";
 import {ServerToClientEvents} from "../shared/types/socket-events.js";
@@ -706,6 +712,7 @@ class Client {
 		lastTime?: number;
 		condensed: boolean;
 		beforeTime?: number;
+		storageCursor?: HistoryCursor;
 	}) {
 		const target = this.find(data.target);
 
@@ -717,13 +724,14 @@ class Client {
 		let messages: Msg[] = [];
 		let index = 0;
 		let hasMore = false;
+		let storageCursor: HistoryCursor | undefined;
 
 		const {batchSize, maxBatchSize} = this.historyBatchSizes();
 
 		// If client requests -1, send last batch of messages
-		if (data.lastId < 0) {
+		if (!data.storageCursor && data.lastId < 0) {
 			index = chan.messages.length;
-		} else {
+		} else if (!data.storageCursor) {
 			// Ids repeat across a channel's history, so the time the client
 			// sends along tells which message it means. Clients that don't
 			// send one are matched by id alone, as before.
@@ -771,10 +779,16 @@ class Client {
 		// millisecond, and caching would let scrollback grow without bound.
 		if (!hasMore && this.messageProvider?.canProvideMessages() && chan.isLoggable()) {
 			try {
-				const stored = await this.loadOlderFromStorage(target, messages, data.beforeTime);
+				const stored = await this.loadOlderFromStorage(
+					target,
+					messages,
+					data.beforeTime,
+					data.storageCursor
+				);
 
 				messages = stored.messages.concat(messages);
 				hasMore = stored.hasMore;
+				storageCursor = stored.storageCursor;
 			} catch (err) {
 				log.error(`Failed to load older messages from storage: ${String(err)}`);
 			}
@@ -784,71 +798,68 @@ class Client {
 			chan: chan.id,
 			messages: messages,
 			totalMessages: chan.messages.length,
-			hasMore: hasMore,
+			hasMore,
+			storageCursor,
 		};
 	}
 
 	private async loadOlderFromStorage(
 		target: {network: Network; chan: Chan},
 		inMemoryPage: Msg[],
-		clientOldestTime?: number
-	): Promise<{messages: Msg[]; hasMore: boolean}> {
+		clientOldestTime?: number,
+		cursor?: HistoryCursor
+	): Promise<{messages: Msg[]; hasMore: boolean; storageCursor?: HistoryCursor}> {
 		const {network, chan} = target;
 		const provider = this.messageProvider!;
-		const pageSize = this.historyBatchSizes().batchSize;
-
-		// Continue from the oldest message we know the client has or is
-		// about to get: this response's page, else whatever the client says
-		// its oldest is, else the start of what memory holds.
-		const oldest = inMemoryPage[0] || (clientOldestTime ? undefined : chan.messages[0]);
-		const anchor = oldest ? new Date(oldest.time).getTime() : (clientOldestTime ?? Date.now());
-
-		const wanted = pageSize - inMemoryPage.length;
-
-		if (wanted <= 0) {
-			// The page is already full, only find out whether anything older exists
-			const older = await provider.getMessagesBefore(network.uuid, chan.name, anchor, 1);
-
-			return {messages: [], hasMore: older.length > 0};
-		}
-
+		const oldest =
+			inMemoryPage[0] || (clientOldestTime === undefined ? chan.messages[0] : undefined);
+		const anchor = oldest?.time.getTime() ?? clientOldestTime ?? Date.now();
+		const remaining = this.historyBatchSizes().batchSize - inMemoryPage.length;
+		const wanted = Math.max(1, remaining);
 		const known = new Set(chan.messages.map(messageKey));
 		const covered = this.massEventAggregator.coveredByMassEvent(chan);
-		const isFresh = (m: Msg) => !known.has(messageKey(m)) && !covered(m);
+		const messages: Msg[] = [];
+		const batchSize = 100;
+		let hasMore = false;
 
-		// Rows sharing the anchor's millisecond: the client may hold only
-		// some of them, and drops the ones it has by id and time. They are
-		// read apart from the page itself, as they don't move paging on.
-		const atAnchor = (
-			await provider.getMessagesBefore(network.uuid, chan.name, anchor, 500, true)
-		).filter((m) => new Date(m.time).getTime() === anchor && isFresh(m));
+		// Bound each request, even if every scanned row is already visible.
+		// The cursor still advances over filtered rows.
+		for (let reads = 0; reads < 20 && messages.length < wanted; reads++) {
+			const rows = await provider.getHistoryPage(
+				network.uuid,
+				chan.name,
+				cursor?.time ?? anchor,
+				cursor?.rowId,
+				batchSize + 1
+			);
+			hasMore = rows.length > batchSize;
 
-		// The page: up to `wanted` rows strictly older than the anchor. A read
-		// with nothing in it to send (rows of a mass event that is shown as
-		// its summary) is stepped over, so paging doesn't end there.
-		let before = anchor;
-		let older: Msg[] = [];
-		let full = false;
+			for (let i = 0; i < Math.min(rows.length, batchSize); i++) {
+				const row = rows[i];
+				cursor = row.cursor;
 
-		for (let reads = 0; reads < 20; reads++) {
-			const rows = await provider.getMessagesBefore(network.uuid, chan.name, before, wanted);
+				if (!known.has(messageKey(row.message)) && !covered(row.message)) {
+					messages.push(row.message);
+				}
 
-			full = rows.length >= wanted;
-			older = rows.filter(isFresh);
-
-			if (older.length > 0 || !full) {
-				break;
+				if (messages.length === wanted) {
+					hasMore = i + 1 < rows.length;
+					break;
+				}
 			}
 
-			before = new Date(rows[0].time).getTime();
+			if (!hasMore) {
+				break;
+			}
 		}
 
-		return {
-			messages: older.concat(atAnchor),
-			// A full read means storage may have more. Requiring something
-			// older keeps a client from asking for the same page forever.
-			hasMore: full && older.length > 0,
-		};
+		// For a full memory page this was a lookahead only. The next request
+		// still starts at the boundary, including siblings at that time.
+		if (remaining <= 0) {
+			return {messages: [], hasMore: messages.length > 0 || hasMore};
+		}
+
+		return {messages: messages.reverse(), hasMore, storageCursor: cursor};
 	}
 
 	// A page of history holds this many visible messages. When status

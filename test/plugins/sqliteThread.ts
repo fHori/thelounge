@@ -2,6 +2,8 @@ import fs from "fs";
 import path from "path";
 import {expect} from "chai";
 import Database from "better-sqlite3";
+import Client from "../../server/client.js";
+import Chan, {type Channel} from "../../server/models/chan.js";
 import Msg from "../../server/models/msg.js";
 import {MessageType} from "../../shared/types/msg.js";
 import Config from "../../server/config.js";
@@ -10,7 +12,6 @@ import ThreadedSqliteMessageStorage, {
 	stopStorageThread,
 } from "../../server/plugins/messageStorage/sqliteThread.js";
 import type Network from "../../server/models/network.js";
-import type {Channel} from "../../server/models/chan.js";
 import type {SearchCursor} from "../../shared/types/storage.js";
 
 const net = {uuid: "thread-net"} as Network;
@@ -98,6 +99,42 @@ describe("SQLite message storage thread", function () {
 		});
 		expect(found.results.map((m) => m.text)).to.deep.equal(["hello number 4"]);
 		expect(found.results[0]).to.be.instanceOf(Msg);
+	});
+
+	it("continues a full in-memory history page through SQLite rows sharing its timestamp", async function () {
+		const time = 9000;
+		const history = new Chan({name: "#boundary"});
+		const rows = Array.from({length: 305}, (_, index) => message(index + 1000, time, "row"));
+		history.messages = rows.slice(-100);
+
+		for (const row of rows) {
+			await store.index(net, history, row);
+		}
+
+		const client = Object.assign(Object.create(Client.prototype), {
+			find: () => ({chan: history, network: net}),
+			messageProvider: store,
+			massEventAggregator: {coveredByMassEvent: () => () => false},
+		}) as Client;
+		const request = {target: 1, lastId: -1, condensed: false};
+		let page = (await client.more(request))!;
+		expect(page.messages).to.have.lengthOf(100);
+		expect(page.hasMore).to.equal(true);
+
+		const ids = page.messages.map((row) => row.id);
+
+		for (let i = 0; i < 3 && page.hasMore; i++) {
+			page = (await client.more({
+				...request,
+				lastId: ids[0],
+				beforeTime: time,
+				storageCursor: page.storageCursor,
+			}))!;
+			ids.unshift(...page.messages.map((row) => row.id));
+		}
+
+		expect(page.hasMore).to.equal(false);
+		expect(ids).to.deep.equal(rows.map((row) => row.id));
 	});
 
 	it("passes storage errors back to the caller", async function () {

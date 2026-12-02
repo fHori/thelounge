@@ -6,7 +6,7 @@ import {SharedMsg, LinkPreview, ReplyParent} from "./msg";
 import {SharedUser} from "./user";
 import {SharedChangelogData} from "./changelog";
 import {SharedConfiguration, LockedSharedConfiguration} from "./config";
-import {SearchRequest, SearchResultsChunk} from "./storage";
+import {HistoryCursor, SearchRequest, SearchResultsChunk} from "./storage";
 
 type Session = {
 	current: boolean;
@@ -109,6 +109,7 @@ interface ServerToClientEvents {
 		messages: SharedMsg[];
 		totalMessages: number;
 		hasMore: boolean;
+		storageCursor?: HistoryCursor;
 	}>;
 
 	// The message a reply answers, looked up by its msgid: null when the
@@ -226,6 +227,7 @@ interface ClientToServerEvents {
 		// Time of the oldest message the client holds, used to page from
 		// storage once the server no longer has that message in memory
 		beforeTime?: number;
+		storageCursor?: HistoryCursor;
 	}>;
 
 	"messages:around": EventHandler<{target: number; time: number}>;

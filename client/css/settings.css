@@ -30,6 +30,7 @@
 }
 
 .settings-shell > .settings-page {
+	position: relative; /* contains absolutely positioned children, so only the page scrolls */
 	flex: 1 1 auto;
 	min-width: 0;
 	overflow-y: auto;

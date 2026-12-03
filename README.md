@@ -5,7 +5,7 @@
 [![Docker image](https://img.shields.io/badge/docker-ghcr.io%2Ffhori%2Fthelounge-2496ED?logo=docker&logoColor=white)](https://github.com/fHori/thelounge/pkgs/container/thelounge)
 [![License](https://img.shields.io/github/license/fHori/thelounge)](LICENSE)
 
-Fork of the popular self-hosted web IRC client with tracker focused tweaks, better performance and a focus on expandability.
+Modern self-hosted web IRC built on The Lounge, with fast full-history search, built-in themes, bouncer sync, rich media previews, and tracker-friendly extras.
 
 **[Documentation →](https://fhori.github.io/thelounge/)**
 
@@ -13,18 +13,17 @@ Fork of the popular self-hosted web IRC client with tracker focused tweaks, bett
 
 ## What's different
 
-- **Full-history search**: Search all saved messages with `from:`, `has:link`, and date filter chips, a calendar picker, and instant jump to any result or mention
-- **Fast & smooth on big histories**: Unlimited scrollback with SQLite running on a background thread so slow disks never freeze chat
-- **Seven built-in themes**: `Horizon`, `xseek`, `Midnight`, `Graphite`, and `Daylight` alongside `Default` and `Morning`, with per-theme accent colours, custom colours, and style switches
-- **Soju & ZNC bouncer sync**: Discover and toggle bouncer networks in **Settings → Bouncers** without losing history or scroll position, plus automatic reconnect catch-up and tracker matching behind soju
-- **Rich link previews & inline YouTube**: On by default for new installs, with 1–10 previews per message, side-by-side image rows, automatic history previews, direct GIF/media previews, and a resizable inline YouTube player
-- **Formatting toolbar, code blocks & pickers**: Select text on desktop for colours, spoilers, formatting, and a live preview; syntax-highlighted ` ``` ` code blocks; plus optional emoji, GIF (with rehosting), and sticker pickers
-- **Tracker & shoutbox support**: Right-click users to open their tracker profile, and rewrite bridged shoutbox bots to show the real sender
-- **Cleaner chat & sidebar**: Collapsible netsplits, a dedicated DM section with pinning and filtering, clickable threaded or quoted replies, plus `/rainbow` and `/cleartopic`
-- **Flexible uploads**: Authenticated local hosting with 1–7 day auto-expiry, or direct uploads to Catbox, Zipline, rustypaste, and more
-- **Modern Settings, Help & 4.x plugins**: Searchable Settings (`/`), matching Help menu, sectioned network forms with per-network highlights, and compatibility with The Lounge 4.x plugins and themes
-- **Hardened defaults**: Login throttling, authenticated uploads, safer input handling, and a rootless-friendly Docker image
-- **Presence & sync**: Receive-only typing indicators by default, live online/away dots, and read-state sync across IRC clients
+- **Instant full-history search**: Search every message you've ever saved with `from:`, `has:link`, and date filter chips, a calendar picker, and one-click jump back to the conversation
+- **Built for huge channels**: Unlimited scrollback with background SQLite storage and a virtualised user list so millions of messages and thousands of users stay snappy ([Performance benchmarks](docs/performance.md))
+- **Seven built-in themes**: Switch between `Horizon`, `xseek`, `Midnight`, `Graphite`, `Daylight`, `Default`, and `Morning`, and personalise accent colours, palettes, and style switches per theme
+- **Soju & ZNC bouncer sync**: Discover and toggle bouncer networks in **Settings → Bouncers** without losing history or your place, with automatic reconnect catch-up and tracker matching behind soju
+- **Rich previews & inline YouTube**: Side-by-side image rows, automatic history previews, direct GIF and media previews, configurable preview counts, and a resizable inline YouTube player
+- **Formatting, code & pickers**: Highlight text on desktop for colours, spoilers, formatting, and a live preview, share syntax-highlighted ` ``` ` code blocks, and drop in emoji, GIFs (with rehosting), and stickers
+- **Trackers & shoutbox bridges**: Right-click any user on a tracker network to open their profile, with bridged shoutbox bots rewritten to show the real person talking
+- **Cleaner chat & sidebar**: Collapsed netsplits, a dedicated pinnable DM sidebar, clickable threaded or quoted replies, typing indicators, live away dots, read-state sync across clients, plus `/rainbow` and `/cleartopic`
+- **Flexible file uploads**: Host files locally with 1–7 day auto-expiry, or upload straight to Catbox, Zipline, rustypaste, and other favourite hosts
+- **Modern Settings, Help & 4.x plugins**: Press `/` to search any setting, browse the redesigned Help menu, and keep using plugins and themes made for The Lounge 4.x
+- **Hardened out of the box**: Login throttling, authenticated uploads, safer input handling, and a rootless-friendly Docker image
 
 ### Screenshots
 
@@ -91,7 +90,7 @@ yarn start
 
 ## Documentation & configuration
 
-- **[Horizon Lounge docs](https://fhori.github.io/thelounge/)**: Docker, migration, server & client settings, file uploads, trackers, and chat features.
+- **[Horizon Lounge docs](https://fhori.github.io/thelounge/)**: Getting started, performance benchmarks, Docker, migration, server & client settings, file uploads, trackers, and chat features.
 - Fork-specific `config.js` options are also documented inline in [`defaults/config.js`](defaults/config.js).
 
 ## Credits

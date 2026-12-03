@@ -32,13 +32,13 @@ Link previews are on by default: the server fetches links posted in chat and kee
 
 ### Image tags
 
-Versions follow `year.feature.fix`: for example, `2026.12.1` is the 12th feature release of 2026 with one fix on top.
+Versions follow `year.feature.fix`: for example, `2026.13.1` is the 13th feature release of 2026 with one fix on top.
 
 | Tag              | When to use it                                                            |
 | ---------------- | ------------------------------------------------------------------------- |
 | `latest`         | Follow every release                                                      |
-| `2026.12`        | Receive fixes and security rebuilds for that release without new features |
-| `2026.12.1`      | Pin an exact release and upgrade on your own schedule                     |
+| `2026.13`        | Receive fixes and security rebuilds for that release without new features |
+| `2026.13.1`      | Pin an exact release and upgrade on your own schedule                     |
 | `edge`           | Track the newest unreleased changes from `master`                         |
 | `preview-<name>` | Try a change before it's merged, when asked to                            |
 
@@ -59,4 +59,4 @@ yarn start
 
 ## Configuration
 
-Most [upstream The Lounge options](https://thelounge.chat/docs) apply as usual. Horizon Lounge additions (including `trackers`, `massEventDetection`, `storagePolicy`, `allowFileUploadBackendSelection`, and `maskFileHost`) are documented in [What's different](/features) and [`defaults/config.js`](https://github.com/fHori/thelounge/blob/master/defaults/config.js).
+Most [upstream The Lounge options](https://thelounge.chat/docs) apply as usual. Horizon Lounge additions (including `trackers`, `gifs`, `youtubeEmbed`, `loginThrottle`, `massEventDetection`, `storagePolicy`, `allowFileUploadBackendSelection`, and `maskFileHost`) are documented in [What's different](/features) and [`defaults/config.js`](https://github.com/fHori/thelounge/blob/master/defaults/config.js).

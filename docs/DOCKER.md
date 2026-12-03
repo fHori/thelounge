@@ -7,7 +7,7 @@ image can be mounted as is.
 
 ## Image tags
 
-Versions read year, feature release, fix: `2026.12.1` is the 12th feature
+Versions read year, feature release, fix: `2026.13.1` is the 13th feature
 release of 2026 with one fix on top. The middle number goes up when a release
 adds features or changes how messages are stored; the last one goes up for
 fixes, dependency updates and base-image security rebuilds.
@@ -15,8 +15,8 @@ fixes, dependency updates and base-image security rebuilds.
 | Tag              | Use it to                                                        |
 | ---------------- | ---------------------------------------------------------------- |
 | `latest`         | Follow every release                                             |
-| `2026.12`        | Get fixes and security rebuilds of that release, no new features |
-| `2026.12.1`      | Stay on exactly that release until you change it                 |
+| `2026.13`        | Get fixes and security rebuilds of that release, no new features |
+| `2026.13.1`      | Stay on exactly that release until you change it                 |
 | `edge`           | Run the newest unreleased changes from `master`                  |
 | `preview-<name>` | Try a change before it's merged, when asked to                   |
 

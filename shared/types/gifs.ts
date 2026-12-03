@@ -5,8 +5,8 @@ export type GifProvider = "giphy" | "tenor" | "klipy";
 // What a search is for: GIFs, or stickers (transparent, from providers that have them)
 export type GifKind = "gifs" | "stickers";
 
-// Providers whose API (with the keys this server uses) has stickers
-export const stickerProviders: readonly GifProvider[] = ["klipy", "giphy"];
+// Providers with stickers (all of them so far), in the order a fallback is picked
+export const stickerProviders: readonly GifProvider[] = ["klipy", "giphy", "tenor"];
 
 /** The provider for stickers: the user's GIF provider if it has them, else another one offered. */
 export function stickerProviderFor(

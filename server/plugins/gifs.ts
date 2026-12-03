@@ -203,7 +203,7 @@ export function parseGiphy(json: unknown): GifPage {
 	return {items, next};
 }
 
-export function parseTenor(json: unknown): GifPage {
+export function parseTenor(json: unknown, kind: GifKind = "gifs"): GifPage {
 	const root = obj(json);
 	const results = Array.isArray(root.results) ? root.results : [];
 	const items: Gif[] = [];
@@ -214,8 +214,12 @@ export function parseTenor(json: unknown): GifPage {
 		const formats = item.media_formats
 			? obj(item.media_formats)
 			: obj(Array.isArray(item.media) ? item.media[0] : undefined);
-		const small = obj(formats.tinygif);
-		const send = obj(formats.gif);
+		// Stickers come with transparent versions next to the plain ones
+		const t = kind === "stickers" ? "_transparent" : "";
+		const small = obj(formats[`tinygif${t}`]).url
+			? obj(formats[`tinygif${t}`])
+			: obj(formats.tinygif);
+		const send = obj(formats[`gif${t}`]).url ? obj(formats[`gif${t}`]) : obj(formats.gif);
 		const dims = Array.isArray(small.dims) ? small.dims : [];
 		const preview = httpsUrl(small.url);
 		const url = httpsUrl(send.url);
@@ -337,9 +341,17 @@ function requestUrl(
 
 	if (v2) {
 		params.set("client_key", "thelounge");
-		params.set("media_filter", "tinygif,gif,tinymp4");
+		params.set(
+			"media_filter",
+			kind === "stickers" ? "tinygif_transparent,gif_transparent" : "tinygif,gif,tinymp4"
+		);
 	} else {
+		// Has the transparent versions too, for stickers
 		params.set("media_filter", "minimal");
+	}
+
+	if (kind === "stickers") {
+		params.set("searchfilter", "sticker");
 	}
 
 	if (pos) {
@@ -396,7 +408,7 @@ export async function searchGifs(
 			? parseGiphy(json)
 			: provider === "klipy"
 				? parseKlipy(json)
-				: parseTenor(json);
+				: parseTenor(json, kind);
 
 	// A video preview would lose a sticker's transparent background
 	if (kind === "stickers") {

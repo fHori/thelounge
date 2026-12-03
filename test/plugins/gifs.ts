@@ -160,12 +160,42 @@ describe("GIF search", function () {
 		expect(parseKlipy({data: {data: [], has_next: false}}).next).to.equal(null);
 	});
 
+	it("reads Tenor stickers from the transparent versions", function () {
+		const page = parseTenor(
+			{
+				results: [
+					{
+						id: "s",
+						media: [
+							{
+								tinygif: {
+									url: "https://media.tenor.com/a/plain-small.gif",
+									dims: [1, 1],
+								},
+								gif: {url: "https://media.tenor.com/a/plain.gif"},
+								tinygif_transparent: {
+									url: "https://media.tenor.com/a/clear-small.gif",
+									dims: [220, 200],
+								},
+								gif_transparent: {url: "https://media.tenor.com/a/clear.gif"},
+							},
+						],
+					},
+				],
+			},
+			"stickers"
+		);
+
+		expect(page.items[0].preview.url).to.equal("https://media.tenor.com/a/clear-small.gif");
+		expect(page.items[0].url).to.equal("https://media.tenor.com/a/clear.gif");
+	});
+
 	it("takes stickers from the user's provider if it has them, else another offered one", function () {
 		expect(stickerProviderFor(["giphy", "tenor", "klipy"], "klipy")).to.equal("klipy");
-		expect(stickerProviderFor(["giphy", "tenor", "klipy"], "tenor")).to.equal("klipy");
-		expect(stickerProviderFor(["tenor", "giphy"], "tenor")).to.equal("giphy");
+		expect(stickerProviderFor(["giphy", "tenor", "klipy"], "tenor")).to.equal("tenor");
+		expect(stickerProviderFor(["tenor", "giphy"], "klipy")).to.equal("giphy");
 		expect(stickerProviderFor(["giphy"], "giphy")).to.equal("giphy");
-		expect(stickerProviderFor(["tenor"], "tenor")).to.equal(null);
+		expect(stickerProviderFor(["tenor"], null)).to.equal("tenor");
 		expect(stickerProviderFor([], null)).to.equal(null);
 	});
 

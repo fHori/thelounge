@@ -46,7 +46,7 @@ storagePolicy: {
 
 ## GIF search (`gifs`)
 
-Searches for the GIF picker go through the server; browsers load the GIF images from the provider. The picker is off until a user turns it on in Settings → Input and typing. Users can also turn on a **Sticker picker**, with stickers from KLIPY or GIPHY (Tenor's API has none with these keys, so Tenor users get GIPHY's). With `fileUpload` on, users can also choose **Rehost GIFs**: the server downloads a picked GIF from the provider and the browser uploads it to the user's file host, so the link sent is theirs.
+Searches for the GIF picker go through the server; browsers load the GIF images from the provider. The picker is off until a user turns it on in Settings → Input and typing. Users can also turn on a **Sticker picker**, with stickers from the same provider as their GIFs. With `fileUpload` on, users can also choose **Rehost GIFs**: the server downloads a picked GIF from the provider and the browser uploads it to the user's file host, so the link sent is theirs.
 
 | Key        | Default   | What it does                                                                                      |
 | ---------- | --------- | ------------------------------------------------------------------------------------------------- |

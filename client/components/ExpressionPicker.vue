@@ -200,7 +200,13 @@
 					</p>
 					<p v-if="stickerLoading" class="expression-picker-empty">Loading…</p>
 				</div>
-				<div class="gif-picker-footer">Powered by {{ stickerProviderName }}</div>
+				<div class="gif-picker-footer">
+					{{
+						stickerProviderName === "Tenor"
+							? "Via Tenor"
+							: `Powered by ${stickerProviderName}`
+					}}
+				</div>
 			</template>
 
 			<!-- GIFs -->

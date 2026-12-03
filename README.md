@@ -26,6 +26,20 @@ Fork of the popular self-hosted web IRC client with tracker focused tweaks, bett
 - **Hardened defaults**: Login throttling, authenticated uploads, safer input handling, and a rootless-friendly Docker image
 - **Presence & sync**: Receive-only typing indicators by default, live online/away dots, and read-state sync across IRC clients
 
+### Screenshots
+
+| **xseek** · Formatting toolbar & live preview                                   | **Midnight** · Search filter chips & calendar                                 |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| ![xseek formatting toolbar](docs/public/screenshots/theme-xseek-formatting.png) | ![Midnight search filters](docs/public/screenshots/theme-midnight-search.png) |
+
+| **Graphite** · GIF, sticker & emoji pickers                             | **Daylight** · Built-in light theme                                      |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| ![Graphite pickers](docs/public/screenshots/theme-graphite-pickers.png) | ![Daylight light theme](docs/public/screenshots/theme-daylight-chat.png) |
+
+| **Horizon** · Themes & custom colours                                       | **Horizon** · Soju & ZNC bouncer sync                      |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| ![Appearance theme settings](docs/public/screenshots/themes-appearance.png) | ![Soju bouncer sync](docs/public/screenshots/bouncers.png) |
+
 ## Docker
 
 ```yaml

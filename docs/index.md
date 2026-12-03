@@ -40,58 +40,40 @@ features:
     link: /features
 ---
 
+<!-- prettier-ignore-start -->
 <div class="home-showcase">
-  <div class="home-showcase-frame">
-    <img src="/screenshots/chat-overview.png" alt="Horizon Lounge in the Horizon theme" />
-  </div>
-
-  <div class="home-gallery-header">
-    <h2>Themes &amp; features in action</h2>
-    <p>Every built-in theme can be personalised with its own accent colour, style switches, and custom palette.</p>
-  </div>
-
-  <div class="home-gallery">
-    <figure class="home-gallery-card">
-      <div class="home-gallery-img">
-        <img src="/screenshots/theme-xseek-formatting.png" alt="xseek theme with formatting toolbar and colour palette" />
-      </div>
-      <figcaption><span class="theme-pill">xseek</span> Formatting toolbar, colours &amp; live preview</figcaption>
-    </figure>
-
-    <figure class="home-gallery-card">
-      <div class="home-gallery-img">
-        <img src="/screenshots/theme-midnight-search.png" alt="Midnight theme with search filter chips and calendar picker" />
-      </div>
-      <figcaption><span class="theme-pill">Midnight</span> Search filter chips &amp; calendar picker</figcaption>
-    </figure>
-
-    <figure class="home-gallery-card">
-      <div class="home-gallery-img">
-        <img src="/screenshots/theme-graphite-pickers.png" alt="Graphite theme with GIF, sticker, and emoji picker" />
-      </div>
-      <figcaption><span class="theme-pill">Graphite</span> Emoji, GIF &amp; sticker pickers</figcaption>
-    </figure>
-
-    <figure class="home-gallery-card">
-      <div class="home-gallery-img">
-        <img src="/screenshots/theme-daylight-chat.png" alt="Daylight light theme" />
-      </div>
-      <figcaption><span class="theme-pill">Daylight</span> Crisp light theme with inline previews</figcaption>
-    </figure>
-
-    <figure class="home-gallery-card">
-      <div class="home-gallery-img">
-        <img src="/screenshots/themes-appearance.png" alt="Appearance settings showing built-in themes and customisation" />
-      </div>
-      <figcaption><span class="theme-pill">Horizon</span> Seven built-in themes &amp; custom colours</figcaption>
-    </figure>
-
-    <figure class="home-gallery-card">
-      <div class="home-gallery-img">
-        <img src="/screenshots/bouncers.png" alt="Soju bouncer network sync in Settings" />
-      </div>
-      <figcaption><span class="theme-pill">Horizon</span> Soju &amp; ZNC bouncer network sync</figcaption>
-    </figure>
-
-  </div>
+<div class="home-showcase-frame">
+<img src="/screenshots/chat-overview.png" alt="Horizon Lounge in the Horizon theme" />
 </div>
+<div class="home-gallery-header">
+<h2>Themes &amp; features in action</h2>
+<p>Every built-in theme can be personalised with its own accent colour, style switches, and custom palette.</p>
+</div>
+<div class="home-gallery">
+<figure class="home-gallery-card">
+<div class="home-gallery-img"><img src="/screenshots/theme-xseek-formatting.png" alt="xseek theme with formatting toolbar and colour palette" /></div>
+<figcaption><span class="theme-pill">xseek</span> Formatting toolbar, colours &amp; live preview</figcaption>
+</figure>
+<figure class="home-gallery-card">
+<div class="home-gallery-img"><img src="/screenshots/theme-midnight-search.png" alt="Midnight theme with search filter chips and calendar picker" /></div>
+<figcaption><span class="theme-pill">Midnight</span> Search filter chips &amp; calendar picker</figcaption>
+</figure>
+<figure class="home-gallery-card">
+<div class="home-gallery-img"><img src="/screenshots/theme-graphite-pickers.png" alt="Graphite theme with GIF, sticker, and emoji picker" /></div>
+<figcaption><span class="theme-pill">Graphite</span> Emoji, GIF &amp; sticker pickers</figcaption>
+</figure>
+<figure class="home-gallery-card">
+<div class="home-gallery-img"><img src="/screenshots/theme-daylight-chat.png" alt="Daylight light theme" /></div>
+<figcaption><span class="theme-pill">Daylight</span> Crisp light theme with inline previews</figcaption>
+</figure>
+<figure class="home-gallery-card">
+<div class="home-gallery-img"><img src="/screenshots/themes-appearance.png" alt="Appearance settings showing built-in themes and customisation" /></div>
+<figcaption><span class="theme-pill">Horizon</span> Seven built-in themes &amp; custom colours</figcaption>
+</figure>
+<figure class="home-gallery-card">
+<div class="home-gallery-img"><img src="/screenshots/bouncers.png" alt="Soju bouncer network sync in Settings" /></div>
+<figcaption><span class="theme-pill">Horizon</span> Soju &amp; ZNC bouncer network sync</figcaption>
+</figure>
+</div>
+</div>
+<!-- prettier-ignore-end -->

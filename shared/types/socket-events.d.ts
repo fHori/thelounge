@@ -66,6 +66,14 @@ interface ServerToClientEvents {
 		hostname?: string;
 	}>;
 
+	// GIF picker results (see server/plugins/gifs.ts)
+	"gifs:results": EventHandler<{
+		id: string;
+		items: import("./gifs").Gif[];
+		next: string | null;
+		error?: string;
+	}>;
+
 	names: EventHandler<{id: number; users: SharedUser[]}>;
 
 	network: EventHandler<{network: SharedNetwork}>;
@@ -226,6 +234,8 @@ interface ClientToServerEvents {
 	"mute:change": EventHandler<{target: number; setMutedTo: boolean}>;
 	"pin:change": EventHandler<{target: number; setPinnedTo: boolean}>;
 	"tracker:user": EventHandler<{target: number; nick: string}>;
+
+	"gifs:search": EventHandler<{id: string; q: string; pos?: string | null}>;
 
 	"push:register": EventHandler<PushSubscriptionJSON>;
 	"push:unregister": NoPayloadEventHandler;

@@ -281,6 +281,13 @@ const defaultConfig = {
 	replyToMessagePlainText: {
 		default: false,
 	},
+	// Pickers in the message box, off by default
+	emojiPicker: {
+		default: false,
+	},
+	gifPicker: {
+		default: false,
+	},
 	// Trackers the user added or changed, as JSON (see shared/trackers.ts)
 	userTrackers: {
 		default: "",

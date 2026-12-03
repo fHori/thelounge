@@ -44,6 +44,18 @@ storagePolicy: {
 | `prefetchTimeout`       | `5000`  | Timeout in milliseconds for outbound preview fetches.                                                |
 | `youtubeEmbed`          | `true`  | Let users play YouTube videos in previews. Pressing play sends the user's IP address to YouTube.     |
 
+## GIF search (`gifs`)
+
+Searches for the GIF picker go through the server; browsers load the GIF images from the provider. The picker is off until a user turns it on in Settings → Input and typing.
+
+| Key        | Default   | What it does                                                           |
+| ---------- | --------- | ---------------------------------------------------------------------- |
+| `enable`   | `true`    | Offer the GIF picker.                                                  |
+| `provider` | `"giphy"` | `"giphy"` or `"tenor"`.                                                |
+| `giphyKey` | built in  | Giphy API key.                                                         |
+| `tenorKey` | built in  | Tenor API key. `AIza…` keys use Tenor's v2 API, older keys its v1 API. |
+| `rating`   | `"pg-13"` | Most mature content allowed: `"g"`, `"pg"`, `"pg-13"` or `"r"`.        |
+
 ## Netsplit collapsing (`massEventDetection`)
 
 `massEventDetection` buffers rapid join, part, quit, or mode floods and collapses them into a single summary line in chat while still writing individual events to storage.

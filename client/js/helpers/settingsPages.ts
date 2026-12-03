@@ -167,6 +167,8 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "backtick code block monospace other clients",
 	},
 	{label: "Rainbow text with Ctrl+R", page: "input", setting: "enableRainbowHotkey"},
+	{label: "Emoji picker", page: "input", setting: "emojiPicker"},
+	{label: "GIF picker", page: "input", setting: "gifPicker"},
 	{
 		label: "Browser notifications",
 		page: "notifications",

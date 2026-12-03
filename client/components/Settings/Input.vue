@@ -76,6 +76,21 @@
 			/>
 		</SettingCard>
 
+		<SettingCard title="Pickers">
+			<SettingToggle
+				name="emojiPicker"
+				label="Emoji picker"
+				:checked="store.state.settings.emojiPicker"
+			/>
+			<SettingToggle
+				v-if="store.state.serverConfiguration?.gifs"
+				name="gifPicker"
+				label="GIF picker"
+				description="GIFs are sent as links"
+				:checked="store.state.settings.gifPicker"
+			/>
+		</SettingCard>
+
 		<SettingCard title="Shortcuts">
 			<SettingToggle
 				name="enableRainbowHotkey"

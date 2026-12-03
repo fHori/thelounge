@@ -3239,13 +3239,68 @@ textarea.input {
 
 /* The inline YouTube player replaces the thumbnail, text goes below it */
 #chat .toggle-content.playing {
+	position: relative;
 	flex-direction: column;
 	align-items: stretch;
 	width: 480px;
+
+	/* Width is set inline from the resize grip; keep the video on screen */
+	max-width: min(100%, calc(85vh * 16 / 9));
 }
 
 #chat .toggle-content.playing.vertical {
 	width: 270px;
+	max-width: min(100%, calc(85vh * 9 / 16));
+}
+
+/* Corner grip under the video, clear of YouTube's own controls */
+#chat .player-resize {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	width: 18px;
+	height: 18px;
+	cursor: nwse-resize;
+	touch-action: none;
+	opacity: 0.5;
+	background:
+		linear-gradient(
+			135deg,
+			transparent 45%,
+			currentcolor 45%,
+			currentcolor 52%,
+			transparent 52%,
+			transparent 65%,
+			currentcolor 65%,
+			currentcolor 72%,
+			transparent 72%
+		);
+}
+
+#chat .player-resize:hover,
+#chat .player-resize:focus-visible,
+#chat .toggle-content.resizing .player-resize {
+	opacity: 1;
+}
+
+@media (pointer: coarse) {
+	#chat .player-resize {
+		width: 28px;
+		height: 28px;
+	}
+}
+
+#chat .toggle-content.playing .toggle-text {
+	padding-right: 22px;
+}
+
+/* The iframe would swallow pointer events mid-drag */
+#chat .toggle-content.resizing {
+	user-select: none;
+}
+
+#chat .toggle-content.resizing iframe {
+	pointer-events: none;
 }
 
 #chat .toggle-player {

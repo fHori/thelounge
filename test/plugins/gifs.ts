@@ -209,6 +209,7 @@ describe("GIF search", function () {
 				provider: "tenor",
 				giphyKey: "g",
 				tenorKey: "t",
+				klipyKey: "",
 			};
 			expect(gifProviders()).to.deep.equal(["tenor", "giphy"]);
 			expect(gifProvider()).to.equal("tenor");
@@ -224,9 +225,15 @@ describe("GIF search", function () {
 				provider: "tenor",
 				giphyKey: "g",
 				tenorKey: "",
+				klipyKey: "",
 			};
 			expect(gifProviders()).to.deep.equal(["giphy"]);
 			expect(gifProvider("tenor")).to.equal("giphy");
+
+			Config.values.gifs = {...saved, enable: true, provider: "klipy"};
+			expect(gifProviders()[0]).to.equal("klipy");
+			expect(gifImageHosts()).to.include("https://static.klipy.com");
+			expect(isGifMediaUrl("https://static.klipy.com/ii/a.gif")).to.equal(true);
 
 			Config.values.gifs = {...saved, enable: false};
 			expect(gifProviders()).to.deep.equal([]);

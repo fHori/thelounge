@@ -29,6 +29,8 @@ type SharedConfigurationBase = {
 	plugins: LoadedPlugin[];
 	defaultTheme: string;
 	fileUploadMaxFileSize?: number;
+	// GIF providers users can pick from, the default first; empty when GIFs are off
+	gifs?: ("giphy" | "tenor" | "klipy")[];
 	allowFileUploadBackendSelection?: boolean;
 	maskFileHost?: boolean;
 };

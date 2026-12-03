@@ -76,6 +76,79 @@
 			/>
 		</SettingCard>
 
+		<SettingCard title="Pickers">
+			<SettingToggle
+				name="emojiPicker"
+				label="Emoji picker"
+				:checked="store.state.settings.emojiPicker"
+			/>
+			<SettingToggle
+				v-if="store.state.serverConfiguration?.gifs?.length"
+				name="gifPicker"
+				label="GIF picker"
+				description="GIFs are sent as links"
+				:checked="store.state.settings.gifPicker"
+			/>
+			<SettingChoice
+				v-if="
+					store.state.settings.gifPicker &&
+					(store.state.serverConfiguration?.gifs?.length || 0) > 1
+				"
+				name="gifProvider"
+				label="GIF search"
+				:options="
+					(store.state.serverConfiguration?.gifs || []).map((value) => ({
+						value,
+						label: gifProviderNames[value],
+					}))
+				"
+				:model-value="
+					store.state.settings.gifProvider ||
+					store.state.serverConfiguration?.gifs?.[0] ||
+					''
+				"
+				@select="(value) => save('gifProvider', value)"
+			/>
+			<SettingToggle
+				v-if="
+					(store.state.serverConfiguration?.gifs || []).some((p) =>
+						stickerProviders.includes(p)
+					)
+				"
+				name="stickerPicker"
+				label="Sticker picker"
+				:checked="store.state.settings.stickerPicker"
+			/>
+			<SettingToggle
+				v-if="
+					store.state.serverConfiguration?.gifs?.length &&
+					store.state.serverConfiguration?.fileUpload &&
+					store.state.settings.gifPicker
+				"
+				name="gifRehost"
+				label="Rehost GIFs"
+				description="Uploads a picked GIF to your file host (Settings → Uploads) and sends that link"
+				:checked="store.state.settings.gifRehost"
+			/>
+			<SettingChoice
+				v-if="
+					store.state.serverConfiguration?.gifs?.length &&
+					store.state.settings.emojiPicker &&
+					(store.state.settings.gifPicker || store.state.settings.stickerPicker)
+				"
+				name="pickerButtons"
+				label="Picker buttons"
+				description="One button opens both, with tabs. Auto uses one on phones."
+				:options="[
+					{value: 'auto', label: 'Auto'},
+					{value: 'one', label: 'One'},
+					{value: 'separate', label: 'Separate'},
+				]"
+				:model-value="store.state.settings.pickerButtons"
+				@select="(value) => save('pickerButtons', value)"
+			/>
+		</SettingCard>
+
 		<SettingCard title="Shortcuts">
 			<SettingToggle
 				name="enableRainbowHotkey"
@@ -93,6 +166,7 @@ import {useStore} from "../../js/store";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice, {type ChoiceValue} from "./SettingChoice.vue";
 import SettingToggle from "./SettingToggle.vue";
+import {gifProviderNames, stickerProviders} from "../../../shared/types/gifs";
 
 export default defineComponent({
 	name: "InputSettings",
@@ -107,7 +181,7 @@ export default defineComponent({
 		const save = (name: string, value: ChoiceValue) =>
 			store.dispatch("settings/update", {name, value, sync: true});
 
-		return {store, save};
+		return {store, save, gifProviderNames, stickerProviders};
 	},
 });
 </script>

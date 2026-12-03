@@ -816,6 +816,11 @@ p.upload-note {
 		flex-wrap: wrap;
 	}
 
+	/* The label keeps its width (and its "?"); the choice moves below when both don't fit */
+	.setting-row:has(.setting-choice) .setting-row-text {
+		flex: 1 1 auto;
+	}
+
 	.setting-row > .input,
 	.setting-row > select.input,
 	.setting-row > .password-container {

@@ -7,6 +7,9 @@ import {UploadProviders} from "../../shared/upload-providers";
 class Uploader {
 	xhr: XMLHttpRequest | null = null;
 	fileQueue: File[] = [];
+	// Files whose link goes to a callback (e.g. sent right away) instead of the input
+	onUploaded = new WeakMap<File, (url: string) => void>();
+	current: File | null = null;
 	tokenKeepAlive: ReturnType<typeof setTimeout> | null = null;
 
 	overlay: HTMLDivElement | null = null;
@@ -169,6 +172,8 @@ class Uploader {
 			return;
 		}
 
+		this.current = file;
+
 		// Tell the server that we are still upload to this token
 		// so it does not become invalidated and fail the upload.
 		// This issue only happens if The Lounge is proxied through other software
@@ -314,9 +319,21 @@ class Uploader {
 			return;
 		}
 
-		if (response.url) {
+		const file = this.current;
+		this.current = null;
+		const then = file && this.onUploaded.get(file);
+
+		if (response.url && then) {
+			then(new URL(response.url, location.toString()).toString());
+		} else if (response.url) {
 			this.insertUploadUrl(response.url);
 		}
+	}
+
+	// Uploads like any other file, but hands the link to `then` instead of the input
+	uploadThen(file: File, then: (url: string) => void) {
+		this.onUploaded.set(file, then);
+		this.triggerUpload([file]);
 	}
 
 	insertUploadUrl(url: string) {
@@ -347,6 +364,7 @@ class Uploader {
 	// TODO: This is a temporary hack while Vue porting is finalized
 	abort() {
 		this.fileQueue = [];
+		this.current = null;
 
 		if (this.xhr) {
 			this.xhr.abort();
@@ -363,4 +381,5 @@ export default {
 	mounted: () => instance.mounted(),
 	unmounted: () => instance.unmounted(),
 	triggerUpload: (files) => instance.triggerUpload(files),
+	uploadThen: (file: File, then: (url: string) => void) => instance.uploadThen(file, then),
 };

@@ -55,6 +55,7 @@
 				:disabled="!store.state.isConnected"
 			/>
 		</span>
+		<ExpressionPicker @pick="insertText" @send-gif="sendGif" />
 		<span
 			id="submit-tooltip"
 			class="tooltipped tooltipped-w tooltipped-no-touch"
@@ -78,10 +79,18 @@ import autocompletion from "../js/autocompletion";
 import {commands} from "../js/commands/index";
 import socket from "../js/socket";
 import upload from "../js/upload";
+
+type GifFileEvent = {
+	id: string;
+	data?: ArrayBuffer | Uint8Array;
+	type?: string;
+	error?: string;
+};
 import eventbus from "../js/eventbus";
 import {watch, defineComponent, nextTick, onMounted, PropType, ref, onUnmounted} from "vue";
 import type {ClientNetwork, ClientChan} from "../js/types";
 import {useStore} from "../js/store";
+import ExpressionPicker from "./ExpressionPicker.vue";
 import {ChanType} from "../../shared/types/chan";
 import {replyPreviewText} from "../../shared/irc";
 import {startsWithNick} from "../js/helpers/quoteReply";
@@ -118,6 +127,7 @@ const bracketWraps = {
 
 export default defineComponent({
 	name: "ChatInput",
+	components: {ExpressionPicker},
 	props: {
 		network: {type: Object as PropType<ClientNetwork>, required: true},
 		channel: {type: Object as PropType<ClientChan>, required: true},
@@ -211,6 +221,68 @@ export default defineComponent({
 
 				sendTypingStatus("done");
 			}
+		};
+
+		// A GIF from the picker goes out right away, as a link: the provider's, or
+		// with rehosting on, one from the user's file host (the server fetches the GIF)
+		const sendGif = (url: string) => {
+			const target = props.channel.id;
+			const send = (link: string) => socket.emit("input", {target, text: link});
+
+			if (!store.state.settings.gifRehost || !store.state.serverConfiguration?.fileUpload) {
+				send(url);
+				return;
+			}
+
+			const id = Math.random().toString(36).slice(2);
+
+			const onFile = (data: GifFileEvent) => {
+				if (data.id !== id) {
+					return;
+				}
+
+				socket.off("gifs:file", onFile);
+
+				if (data.error || !data.data) {
+					store.commit(
+						"currentUserVisibleError",
+						data.error || "The GIF couldn't be rehosted"
+					);
+					return;
+				}
+
+				const ext =
+					data.type === "video/mp4" ? "mp4" : data.type === "image/webp" ? "webp" : "gif";
+				const file = new File([data.data as BlobPart], `${id}.${ext}`, {
+					type: data.type || "image/gif",
+				});
+				upload.uploadThen(file, send);
+			};
+
+			socket.on("gifs:file", onFile);
+			socket.emit("gifs:fetch", {id, url});
+
+			// No answer (e.g. disconnected): stop waiting
+			setTimeout(() => socket.off("gifs:file", onFile), 60000);
+		};
+
+		// Puts text (e.g. an emoji from the picker) at the cursor, replacing any selection
+		const insertText = (text: string) => {
+			const el = input.value;
+			const value = props.channel.pendingMessage || "";
+			const start = el ? el.selectionStart : value.length;
+			const end = el ? el.selectionEnd : value.length;
+
+			props.channel.pendingMessage = value.slice(0, start) + text + value.slice(end);
+			props.channel.inputHistoryPosition = 0;
+			setInputSize();
+
+			void nextTick(() => {
+				if (el) {
+					el.focus();
+					el.selectionStart = el.selectionEnd = start + text.length;
+				}
+			});
 		};
 
 		const getInputPlaceholder = (channel: ClientChan) => {
@@ -554,6 +626,8 @@ export default defineComponent({
 			getInputPlaceholder,
 			onSubmit,
 			setPendingMessage,
+			insertText,
+			sendGif,
 			cancelReply,
 		};
 	},

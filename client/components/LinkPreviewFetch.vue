@@ -9,7 +9,7 @@
 
 <script lang="ts">
 import {defineComponent, inject, PropType, Ref} from "vue";
-import socket from "../js/socket";
+import {requestLinkPreview} from "../js/linkPreviewRequest";
 import {useStore} from "../js/store";
 import {ClientChan, ClientMessage} from "../js/types";
 
@@ -33,23 +33,7 @@ export default defineComponent({
 				return;
 			}
 
-			// Stands in until the server answers, which hides this arrow
-			props.message.previews?.push({
-				type: "loading",
-				head: "",
-				body: "",
-				thumb: "",
-				size: -1,
-				link: props.link,
-				shown: true,
-			});
-
-			socket.emit("msg:preview:fetch", {
-				target: channel.value.id,
-				msgId: props.message.id,
-				time: new Date(props.message.time).getTime(),
-				link: props.link,
-			});
+			requestLinkPreview(channel.value, props.message, props.link);
 		};
 
 		return {store, channel, onClick};

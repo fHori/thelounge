@@ -139,6 +139,12 @@ export default defineComponent({
 
 		onMounted(() => {
 			align();
+
+			// Not in every environment (jsdom in the tests)
+			if (typeof ResizeObserver === "undefined") {
+				return;
+			}
+
 			observer = new ResizeObserver(align);
 			const form = document.getElementById("form");
 

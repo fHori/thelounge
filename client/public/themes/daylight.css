@@ -207,13 +207,13 @@
 	box-shadow: 0 0 0 3px var(--focus-ring-color);
 }
 
-/* Reply bar: a strip of the input's own colour, its corners following the
-   form's (the form's radius less its padding), with the same gap above the
-   input as around it */
+/* Reply bar: a strip of the input's own colour, with the same gap above
+   the input as around it. Corners at the theme's radius: the form's radius
+   less its padding came out nearly square */
 :root:not(.theme-no-layout) #form .reply-bar {
 	background: color-mix(in srgb, var(--body-color) 6%, var(--input-bg-color));
 	border-bottom: 0;
-	border-radius: max(var(--border-radius) - 2px, 2px);
+	border-radius: var(--border-radius);
 	margin-bottom: 4px;
 }
 
@@ -290,8 +290,3 @@
 .irc-fg11:not([class*="irc-bg"]) { color: #0969a2; }
 .irc-fg14:not([class*="irc-bg"]) { color: #6e7781; }
 .irc-fg15:not([class*="irc-bg"]) { color: #8c959f; }
-
-/* Typing line: starts where the input's text does */
-:root:not(.theme-no-layout) .typing-indicator {
-	--typing-text-left: 24px;
-}

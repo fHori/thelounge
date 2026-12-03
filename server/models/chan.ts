@@ -252,7 +252,17 @@ class Chan {
 		if (lastMessage && lastMessage > -1) {
 			// When reconnecting, always send up to 100 messages to prevent message gaps on the client
 			// See https://github.com/thelounge/thelounge/issues/1883
-			msgs = this.messages.filter((m) => m.id > lastMessage).slice(-100);
+			msgs = [];
+
+			for (let i = this.messages.length - 1; i >= 0 && msgs.length < 100; i--) {
+				const message = this.messages[i];
+
+				if (message.id > lastMessage) {
+					msgs.push(message);
+				}
+			}
+
+			msgs.reverse();
 		} else {
 			// If channel is active, send up to 100 last messages, for all others send just 1
 			// Client will automatically load more messages whenever needed based on last seen messages

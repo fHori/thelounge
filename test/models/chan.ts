@@ -386,6 +386,18 @@ describe("Chan", function () {
 			expect(messages[0].id).to.equal(13);
 			expect(messages[2].id).to.equal(15);
 		});
+		it("caps reconnect history and preserves stored order when ids are out of order", function () {
+			const messages = Array.from({length: 130}, (_, i) => new Msg({id: 1000 + i}));
+			messages.splice(25, 0, new Msg({id: 1}));
+			messages.splice(100, 0, new Msg({id: 2000}));
+			messages.push(new Msg({id: 2}));
+			const chan = new Chan({messages});
+
+			expect(chan.getFilteredClone(0, 999).messages).to.deep.equal(
+				messages.filter((message) => message.id > 999).slice(-100)
+			);
+			expect(chan.getFilteredClone(0, 2000).messages).to.deep.equal([]);
+		});
 	});
 
 	describe("#requestPlayback(client, network, connectedAt)", function () {

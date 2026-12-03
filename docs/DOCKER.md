@@ -1,6 +1,6 @@
 # Running in Docker
 
-Horizon Lounge keeps all of its data — config, users, message history, and uploads — in one folder (`/var/opt/thelounge`) and listens on port `9000`.
+Horizon Lounge keeps all of its data (config, users, message history, and uploads) in one folder (`/var/opt/thelounge`) and listens on port `9000`.
 
 By default it runs as UID/GID `1000:1000`, matching the official The Lounge image, so an existing data folder can be mounted straight in.
 
@@ -16,7 +16,7 @@ Versions read `year.feature.fix`: for example, `2026.13.1` is the 13th feature r
 | `edge`           | Run the latest unreleased changes from `master`              |
 | `preview-<name>` | Try an unmerged feature branch when asked                    |
 
-Back up your data folder before jumping to a new feature release — the release notes will call out any storage changes. See [RELEASING.md](RELEASING.md) for how releases are built.
+Back up your data folder before jumping to a new feature release. The release notes will call out any storage changes. See [RELEASING.md](RELEASING.md) for how releases are built.
 
 ## Environment variables
 
@@ -112,7 +112,7 @@ services:
     restart: unless-stopped
 ```
 
-A read-only root filesystem works in every mode — Horizon Lounge only writes inside its data folder.
+A read-only root filesystem works in every mode, because Horizon Lounge only writes inside its data folder.
 
 - **If you use `PUID`/`PGID` as root**: Docker's default capabilities (`SETUID`, `SETGID`, plus `CHOWN` on the first ownership change) are all that's needed.
 - **Kubernetes & OpenShift**: Run as non-root (`runAsUser` or OpenShift's assigned UID). The built-in data folder is group-0 writable; with a persistent volume, set `fsGroup` or match ownership to that UID.

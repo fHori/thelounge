@@ -20,7 +20,7 @@ Settings open here.
 Choose from seven built-in themes (**Default**, **Morning**, **Horizon**, **xseek**, **Midnight**, **Graphite**, and **Daylight**) or any installed theme. Customisations are saved **per theme**, so switching themes keeps your tweaks for each one:
 
 - **Accent**: Sets the colour of buttons, links, focus rings, selection, and the logo (button text and links adjust automatically for readability).
-- **Theme style**: Toggle individual theme effects — **Theme font**, **Rounded corners**, **Glows**, **Shadows**, and **Layout details**. Only switches used by the active theme are shown; turning them off keeps the theme's colours.
+- **Theme style**: Toggle individual theme effects: **Theme font**, **Rounded corners**, **Glows**, **Shadows**, and **Layout details**. Only switches used by the active theme are shown; turning them off keeps the theme's colours.
 - **Custom colours**: Fine-tune background, sidebar, menus, borders, text, and mentions, with live contrast warnings and one-click reset.
 
 ### Layout
@@ -34,7 +34,7 @@ Choose from seven built-in themes (**Default**, **Morning**, **Horizon**, **xsee
 ### Names & status
 
 - **Coloured nicknames**: Give each user a consistent colour.
-- **Online status dots**: Choose **Off**, **Live only** (default — skips the user list on servers that don't report live away changes, avoiding stale dots and keeping large channels fast), or **Always**.
+- **Online status dots**: Choose **Off**, **Live only** (default: skips the user list on servers that don't report live away changes, avoiding stale dots and keeping large channels fast), or **Always**.
 - **Status style**: **Dots** (green online, grey away, red offline) or **zzz when away** (clean when online, small `zzz` when away).
 
 ### App & custom CSS

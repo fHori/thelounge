@@ -3,7 +3,7 @@
 Horizon Lounge is a self-hosted web IRC client built on The Lounge, with faster search and history, built-in themes, bouncer sync, and tracker-friendly extras.
 
 ::: warning Moving from another version of The Lounge?
-Back up your data folder first. On first start, Horizon Lounge upgrades your message database so full-history search works — older builds can't open it directly unless you run `thelounge storage downgrade` first. See [Migrating](/migrating) before switching an existing setup.
+Back up your data folder first. On first start, Horizon Lounge upgrades your message database so full-history search works. Older builds can't open it directly unless you run `thelounge storage downgrade` first. See [Migrating](/migrating) before switching an existing setup.
 :::
 
 ## Run with Docker (recommended)
@@ -38,7 +38,7 @@ New installs automatically fetch link previews and cache preview images on your 
 
 ### Picking an image tag
 
-Version numbers follow `year.feature.fix` — for example, `2026.13.1` is the 13th feature release of 2026 with one fix release on top.
+Version numbers follow `year.feature.fix`. For example, `2026.13.1` is the 13th feature release of 2026 with one fix release on top.
 
 | Tag              | Best for                                                    |
 | ---------------- | ----------------------------------------------------------- |

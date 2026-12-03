@@ -1,6 +1,6 @@
 # Server configuration (`config.js`)
 
-Server-wide settings live in `${THELOUNGE_HOME}/config.js`, created automatically on first start. The defaults work out of the box for most setups — edit the file and restart Horizon Lounge whenever you change something.
+Server-wide settings live in `${THELOUNGE_HOME}/config.js`, created automatically on first start. The defaults work out of the box for most setups. Edit the file and restart Horizon Lounge whenever you change something.
 
 ::: tip Most common changes
 Running behind nginx, Caddy, or Traefik? Set `reverseProxy: true`. Want to change the default look for new users? Set `theme: "horizon"`. Want file uploads? See [File uploads](/settings/uploads).
@@ -89,7 +89,7 @@ When a netsplit or mass reconnect floods a channel with joins, parts, quits, or 
 
 ## Defaults for new users & networks
 
-- **`theme`**: Default theme for new users — `"default"`, `"morning"`, `"horizon"`, `"xseek"`, `"midnight"`, `"graphite"`, `"daylight"`, or any installed theme package. Plugins and themes built for The Lounge 4.x also work.
+- **`theme`**: Default theme for new users: `"default"`, `"morning"`, `"horizon"`, `"xseek"`, `"midnight"`, `"graphite"`, `"daylight"`, or any installed theme package. Plugins and themes built for The Lounge 4.x also work.
 - **`defaults`**: Prefilled fields in the **Connect** form (`name`, `host`, `port`, `password`, `tls`, `rejectUnauthorized`, `nick`, `username`, `realname`, `join`, `leaveMessage`).
 - **`lockNetwork`**: Set to `true` to lock users to the server's `defaults` network and hide host/port fields.
 - **`leaveMessage`**: Default quit/part message when a user leaves it blank (defaults to `"Horizon Lounge"`).

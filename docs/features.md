@@ -6,7 +6,7 @@ Horizon Lounge builds on The Lounge with a focus on speed, modern chat features,
 
 ## Faster search & smoother history
 
-- **Search everything you've ever saved**: Search your whole history — not just what's loaded in your tab — with `from:`, `has:link`, and date filter chips, a calendar picker, and one-click jump back to the conversation ([Search & chat features](/settings/chat-features#full-history-search-jump-to-message)).
+- **Search everything you've ever saved**: Search your whole history (not just what's loaded in your tab) with `from:`, `has:link`, and date filter chips, a calendar picker, and one-click jump back to the conversation ([Search & chat features](/settings/chat-features#full-history-search-jump-to-message)).
 - **No more freezing on big channels**: Database reads and writes run in the background, so long histories load quickly and scroll back without limit.
 - **Automatic catch-up after disconnects**: Missed channel messages and DMs come back in order when reconnecting through Soju or ZNC.
 - **Easy to roll back or trim**: Convert your database back to stock The Lounge anytime with `thelounge storage downgrade`, or let [`storagePolicy`](/settings/server#message-history-cleanup) clean up old history automatically.
@@ -15,7 +15,7 @@ Horizon Lounge builds on The Lounge with a focus on speed, modern chat features,
 
 - **Seven built-in themes**: Switch between `Horizon`, `xseek`, `Midnight`, `Graphite`, `Daylight`, `Default`, and `Morning`, and tune accent colours, styles, and custom colours per theme ([Appearance](/settings/client#appearance)).
 - **Link previews & inline YouTube**: Turned on by default for new installs, with 1–10 previews per message, side-by-side images, automatic history previews, direct GIF/media previews, and a resizable inline YouTube player ([Link previews](/settings/chat-features#link-previews-inline-youtube-player)).
-- **Formatting toolbar & code blocks**: Highlight text in the message box on desktop for colours, spoilers, formatting, and a live preview — plus syntax-highlighted ` ``` ` code blocks ([Formatting](/settings/chat-features#formatting-toolbar-spoilers)).
+- **Formatting toolbar & code blocks**: Highlight text in the message box on desktop for colours, spoilers, formatting, and a live preview, alongside syntax-highlighted ` ``` ` code blocks ([Formatting](/settings/chat-features#formatting-toolbar-spoilers)).
 - **Optional emoji, GIF & sticker pickers**: Turn them on in settings to search Giphy, Tenor, or KLIPY through your server, with optional GIF rehosting ([Pickers](/settings/chat-features#emoji-gif-sticker-pickers)).
 
 ![Built-in themes and per-theme customisation](/screenshots/themes-appearance.png)
@@ -32,7 +32,7 @@ Horizon Lounge builds on The Lounge with a focus on speed, modern chat features,
 
 ## Uploads & safer defaults
 
-- **Flexible file uploads**: Host files locally with 1–7 day auto-expiry, or upload straight to Catbox, Zipline, rustypaste, and others — always behind your login ([File uploads](/settings/uploads)).
+- **Flexible file uploads**: Host files locally with 1–7 day auto-expiry, or upload straight to Catbox, Zipline, rustypaste, and others, always behind your login ([File uploads](/settings/uploads)).
 - **Hardened out of the box**: Built-in login throttling, safer input handling, and a Docker image ready for rootless read-only setups.
 
 ## Theme Module API (Open Draft)

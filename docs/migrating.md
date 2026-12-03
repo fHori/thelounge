@@ -27,7 +27,7 @@ Your data isn't gone. This usually means your old files are in `/config` while `
    sudo cp -a /path/to/thelounge /path/to/thelounge.backup
    ```
 
-   On first start, Horizon Lounge upgrades each user's SQLite database to add full-text search and faster history indexes. Other builds of The Lounge can't read an upgraded database directly — if you ever switch back, run `thelounge storage downgrade` first (below) or restore your backup.
+   On first start, Horizon Lounge upgrades each user's SQLite database to add full-text search and faster history indexes. Other builds of The Lounge can't read an upgraded database directly, so if you ever switch back, run `thelounge storage downgrade` first (below) or restore your backup.
 
    ::: info Going back to another build later
    Stop Horizon Lounge and run a one-off downgrade for the build you're moving back to (`stock` for 4.5/official, `stock-4.6` for 4.6, or `tetra` for 4.4 / `cmd430`):
@@ -36,7 +36,7 @@ Your data isn't gone. This usually means your old files are in `/config` while `
    docker compose run --rm thelounge storage downgrade stock
    ```
 
-   All of your message history stays intact — only Horizon Lounge extras (like the search index) are removed. Still keep a backup just in case.
+   All of your message history stays intact; only Horizon Lounge extras (like the search index) are removed. Still keep a backup just in case.
    :::
 
 3. **Check who owns your files** if you used custom `PUID`/`PGID`:

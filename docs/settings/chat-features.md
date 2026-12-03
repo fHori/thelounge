@@ -4,7 +4,7 @@ How to get the most out of search, the sidebar, replies, formatting, previews, a
 
 ## Full-history search & jump to message
 
-With SQLite history enabled (the default), Horizon Lounge searches across all of your saved messages — not just what is currently loaded in the window.
+With SQLite history enabled (the default), Horizon Lounge searches across all of your saved messages, not just what is currently loaded in the window.
 
 ![Search filter chips and calendar date picker](/screenshots/search-filters.png)
 
@@ -46,7 +46,7 @@ Select any text in the message box on desktop to open a floating formatting tool
 
 ## Emoji, GIF & sticker pickers
 
-Pickers are off by default — turn them on in **Settings → Input and typing**.
+Pickers are off by default. Turn them on in **Settings → Input and typing**.
 
 ![GIF, sticker, and emoji picker](/screenshots/pickers.png)
 

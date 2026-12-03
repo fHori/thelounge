@@ -155,7 +155,12 @@
 			Message history and search are unavailable. You can still use live chat.
 		</div>
 		<TypingIndicator v-if="showTypingIndicator" :channel="channel" />
-		<ChatInput :network="network" :channel="channel" />
+		<!-- The channel browser has its own search and Refresh -->
+		<ChatInput
+			v-if="channel.special !== SpecialChanType.CHANNELLIST"
+			:network="network"
+			:channel="channel"
+		/>
 	</div>
 </template>
 
@@ -338,6 +343,7 @@ export default defineComponent({
 		});
 
 		return {
+			SpecialChanType,
 			profilePanel,
 			toggleProfilePanel,
 			openDetails,

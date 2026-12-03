@@ -1235,7 +1235,7 @@ class Client {
 		});
 	}
 
-	quit(signOut?: boolean) {
+	async quit(signOut?: boolean) {
 		const sockets = this.manager.sockets.sockets;
 		const room = sockets.adapter.rooms.get(this.id);
 
@@ -1267,8 +1267,16 @@ class Client {
 			bouncer.destroy();
 		});
 
-		for (const messageStorage of this.messageStorage) {
-			messageStorage.close().catch((e) => log.error(e));
+		const closed = await Promise.allSettled(
+			this.messageStorage.map((storage) => storage.close())
+		);
+		const failures = closed.filter((result) => result.status === "rejected");
+
+		if (failures.length) {
+			throw new AggregateError(
+				failures.map(({reason}) => reason as unknown),
+				`Could not close message storage for ${this.name}: ${failures.map(({reason}) => String(reason)).join("; ")}`
+			);
 		}
 	}
 

@@ -312,4 +312,38 @@ describe("SQLite message storage thread", function () {
 			}
 		}
 	});
+	it("reports a shutdown flush failure and releases the database", async function () {
+		const name = "threadShutdownFailure";
+		const failurePath = path.join(Config.getUserLogsPath(), name + ".sqlite3");
+		const failing = new ThreadedSqliteMessageStorage(name);
+		await failing.enable();
+
+		try {
+			await failing.index(net, chan, message(10, 10000, "pending"));
+			const database = new Database(failurePath);
+
+			try {
+				database.exec("DROP TABLE messages");
+			} finally {
+				database.close();
+			}
+
+			const error = await stopStorageThread().catch((err: unknown) => err);
+			expect(String(error)).to.include("Could not close message storage");
+			const reopened = new Database(failurePath);
+
+			try {
+				reopened.pragma("journal_mode = DELETE");
+			} finally {
+				reopened.close();
+			}
+		} finally {
+			await failing.close();
+			await stopStorageThread();
+
+			for (const suffix of ["", "-wal", "-shm"]) {
+				fs.rmSync(failurePath + suffix, {force: true});
+			}
+		}
+	});
 });

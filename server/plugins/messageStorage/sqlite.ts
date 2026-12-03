@@ -833,36 +833,37 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			return;
 		}
 
-		// Flush any pending batched messages
-		await this.flushBatch();
-
-		// Clear batch timer
-		if (this.batchTimer) {
-			clearTimeout(this.batchTimer);
-			this.batchTimer = null;
-		}
-
-		// The search index build continues from here on the next start
-		if (this.backfill?.timer) {
-			clearTimeout(this.backfill.timer);
-		}
-
-		this.backfill = null;
-
-		// So do cleared channels still being deleted
-		if (this.clearTimer) {
-			clearTimeout(this.clearTimer);
-			this.clearTimer = null;
-		}
-
-		this.isEnabled = false;
-
 		try {
-			this.database.close();
-		} catch (err: unknown) {
-			throw new Error(
-				`Failed to close sqlite database: ${err instanceof Error ? err.message : String(err)}`
-			);
+			await this.flushBatch();
+		} finally {
+			// Clear batch timer
+			if (this.batchTimer) {
+				clearTimeout(this.batchTimer);
+				this.batchTimer = null;
+			}
+
+			// The search index build continues from here on the next start
+			if (this.backfill?.timer) {
+				clearTimeout(this.backfill.timer);
+			}
+
+			this.backfill = null;
+
+			// So do cleared channels still being deleted
+			if (this.clearTimer) {
+				clearTimeout(this.clearTimer);
+				this.clearTimer = null;
+			}
+
+			this.isEnabled = false;
+
+			try {
+				this.database.close();
+			} catch (err: unknown) {
+				throw new Error(
+					`Failed to close sqlite database: ${err instanceof Error ? err.message : String(err)}`
+				);
+			}
 		}
 	}
 

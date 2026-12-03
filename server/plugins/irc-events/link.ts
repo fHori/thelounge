@@ -5,6 +5,7 @@ import mime from "mime";
 import log from "../../log.js";
 import Config from "../../config.js";
 import {findLinksWithSchema} from "../../../shared/linkify.js";
+import {cleanIrcMessage} from "../../../shared/irc.js";
 import {clampPreviewsPerMessage} from "../../../shared/settings.js";
 import {LinkPreview} from "../../../shared/types/msg.js";
 import storage from "../storage.js";
@@ -59,17 +60,160 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 		};
 
 		cleanLinks.push(preview);
-
-		const videoId = youtube.getVideoId(url);
-
-		if (videoId) {
-			previewYouTube(client, chan, msg, preview, url, videoId);
-		} else {
-			previewPage(client, chan, msg, preview, url, youTubePageOptions(url));
-		}
+		startPreview(client, chan, msg, preview, url);
 
 		return cleanLinks;
 	}, []);
+}
+
+// Previews a client asked for, such as for links in history. These report
+// back even when there turns out to be nothing to show, so the client stops
+// waiting: as an error when asked by hand, as "none" when asked quietly (the
+// client loading history previews by itself). `done` frees the request's slot.
+const requestedPreviews = new WeakMap<LinkPreview, {quiet: boolean; done: () => void}>();
+
+// A client loading history can ask for many previews at once: only a few are
+// fetched at a time, the rest wait their turn, and past a point are dropped
+export const requestLimits = {active: 4, waiting: 500, timeout: 30 * 1000};
+const requestQueues = new WeakMap<Client, {active: number; waiting: (() => void)[]}>();
+
+function queueRequest(client: Client, start: (done: () => void) => void) {
+	let queue = requestQueues.get(client);
+
+	if (!queue) {
+		queue = {active: 0, waiting: []};
+		requestQueues.set(client, queue);
+	}
+
+	const q = queue;
+
+	const run = () => {
+		q.active++;
+		let finished = false;
+		// A fetch that never reports back must not hold its slot forever
+		const timer = setTimeout(() => done(), requestLimits.timeout);
+
+		function done() {
+			if (finished) {
+				return;
+			}
+
+			finished = true;
+			clearTimeout(timer);
+			q.active--;
+			q.waiting.shift()?.();
+		}
+
+		start(done);
+	};
+
+	if (q.active < requestLimits.active) {
+		run();
+		return true;
+	}
+
+	if (q.waiting.length >= requestLimits.waiting) {
+		return false;
+	}
+
+	q.waiting.push(run);
+	return true;
+}
+
+/**
+ * Fetches the preview of one link in a message that has none, such as one
+ * loaded from storage. Only links that are in the message's text count. A
+ * quiet request is answered with a hidden "none" preview when there is
+ * nothing to show, and isn't repeated once answered so.
+ */
+export function fetchRequestedPreview(
+	client: Client,
+	chan: Chan,
+	msg: Msg,
+	link: string,
+	quiet = false
+) {
+	if (!Config.values.prefetch) {
+		return false;
+	}
+
+	const found = findLinksWithSchema(cleanIrcMessage(msg.text)).some((l) => l.link === link);
+	const url = found ? normalizeURL(link) : null;
+
+	if (!url) {
+		return false;
+	}
+
+	msg.previews = msg.previews || [];
+	let preview = msg.findPreview(link);
+
+	if (preview) {
+		// Already known, or nothing to show and asked quietly again
+		if (preview.type === "none" && quiet) {
+			emitPreview(client, chan, msg, preview);
+			return false;
+		}
+
+		if (preview.type !== "error" && preview.type !== "none") {
+			return false;
+		}
+	}
+
+	if (!preview) {
+		preview = {type: "loading", head: "", body: "", thumb: "", size: -1, link, shown: true};
+		msg.previews.push(preview);
+	} else {
+		Object.assign(preview, {
+			type: "loading",
+			head: "",
+			body: "",
+			thumb: "",
+			size: -1,
+			shown: true,
+		});
+		delete preview.error;
+		delete preview.message;
+	}
+
+	const requested = preview;
+	const queued = queueRequest(client, (done) => {
+		requestedPreviews.set(requested, {quiet, done});
+		startPreview(client, chan, msg, requested, url);
+	});
+
+	// Too many waiting: forget it, so it can be asked for again later
+	if (!queued) {
+		msg.previews.splice(msg.previews.indexOf(requested), 1);
+	}
+
+	return queued;
+}
+
+function startPreview(client: Client, chan: Chan, msg: Msg, preview: LinkPreview, url: string) {
+	const videoId = youtube.getVideoId(url);
+
+	if (videoId) {
+		previewYouTube(client, chan, msg, preview, url, videoId);
+	} else {
+		previewPage(client, chan, msg, preview, url, youTubePageOptions(url));
+	}
+}
+
+// A link that names a media file asks for the file first: some hosts (Tenor's
+// /m/ share links) answer a request that prefers HTML with a web page instead
+const mediaPath =
+	/\.(gifv?|png|jpe?g|webp|avif|apng|bmp|mp4|webm|mov|m4v|ogv|mp3|ogg|oga|wav|flac|m4a)$/i;
+
+export function previewAccept(url: string): string {
+	try {
+		if (mediaPath.test(new URL(url).pathname)) {
+			return "image/*,video/*,audio/*,*/*;q=0.8";
+		}
+	} catch {
+		// Not a URL we can read, ask as for a page
+	}
+
+	return "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 }
 
 function previewPage(
@@ -83,7 +227,7 @@ function previewPage(
 	fetch(
 		url,
 		{
-			accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+			accept: previewAccept(url),
 			language: client.config.browser?.language || "",
 		},
 		options
@@ -146,7 +290,7 @@ function previewYouTube(
 		})
 		.catch((err: unknown) => {
 			log.debug(`Could not preview ${preview.link}: ${String(err)}`);
-			removePreview(msg, preview);
+			removePreview(client, chan, msg, preview);
 		});
 }
 
@@ -344,7 +488,7 @@ function parse(msg: Msg, chan: Chan, preview: LinkPreview, res: FetchRequest, cl
 		case "image/webp":
 		case "image/avif":
 			if (!Config.values.prefetchStorage && Config.values.disableMediaPreview) {
-				return removePreview(msg, preview);
+				return removePreview(client, chan, msg, preview);
 			}
 
 			if (res.size > Config.values.prefetchMaxImageSize * 1024) {
@@ -377,7 +521,7 @@ function parse(msg: Msg, chan: Chan, preview: LinkPreview, res: FetchRequest, cl
 			}
 
 			if (Config.values.disableMediaPreview) {
-				return removePreview(msg, preview);
+				return removePreview(client, chan, msg, preview);
 			}
 
 			preview.type = "audio";
@@ -394,7 +538,7 @@ function parse(msg: Msg, chan: Chan, preview: LinkPreview, res: FetchRequest, cl
 			}
 
 			if (Config.values.disableMediaPreview) {
-				return removePreview(msg, preview);
+				return removePreview(client, chan, msg, preview);
 			}
 
 			preview.type = "video";
@@ -404,7 +548,7 @@ function parse(msg: Msg, chan: Chan, preview: LinkPreview, res: FetchRequest, cl
 			break;
 
 		default:
-			return removePreview(msg, preview);
+			return removePreview(client, chan, msg, preview);
 	}
 
 	if (!promise) {
@@ -417,7 +561,7 @@ function parse(msg: Msg, chan: Chan, preview: LinkPreview, res: FetchRequest, cl
 			// The page is whatever a link in a message points at: parsing it
 			// can throw (deeply nested markup overflows the parser's stack)
 			log.debug(`Could not parse the preview of ${preview.link}: ${String(err)}`);
-			removePreview(msg, preview);
+			removePreview(client, chan, msg, preview);
 		});
 }
 
@@ -448,7 +592,7 @@ function handlePreview(
 		// For link previews, drop the thumbnail
 		// For other types, do not display preview at all
 		if (preview.type !== "link") {
-			return removePreview(msg, preview);
+			return removePreview(client, chan, msg, preview);
 		}
 
 		return emitPreview(client, chan, msg, preview);
@@ -468,18 +612,42 @@ function emitPreview(client: Client, chan: Chan, msg: Msg, preview: LinkPreview)
 		if (preview.thumb.length || preview.body.length) {
 			preview.head = "Untitled page";
 		} else {
-			return removePreview(msg, preview);
+			return removePreview(client, chan, msg, preview);
 		}
+	}
+
+	const request = requestedPreviews.get(preview);
+
+	if (request) {
+		requestedPreviews.delete(preview);
+		request.done();
 	}
 
 	client.emit("msg:preview", {
 		id: msg.id,
 		chan: chan.id,
+		// Ids repeat across a channel's history, the time tells them apart
+		time: new Date(msg.time).getTime(),
 		preview: preview,
 	});
 }
 
-function removePreview(msg: Msg, preview: LinkPreview) {
+function removePreview(client: Client, chan: Chan, msg: Msg, preview: LinkPreview) {
+	// Asked for: say there's nothing, or the client keeps waiting. Asked
+	// quietly, the hidden "none" also stops the link being asked for again.
+	const request = requestedPreviews.get(preview);
+
+	if (request) {
+		if (request.quiet) {
+			Object.assign(preview, {type: "none", shown: false});
+		} else {
+			Object.assign(preview, {type: "error", error: "message", message: "No preview"});
+		}
+
+		emitPreview(client, chan, msg, preview);
+		return;
+	}
+
 	// If a preview fails to load, remove the link from msg object
 	// So that client doesn't attempt to display an preview on page reload
 	const index = msg.previews.indexOf(preview);

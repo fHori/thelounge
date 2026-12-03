@@ -527,6 +527,57 @@ describe("Network", function () {
 		});
 	});
 
+	describe("#getTrackerInfo() behind soju", function () {
+		let saved: typeof Config.values.trackers;
+
+		beforeEach(function () {
+			saved = Config.values.trackers;
+			Config.values.trackers = {SP: {name: "Seedpool", network: "irc.seedpool.org"}};
+		});
+
+		afterEach(function () {
+			Config.values.trackers = saved;
+		});
+
+		const sojuChild = (attr: Partial<Network> = {}) => {
+			const network = new Network({
+				host: "bouncer.example",
+				username: "alice@thelounge",
+				bouncerUuid: "b-1",
+				bouncerNetId: "4",
+				...attr,
+			});
+			// soju names itself in the welcome
+			Object.assign(network, {irc: {network: {server: "bouncer.example"}}});
+			return network;
+		};
+
+		it("finds trackers by the upstream host the bouncer lists", function () {
+			const before = sojuChild();
+			expect(before.getTrackerInfo().trackers).to.equal(undefined);
+
+			const after = sojuChild({bouncerUpstreamHost: "irc.seedpool.org"});
+			expect(after.getTrackerInfo().trackers).to.deep.equal([{id: "SP", name: "Seedpool"}]);
+
+			// Trackers the user added stay tied to the same key
+			expect(after.getTrackerInfo().trackerKey).to.equal(before.getTrackerInfo().trackerKey);
+		});
+
+		it("ignores the upstream host once the network isn't bouncer-managed", function () {
+			const network = sojuChild({bouncerUpstreamHost: "irc.seedpool.org"});
+			network.bouncerUuid = undefined;
+			expect(network.getTrackerInfo().trackers).to.equal(undefined);
+		});
+
+		it("saves the upstream host, so trackers match before the bouncer lists networks", function () {
+			const exported = sojuChild({bouncerUpstreamHost: "irc.seedpool.org"}).export();
+			expect(exported.bouncerUpstreamHost).to.equal("irc.seedpool.org");
+			expect(new Network({host: "irc.example"}).export()).to.not.have.property(
+				"bouncerUpstreamHost"
+			);
+		});
+	});
+
 	describe("#addChannel(newChan)", function () {
 		it("should add channel", function () {
 			const chan = new Chan({name: "#thelounge"});

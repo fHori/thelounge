@@ -99,6 +99,54 @@ describe("Chan", function () {
 		});
 	});
 
+	describe("#pushMessage(client, msg)", function () {
+		const client = {idMsg: 1, attachedClients: {}, messageStorage: [], emit() {}};
+		let wasPublic: boolean;
+
+		beforeEach(function () {
+			wasPublic = Config.values.public;
+			Config.values.public = false;
+		});
+
+		afterEach(function () {
+			Config.values.public = wasPublic;
+		});
+
+		it("places messages a bouncer replays after the rejoin by their time", function () {
+			const chan = new Chan();
+			const push = (text: string, time: number) =>
+				chan.pushMessage(
+					client as unknown as Client,
+					new Msg({text, time: new Date(time)})
+				);
+
+			push("before", 1000);
+			push("join", 5000);
+			push("missed 1", 2000);
+			push("missed 2", 3000);
+			push("live", 6000);
+
+			expect(chan.messages.map((m) => m.text)).toEqual([
+				"before",
+				"missed 1",
+				"missed 2",
+				"join",
+				"live",
+			]);
+		});
+
+		it("appends messages without a server time", function () {
+			const chan = new Chan();
+			chan.pushMessage(
+				client as unknown as Client,
+				new Msg({text: "future", time: new Date(Date.now() + 60000)})
+			);
+			chan.pushMessage(client as unknown as Client, new Msg({text: "local"}));
+
+			expect(chan.messages.map((m) => m.text)).toEqual(["future", "local"]);
+		});
+	});
+
 	describe("#setUser(user)", function () {
 		it("should make key lowercase", function () {
 			const chan = new Chan();

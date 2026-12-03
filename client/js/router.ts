@@ -24,6 +24,12 @@ const AccountSettings = () => import("../components/Settings/Account.vue");
 const NotificationSettings = () => import("../components/Settings/Notifications.vue");
 const TrackerSettings = () => import("../components/Settings/Trackers.vue");
 const BouncerSettings = () => import("../components/Settings/Bouncers.vue");
+const HelpAbout = () => import("../components/Help/About.vue");
+const HelpPlugins = () => import("../components/Help/Plugins.vue");
+const HelpShortcuts = () => import("../components/Help/Shortcuts.vue");
+const HelpGestures = () => import("../components/Help/Gestures.vue");
+const HelpAutocompletion = () => import("../components/Help/Autocompletion.vue");
+const HelpCommands = () => import("../components/Help/Commands.vue");
 
 const lazyWindows = [
 	Settings,
@@ -38,6 +44,12 @@ const lazyWindows = [
 	NotificationSettings,
 	TrackerSettings,
 	BouncerSettings,
+	HelpAbout,
+	HelpPlugins,
+	HelpShortcuts,
+	HelpGestures,
+	HelpAutocompletion,
+	HelpCommands,
 ];
 
 /** Fetches the lazily loaded windows, for when the page has nothing else to do */
@@ -146,9 +158,48 @@ const router = createRouter({
 			],
 		},
 		{
-			name: "Help",
 			path: "/help",
 			component: Help,
+			children: [
+				{
+					name: "Help",
+					path: "",
+					component: HelpAbout,
+				},
+				{
+					name: "HelpPlugins",
+					path: "plugins",
+					component: HelpPlugins,
+					beforeEnter(to, from, next) {
+						if (!store.state.serverConfiguration?.plugins?.length) {
+							next({name: "Help"});
+							return;
+						}
+
+						next();
+					},
+				},
+				{
+					name: "HelpShortcuts",
+					path: "shortcuts",
+					component: HelpShortcuts,
+				},
+				{
+					name: "HelpGestures",
+					path: "gestures",
+					component: HelpGestures,
+				},
+				{
+					name: "HelpAutocompletion",
+					path: "autocompletion",
+					component: HelpAutocompletion,
+				},
+				{
+					name: "HelpCommands",
+					path: "commands",
+					component: HelpCommands,
+				},
+			],
 		},
 		{
 			name: "Changelog",

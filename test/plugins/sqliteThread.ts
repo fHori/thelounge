@@ -49,6 +49,12 @@ describe("SQLite message storage thread", function () {
 		await store.close();
 		await stopStorageThread();
 		removeDatabase();
+
+		try {
+			fs.rmdirSync(path.dirname(dbPath));
+		} catch {
+			// Still in use by another test file, which cleans up after itself
+		}
 	});
 
 	it("opens the database on the storage thread", function () {

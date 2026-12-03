@@ -76,6 +76,9 @@ type Ldap = {
 	baseDN?: string;
 };
 
+export type {Gifs} from "../shared/types/gifs.js";
+import type {Gifs} from "../shared/types/gifs.js";
+
 type Debug = {
 	logs: boolean;
 	ircFramework: boolean;
@@ -127,6 +130,7 @@ export type ConfigType = {
 	useHexIp: boolean;
 	webirc?: WebIRC;
 	trackers: Record<string, TrackerConfig | null> | null;
+	gifs: Gifs;
 	identd: Identd;
 	oidentd?: string;
 	ldap: Ldap;
@@ -149,10 +153,16 @@ class Config {
 	 * `serverName` is the name the server gave when we connected (the source
 	 * of its welcome). A bouncer passes on the name of the IRC server behind
 	 * it, which is the only way to tell that server through the bouncer.
+	 * Soju gives its own name instead, so `extraHosts` takes the upstream host
+	 * the bouncer lists for the network.
 	 */
-	getTrackersForHost(host: string | undefined, serverName?: string): TrackerInfo[] | undefined {
+	getTrackersForHost(
+		host: string | undefined,
+		serverName?: string,
+		...extraHosts: (string | undefined)[]
+	): TrackerInfo[] | undefined {
 		const trackers = this.values.trackers;
-		const wanted = [host, serverName]
+		const wanted = [host, serverName, ...extraHosts]
 			.filter((name): name is string => typeof name === "string" && name !== "")
 			.map((name) => name.toLowerCase());
 

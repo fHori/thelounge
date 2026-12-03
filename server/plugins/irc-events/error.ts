@@ -15,6 +15,16 @@ export default <IrcEventHandler>function (irc, network) {
 			return;
 		}
 
+		// The reply to a typing notice, from a server that refuses them for
+		// this nick
+		if (
+			data.error === "no_such_nick" &&
+			typeof data.nick === "string" &&
+			network.typingRefusals.takeNoSuchNick(data.nick)
+		) {
+			return;
+		}
+
 		if (data.error === "monitor_list_full") {
 			return;
 		}

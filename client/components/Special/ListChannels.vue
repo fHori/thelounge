@@ -146,7 +146,7 @@ export default defineComponent({
 		});
 
 		const shown = computed(() => {
-			const needle = search.value.trim().toLowerCase();
+			const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
 			const list = (channels.value || [])
 				.map((c) => ({
 					...c,
@@ -154,12 +154,10 @@ export default defineComponent({
 					num_users: c.num_users || 0,
 					joined: joinedNames.value.has(c.channel.toLowerCase()),
 				}))
-				.filter(
-					(c) =>
-						!needle ||
-						c.key.includes(needle) ||
-						(c.topic || "").toLowerCase().includes(needle)
-				);
+				.filter((c) => {
+					const text = `${c.key} ${c.topic || ""}`.toLowerCase();
+					return words.every((w) => text.includes(w));
+				});
 
 			return sort.value === "name"
 				? list.sort((a, b) => a.key.localeCompare(b.key))

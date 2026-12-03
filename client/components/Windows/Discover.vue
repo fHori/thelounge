@@ -41,7 +41,7 @@
 											v-model="search"
 											type="search"
 											class="input channel-browser-search"
-											placeholder="Search channels on every network"
+											placeholder="Search channels or networks"
 											aria-label="Search channels by name or topic"
 											autocomplete="off"
 										/>
@@ -202,14 +202,12 @@ export default defineComponent({
 		);
 
 		const shown = computed(() => {
-			const needle = search.value.trim().toLowerCase();
-			const list = rows.value.filter(
-				(r) =>
-					!needle ||
-					r.key.includes(needle) ||
-					(r.topic || "").toLowerCase().includes(needle) ||
-					r.network.name.toLowerCase().includes(needle)
-			);
+			// Every word has to match the name, topic or network: "libera linux"
+			const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+			const list = rows.value.filter((r) => {
+				const text = `${r.key} ${r.topic || ""} ${r.network.name}`.toLowerCase();
+				return words.every((w) => text.includes(w));
+			});
 
 			return sort.value === "name"
 				? list.sort((a, b) => a.key.localeCompare(b.key))

@@ -1,5 +1,5 @@
 <template>
-	<span v-if="gifsEnabled || emojiEnabled" class="expression-picker-wrap">
+	<span v-if="enabledTabs.length > 0" class="expression-picker-wrap">
 		<button
 			v-if="gifsEnabled && !oneButton"
 			id="gif"
@@ -9,21 +9,22 @@
 			:aria-expanded="open && tab === 'gifs' ? 'true' : 'false'"
 			@click="toggle('gifs')"
 		/>
+		<!-- The face opens emoji (or stickers without emoji), or with one button, any tab -->
 		<button
-			v-if="emojiEnabled"
+			v-if="oneButton || faceTab"
 			id="emoji"
 			type="button"
-			aria-label="Pick an emoji"
+			:aria-label="oneButton ? 'Pick an emoji, sticker or GIF' : 'Pick an emoji'"
 			title="Emoji"
-			:aria-expanded="open && (oneButton || tab === 'emoji') ? 'true' : 'false'"
-			@click="oneButton ? toggleAny() : toggle('emoji')"
+			:aria-expanded="open && (oneButton || tab === faceTab) ? 'true' : 'false'"
+			@click="oneButton ? toggleAny() : toggle(faceTab!)"
 		/>
 		<div
 			v-if="open"
 			ref="panel"
 			class="expression-picker"
 			role="dialog"
-			aria-label="GIFs and emoji"
+			aria-label="GIFs, stickers and emoji"
 			@keydown.esc.stop.prevent="close(true)"
 			@touchstart.passive.stop="onTouchStart"
 			@touchmove="onTouchMove"
@@ -39,6 +40,16 @@
 					@click="switchTab('gifs')"
 				>
 					GIFs
+				</button>
+				<button
+					v-if="stickersEnabled"
+					type="button"
+					role="tab"
+					class="expression-picker-tab"
+					:aria-selected="tab === 'stickers' ? 'true' : 'false'"
+					@click="switchTab('stickers')"
+				>
+					Stickers
 				</button>
 				<button
 					v-if="emojiEnabled"
@@ -130,6 +141,66 @@
 					</template>
 					<span v-else class="emoji-picker-hint">Shift-click to pick several</span>
 				</div>
+			</template>
+
+			<!-- Stickers -->
+			<template v-else-if="tab === 'stickers'">
+				<div class="gif-picker-top">
+					<input
+						ref="searchInput"
+						v-model="stickerQuery"
+						type="search"
+						class="expression-picker-search input"
+						:placeholder="`Search ${stickerProviderName}`"
+						aria-label="Search stickers"
+						@input="onStickerInput"
+					/>
+				</div>
+				<div ref="stickerGrid" class="sticker-picker-grid" @scroll="onStickerScroll">
+					<template v-if="!stickerQuery.trim() && stickerRecent.length > 0">
+						<h3 class="sticker-picker-heading">Recently used</h3>
+						<div class="sticker-picker-items">
+							<button
+								v-for="sticker in stickerRecent"
+								:key="'r' + sticker.url"
+								type="button"
+								class="sticker-picker-item"
+								:title="sticker.title || 'Send sticker'"
+								:aria-label="`Send ${sticker.title || 'sticker'}`"
+								@click="sendSticker(sticker)"
+							>
+								<img
+									:src="sticker.preview.url"
+									:alt="sticker.title"
+									loading="lazy"
+								/>
+							</button>
+						</div>
+					</template>
+					<h3 v-if="!stickerQuery.trim()" class="sticker-picker-heading">Trending</h3>
+					<div class="sticker-picker-items">
+						<button
+							v-for="sticker in stickers"
+							:key="sticker.id || sticker.url"
+							type="button"
+							class="sticker-picker-item"
+							:title="sticker.title || 'Send sticker'"
+							:aria-label="`Send ${sticker.title || 'sticker'}`"
+							@click="sendSticker(sticker)"
+						>
+							<img :src="sticker.preview.url" :alt="sticker.title" loading="lazy" />
+						</button>
+					</div>
+					<p v-if="stickerError" class="expression-picker-empty">{{ stickerError }}</p>
+					<p
+						v-else-if="!stickerLoading && stickers.length === 0"
+						class="expression-picker-empty"
+					>
+						No stickers found.
+					</p>
+					<p v-if="stickerLoading" class="expression-picker-empty">Loading…</p>
+				</div>
+				<div class="gif-picker-footer">Powered by {{ stickerProviderName }}</div>
 			</template>
 
 			<!-- GIFs -->
@@ -267,10 +338,13 @@ import storage from "../js/localStorage";
 import socket from "../js/socket";
 import {useStore} from "../js/store";
 import constants from "../js/constants";
-import {gifProviderNames, type Gif} from "../../shared/types/gifs";
+import {gifProviderNames, stickerProviderFor, type Gif} from "../../shared/types/gifs";
 
 type Item = {name: string; emoji: string};
-type Tab = "emoji" | "gifs";
+type Tab = "gifs" | "stickers" | "emoji";
+
+// Left to right, as the tabs are shown
+const tabOrder: Tab[] = ["gifs", "stickers", "emoji"];
 
 // simplemap.json follows Unicode's emoji order, so categories start at these
 const categories = [
@@ -397,11 +471,35 @@ export default defineComponent({
 		const narrow = ref(narrowQuery.matches);
 		const onNarrowChange = () => (narrow.value = narrowQuery.matches);
 		narrowQuery.addEventListener("change", onNarrowChange);
+		// Stickers come from the user's GIF provider if it has them, else another offered one
+		const stickerProvider = computed(() =>
+			store.state.settings.stickerPicker
+				? stickerProviderFor(store.state.serverConfiguration?.gifs || [], provider.value)
+				: null
+		);
+		const stickersEnabled = computed(() => !!stickerProvider.value);
+		const stickerProviderName = computed(
+			() => gifProviderNames[stickerProvider.value || "giphy"]
+		);
+
+		const enabledTabs = computed(() =>
+			tabOrder.filter((t) =>
+				t === "gifs"
+					? gifsEnabled.value
+					: t === "stickers"
+						? stickersEnabled.value
+						: emojiEnabled.value
+			)
+		);
+		// With separate buttons the face opens emoji, or stickers when emoji is off
+		const faceTab = computed<Tab | null>(() =>
+			emojiEnabled.value ? "emoji" : stickersEnabled.value ? "stickers" : null
+		);
+
 		const oneButton = computed(() => {
 			const mode = store.state.settings.pickerButtons;
 			return (
-				!!gifsEnabled.value &&
-				emojiEnabled.value &&
+				enabledTabs.value.length > 1 &&
 				(mode === "one" || (mode !== "separate" && narrow.value))
 			);
 		});
@@ -562,11 +660,17 @@ export default defineComponent({
 
 		socket.on("gifs:results", onResults);
 
-		const request = (q: string, pos: string | null) =>
+		const request = (q: string, pos: string | null, kind: "gifs" | "stickers" = "gifs") =>
 			new Promise<{items: Gif[]; next: string | null; error?: string}>((resolve) => {
 				const id = `g${++requestCounter}`;
 				pending.set(id, resolve);
-				socket.emit("gifs:search", {id, q, pos, provider: provider.value || undefined});
+				socket.emit("gifs:search", {
+					id,
+					q,
+					pos,
+					provider: provider.value || undefined,
+					kind,
+				});
 				setTimeout(() => {
 					if (pending.has(id)) {
 						pending.delete(id);
@@ -629,6 +733,75 @@ export default defineComponent({
 			gifQuery.value = "";
 			gifView.value = "home";
 		};
+
+		// --- Stickers ---
+
+		const stickerQuery = ref("");
+		const stickers = ref<Gif[]>([]);
+		const stickerNext = ref<string | null>(null);
+		const stickerLoading = ref(false);
+		const stickerError = ref("");
+		const stickerGrid = ref<HTMLElement | null>(null);
+		const stickerRecent = ref<Gif[]>(readList("stickerRecent", isGif));
+		let stickerRequest = "";
+		let stickerDebounce: ReturnType<typeof setTimeout> | undefined;
+
+		// An empty query lists trending stickers
+		const runStickerSearch = async (more = false) => {
+			const q = stickerQuery.value.trim();
+			const key = `${q}\n${more ? stickerNext.value : ""}`;
+			stickerRequest = key;
+			stickerLoading.value = true;
+			stickerError.value = "";
+
+			const r = await request(q, more ? stickerNext.value : null, "stickers");
+
+			if (stickerRequest !== key) {
+				return;
+			}
+
+			stickerLoading.value = false;
+			stickerError.value = r.error || "";
+			stickers.value = more ? [...stickers.value, ...r.items] : r.items;
+			stickerNext.value = r.next;
+		};
+
+		const onStickerInput = () => {
+			clearTimeout(stickerDebounce);
+			stickers.value = [];
+			stickerDebounce = setTimeout(() => void runStickerSearch(), 350);
+		};
+
+		const onStickerScroll = () => {
+			const el = stickerGrid.value;
+
+			if (
+				el &&
+				stickerNext.value &&
+				!stickerLoading.value &&
+				el.scrollTop + el.clientHeight > el.scrollHeight - 300
+			) {
+				void runStickerSearch(true);
+			}
+		};
+
+		const sendSticker = (sticker: Gif) => {
+			stickerRecent.value = [
+				sticker,
+				...stickerRecent.value.filter((s) => s.url !== sticker.url),
+			].slice(0, 16);
+			storage.set("stickerRecent", JSON.stringify(stickerRecent.value));
+			emit("send-gif", sticker.url);
+			close(true);
+		};
+
+		watch(stickerProvider, () => {
+			stickers.value = [];
+
+			if (open.value && tab.value === "stickers") {
+				void runStickerSearch();
+			}
+		});
 
 		// Another provider: its own tile images and results (favorites stay)
 		watch(provider, () => {
@@ -704,6 +877,10 @@ export default defineComponent({
 
 			if (next === "gifs") {
 				void loadTiles();
+			} else if (next === "stickers") {
+				if (stickers.value.length === 0 && !stickerLoading.value) {
+					void runStickerSearch();
+				}
 			} else {
 				renderedCount.value = 2;
 				renderRest();
@@ -740,7 +917,7 @@ export default defineComponent({
 				return;
 			}
 
-			toggle(tab.value === "gifs" && gifsEnabled.value ? "gifs" : "emoji");
+			toggle(enabledTabs.value.includes(tab.value) ? tab.value : enabledTabs.value[0]);
 		};
 
 		// Swiping sideways switches between GIFs and Emoji (the sidebar doesn't get the swipe)
@@ -768,7 +945,7 @@ export default defineComponent({
 		const onTouchEnd = (e: TouchEvent) => {
 			const t = e.changedTouches[0];
 
-			if (!touchStart || !t || !gifsEnabled.value || !emojiEnabled.value) {
+			if (!touchStart || !t || enabledTabs.value.length < 2) {
 				return;
 			}
 
@@ -780,10 +957,11 @@ export default defineComponent({
 				return;
 			}
 
-			// Tabs are GIFs then Emoji: swipe left goes right
-			const next: Tab = dx < 0 ? "emoji" : "gifs";
+			// Swipe left for the tab to the right, and back
+			const tabs = enabledTabs.value;
+			const next = tabs[tabs.indexOf(tab.value) + (dx < 0 ? 1 : -1)];
 
-			if (next !== tab.value) {
+			if (next) {
 				toggle(next);
 			}
 		};
@@ -794,6 +972,7 @@ export default defineComponent({
 			socket.off("gifs:results", onResults);
 			cancelAnimationFrame(renderTimer);
 			clearTimeout(debounce);
+			clearTimeout(stickerDebounce);
 		});
 
 		return {
@@ -804,6 +983,19 @@ export default defineComponent({
 			gifsEnabled,
 			provider,
 			providerName,
+			stickersEnabled,
+			stickerProviderName,
+			enabledTabs,
+			faceTab,
+			stickerQuery,
+			stickers,
+			stickerLoading,
+			stickerError,
+			stickerGrid,
+			stickerRecent,
+			onStickerInput,
+			onStickerScroll,
+			sendSticker,
 			emojiEnabled,
 			emojiSearch,
 			hovered,

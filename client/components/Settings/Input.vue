@@ -111,6 +111,16 @@
 			/>
 			<SettingToggle
 				v-if="
+					(store.state.serverConfiguration?.gifs || []).some((p) =>
+						stickerProviders.includes(p)
+					)
+				"
+				name="stickerPicker"
+				label="Sticker picker"
+				:checked="store.state.settings.stickerPicker"
+			/>
+			<SettingToggle
+				v-if="
 					store.state.serverConfiguration?.gifs?.length &&
 					store.state.serverConfiguration?.fileUpload &&
 					store.state.settings.gifPicker
@@ -124,7 +134,7 @@
 				v-if="
 					store.state.serverConfiguration?.gifs?.length &&
 					store.state.settings.emojiPicker &&
-					store.state.settings.gifPicker
+					(store.state.settings.gifPicker || store.state.settings.stickerPicker)
 				"
 				name="pickerButtons"
 				label="Picker buttons"
@@ -156,7 +166,7 @@ import {useStore} from "../../js/store";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice, {type ChoiceValue} from "./SettingChoice.vue";
 import SettingToggle from "./SettingToggle.vue";
-import {gifProviderNames} from "../../../shared/types/gifs";
+import {gifProviderNames, stickerProviders} from "../../../shared/types/gifs";
 
 export default defineComponent({
 	name: "InputSettings",
@@ -171,7 +181,7 @@ export default defineComponent({
 		const save = (name: string, value: ChoiceValue) =>
 			store.dispatch("settings/update", {name, value, sync: true});
 
-		return {store, save, gifProviderNames};
+		return {store, save, gifProviderNames, stickerProviders};
 	},
 });
 </script>

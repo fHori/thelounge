@@ -594,7 +594,7 @@ function initializeClient(
 			return reply({items: [], next: null, error: "Too many searches, wait a moment"});
 		}
 
-		searchGifs(data.q, pos, data.provider)
+		searchGifs(data.q, pos, data.provider, data.kind === "stickers" ? "stickers" : "gifs")
 			.then((page) => reply(page))
 			.catch(() => reply({items: [], next: null, error: "GIF search failed"}));
 	});

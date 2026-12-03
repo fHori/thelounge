@@ -249,6 +249,7 @@ interface ClientToServerEvents {
 		q: string;
 		pos?: string | null;
 		provider?: string;
+		kind?: "gifs" | "stickers";
 	}>;
 	"gifs:fetch": EventHandler<{id: string; url: string}>;
 

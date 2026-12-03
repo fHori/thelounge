@@ -1,5 +1,6 @@
 import {expect} from "chai";
 import Config from "../../server/config.js";
+import {stickerProviderFor} from "../../shared/types/gifs.js";
 import {
 	allowGifSearch,
 	fetchGifFile,
@@ -157,6 +158,15 @@ describe("GIF search", function () {
 		]);
 		expect(page.next).to.equal("3");
 		expect(parseKlipy({data: {data: [], has_next: false}}).next).to.equal(null);
+	});
+
+	it("takes stickers from the user's provider if it has them, else another offered one", function () {
+		expect(stickerProviderFor(["giphy", "tenor", "klipy"], "klipy")).to.equal("klipy");
+		expect(stickerProviderFor(["giphy", "tenor", "klipy"], "tenor")).to.equal("klipy");
+		expect(stickerProviderFor(["tenor", "giphy"], "tenor")).to.equal("giphy");
+		expect(stickerProviderFor(["giphy"], "giphy")).to.equal("giphy");
+		expect(stickerProviderFor(["tenor"], "tenor")).to.equal(null);
+		expect(stickerProviderFor([], null)).to.equal(null);
 	});
 
 	it("offers every provider with a key, the configured one first", function () {

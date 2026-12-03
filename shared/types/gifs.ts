@@ -2,6 +2,24 @@
 
 export type GifProvider = "giphy" | "tenor" | "klipy";
 
+// What a search is for: GIFs, or stickers (transparent, from providers that have them)
+export type GifKind = "gifs" | "stickers";
+
+// Providers whose API (with the keys this server uses) has stickers
+export const stickerProviders: readonly GifProvider[] = ["klipy", "giphy"];
+
+/** The provider for stickers: the user's GIF provider if it has them, else another one offered. */
+export function stickerProviderFor(
+	offered: readonly GifProvider[],
+	gifProvider: GifProvider | null
+): GifProvider | null {
+	if (gifProvider && stickerProviders.includes(gifProvider) && offered.includes(gifProvider)) {
+		return gifProvider;
+	}
+
+	return stickerProviders.find((p) => offered.includes(p)) || null;
+}
+
 // As each provider writes its name
 export const gifProviderNames: Record<GifProvider, string> = {
 	giphy: "GIPHY",

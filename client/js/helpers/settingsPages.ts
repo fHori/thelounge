@@ -175,6 +175,7 @@ export const settingsIndex: SettingsEntry[] = [
 		setting: "gifProvider",
 		words: "giphy tenor klipy provider",
 	},
+	{label: "Sticker picker", page: "input", setting: "stickerPicker"},
 	{label: "Rehost GIFs", page: "input", setting: "gifRehost", words: "upload file host"},
 	{label: "Picker buttons", page: "input", setting: "pickerButtons"},
 	{

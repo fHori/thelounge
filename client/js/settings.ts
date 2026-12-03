@@ -288,6 +288,10 @@ const defaultConfig = {
 	gifPicker: {
 		default: false,
 	},
+	// Stickers tab in the picker, from a provider that has stickers
+	stickerPicker: {
+		default: false,
+	},
 	// "" for the server's default (see serverConfiguration.gifs)
 	gifProvider: {
 		default: "",

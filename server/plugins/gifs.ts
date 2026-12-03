@@ -10,8 +10,14 @@ import outgoingFetch from "./outgoingFetch.js";
  * browser can upload it to the user's file host.
  */
 
-export type {Gif, GifMedia, GifPage, GifProvider, Gifs} from "../../shared/types/gifs.js";
-import type {Gif, GifPage, GifProvider} from "../../shared/types/gifs.js";
+export type {Gif, GifKind, GifMedia, GifPage, GifProvider, Gifs} from "../../shared/types/gifs.js";
+import {
+	stickerProviderFor,
+	type Gif,
+	type GifKind,
+	type GifPage,
+	type GifProvider,
+} from "../../shared/types/gifs.js";
 
 export const gifLimits = {
 	perPage: 30,
@@ -279,7 +285,12 @@ function tenorFilter(rating: string) {
 	return {g: "high", pg: "medium", "pg-13": "low", r: "off"}[rating] || "low";
 }
 
-function requestUrl(provider: GifProvider, query: string, pos: string | null): string {
+function requestUrl(
+	provider: GifProvider,
+	query: string,
+	pos: string | null,
+	kind: GifKind = "gifs"
+): string {
 	const gifs = Config.values.gifs;
 	const params = new URLSearchParams();
 
@@ -294,10 +305,10 @@ function requestUrl(provider: GifProvider, query: string, pos: string | null): s
 
 		if (query) {
 			params.set("q", query);
-			return `https://api.giphy.com/v1/gifs/search?${params.toString()}`;
+			return `https://api.giphy.com/v1/${kind}/search?${params.toString()}`;
 		}
 
-		return `https://api.giphy.com/v1/gifs/trending?${params.toString()}`;
+		return `https://api.giphy.com/v1/${kind}/trending?${params.toString()}`;
 	}
 
 	if (provider === "klipy") {
@@ -308,7 +319,7 @@ function requestUrl(provider: GifProvider, query: string, pos: string | null): s
 			params.set("page", pos);
 		}
 
-		const base = `https://api.klipy.com/api/v1/${encodeURIComponent(gifs.klipyKey || "")}/gifs`;
+		const base = `https://api.klipy.com/api/v1/${encodeURIComponent(gifs.klipyKey || "")}/${kind}`;
 
 		if (query) {
 			params.set("q", query);
@@ -349,23 +360,27 @@ function requestUrl(provider: GifProvider, query: string, pos: string | null): s
 export async function searchGifs(
 	query: string,
 	pos: string | null = null,
-	wanted?: unknown
+	wanted?: unknown,
+	kind: GifKind = "gifs"
 ): Promise<GifPage> {
-	const provider = gifProvider(wanted);
+	const provider =
+		kind === "stickers"
+			? stickerProviderFor(gifProviders(), gifProvider(wanted))
+			: gifProvider(wanted);
 
 	if (!provider) {
 		return {items: [], next: null};
 	}
 
 	const q = query.trim().slice(0, gifLimits.queryLength);
-	const key = `${provider}\n${q.toLowerCase()}\n${pos || ""}`;
+	const key = `${provider}\n${kind}\n${q.toLowerCase()}\n${pos || ""}`;
 	const hit = cache.get(key);
 
 	if (hit && Date.now() - hit.at < gifLimits.cacheMs) {
 		return hit.page;
 	}
 
-	const res = await outgoingFetch(requestUrl(provider, q, pos), {
+	const res = await outgoingFetch(requestUrl(provider, q, pos, kind), {
 		signal: AbortSignal.timeout(gifLimits.timeoutMs),
 		headers: {Accept: "application/json"},
 	});
@@ -382,6 +397,11 @@ export async function searchGifs(
 			: provider === "klipy"
 				? parseKlipy(json)
 				: parseTenor(json);
+
+	// A video preview would lose a sticker's transparent background
+	if (kind === "stickers") {
+		page.items.forEach((item) => delete item.preview.mp4);
+	}
 
 	if (cache.size >= gifLimits.cacheEntries) {
 		const oldest = cache.keys().next().value;

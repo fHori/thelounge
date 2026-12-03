@@ -3949,6 +3949,46 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	scrollbar-width: thin;
 }
 
+/* Stickers: square cells, transparent images on the picker's background */
+.sticker-picker-grid {
+	flex: 1;
+	overflow-y: auto;
+	padding: 0 10px 10px;
+	scrollbar-width: thin;
+}
+
+/* Beats the chat's own heading styles */
+.expression-picker .sticker-picker-heading {
+	margin: 0;
+	padding: 8px 2px 6px;
+	color: var(--body-color-muted);
+	font-size: 12px;
+	font-weight: bold;
+}
+
+.sticker-picker-items {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+	gap: 6px;
+}
+
+.sticker-picker-item {
+	aspect-ratio: 1;
+	padding: 6px;
+	border-radius: calc(var(--border-radius) + 3px);
+}
+
+.sticker-picker-item:hover,
+.sticker-picker-item:focus-visible {
+	background: var(--hover-bg-color);
+}
+
+.sticker-picker-item img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
 .gif-picker-tiles {
 	display: grid;
 	grid-template-columns: 1fr 1fr;

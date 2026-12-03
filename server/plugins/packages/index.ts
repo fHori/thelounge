@@ -2,10 +2,11 @@ import _ from "lodash";
 import log from "../../log.js";
 import colors from "../../colors.js";
 import path from "path";
-import semver from "semver";
 import Helper from "../../helper.js";
 import Config from "../../config.js";
 import themes from "./themes.js";
+import {packageSupport} from "./compat.js";
+import type {LoadedPlugin} from "../../../shared/types/config.js";
 import inputs from "../inputs/index.js";
 import fs from "fs";
 import Utils from "../../command-line/utils.js";
@@ -54,6 +55,7 @@ const packageMap = new Map<string, Package>();
 export type PackageInfo = {
 	packageName: string;
 	thelounge?: {supports: string};
+	supports?: string;
 	version: string;
 	type?: string;
 	files?: string[];
@@ -65,6 +67,7 @@ export type PackageInfo = {
 };
 
 const stylesheets: string[] = [];
+const loadedPlugins: LoadedPlugin[] = [];
 const files: string[] = [];
 
 const TIME_TO_LIVE = 15 * 60 * 1000; // 15 minutes, in milliseconds
@@ -78,6 +81,7 @@ let packageWatcher: fs.FSWatcher | null = null;
 
 export default {
 	getFiles,
+	getLoadedPlugins,
 	getStylesheets,
 	getPackage,
 	loadPackages,
@@ -136,8 +140,14 @@ function getPackage(name: string) {
 	return packageMap.get(name);
 }
 
+// Plugins (not themes) that loaded, for the Help page
+function getLoadedPlugins() {
+	return loadedPlugins;
+}
+
 function clearPackages() {
 	packageMap.clear();
+	loadedPlugins.length = 0;
 	stylesheets.length = 0;
 	files.length = 0;
 	experimentalWarningPrinted = false;
@@ -164,6 +174,7 @@ async function loadPackage(packageName: string) {
 	let packageInfo: PackageInfo & {main?: string; exports?: string | Record<string, unknown>};
 	// TODO: type
 	let packageFile: Package;
+	let upstream = false;
 
 	try {
 		const packagePath = Config.getPackageModulePath(packageName);
@@ -174,12 +185,10 @@ async function loadPackage(packageName: string) {
 			throw new Error("'thelounge' is not present in package.json");
 		}
 
-		if (
-			packageInfo.thelounge.supports &&
-			!semver.satisfies(Helper.getVersionNumber(), packageInfo.thelounge.supports, {
-				includePrerelease: true, // our pre-releases should respect the semver guarantees
-			})
-		) {
+		const support = packageSupport(packageInfo.thelounge.supports, Helper.getVersionNumber());
+		upstream = support === "upstream";
+
+		if (support === "no") {
 			throw new Error(
 				`v${packageInfo.version} does not support this version of The Lounge. Supports: ${packageInfo.thelounge.supports}`
 			);
@@ -255,6 +264,23 @@ async function loadPackage(packageName: string) {
 	}
 
 	log.info(`Package ${colors.bold(packageName)} ${colors.green("v" + version)} loaded`);
+
+	if (packageInfo.type !== "theme") {
+		loadedPlugins.push({
+			name: packageName,
+			displayName: packageInfo.name || packageName,
+			version,
+			upstream,
+		});
+	}
+
+	if (upstream) {
+		log.warn(
+			`Package ${colors.bold(packageName)} was made for The Lounge ${String(
+				packageInfo.supports
+			)} and may not work as expected here`
+		);
+	}
 
 	if (packageInfo.type !== "theme" && !experimentalWarningPrinted) {
 		experimentalWarningPrinted = true;

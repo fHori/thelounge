@@ -504,7 +504,7 @@ p {
 
 #js-copy-hack,
 #loading pre,
-#help .container,
+#help .settings-page,
 #changelog .container,
 .header .title,
 .header .topic,
@@ -3470,6 +3470,28 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 #help .help-version-title {
 	display: flex;
 	justify-content: space-between;
+}
+
+#help .help-plugins {
+	padding-left: 0;
+	list-style: none;
+}
+
+#help .help-plugins li {
+	margin-bottom: 8px;
+}
+
+#help .help-plugin-upstream {
+	margin-left: 8px;
+	white-space: nowrap;
+	color: var(--body-color-muted);
+	font-size: 13px;
+}
+
+#help .help-plugin-note {
+	margin: 4px 0 0;
+	color: var(--body-color-muted);
+	font-size: 13px;
 }
 
 #help .help-item {

@@ -22,9 +22,10 @@ type Emitted = {event: string; data: any};
 const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1, 12, 0, seconds));
 const stamp = (seconds: number) => `timestamp=${at(seconds).toISOString()}`;
 
-function setup({cap = true} = {}) {
+function setup({cap = true, registered = true} = {}) {
 	const raw: string[][] = [];
 	const irc = Object.assign(new EventEmitter(), {
+		connection: {registered: registered ? at(0).getTime() : false},
 		network: {cap: {isEnabled: (name: string) => cap && name === READ_MARKER_CAP}},
 		raw: (...args: string[]) => raw.push(args),
 	});
@@ -363,6 +364,21 @@ describe("draft/read-marker", function () {
 			receive(lobby, 1);
 			sendReadMarker(network, lobby);
 			expect(raw).to.have.lengthOf(0);
+		});
+
+		it("sends nothing before the connection is registered", function () {
+			const {chan, irc, network, raw, receive} = setup({registered: false});
+
+			receive(chan, 1);
+			sendReadMarker(network, chan);
+			expect(raw).to.have.lengthOf(0);
+
+			// Not taken as sent: the marker goes out once registered
+			irc.connection.registered = at(0).getTime();
+			sendReadMarker(network, chan);
+			expect(raw).to.deep.equal([
+				["MARKREAD", "#test", "timestamp=2026-01-01T12:00:01.000Z"],
+			]);
 		});
 
 		describe("for messages arriving in an open channel", function () {

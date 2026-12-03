@@ -26,7 +26,12 @@ export function supportsReadMarker(network: Network, chan: Chan) {
 		return false;
 	}
 
-	return network.irc?.network?.cap?.isEnabled(READ_MARKER_CAP) === true;
+	// The cap is acked before 001; a MARKREAD sent in between (opening a
+	// channel while the network reconnects) gets 421 Unknown command from soju
+	return (
+		!!network.irc?.connection?.registered &&
+		network.irc.network?.cap?.isEnabled(READ_MARKER_CAP) === true
+	);
 }
 
 // The server sends the marker of a channel when it is joined; the one of a

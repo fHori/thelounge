@@ -18,6 +18,7 @@ import {getProfile, toggleProfilePanel} from "./profiles";
 import {openConversation, sendMessage} from "./helpers/openConversation";
 import socket from "./socket";
 import ProfileCard from "../components/ProfileCard.vue";
+import {networkFavicon, packageStore, setPackageStorage} from "./packageStorage";
 import type {ClientChan, ClientNetwork} from "./types";
 import type {SharedUser} from "../../shared/types/user";
 
@@ -47,8 +48,10 @@ import type {SharedUser} from "../../shared/types/user";
  *                ({event, element, nick, user, network, channel})
  *
  * The module also gets profile lookups (api.profiles), core components to
- * reuse (api.components.ProfileCard) and actions to open a conversation or
- * send a message.
+ * reuse (api.components.ProfileCard), actions to open a conversation or send
+ * a message, its own storage (api.storage), networks' site icons
+ * (api.networks.favicon) and pages of its own in a network's settings, under
+ * Extensions (api.networkPages).
  * Switching away from a theme with a module reloads the page.
  *
  * Other packages can have a client module too (same field); those load for
@@ -70,6 +73,10 @@ export const slotNames = [
 ] as const;
 
 export type SlotName = (typeof slotNames)[number];
+
+// Pages modules add to a network's settings, under Extensions
+export type NetworkPage = {id: string; label: string; component: Component; theme: string};
+export const networkPages = reactive<NetworkPage[]>([]);
 
 export type NickClick = {
 	event: MouseEvent;
@@ -209,6 +216,35 @@ function apiFor(theme: string) {
 				getProfile(channelId, nick, refresh),
 		}),
 		components: Object.freeze({ProfileCard: markRaw(ProfileCard)}),
+		// Per user, the same in each of their browsers: small JSON values by key
+		storage: Object.freeze({
+			get: (key: string) => packageStore(pkg)[key],
+			set: (key: string, value: unknown) => setPackageStorage(pkg, key, value),
+			// Reactive: read it in a computed or render to follow changes
+			all: () => packageStore(pkg) as Readonly<Record<string, unknown>>,
+		}),
+		networks: Object.freeze({
+			// The site icon of the network's domain, a data: URL, or null
+			favicon: (network: ClientNetwork) => networkFavicon(network.uuid),
+		}),
+		networkPages: Object.freeze({
+			register(id: string, label: string, component: Component) {
+				if (!/^[a-z0-9-]{1,40}$/.test(id) || typeof label !== "string" || !label) {
+					// eslint-disable-next-line no-console
+					console.warn(
+						`Theme ${theme}: a network page needs an id (a-z, 0-9, -) and a label`
+					);
+					return;
+				}
+
+				networkPages.push({
+					id: `${pkg.replace(/[^a-z0-9-]/gi, "-")}-${id}`,
+					label: label.slice(0, 40),
+					component: markRaw(component),
+					theme,
+				});
+			},
+		}),
 		hooks: Object.freeze({
 			register(name: HookName, fn: (click: NickClick) => unknown) {
 				if (!(hookNames as readonly string[]).includes(name) || typeof fn !== "function") {

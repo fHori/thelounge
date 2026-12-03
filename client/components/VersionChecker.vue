@@ -2,7 +2,7 @@
 	<div id="version-checker" :class="[store.state.versionStatus]">
 		<p v-if="store.state.versionStatus === 'loading'">Checking for updates…</p>
 		<p v-if="store.state.versionStatus === 'new-version'">
-			The Lounge <b>{{ store.state.versionData?.latest?.version }}</b>
+			Horizon Lounge <b>{{ store.state.versionData?.latest?.version }}</b>
 			<template v-if="store.state.versionData?.latest?.prerelease"> (pre-release) </template>
 			is now available.
 			<br />
@@ -12,11 +12,11 @@
 			</a>
 		</p>
 		<p v-if="store.state.versionStatus === 'new-packages'">
-			The Lounge is up to date, but there are out of date packages Run
+			Horizon Lounge is up to date, but some packages are out of date. Run
 			<code>thelounge upgrade</code> on the server to upgrade packages.
 		</p>
 		<template v-if="store.state.versionStatus === 'up-to-date'">
-			<p>The Lounge is up to date!</p>
+			<p>Horizon Lounge is up to date!</p>
 
 			<button
 				v-if="store.state.versionDataExpired"

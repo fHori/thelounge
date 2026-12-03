@@ -1,9 +1,9 @@
 import log from "../log.js";
 import colors from "../colors.js";
-import semver from "semver";
 import Helper from "../helper.js";
 import Config from "../config.js";
 import Utils from "./utils.js";
+import {supportsThisVersion} from "../plugins/packages/compat.js";
 import {Command} from "commander";
 import packageJsonImport from "package-json";
 import fs from "node:fs";
@@ -75,9 +75,7 @@ program
 
 				if (
 					json.thelounge.supports &&
-					!semver.satisfies(Helper.getVersionNumber(), json.thelounge.supports, {
-						includePrerelease: true,
-					})
+					!supportsThisVersion(json.thelounge.supports, Helper.getVersionNumber())
 				) {
 					log.error(
 						`${colors.red(

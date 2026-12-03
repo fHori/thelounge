@@ -3744,8 +3744,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	border-radius: var(--border-radius);
 }
 
-#form #emoji:hover,
-#form #gif:hover,
+/* Hover fades like the other message box buttons; white while its picker is open */
 #form #emoji[aria-expanded="true"],
 #form #gif[aria-expanded="true"] {
 	color: var(--body-color);

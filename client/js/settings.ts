@@ -288,6 +288,10 @@ const defaultConfig = {
 	gifPicker: {
 		default: false,
 	},
+	// Picked GIFs go to the user's file host first, and that link is sent
+	gifRehost: {
+		default: false,
+	},
 	// "auto": one button on phones, one each on wider screens
 	pickerButtons: {
 		default: "auto",

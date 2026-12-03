@@ -74,6 +74,15 @@ interface ServerToClientEvents {
 		error?: string;
 	}>;
 
+	// A GIF fetched for rehosting (see server/plugins/gifs.ts)
+	// Sent as a Buffer, received in the browser as an ArrayBuffer
+	"gifs:file": EventHandler<{
+		id: string;
+		data?: ArrayBuffer | Uint8Array;
+		type?: string;
+		error?: string;
+	}>;
+
 	names: EventHandler<{id: number; users: SharedUser[]}>;
 
 	network: EventHandler<{network: SharedNetwork}>;
@@ -236,6 +245,7 @@ interface ClientToServerEvents {
 	"tracker:user": EventHandler<{target: number; nick: string}>;
 
 	"gifs:search": EventHandler<{id: string; q: string; pos?: string | null}>;
+	"gifs:fetch": EventHandler<{id: string; url: string}>;
 
 	"push:register": EventHandler<PushSubscriptionJSON>;
 	"push:unregister": NoPayloadEventHandler;

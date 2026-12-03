@@ -42,7 +42,7 @@ import {LoginThrottle, ipKey, userKey} from "./login-throttle.js";
 import {precompressed, setStaticHeaders} from "./staticAssets.js";
 import {setBrowserVisible} from "./plugins/readMarker.js";
 import * as youtube from "./plugins/irc-events/youtube.js";
-import {allowGifSearch, gifProvider, searchGifs, type Gif} from "./plugins/gifs.js";
+import {allowGifSearch, fetchGifFile, gifProvider, searchGifs, type Gif} from "./plugins/gifs.js";
 import {
 	LockedSharedConfiguration,
 	SharedConfiguration,
@@ -593,6 +593,38 @@ function initializeClient(
 		searchGifs(data.q, pos)
 			.then((page) => reply(page))
 			.catch(() => reply({items: [], next: null, error: "GIF search failed"}));
+	});
+
+	// GIF picker with rehosting: the browser gets the GIF from here and uploads it
+	socket.on("gifs:fetch", (data) => {
+		if (
+			!_.isPlainObject(data) ||
+			typeof data.id !== "string" ||
+			data.id.length > 64 ||
+			typeof data.url !== "string" ||
+			data.url.length > 2048
+		) {
+			return;
+		}
+
+		const fail = (error: string) => socket.emit("gifs:file", {id: data.id, error});
+
+		if (!Config.values.fileUpload.enable) {
+			return fail("File uploads are off on this server");
+		}
+
+		if (!allowGifSearch(client.name)) {
+			return fail("Too many GIFs, wait a moment");
+		}
+
+		fetchGifFile(data.url, Uploader.getMaxFileSize())
+			.then((file) => socket.emit("gifs:file", {id: data.id, ...file}))
+			.catch((err: unknown) => {
+				const message =
+					err instanceof Error ? err.message : "The GIF couldn't be downloaded";
+				log.debug(`GIFs: rehost fetch failed: ${message}`);
+				fail(message);
+			});
 	});
 
 	socket.on("input", (data) => {

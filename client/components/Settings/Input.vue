@@ -89,6 +89,17 @@
 				description="GIFs are sent as links"
 				:checked="store.state.settings.gifPicker"
 			/>
+			<SettingToggle
+				v-if="
+					store.state.serverConfiguration?.gifs &&
+					store.state.serverConfiguration?.fileUpload &&
+					store.state.settings.gifPicker
+				"
+				name="gifRehost"
+				label="Rehost GIFs"
+				description="Uploads a picked GIF to your file host (Settings → Uploads) and sends that link"
+				:checked="store.state.settings.gifRehost"
+			/>
 			<SettingChoice
 				v-if="
 					store.state.serverConfiguration?.gifs &&

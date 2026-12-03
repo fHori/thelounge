@@ -5,7 +5,9 @@ import outgoingFetch from "./outgoingFetch.js";
 /**
  * GIF search for the message box's GIF picker. The server asks the provider
  * (Giphy or Tenor) so browsers never talk to it, results are cached briefly, and
- * each user is rate limited. A picked GIF is sent as a plain link.
+ * each user is rate limited. A picked GIF is sent as a plain link, or, when the
+ * user rehosts GIFs, fetched here (from the provider's media hosts only) so the
+ * browser can upload it to the user's file host.
  */
 
 export type {Gif, GifMedia, GifPage, GifProvider, Gifs} from "../../shared/types/gifs.js";
@@ -18,7 +20,84 @@ export const gifLimits = {
 	cacheMs: 10 * 60 * 1000,
 	cacheEntries: 300,
 	timeoutMs: 8000,
+	// Largest GIF fetched for rehosting (the upload size limit may be lower)
+	fileBytes: 20 * 1024 * 1024,
 };
+
+// Where each provider serves its GIFs; nothing else is fetched for rehosting
+const mediaHosts: Record<GifProvider, (host: string) => boolean> = {
+	giphy: (host) => host === "giphy.com" || host.endsWith(".giphy.com"),
+	tenor: (host) => host === "media.tenor.com" || host === "c.tenor.com",
+};
+
+/** True for an https address on the configured provider's media hosts. */
+export function isGifMediaUrl(url: string, provider = gifProvider()): boolean {
+	if (!provider) {
+		return false;
+	}
+
+	try {
+		const parsed = new URL(url);
+		return (
+			parsed.protocol === "https:" &&
+			!parsed.username &&
+			!parsed.password &&
+			!parsed.port &&
+			mediaHosts[provider](parsed.hostname)
+		);
+	} catch {
+		return false;
+	}
+}
+
+/** Downloads a picked GIF for rehosting. Throws with a message for the user. */
+export async function fetchGifFile(
+	url: string,
+	maxBytes: number
+): Promise<{data: Buffer; type: string}> {
+	if (!isGifMediaUrl(url)) {
+		throw new Error("Not a GIF from this server's GIF search");
+	}
+
+	const limit = Math.min(maxBytes, gifLimits.fileBytes);
+	const res = await outgoingFetch(url, {
+		signal: AbortSignal.timeout(gifLimits.timeoutMs * 2),
+		// A redirect could lead anywhere, the media hosts answer directly
+		redirect: "error",
+		headers: {Accept: "image/gif,image/webp,video/mp4"},
+	});
+
+	if (!res.ok || !res.body) {
+		throw new Error(`The GIF couldn't be downloaded (HTTP ${res.status})`);
+	}
+
+	const type = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+
+	if (!["image/gif", "image/webp", "video/mp4"].includes(type)) {
+		throw new Error("The GIF couldn't be downloaded (not an image)");
+	}
+
+	const tooBig = () => new Error("The GIF is over the upload size limit");
+
+	if (Number(res.headers.get("content-length") || 0) > limit) {
+		throw tooBig();
+	}
+
+	const chunks: Buffer[] = [];
+	let size = 0;
+
+	for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+		size += chunk.length;
+
+		if (size > limit) {
+			throw tooBig();
+		}
+
+		chunks.push(Buffer.from(chunk));
+	}
+
+	return {data: Buffer.concat(chunks), type};
+}
 
 const cache = new Map<string, {at: number; page: GifPage}>();
 const recent = new Map<string, number[]>(); // user → search times

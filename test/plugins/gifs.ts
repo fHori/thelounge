@@ -1,7 +1,9 @@
 import {expect} from "chai";
 import {
 	allowGifSearch,
+	fetchGifFile,
 	gifLimits,
+	isGifMediaUrl,
 	parseGiphy,
 	parseTenor,
 	resetGifs,
@@ -92,6 +94,27 @@ describe("GIF search", function () {
 		});
 		expect(v2.items[0].preview.mp4).to.equal("https://media.tenor.com/t2.mp4");
 		expect(v2.next).to.equal(null);
+	});
+
+	it("rehosts only GIFs from the provider's media hosts", async function () {
+		expect(isGifMediaUrl("https://media.giphy.com/a/giphy.gif", "giphy")).to.equal(true);
+		expect(isGifMediaUrl("https://i.giphy.com/a.gif", "giphy")).to.equal(true);
+		expect(isGifMediaUrl("https://media.tenor.com/a.gif", "tenor")).to.equal(true);
+		expect(isGifMediaUrl("https://media.tenor.com/a.gif", "giphy")).to.equal(false);
+		expect(isGifMediaUrl("http://media.giphy.com/a.gif", "giphy")).to.equal(false);
+		expect(isGifMediaUrl("https://evilgiphy.com/a.gif", "giphy")).to.equal(false);
+		expect(isGifMediaUrl("https://giphy.com.evil.test/a.gif", "giphy")).to.equal(false);
+		expect(isGifMediaUrl("https://media.giphy.com:8443/a.gif", "giphy")).to.equal(false);
+		expect(isGifMediaUrl("https://u:p@media.giphy.com/a.gif", "giphy")).to.equal(false);
+		expect(isGifMediaUrl("not a url", "giphy")).to.equal(false);
+		expect(isGifMediaUrl("https://media.giphy.com/a.gif", null)).to.equal(false);
+
+		// Refused before any request is made
+		let error = "";
+		await fetchGifFile("https://127.0.0.1/a.gif", 1000).catch(
+			(e: Error) => (error = e.message)
+		);
+		expect(error).to.contain("Not a GIF");
 	});
 
 	it("rate limits searches per user", function () {

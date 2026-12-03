@@ -173,6 +173,17 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "backtick code block monospace other clients",
 	},
 	{label: "Rainbow text with Ctrl+R", page: "input", setting: "enableRainbowHotkey"},
+	{label: "Emoji picker", page: "input", setting: "emojiPicker"},
+	{label: "GIF picker", page: "input", setting: "gifPicker"},
+	{
+		label: "GIF search",
+		page: "input",
+		setting: "gifProvider",
+		words: "giphy tenor klipy provider",
+	},
+	{label: "Sticker picker", page: "input", setting: "stickerPicker"},
+	{label: "Rehost GIFs", page: "input", setting: "gifRehost", words: "upload file host"},
+	{label: "Picker buttons", page: "input", setting: "pickerButtons"},
 	{
 		label: "Browser notifications",
 		page: "notifications",

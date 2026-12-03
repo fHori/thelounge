@@ -285,6 +285,29 @@ const defaultConfig = {
 	replyToMessagePlainText: {
 		default: false,
 	},
+	// Pickers in the message box, off by default
+	emojiPicker: {
+		default: false,
+	},
+	gifPicker: {
+		default: false,
+	},
+	// Stickers tab in the picker, from a provider that has stickers
+	stickerPicker: {
+		default: false,
+	},
+	// "" for the server's default (see serverConfiguration.gifs)
+	gifProvider: {
+		default: "",
+	},
+	// Picked GIFs go to the user's file host first, and that link is sent
+	gifRehost: {
+		default: false,
+	},
+	// "auto": one button on phones, one each on wider screens
+	pickerButtons: {
+		default: "auto",
+	},
 	// Trackers the user added or changed, as JSON (see shared/trackers.ts)
 	userTrackers: {
 		default: "",

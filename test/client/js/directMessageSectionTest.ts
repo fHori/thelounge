@@ -51,7 +51,7 @@ describe("DirectMessageSection", function () {
 
 	it("shows the open DM while collapsed until you switch away", async function () {
 		const alice = query("alice");
-		const bob = query("bob", {unread: 2, highlight: 1});
+		const bob = query("bob", {unread: 2, highlight: 1, lastActivity: 2000});
 		const carol = query("carol");
 		const {wrapper, names, open} = setup([alice, bob, carol], true);
 

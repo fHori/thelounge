@@ -195,6 +195,7 @@ import socket from "../js/socket";
 import {ClientChan, ClientNetwork} from "../js/types";
 import {useStore} from "../js/store";
 import roundBadgeNumber from "../js/helpers/roundBadgeNumber";
+import {sortDms} from "../js/helpers/dmSort";
 
 export default defineComponent({
 	name: "DirectMessageSection",
@@ -257,23 +258,7 @@ export default defineComponent({
 			return results.map((r) => r.original);
 		});
 
-		const sortedQueries = computed(() => {
-			const queries = [...filteredQueries.value];
-
-			// Sort: pinned first, then by unread, then by name
-			return queries.sort((a, b) => {
-				// Pinned always first
-				if (a.pinned && !b.pinned) return -1;
-				if (!a.pinned && b.pinned) return 1;
-
-				// Then by unread status
-				if (a.unread > 0 && b.unread === 0) return -1;
-				if (a.unread === 0 && b.unread > 0) return 1;
-
-				// Then alphabetically
-				return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-			});
-		});
+		const sortedQueries = computed(() => sortDms([...filteredQueries.value]));
 
 		const visibleQueries = computed(() => {
 			if (showAll.value || filterText.value) {

@@ -30,6 +30,8 @@ Unlike older builds where upload URLs could be probed unauthenticated, Horizon L
 
 ## Choosing a backend (Client settings)
 
+![Uploads settings page](/screenshots/settings-uploads.png)
+
 Open **Settings → Uploads** to configure how your browser uploads files:
 
 1. **Strip image metadata** (`uploadCanvas`): Re-renders images onto a `<canvas>` before upload to strip EXIF metadata (may affect orientation on some browsers).

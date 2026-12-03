@@ -5,6 +5,9 @@ Highlights and additions included in Horizon Lounge.
 ## Search & message history
 
 - **Full-history FTS search**: Search across your entire SQLite message history instead of only recently loaded buffers, with results streaming in as they are found. Narrow searches with `from:nick`, `has:link`, `on:`, `before:`, and `after:` filter chips (including nick suggestions and a calendar picker), then click any result or mention to jump straight to it.
+
+![Full-history search filter chips and calendar picker](/screenshots/search-filters.png)
+
 - **Unlimited scrollback & fast loads**: Long channel histories load incrementally with stable cursor pagination without freezing the browser or server.
 - **Dedicated SQLite worker**: Database reads and writes run on a separate thread so slow disks do not stall IRC traffic or UI updates, and storage outages are reported directly to connected sessions.
 - **Bouncer reconnect catch-up**: Missed channel messages and DMs catch up automatically in time order after reconnects via IRCv3 `CHATHISTORY` on soju and playback on ZNC.

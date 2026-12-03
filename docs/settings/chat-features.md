@@ -11,6 +11,8 @@ When `sqlite` is enabled in `messageStorage` (the default), Horizon Lounge index
 - **Jump straight to context**: Clicking a search result or mention scrolls directly to that timestamp in history, fetching surrounding context on demand even if it sits thousands of lines back.
 - **First-start background indexing**: When migrating an existing database from another build of The Lounge, Horizon Lounge opens immediately and builds the FTS index in the background per user. Search stays available during indexing (falling back to linear scans until indexing finishes) and resumes cleanly across restarts.
 
+![Search filter chips and calendar date picker](/screenshots/search-filters.png)
+
 ## Sidebar & DM management
 
 Horizon Lounge adds dedicated controls to keep busy tracker networks manageable:

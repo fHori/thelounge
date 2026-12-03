@@ -9,6 +9,8 @@ Horizon Lounge includes built-in tracker awareness so IRC conversations and shou
 
 ## Per-user configuration (`Settings → Trackers`)
 
+![Trackers settings page](/screenshots/settings-trackers.png)
+
 Each user can customize trackers without touching `config.js`:
 
 - **Override a server tracker**: Click **Change link** next to a server-defined tracker to edit its profile URL template in place, or **Hide** to suppress it, or **Reset** to restore the server default.

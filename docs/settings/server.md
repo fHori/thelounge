@@ -78,7 +78,19 @@ Searches for the GIF picker go through the server; browsers load the GIF images 
 - **`theme`**: Default theme package name for new users (`"default"`, `"morning"`, `"horizon"`, `"xseek"`, `"midnight"`, `"graphite"`, `"daylight"`, or an installed theme package). Plugins and themes built for The Lounge 4.x are also supported.
 - **`defaults`**: Default network fields prefilled in the **Connect** window (`name`, `host`, `port`, `password`, `tls`, `rejectUnauthorized`, `nick`, `username`, `realname`, `join`, `leaveMessage`).
 - **`lockNetwork`**: Set to `true` to lock users to the server's `defaults` network.
-- **`leaveMessage`**: Default quit/part message when a user doesn't provide one.
+- **`leaveMessage`**: Default quit/part message when a user doesn't provide one (defaults to `"Horizon Lounge"`).
 - **`useHexIp`**: Encode client IPv4 addresses as hex in the IRC `username` field.
 
-See also [File uploads](/settings/uploads) for `fileUpload` options and [Trackers & shoutbox](/settings/trackers) for `trackers`.
+## Authentication, ident & debugging
+
+| Key                  | Default                        | What it does                                                                                                                                                      |
+| -------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `webirc`             | `null`                         | Map of IRC hostnames to WEBIRC passwords (or `(webircObj, network) => webircObj` functions) to forward real client host/IP to trusted IRC servers.                |
+| `identd`             | `{ enable: false, port: 113 }` | Run a built-in identd daemon on the configured port.                                                                                                              |
+| `oidentd`            | `null`                         | Path to an `oidentd` configuration file to integrate with an external oidentd daemon.                                                                             |
+| `ldap`               | `{ enable: false, ... }`       | LDAP authentication for private mode (`enable`, `url`, `tlsOptions`, `primaryKey`, `baseDN`, or `searchDN` with `rootDN`/`rootPassword`/`filter`/`base`/`scope`). |
+| `debug.logs`         | `false`                        | Enable extra server debug logging.                                                                                                                                |
+| `debug.ircFramework` | `false`                        | Enable debug logging from `irc-framework`.                                                                                                                        |
+| `debug.raw`          | `false`                        | Log raw IRC protocol lines into each server's lobby window in the client.                                                                                         |
+
+See also [File uploads](/settings/uploads) for `fileUpload`, `allowFileUploadBackendSelection`, and `maskFileHost`, and [Trackers & shoutbox](/settings/trackers) for `trackers`.

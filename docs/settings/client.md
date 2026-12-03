@@ -29,6 +29,8 @@ Settings open on this page.
 
 ## Messages
 
+![Messages settings page](/screenshots/settings-messages.png)
+
 - **Clock** (`use12hClock`) and **Show seconds** (`showSeconds`).
 - **Status messages** (`statusMessages`): Joins, parts, quits, kicks, nick and mode changes shown one by one, condensed, or hidden.
 - **Server message of the day** (`motd`).
@@ -37,6 +39,8 @@ Settings open on this page.
 - **Bridged shoutbox messages**: **Show as the original sender** (`beautifyBridgedMessages`) for supported tracker shoutbox bots, with the nick shown as `(nick)` or `nick` (`bridgedMessageNicksStyle`).
 
 ## Input and typing
+
+![Input and typing settings page](/screenshots/settings-input.png)
 
 | Setting                        | Default        | Description                                                                                                                               |
 | ------------------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |

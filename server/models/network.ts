@@ -16,6 +16,7 @@ import {ChanType} from "../../shared/types/chan.js";
 import {SharedNetwork} from "../../shared/types/network.js";
 import {bouncerNetworkName, trackerNetworkKey} from "../plugins/trackerNetworks.js";
 import {READ_MARKER_CAP} from "../plugins/readMarker.js";
+import {CHATHISTORY_CAPS} from "../plugins/chathistory.js";
 import {BOUNCER_NETWORKS_CAP} from "../plugins/bouncerAttrs.js";
 import {installBouncerBindHook} from "../plugins/irc-events/bouncer.js";
 
@@ -408,6 +409,7 @@ class Network {
 		const customCaps = [
 			"znc.in/self-message", // Legacy echo-message for ZNC
 			"znc.in/playback", // See http://wiki.znc.in/Playback
+			...CHATHISTORY_CAPS, // Bouncer history on request, from soju
 			"extended-monitor", // https://ircv3.net/specs/extensions/extended-monitor
 			READ_MARKER_CAP, // Read position shared with the user's other clients
 			"seedpool/enhanced", // THC enhanced client features

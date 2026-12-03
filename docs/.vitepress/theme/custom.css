@@ -159,21 +159,16 @@
 .home-gallery-card figcaption {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
   padding: 12px 16px;
   font-size: 0.9rem;
-  color: var(--vp-c-text-2);
+  color: var(--vp-c-text-1);
 }
 
-.theme-pill {
-  display: inline-block;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--vp-c-brand-2);
-  background: var(--vp-c-brand-soft);
-  border: 1px solid rgba(167, 139, 250, 0.25);
+.theme-label {
+  font-size: 0.82rem;
+  color: var(--vp-c-text-3);
   flex-shrink: 0;
 }
 

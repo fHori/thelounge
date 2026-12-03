@@ -52,27 +52,27 @@ features:
 <div class="home-gallery">
 <figure class="home-gallery-card">
 <div class="home-gallery-img"><img src="/screenshots/theme-xseek-formatting.png" alt="xseek theme with formatting toolbar and colour palette" /></div>
-<figcaption><span class="theme-pill">xseek</span> Formatting toolbar, colours &amp; live preview</figcaption>
+<figcaption><span>Formatting toolbar, colours &amp; live preview</span><span class="theme-label">xseek</span></figcaption>
 </figure>
 <figure class="home-gallery-card">
 <div class="home-gallery-img"><img src="/screenshots/theme-midnight-search.png" alt="Midnight theme with search filter chips and calendar picker" /></div>
-<figcaption><span class="theme-pill">Midnight</span> Search filter chips &amp; calendar picker</figcaption>
+<figcaption><span>Search filter chips &amp; calendar picker</span><span class="theme-label">Midnight</span></figcaption>
 </figure>
 <figure class="home-gallery-card">
 <div class="home-gallery-img"><img src="/screenshots/theme-graphite-pickers.png" alt="Graphite theme with GIF, sticker, and emoji picker" /></div>
-<figcaption><span class="theme-pill">Graphite</span> Emoji, GIF &amp; sticker pickers</figcaption>
+<figcaption><span>Emoji, GIF &amp; sticker pickers</span><span class="theme-label">Graphite</span></figcaption>
 </figure>
 <figure class="home-gallery-card">
 <div class="home-gallery-img"><img src="/screenshots/theme-daylight-chat.png" alt="Daylight light theme" /></div>
-<figcaption><span class="theme-pill">Daylight</span> Crisp light theme with inline previews</figcaption>
+<figcaption><span>Crisp light theme with inline previews</span><span class="theme-label">Daylight</span></figcaption>
 </figure>
 <figure class="home-gallery-card">
 <div class="home-gallery-img"><img src="/screenshots/themes-appearance.png" alt="Appearance settings showing built-in themes and customisation" /></div>
-<figcaption><span class="theme-pill">Horizon</span> Seven built-in themes &amp; custom colours</figcaption>
+<figcaption><span>Seven built-in themes &amp; custom colours</span><span class="theme-label">Horizon</span></figcaption>
 </figure>
 <figure class="home-gallery-card">
 <div class="home-gallery-img"><img src="/screenshots/bouncers.png" alt="Soju bouncer network sync in Settings" /></div>
-<figcaption><span class="theme-pill">Horizon</span> Soju &amp; ZNC bouncer network sync</figcaption>
+<figcaption><span>Soju &amp; ZNC bouncer network sync</span><span class="theme-label">Horizon</span></figcaption>
 </figure>
 </div>
 </div>

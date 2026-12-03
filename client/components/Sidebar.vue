@@ -51,6 +51,17 @@
 					></button> </router-link
 			></span>
 			<span
+				v-if="store.state.settings.discoverChannels"
+				class="tooltipped tooltipped-n tooltipped-no-touch"
+				aria-label="Discover channels"
+				><router-link v-slot:default="{navigate, isActive}" to="/discover" custom>
+					<button
+						:class="['icon', 'discover', {active: isActive}]"
+						aria-label="Discover channels"
+						@click="navigate"
+					/> </router-link
+			></span>
+			<span
 				class="tooltipped tooltipped-n tooltipped-no-touch"
 				:aria-label="
 					store.state.serverConfiguration?.isUpdateAvailable

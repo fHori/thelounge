@@ -112,6 +112,10 @@ const defaultConfig = {
 	links: {
 		default: true,
 	},
+	// Discover: the channel browser over every network, from the sidebar footer
+	discoverChannels: {
+		default: false,
+	},
 	// Read by the server when a message arrives, so it syncs even with settings sync off
 	previewsPerMessage: {
 		default: previewsPerMessage.default,

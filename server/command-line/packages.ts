@@ -40,16 +40,22 @@ program
 			return;
 		}
 
-		setAllowed(name, true);
+		if (
+			typeof json.version !== "string" ||
+			!json.version ||
+			!wantsAdvancedApi(json.thelounge)
+		) {
+			log.error(
+				`${colors.red(name)} must declare a version and request the advanced server API.`
+			);
+			process.exitCode = 1;
+			return;
+		}
+
+		setAllowed(name, json.version);
 		log.info(
 			`${colors.green(name)} may now run server code with full access. Restart The Lounge to start it.`
 		);
-
-		if (!wantsAdvancedApi(json.thelounge)) {
-			log.info(
-				`(${name} doesn't ask for the advanced API, so this changes nothing for now.)`
-			);
-		}
 	});
 
 program
@@ -58,7 +64,7 @@ program
 	.description("Stop a package running its server code")
 	.on("--help", Utils.extraHelp)
 	.action((name: string) => {
-		setAllowed(name, false);
+		setAllowed(name, null);
 		log.info(
 			`${colors.green(name)} won't run server code. Restart The Lounge for this to apply.`
 		);

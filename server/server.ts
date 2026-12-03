@@ -27,6 +27,11 @@ themes.loadLocalThemes();
 
 import packages from "./plugins/packages/index.js";
 import {callMethod, routeFor, setTransport, socketEvent} from "./plugins/packages/advanced.js";
+import {
+	dropAssetTickets,
+	issueAssetTicket,
+	servePrivateAsset,
+} from "./plugins/packages/privateAssets.js";
 import {NetworkWithIrcFramework} from "./models/network.js";
 import Utils from "./command-line/utils.js";
 import type {
@@ -131,6 +136,11 @@ export default async function (
 		.use(addSecurityHeaders)
 		.get("/", indexRequest)
 		.get("/service-worker.js", forceNoCacheRequest)
+		// This prefix bypasses both the production service worker's cache and static storage.
+		.get(/^\/storage\/package-private\/([^/]+)\/(.+)$/, (req, res) => {
+			const params = req.params as unknown as Record<string, string>;
+			return servePrivateAsset(req, res, params[0], params[1]);
+		})
 		// The dev server serves its own in-memory build, never what is on disk
 		.use(options.dev ? noop : precompressed(publicRoot))
 		.use(
@@ -164,7 +174,7 @@ export default async function (
 	// Routes of packages with the advanced API (see plugins/packages/advanced.ts)
 	app.get(/^\/packages\/([^/]+)\/x\/(.+)$/, (req, res) => {
 		const params = req.params as unknown as Record<string, string>;
-		const route = routeFor(decodeURIComponent(params[0]), params[1]);
+		const route = routeFor(params[0], params[1]);
 
 		if (!route) {
 			return res.status(404).send("Not found");
@@ -601,26 +611,46 @@ function initializeClient(
 
 	socket.on("disconnect", function () {
 		socketEvent("socket:disconnect", client, socket.id);
+		dropAssetTickets(socket.id);
 		process.nextTick(() => client.clientDetach(socket.id));
 	});
 
 	socketEvent("socket:connect", client, socket.id);
 
-	// A method call from a package's client module (see plugins/packages/advanced.ts)
+	// Any attached socket may call these methods. Handlers authorize the caller's resources.
+	let rpcInFlight = 0;
+	let rpcBudget = 20;
+	let lastRpc = Date.now();
 	socket.on("package:rpc", (data) => {
 		if (
 			!_.isPlainObject(data) ||
 			typeof data.pkg !== "string" ||
+			data.pkg.length > 214 ||
 			typeof data.method !== "string" ||
+			data.method.length > 64 ||
 			typeof data.id !== "string" ||
 			data.id.length > 64
 		) {
 			return;
 		}
 
-		void callMethod(client, socket.id, data.pkg, data.method, data.args).then((reply) =>
-			socket.emit("package:rpc:result", {pkg: data.pkg, id: data.id, ...reply})
-		);
+		const now = Date.now();
+		rpcBudget = Math.min(20, rpcBudget + Math.max(0, now - lastRpc) / 100);
+		lastRpc = now;
+
+		if (rpcBudget < 1 || rpcInFlight >= 8) {
+			socket.emit("package:rpc:result", {pkg: data.pkg, id: data.id, error: "busy"});
+			return;
+		}
+
+		rpcBudget--;
+		rpcInFlight++;
+		void callMethod(client, socket.id, data.pkg, data.method, data.args)
+			.then((reply) =>
+				socket.emit("package:rpc:result", {pkg: data.pkg, id: data.id, ...reply})
+			)
+			.catch((err: unknown) => log.error(`Package RPC response failed: ${String(err)}`))
+			.finally(() => rpcInFlight--);
 	});
 
 	// Profiles and conversation details (a DM's profile panel, the details page)
@@ -640,6 +670,22 @@ function initializeClient(
 		detailRequests.push(now);
 		return true;
 	};
+
+	socket.on("package:asset:ticket", (data, ack) => {
+		if (typeof ack !== "function") {
+			return;
+		}
+
+		ack(
+			!Config.values.public &&
+				_.isPlainObject(data) &&
+				typeof data.pkg === "string" &&
+				typeof data.path === "string" &&
+				allowDetailRequest()
+				? issueAssetTicket(client, socket.id, data.pkg, data.path)
+				: null
+		);
+	});
 
 	socket.on("profile:get", (data) => {
 		if (!_.isPlainObject(data) || typeof data.nick !== "string") {
@@ -1401,12 +1447,15 @@ function initializeClient(
 			);
 		});
 
-		socket.on("package:storage:set", (data) => {
+		socket.on("package:storage:set", (data, ack) => {
+			const reply = typeof ack === "function" ? ack : undefined;
+
 			if (
 				!_.isPlainObject(data) ||
 				typeof data.pkg !== "string" ||
 				!packages.getPackage(data.pkg)
 			) {
+				reply?.({ok: false, error: "unavailable"});
 				return;
 			}
 
@@ -1414,6 +1463,7 @@ function initializeClient(
 			const next = setPackageStorage(all[data.pkg], data.key, data.value);
 
 			if (!next) {
+				reply?.({ok: false, error: "invalid-or-over-quota"});
 				return;
 			}
 
@@ -1429,6 +1479,7 @@ function initializeClient(
 				key: data.key,
 				value: next[data.key] ?? null,
 			});
+			reply?.({ok: true});
 		});
 
 		// The site icon of a network's domain, for themes that draw networks as icons

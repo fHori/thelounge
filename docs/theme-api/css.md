@@ -136,3 +136,5 @@ Unknown groups are ignored. Themes that don't list `styles` get no switches.
   "mentionColor": {"type": "color", "label": "Mentions", "default": "#faa200", "cssVar": "--my-mention", "group": "Colours"}
 }
 ```
+
+Network lobby rows expose `data-theme-network-lobby` with the network UUID. Each row contains `data-theme-lobby-icon` on its icon container and `data-theme-lobby-name` on its label. Use these attributes to target per-network icons and labels.

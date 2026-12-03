@@ -1,4 +1,5 @@
 import {reactive} from "vue";
+import {isPackageStorageKey, type PackageStorageReply} from "../../shared/packageStorage";
 import socket from "./socket";
 import {store} from "./store";
 
@@ -30,11 +31,19 @@ socket.on("package:storage:all", (all) => {
 			}
 		}
 
-		Object.assign(s, values);
+		for (const [key, value] of Object.entries(values)) {
+			if (isPackageStorageKey(key)) {
+				s[key] = value;
+			}
+		}
 	}
 });
 
 socket.on("package:storage:changed", ({pkg, key, value}) => {
+	if (!isPackageStorageKey(key)) {
+		return;
+	}
+
 	const s = packageStore(pkg);
 
 	if (value === null || value === undefined) {
@@ -51,8 +60,34 @@ if (store.state.appLoaded) {
 	socket.emit("package:storage:get");
 }
 
-export function setPackageStorage(pkg: string, key: string, value: unknown) {
-	socket.emit("package:storage:set", {pkg, key, value});
+export async function setPackageStorage(
+	pkg: string,
+	key: string,
+	value: unknown
+): Promise<PackageStorageReply> {
+	if (!socket.connected || !store.state.isConnected) {
+		return {ok: false, error: "unavailable"};
+	}
+
+	try {
+		const reply: unknown = await socket
+			.timeout(5000)
+			.emitWithAck("package:storage:set", {pkg, key, value});
+
+		if (typeof reply === "object" && reply !== null && "ok" in reply) {
+			if (reply.ok === true) {
+				return {ok: true};
+			}
+
+			if ("error" in reply && reply.error === "invalid-or-over-quota") {
+				return {ok: false, error: reply.error};
+			}
+		}
+
+		return {ok: false, error: "unavailable"};
+	} catch {
+		return {ok: false, error: "unavailable"};
+	}
 }
 
 // Site icons of networks' domains, asked once per page load

@@ -1,8 +1,22 @@
-# Server API v1
+# Server API
 
 ::: warning Open draft — not yet implemented
-The Theme Module API is an open design draft and is not yet implemented in Horizon Lounge. Interfaces, capabilities, and slot names may change before v1 ships.
+The proposed API below may change. Use the current API described first for packages targeting this branch.
 :::
+
+## Available now
+
+Declare `thelounge.api: ["server"]` and export `onServerStart({Advanced})`. The administrator must approve the package version. The implementation exposes `events`, `rpc`, `push`, `routes`, `users`, `trackers`, and `config()`.
+
+- `rpc.register(name, handler, validate?)` passes the handler `({client, socketId}, args)`. The optional validator returns a boolean. The server caps arguments at 64 KiB and limits requests and concurrent handlers per socket. Handlers own authorization and operation deadlines.
+- `routes.getPublic(path, handler)` exposes a GET route under `/packages/<name>/x/` without Lounge authentication. Use it only for data intended for public access.
+- Network objects returned by the current server API can include credentials. Return explicit fields when replying to a browser.
+
+- `privateAssets.register(handler)` registers a package image provider. The handler receives `({name}, assetPath)` and returns a Buffer or `null`. Resolve IDs to images owned by that Lounge user. The server checks the format and enforces a 512 KiB response cap. Paths are slash-separated ASCII letters, digits, underscores or hyphens, with a file extension in the final segment. Private assets require an authenticated private-mode session. Tickets expire after 30 seconds and can be redeemed once.
+
+See [Versioning and security](./security.md) for the trust model.
+
+## Planned design
 
 Packages opt into the server module API by exporting `activate(ctx)` (and an optional `deactivate()` hook for graceful shutdown):
 

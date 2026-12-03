@@ -22,6 +22,7 @@
 		:data-name="channel.name"
 		:data-type="channel.type"
 		:data-mentions="networkMentions"
+		:data-theme-network-lobby="channel.type === 'lobby' ? network.uuid : undefined"
 		:aria-controls="'#chan-' + channel.id"
 		:aria-selected="active"
 		:style="channel.closed ? {transition: 'none', opacity: 0.4} : undefined"

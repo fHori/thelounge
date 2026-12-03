@@ -9,6 +9,8 @@ import {SharedConfiguration, LockedSharedConfiguration} from "./config";
 import {HistoryCursor, SearchRequest, SearchResultsChunk} from "./storage";
 import {BouncerAddNetworkData, BouncerFormData, SharedBouncer} from "./bouncer";
 
+import type {PackageStorageReply} from "../packageStorage";
+
 type Session = {
 	current: boolean;
 	active: number;
@@ -265,6 +267,10 @@ interface ClientToServerEvents {
 	"pin:change": EventHandler<{target: number; setPinnedTo: boolean}>;
 	"tracker:user": EventHandler<{target: number; nick: string}>;
 
+	"package:asset:ticket": (
+		data: {pkg: string; path: string},
+		ack: (token: string | null) => void
+	) => void;
 	"package:rpc": EventHandler<{pkg: string; id: string; method: string; args?: unknown}>;
 	"profile:get": EventHandler<{target: number; nick: string}>;
 	"details:links": EventHandler<{target: number; offset: number}>;
@@ -284,7 +290,10 @@ interface ClientToServerEvents {
 	"setting:get": NoPayloadEventHandler;
 	"setting:set": EventHandler<{name: string; value: unknown}>;
 	"package:storage:get": NoPayloadEventHandler;
-	"package:storage:set": EventHandler<{pkg: string; key: string; value: unknown}>;
+	"package:storage:set": (
+		data: {pkg: string; key: string; value: unknown},
+		ack?: (reply: PackageStorageReply) => void
+	) => void;
 	"network:favicon": EventHandler<{uuid: string}>;
 
 	"sessions:get": NoPayloadEventHandler;

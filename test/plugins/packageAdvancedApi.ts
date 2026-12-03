@@ -1,7 +1,4 @@
 import {expect} from "chai";
-import fs from "fs";
-import path from "path";
-import Config from "../../server/config.js";
 import {
 	advancedApiFor,
 	callMethod,
@@ -17,9 +14,7 @@ import type Client from "../../server/client.js";
 describe("advanced package API", function () {
 	afterEach(function () {
 		forgetPackage("test-pkg");
-		fs.rmSync(path.join(Config.getPackagesPath(), "allowed-server-packages.json"), {
-			force: true,
-		});
+		setAllowed("test-pkg", null);
 	});
 
 	it("is only for packages that ask for it and are allowed", function () {
@@ -27,26 +22,32 @@ describe("advanced package API", function () {
 		expect(wantsAdvancedApi({api: []})).to.equal(false);
 		expect(wantsAdvancedApi(undefined)).to.equal(false);
 
-		expect(isAllowed("test-pkg")).to.equal(false);
-		setAllowed("test-pkg", true);
-		expect(isAllowed("test-pkg")).to.equal(true);
-		setAllowed("test-pkg", false);
-		expect(isAllowed("test-pkg")).to.equal(false);
+		expect(isAllowed("test-pkg", "1.0.0")).to.equal(false);
+		setAllowed("test-pkg", "1.0.0");
+		expect(isAllowed("test-pkg", "1.0.0")).to.equal(true);
+		expect(isAllowed("test-pkg", "2.0.0")).to.equal(false);
+		setAllowed("test-pkg", null);
+		expect(isAllowed("test-pkg", "1.0.0")).to.equal(false);
 	});
 
 	it("routes requests under a package's path to its handler", function () {
 		const api = advancedApiFor("test-pkg");
-		api.routes.get("img", () => {});
+		api.routes.getPublic("img", () => {});
 
 		expect(routeFor("test-pkg", "img/abc.png")?.rest).to.equal("abc.png");
 		expect(routeFor("test-pkg", "imgx/abc.png")).to.equal(null);
 		expect(routeFor("other-pkg", "img/abc.png")).to.equal(null);
-		expect(() => api.routes.get("../up", () => {})).to.throw();
+		expect(() => api.routes.getPublic("../up", () => {})).to.throw();
 	});
 
 	it("calls a package's methods with the caller, and reports failures", async function () {
 		const api = advancedApiFor("test-pkg");
 		api.rpc.register("echo", (ctx, args) => ({user: ctx.client.name, args}));
+		api.rpc.register(
+			"validated",
+			() => true,
+			(args) => typeof args === "number"
+		);
 		api.rpc.register("boom", () => {
 			throw new Error("nope");
 		});
@@ -58,6 +59,14 @@ describe("advanced package API", function () {
 		});
 		expect(await callMethod(client, "s1", "test-pkg", "boom", null)).to.deep.equal({
 			error: "failed",
+		});
+		expect(await callMethod(client, "s1", "test-pkg", "validated", null)).to.deep.equal({
+			error: "invalid arguments",
+		});
+		expect(
+			await callMethod(client, "s1", "test-pkg", "echo", "x".repeat(64 * 1024))
+		).to.deep.equal({
+			error: "arguments too large",
 		});
 		expect(await callMethod(client, "s1", "test-pkg", "missing", null)).to.deep.equal({
 			error: "no such method",

@@ -1,49 +1,20 @@
-# Versioning & Security
+# Versioning and security
 
-::: warning Open draft — not yet implemented
-The Theme Module API is an open design draft and is not yet implemented in Horizon Lounge. Interfaces, capabilities, and slot names may change before v1 ships.
-:::
+The current client and advanced server APIs expose a numeric `version` of `1`. These are draft interfaces. The planned compatibility ranges and capability names in the design notes are proposals.
 
-## Versioning & stability
+## Package trust
 
-### Separate API semver
+- Themes without `thelounge.api: ["server"]` load from manifest data and browser assets. Their Node entry points are skipped.
+- A theme client module runs with the Lounge page's privileges while its theme is selected. A non-theme package's client module loads for everyone. Install these only from sources you trust.
+- The advanced server API requires approval for the installed package name and version. Review updates and approve each new version. Version approval assumes the contents of an approved version are immutable. Review local or Git-sourced changes before reinstalling, even when the manifest version stays the same.
+- Legacy non-theme plugins retain their existing server execution privileges. Approval for the advanced API is a loading decision, and approved Node code has the same privileges as the server process.
 
-The Module API uses its own semver (`MODULE_API_VERSION`, starting at `1.0.0`), independent of Horizon Lounge's `YEAR.FEATURE.PATCH` release version.
+Earlier name-only approvals must be granted again with `thelounge packages allow <name>` and a restart.
 
-- Packages declare compatibility in `thelounge.api` (for example `"^1.0.0"`).
-- Core checks the range at install time and on server load.
-- Modules can feature-detect minor additions at runtime via `api.has("slot:...")`, `api.has("hook:...")`, or `ctx.has("...")`.
+## Data and endpoints
 
-### What is covered
+Browser package storage is partitioned by Lounge user and package name. Same-origin JavaScript and the current user's socket carry their normal privileges. Avoid storing credentials in package storage or exposing raw server network objects in RPC results. The current advanced API provides live server network objects which may contain credentials.
 
-| Covered by v1 stability                                                                | Not covered (best effort)               |
-| -------------------------------------------------------------------------------------- | --------------------------------------- |
-| Signatures & behavior in `thelounge-module-types`                                      | Core DOM structure & element hierarchy  |
-| Manifest keys & capability names                                                       | Other core CSS class names & variables  |
-| [CSS contract](./css.md): colour variables, `theme-no-<group>` classes, logo variables |                                         |
-| Slot names, hook names, and documented props                                           | Exact visual placement or render timing |
-| Minimum storage/asset quotas & RPC semantics                                           | Core internals imported outside the API |
+Register a route with `routes.getPublic` only for data intended for unauthenticated access. Use authenticated RPC for private data and the private asset provider for user-scoped images. The image provider authorizes ownership for each request. The browser receives a single-use ticket scoped to the user, package, and asset path. Every attached socket can call a registered RPC method, so check permissions against the caller and the requested resource in each handler.
 
-### Breaking vs. non-breaking changes
-
-- **Major (`2.0.0`)**: Removing or renaming slots/hooks/methods/fields, incompatible prop/return type changes, lowering documented limits, or changing hook precedence.
-- **Minor (`1.x.0`)**: Adding new slots, hooks, events, capabilities, optional props, or raising limits. Deprecations include console warnings and stay supported for at least 6 months / the rest of the major version.
-- **Patch (`1.0.x`)**: Bug fixes, performance improvements, and documentation updates.
-
-## Security & trust model
-
-### Admin-installed trust
-
-Only server administrators can install packages (`thelounge install` or filesystem access). Server code runs inside the Node.js process with normal plugin privileges, and client modules run in the browser page origin.
-
-Capabilities (`storage`, `assets`, `fetch`, `rpc`, `events`, `irc.whois`) are **least-privilege guardrails by default** — they prevent accidental access and make capability changes visible on install/upgrade, rather than sandboxing malicious code.
-
-### Core-enforced isolation
-
-Through the official APIs, core enforces:
-
-- **Per-user partitioning**: `ModuleUser` handles come only from authenticated RPC calls and server events. Storage and assets are isolated by `(package, user)`.
-- **Credential redaction**: `NetworkSummary` omits passwords, SASL secrets, proxy credentials, and raw `commands`.
-- **Single-use bound upload tokens**: Asset upload tokens are bound to `(user, package, network, tag)`.
-- **SSRF protection on `fetch`**: Blocks private/loopback/link-local ranges, pins DNS lookups, and rejects unsafe redirects.
-- **Zero CSP relaxation**: Modules load from `'self'` without `unsafe-eval`, `blob:`, or inline script allowances.
+The favicon fetcher checks both the destination URL and the addresses used to connect. It blocks literal IP destinations, non-default ports and URL credentials, and bounds concurrency, response sizes, redirects and total lookup time.

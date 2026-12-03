@@ -14,6 +14,9 @@ export const packageStorageLimits = {
 
 const keyRegex = /^[\w.:-]+$/;
 
+export type PackageStorageReply =
+	{ok: true} | {ok: false; error: "unavailable" | "invalid-or-over-quota"};
+
 export type PackageStore = Record<string, unknown>;
 
 export function isPackageStorageKey(key: unknown): key is string {
@@ -21,7 +24,8 @@ export function isPackageStorageKey(key: unknown): key is string {
 		typeof key === "string" &&
 		key.length > 0 &&
 		key.length <= packageStorageLimits.keyLength &&
-		keyRegex.test(key)
+		keyRegex.test(key) &&
+		!Object.hasOwn(Object.prototype, key)
 	);
 }
 

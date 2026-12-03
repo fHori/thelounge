@@ -5,7 +5,7 @@ import path from "path";
 import Helper from "../../helper.js";
 import Config from "../../config.js";
 import themes from "./themes.js";
-import {advancedApiFor, isAllowed, wantsAdvancedApi} from "./advanced.js";
+import {advancedApiFor, forgetPackage, isAllowed, wantsAdvancedApi} from "./advanced.js";
 import {packageSupport} from "./compat.js";
 import type {LoadedPlugin} from "../../../shared/types/config.js";
 import inputs from "../inputs/index.js";
@@ -48,14 +48,14 @@ type PackageAPI = {
 };
 
 type Package = {
-	onServerStart: (packageApis: PackageAPI) => void;
+	onServerStart?: (packageApis: PackageAPI) => void;
 };
 
 const packageMap = new Map<string, Package>();
 
 export type PackageInfo = {
 	packageName: string;
-	thelounge?: {supports: string};
+	thelounge?: {supports: string; type?: string};
 	supports?: string;
 	version: string;
 	type?: string;
@@ -207,7 +207,10 @@ async function loadPackage(packageName: string) {
 		}
 
 		// Packages asking for the advanced API run only once the admin allowed them
-		if (wantsAdvancedApi(packageInfo.thelounge) && !isAllowed(packageName)) {
+		if (
+			wantsAdvancedApi(packageInfo.thelounge) &&
+			!isAllowed(packageName, packageInfo.version)
+		) {
 			log.warn(
 				`Package ${colors.bold(packageName)} wants to run server code with full access and was not started. ` +
 					`To allow it: ${colors.green(`thelounge packages allow ${packageName}`)}`
@@ -215,38 +218,42 @@ async function loadPackage(packageName: string) {
 			return;
 		}
 
-		// ESM requires importing a file, not a directory
-		// Determine the entry point from package.json
-		let entryPoint = "index.js";
+		if (packageInfo.thelounge.type === "theme" && !wantsAdvancedApi(packageInfo.thelounge)) {
+			packageFile = {};
+		} else {
+			// ESM requires importing a file, not a directory
+			// Determine the entry point from package.json
+			let entryPoint = "index.js";
 
-		if (typeof packageInfo.exports === "string") {
-			entryPoint = packageInfo.exports;
-		} else if (packageInfo.exports && typeof packageInfo.exports === "object") {
-			// Handle exports map like { ".": "./index.js" } or { "import": "...", "require": "..." }
-			const exportsObj = packageInfo.exports;
+			if (typeof packageInfo.exports === "string") {
+				entryPoint = packageInfo.exports;
+			} else if (packageInfo.exports && typeof packageInfo.exports === "object") {
+				// Handle exports map like { ".": "./index.js" } or { "import": "...", "require": "..." }
+				const exportsObj = packageInfo.exports;
 
-			if (typeof exportsObj["."] === "string") {
-				entryPoint = exportsObj["."];
-			} else if (typeof exportsObj.import === "string") {
-				entryPoint = exportsObj.import;
-			} else if (typeof exportsObj.require === "string") {
-				entryPoint = exportsObj.require;
-			} else if (exportsObj["."] && typeof exportsObj["."] === "object") {
-				const dotExports = exportsObj["."] as Record<string, string>;
-				entryPoint =
-					dotExports.import || dotExports.require || dotExports.default || "index.js";
+				if (typeof exportsObj["."] === "string") {
+					entryPoint = exportsObj["."];
+				} else if (typeof exportsObj.import === "string") {
+					entryPoint = exportsObj.import;
+				} else if (typeof exportsObj.require === "string") {
+					entryPoint = exportsObj.require;
+				} else if (exportsObj["."] && typeof exportsObj["."] === "object") {
+					const dotExports = exportsObj["."] as Record<string, string>;
+					entryPoint =
+						dotExports.import || dotExports.require || dotExports.default || "index.js";
+				}
+			} else if (packageInfo.main) {
+				entryPoint = packageInfo.main;
 			}
-		} else if (packageInfo.main) {
-			entryPoint = packageInfo.main;
-		}
 
-		const isJSONImport = entryPoint.endsWith(".json");
-		const fullEntryPath = pathToFileURL(path.join(packagePath, entryPoint)).href;
-		const imported = isJSONImport
-			? await import(fullEntryPath, {with: {type: "json"}})
-			: await import(fullEntryPath);
-		// Handle both ESM (direct exports) and CommonJS (wrapped in .default) modules
-		packageFile = imported.default || imported;
+			const isJSONImport = entryPoint.endsWith(".json");
+			const fullEntryPath = pathToFileURL(path.join(packagePath, entryPoint)).href;
+			const imported = isJSONImport
+				? await import(fullEntryPath, {with: {type: "json"}})
+				: await import(fullEntryPath);
+			// Handle both ESM (direct exports) and CommonJS (wrapped in .default) modules
+			packageFile = imported.default || imported;
+		}
 	} catch (e: unknown) {
 		log.error(
 			`Package ${colors.bold(packageName)} could not be loaded: ${colors.red(String(e))}`
@@ -266,6 +273,22 @@ async function loadPackage(packageName: string) {
 		packageName: packageName,
 		version,
 	};
+
+	if (packageFile.onServerStart) {
+		const api = packageApis(packageInfo);
+
+		if (wantsAdvancedApi(packageInfo)) {
+			Object.assign(api, {Advanced: advancedApiFor(packageName)});
+		}
+
+		try {
+			packageFile.onServerStart(api);
+		} catch (error) {
+			forgetPackage(packageName);
+			log.error(`Package ${colors.bold(packageName)} failed to start: ${String(error)}`);
+			return;
+		}
+	}
 
 	packageMap.set(packageName, packageFile);
 
@@ -294,16 +317,6 @@ async function loadPackage(packageName: string) {
 		packageInfo.files?.includes(client)
 	) {
 		clientModules.push({name: encodeURIComponent(packageName), client});
-	}
-
-	if (packageFile.onServerStart) {
-		const api = packageApis(packageInfo);
-
-		if (wantsAdvancedApi(packageInfo) && isAllowed(packageName)) {
-			Object.assign(api, {Advanced: advancedApiFor(packageName)});
-		}
-
-		packageFile.onServerStart(api);
 	}
 
 	log.info(`Package ${colors.bold(packageName)} ${colors.green("v" + version)} loaded`);

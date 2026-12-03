@@ -1,5 +1,17 @@
 import {expect} from "chai";
-import {faviconDomains, iconFromHtml, isPrivateAddress} from "../../server/plugins/favicon.js";
+import {vi} from "vitest";
+import {fetch, Response} from "undici";
+import {
+	faviconDomains,
+	faviconFor,
+	iconFromHtml,
+	isPrivateAddress,
+} from "../../server/plugins/favicon.js";
+
+vi.mock("undici", async (importOriginal) => ({
+	...(await importOriginal<typeof import("undici")>()),
+	fetch: vi.fn(),
+}));
 
 describe("network favicons", function () {
 	it("tells private addresses from public ones", function () {
@@ -34,6 +46,29 @@ describe("network favicons", function () {
 		expect(faviconDomains("::1")).to.deep.equal([]);
 		expect(faviconDomains("localhost")).to.deep.equal([]);
 		expect(faviconDomains("bad host/x")).to.deep.equal([]);
+	});
+
+	it("checks destinations introduced by both icon links and redirects", async function () {
+		const request = vi.mocked(fetch);
+		request.mockReset();
+		request
+			.mockResolvedValueOnce(
+				new Response('<link rel="icon" href="http://[::1]/icon">', {
+					headers: {"content-type": "text/html"},
+				})
+			)
+			.mockResolvedValueOnce(
+				new Response(null, {
+					status: 302,
+					headers: {location: "http://127.1/icon"},
+				})
+			);
+
+		expect(await faviconFor("favicon-target.test")).to.equal(null);
+		expect(request.mock.calls.map(([url]) => url)).to.deep.equal([
+			"https://favicon-target.test/",
+			"https://favicon-target.test/favicon.ico",
+		]);
 	});
 
 	it("picks the biggest icon link in a page", function () {

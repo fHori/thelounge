@@ -1,7 +1,7 @@
 # Theme Module API
 
 ::: warning Open draft — not yet implemented
-The Theme Module API is an open design draft and is not yet implemented in Horizon Lounge. Interfaces, capabilities, and slot names may change before v1 ships.
+The Theme Module API is a draft with working theme options and module APIs. Interfaces, capabilities, and slot names may change before v1 ships.
 :::
 
 Traditional themes can only ship CSS, and legacy server plugins have no versioned contract. The **Theme Module API** adds an optional, versioned module layer so packages can extend both the server and the browser client while keeping Horizon Lounge core generic.
@@ -22,7 +22,7 @@ When no module theme is selected, Horizon Lounge renders the standard UI with ze
 
 - **Untrusted sandboxing**: Packages are installed by the server admin and run with normal process/page trust. Capabilities act as explicit declarations and guardrails rather than a security sandbox.
 - **Arbitrary component replacement**: v1 provides named slots and hooks only.
-- **Direct store or IRC mutation from the browser**: Client modules read state through read-only proxies and cannot emit raw IRC lines.
+- **Stable access to the internal store**: The current client module receives the app store. Its internal shape may change. Use documented actions for writes.
 - **DOM/CSS stability guarantees**: Core DOM markup and CSS classes remain best-effort for CSS themes.
 
 ## Package manifest
@@ -85,7 +85,7 @@ CSS themes without a module can still declare `styles` and `options`. The colour
 
 ## Install & backwards compatibility
 
-- During `thelounge install` (and `thelounge upgrade`), the CLI displays requested capabilities and requires confirmation (`--yes` for non-interactive setups).
+- `thelounge install` prompts for packages requesting the advanced server API. Use `--allow-server-code` to approve during a non-interactive install. Approve upgraded versions with `thelounge packages allow <name>` and restart.
 - Legacy themes without `api` continue loading `/themes/<name>.css` as before.
 - Legacy plugins without `api` continue calling `onServerStart(PackageAPI)` unchanged.
-- Packages exporting both `onServerStart` and `activate` run `onServerStart` first, then `activate(ctx)`.
+- Themes that need a Node entry point must declare `thelounge.api: ["server"]` and receive approval.

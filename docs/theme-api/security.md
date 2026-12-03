@@ -6,7 +6,7 @@ The current client and advanced server APIs expose a numeric `version` of `1`. T
 
 - Themes without `thelounge.api: ["server"]` load from manifest data and browser assets. Their Node entry points are skipped.
 - A theme client module runs with the Lounge page's privileges while its theme is selected. A non-theme package's client module loads for everyone. Install these only from sources you trust.
-- The advanced server API requires approval for the installed package name and version. Review updates and approve each new version. Version approval assumes the contents of an approved version are immutable. Review local or Git-sourced changes before reinstalling, even when the manifest version stays the same.
+- The advanced server API requires the administrator to approve the package. Approving a package trusts its updates too: upgrades keep the approval, and `thelounge packages deny <name>` withdraws it.
 - Legacy non-theme plugins retain their existing server execution privileges. Approval for the advanced API is a loading decision, and approved Node code has the same privileges as the server process.
 
 Earlier name-only approvals must be granted again with `thelounge packages allow <name>` and a restart.

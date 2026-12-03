@@ -6,7 +6,7 @@ The proposed API below may change. Use the current API described first for packa
 
 ## Available now
 
-Declare `thelounge.api: ["server"]` and export `onServerStart({Advanced})`. The administrator must approve the package version. The implementation exposes `events`, `rpc`, `push`, `routes`, `users`, `trackers`, and `config()`.
+Declare `thelounge.api: ["server"]` and export `onServerStart({Advanced})`. The administrator must approve the package; upgrades keep the approval. The implementation exposes `events`, `rpc`, `push`, `routes`, `users`, `trackers`, and `config()`.
 
 - `rpc.register(name, handler, validate?)` passes the handler `({client, socketId}, args)`. The optional validator returns a boolean. The server caps arguments at 64 KiB and limits requests and concurrent handlers per socket. Handlers own authorization and operation deadlines.
 - `routes.getPublic(path, handler)` exposes a GET route under `/packages/<name>/x/` without Lounge authentication. Use it only for data intended for public access.

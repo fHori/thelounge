@@ -85,7 +85,7 @@ CSS themes without a module can still declare `styles` and `options`. The colour
 
 ## Install & backwards compatibility
 
-- `thelounge install` prompts for packages requesting the advanced server API. Use `--allow-server-code` to approve during a non-interactive install. Approve upgraded versions with `thelounge packages allow <name>` and restart.
+- `thelounge install` prompts for packages requesting the advanced server API. Use `--allow-server-code` to approve during a non-interactive install. Upgrades keep the approval.
 - Legacy themes without `api` continue loading `/themes/<name>.css` as before.
 - Legacy plugins without `api` continue calling `onServerStart(PackageAPI)` unchanged.
 - Themes that need a Node entry point must declare `thelounge.api: ["server"]` and receive approval.

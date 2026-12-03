@@ -54,8 +54,9 @@ export function allowedPackages(): string[] {
 		.sort();
 }
 
-export function isAllowed(packageName: string, version: string) {
-	return Boolean(version) && approvedVersion(packageName) === version;
+/** Approval is per package: upgrades keep it (the version is what was approved first, for the list). */
+export function isAllowed(packageName: string) {
+	return approvedVersion(packageName) !== null;
 }
 
 export function setAllowed(packageName: string, version: string | null) {

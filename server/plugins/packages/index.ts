@@ -207,10 +207,7 @@ async function loadPackage(packageName: string) {
 		}
 
 		// Packages asking for the advanced API run only once the admin allowed them
-		if (
-			wantsAdvancedApi(packageInfo.thelounge) &&
-			!isAllowed(packageName, packageInfo.version)
-		) {
+		if (wantsAdvancedApi(packageInfo.thelounge) && !isAllowed(packageName)) {
 			log.warn(
 				`Package ${colors.bold(packageName)} wants to run server code with full access and was not started. ` +
 					`To allow it: ${colors.green(`thelounge packages allow ${packageName}`)}`

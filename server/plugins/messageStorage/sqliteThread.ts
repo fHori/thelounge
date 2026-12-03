@@ -327,13 +327,17 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 		let results = 0;
 		let examined = 0;
 
-		for (;;) {
+		while (!cancelled()) {
 			const batchStart = performance.now();
 			const batch = await running.call<{
 				results: Message[];
 				cursor: SearchCursor | null;
 				examined: number;
 			}>(this.store, "searchBatch", {...request, cursor, rows});
+
+			if (cancelled()) {
+				break;
+			}
 
 			examined += batch.examined;
 
@@ -344,7 +348,7 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 
 			cursor = batch.cursor;
 
-			if (!cursor || results >= searchPageSize || cancelled()) {
+			if (!cursor || results >= searchPageSize) {
 				return cursor;
 			}
 
@@ -369,6 +373,8 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 				)
 			);
 		}
+
+		return cursor;
 	}
 
 	/**

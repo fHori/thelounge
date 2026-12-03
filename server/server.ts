@@ -1193,7 +1193,7 @@ function initializeClient(
 
 		// The search this connection waits for; an older one still running
 		// stops at its next batch
-		let currentSearch: number | null = null;
+		let currentSearch: {id: number} | null = null;
 
 		socket.on("search", async (request) => {
 			// The storage search calls string methods on these; a bad value
@@ -1210,11 +1210,14 @@ function initializeClient(
 			}
 
 			const {id} = request;
-			currentSearch = id;
+			const activeSearch = {id};
+			currentSearch = activeSearch;
+			const cancelled = () => currentSearch !== activeSearch || socket.disconnected;
 			const answer = (chunk: Omit<SearchResultsChunk, "id">) =>
 				socket.emit("search:results", {id, ...chunk});
 
 			if (client.storageUnavailable) {
+				currentSearch = null;
 				answer({results: [], done: true, cursor: null, error: "storage-unavailable"});
 				return;
 			}
@@ -1228,26 +1231,31 @@ function initializeClient(
 						cursor: request.cursor,
 					},
 					(results) => answer({results, done: false, cursor: null}),
-					() => currentSearch !== id || socket.disconnected
+					cancelled
 				);
 
-				if (currentSearch === id) {
+				if (!cancelled()) {
 					answer({results: [], done: true, cursor});
 				}
 			} catch (err) {
-				// Always answer, the client waits for it
-				log.error(`Search failed for ${client.name}: ${String(err)}`);
-				answer({
-					results: [],
-					done: true,
-					cursor: null,
-					error: client.storageUnavailable ? "storage-unavailable" : "search-failed",
-				});
+				if (!cancelled()) {
+					log.error(`Search failed for ${client.name}: ${String(err)}`);
+					answer({
+						results: [],
+						done: true,
+						cursor: null,
+						error: client.storageUnavailable ? "storage-unavailable" : "search-failed",
+					});
+				}
+			} finally {
+				if (currentSearch === activeSearch) {
+					currentSearch = null;
+				}
 			}
 		});
 
 		socket.on("search:cancel", (id) => {
-			if (currentSearch === id) {
+			if (currentSearch?.id === id) {
 				currentSearch = null;
 			}
 		});

@@ -111,6 +111,7 @@
 						decoding="async"
 						alt=""
 						@load="onPreviewReady"
+						@error="onImageError"
 					/>
 				</a>
 			</template>
@@ -137,6 +138,11 @@
 			<template v-else-if="link.type === 'error'">
 				<em v-if="link.error === 'image-too-big'">
 					This image is larger than {{ imageMaxSize }} and cannot be previewed.
+					<a :href="link.link" target="_blank" rel="noopener">Click here</a>
+					to open it in a new window.
+				</em>
+				<em v-else-if="link.error === 'image-load-failed'">
+					This image could not be loaded.
 					<a :href="link.link" target="_blank" rel="noopener">Click here</a>
 					to open it in a new window.
 				</em>
@@ -303,6 +309,12 @@ export default defineComponent({
 			// If thumbnail fails to load, hide it and show the preview without it
 			props.link.thumb = "";
 			onPreviewReady();
+		};
+
+		// The host refused the image (e.g. hotlink protection serving HTML instead)
+		const onImageError = () => {
+			props.link.type = "error";
+			props.link.error = "image-load-failed";
 		};
 
 		// Only YouTube's no-cookie player, the one origin the page may frame
@@ -481,6 +493,7 @@ export default defineComponent({
 			imageMaxSize,
 			onThumbnailClick,
 			onThumbnailError,
+			onImageError,
 			onMoreClick,
 			onPreviewReady,
 			onPreviewUpdate,

@@ -4,6 +4,7 @@
 			<SidebarToggle />
 			<span class="title">{{ defaults.uuid ? "Edit network" : "Connect" }}</span>
 		</div>
+		<ThemeSlot name="connect.top" :network="defaults.uuid ? extensionNetwork : null" />
 		<div class="settings-shell">
 			<nav v-if="sectioned" class="settings-nav network-menu" aria-label="Network sections">
 				<ul>
@@ -862,6 +863,7 @@
 <script lang="ts">
 import RevealPassword from "./RevealPassword.vue";
 import SidebarToggle from "./SidebarToggle.vue";
+import ThemeSlot from "./ThemeSlot.vue";
 import {
 	computed,
 	defineComponent,
@@ -911,6 +913,7 @@ export default defineComponent({
 	components: {
 		RevealPassword,
 		SidebarToggle,
+		ThemeSlot,
 	},
 	props: {
 		handleSubmit: {

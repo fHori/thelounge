@@ -252,6 +252,68 @@ describe("message event msgid", function () {
 		expect(pushed).to.have.lengthOf(2);
 	});
 
+	describe("played back without a msgid", function () {
+		const second = Date.parse("2026-12-03T11:37:14.000Z");
+		const history = (id: string, time = second) => ({
+			time,
+			batch: {id, type: "chathistory", params: ["#test"]},
+		});
+
+		it("drops a line the channel already has from that second", function () {
+			const {network, say} = setup();
+			const chan = network.getChannel("#test")!;
+
+			say("did you help test it?", {...tagged("live"), time: second + 420});
+			say("did you help test it?", history("1"));
+
+			expect(chan.messages.map((m) => m.msgid)).to.deep.equal(["live"]);
+		});
+
+		it("drops it when the live line had no msgid either", function () {
+			const {network, say} = setup();
+			const chan = network.getChannel("#test")!;
+
+			say("hi", {time: second});
+			say("hi", history("1"));
+
+			expect(chan.messages).to.have.lengthOf(1);
+		});
+
+		it("keeps a line from another second, sender or text", function () {
+			const {network, say} = setup();
+			const chan = network.getChannel("#test")!;
+
+			say("hi", {...tagged("live"), time: second});
+			say("hi", history("1", second + 1000));
+			say("hi", {...history("1"), nick: "carol"});
+			say("hello", history("1"));
+
+			expect(chan.messages).to.have.lengthOf(4);
+		});
+
+		it("keeps both of two identical lines in one playback", function () {
+			const {network, say} = setup();
+			const chan = network.getChannel("#test")!;
+
+			say("lol", history("1"));
+			say("lol", history("1"));
+			// A later playback of the same lines repeats them
+			say("lol", history("2"));
+
+			expect(chan.messages).to.have.lengthOf(2);
+		});
+
+		it("keeps a live line without a msgid", function () {
+			const {network, say} = setup();
+			const chan = network.getChannel("#test")!;
+
+			say("lol", {time: second});
+			say("lol", {time: second + 300});
+
+			expect(chan.messages).to.have.lengthOf(2);
+		});
+	});
+
 	it("fills in the parent of a reply", function () {
 		const {network, say} = setup();
 		const chan = network.getChannel("#test")!;

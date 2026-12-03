@@ -1020,15 +1020,16 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 				let release: (() => void) | undefined;
 
 				app.get("/slow-:n", function (req, res) {
-					order.push(req.params.n);
+					const first = req.params.n === "1";
+					order.push(first ? "1" : "2");
 
 					const send = () => {
 						res.send(
-							`<title>slow ${req.params.n}</title><meta name="description" content="x">`
+							`<title>slow ${first ? 1 : 2}</title><meta name="description" content="x">`
 						);
 					};
 
-					if (req.params.n === "1") {
+					if (first) {
 						release = send;
 					} else {
 						send();

@@ -251,6 +251,10 @@ const defaultConfig = {
 	showAllDMs: {
 		default: false,
 	},
+	// recent, name or unread
+	dmSort: {
+		default: "recent",
+	},
 	showInputNick: {
 		default: true,
 	},

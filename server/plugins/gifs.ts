@@ -1,6 +1,7 @@
 import log from "../log.js";
 import Config from "../config.js";
 import outgoingFetch from "./outgoingFetch.js";
+import defaultConfig from "../../defaults/config.js";
 
 /**
  * GIF search for the message box's GIF picker. The server asks the provider
@@ -399,6 +400,18 @@ export async function searchGifs(
 
 	if (!res.ok) {
 		log.warn(`GIFs: ${provider} answered HTTP ${res.status}`);
+
+		// The built-in KLIPY key is a shared test key with low limits
+		if (
+			provider === "klipy" &&
+			res.status === 429 &&
+			Config.values.gifs.klipyKey === defaultConfig.gifs.klipyKey
+		) {
+			log.warn(
+				"GIFs: KLIPY's built-in test key is over its limit. Set your own gifs.klipyKey (partner.klipy.com) for higher limits."
+			);
+		}
+
 		throw new Error(`HTTP ${res.status}`);
 	}
 

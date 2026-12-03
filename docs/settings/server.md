@@ -48,14 +48,14 @@ storagePolicy: {
 
 Searches for the GIF picker go through the server; browsers load the GIF images from the provider. The picker is off until a user turns it on in Settings → Input and typing. Users can also turn on a **Sticker picker**, with stickers from the same provider as their GIFs. With `fileUpload` on, users can also choose **Rehost GIFs**: the server downloads a picked GIF from the provider and the browser uploads it to the user's file host, so the link sent is theirs.
 
-| Key        | Default   | What it does                                                                                      |
-| ---------- | --------- | ------------------------------------------------------------------------------------------------- |
-| `enable`   | `true`    | Offer the GIF picker.                                                                             |
-| `provider` | `"giphy"` | Default provider (`"giphy"`, `"tenor"` or `"klipy"`). Users can pick any provider that has a key. |
-| `giphyKey` | built in  | Giphy API key.                                                                                    |
-| `tenorKey` | built in  | Tenor API key. `AIza…` keys use Tenor's v2 API, older keys its v1 API.                            |
-| `klipyKey` | `""`      | KLIPY API key from partner.klipy.com. No built-in key, so KLIPY is offered only once this is set. |
-| `rating`   | `"pg-13"` | Most mature content allowed: `"g"`, `"pg"`, `"pg-13"` or `"r"`.                                   |
+| Key        | Default   | What it does                                                                                                                                      |
+| ---------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enable`   | `true`    | Offer the GIF picker.                                                                                                                             |
+| `provider` | `"giphy"` | Default provider (`"giphy"`, `"tenor"` or `"klipy"`). Users can pick any provider that has a key.                                                 |
+| `giphyKey` | built in  | Giphy API key.                                                                                                                                    |
+| `tenorKey` | built in  | Tenor API key. `AIza…` keys use Tenor's v2 API, older keys its v1 API.                                                                            |
+| `klipyKey` | built in  | KLIPY API key. The built-in one is a shared test key limited to about 100 searches a minute: get your own at partner.klipy.com for higher limits. |
+| `rating`   | `"pg-13"` | Most mature content allowed: `"g"`, `"pg"`, `"pg-13"` or `"r"`.                                                                                   |
 
 ## Netsplit collapsing (`massEventDetection`)
 

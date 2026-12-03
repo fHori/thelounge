@@ -648,8 +648,9 @@ export default {
 	// - `giphyKey`: a Giphy API key (developers.giphy.com).
 	// - `tenorKey`: a Tenor API key. Keys from Google Cloud (starting with
 	//   `AIza`) use Tenor's v2 API, older Tenor keys its v1 API.
-	// - `klipyKey`: a KLIPY API key (partner.klipy.com). There's no built-in one,
-	//   so KLIPY is only offered once this is set.
+	// - `klipyKey`: a KLIPY API key. The built-in one is a test key, shared by
+	//   every Lounge that uses it and limited to about 100 searches a minute;
+	//   get your own at partner.klipy.com for higher limits.
 	// - `rating`: the most mature content allowed: `"g"`, `"pg"`, `"pg-13"`
 	//   or `"r"`.
 	gifs: {
@@ -657,7 +658,7 @@ export default {
 		provider: "giphy",
 		giphyKey: "Gc7131jiJuvI7IdN0HZ1D7nh0ow5BU6g",
 		tenorKey: "3Z0688EVWYKH",
-		klipyKey: "",
+		klipyKey: "bA9nOCYnCLJhSswsDyJQcGMiigKFLuh2WaZRjzZF8ZfTDxLIrph5CGcHspLqZo9n",
 		rating: "pg-13",
 	},
 

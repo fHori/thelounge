@@ -263,7 +263,13 @@ interface ClientToServerEvents {
 
 	"messages:after": EventHandler<{target: number; afterTime: number}>;
 
-	"msg:preview:fetch": EventHandler<{target: number; msgId: number; time: number; link: string}>;
+	"msg:preview:fetch": EventHandler<{
+		target: number;
+		msgId: number;
+		time: number;
+		link: string;
+		quiet?: boolean;
+	}>;
 	"msg:preview:toggle": EventHandler<{
 		target: number;
 		messageIds?: number[];

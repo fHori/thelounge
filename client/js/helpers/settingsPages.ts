@@ -91,6 +91,12 @@ export const settingsIndex: SettingsEntry[] = [
 		setting: "previewsPerMessage",
 		words: "link image preview limit",
 	},
+	{
+		label: "Load history previews",
+		page: "",
+		setting: "historyPreviews",
+		words: "link preview history backlog older",
+	},
 	{label: "Custom stylesheet", page: "", setting: "userStyles", words: "css"},
 	{label: "Clock", page: "messages", setting: "use12hClock", words: "12-hour 24-hour time am pm"},
 	{label: "Show seconds", page: "messages", setting: "showSeconds", words: "timestamp time"},

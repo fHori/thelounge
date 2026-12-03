@@ -1,5 +1,5 @@
 <template>
-	<div class="typing-indicator">
+	<div ref="root" class="typing-indicator">
 		<template v-if="typing">
 			<span class="typing-dots"><span /><span /><span /></span>
 			<span v-if="typing.several">Several people are typing...</span>
@@ -15,24 +15,30 @@
 
 <style>
 .typing-indicator {
-	/* Starts where the input's text does, like Discord's, so it reads as
-	   part of the message box: the form's padding plus the input's margin.
-	   Themes that move the form set this to match. */
+	/* Starts where the message box's content does (the nick, or the
+	   input's text), so it reads as part of the box. Measured from the
+	   form on mount and resize; this is only the first guess. */
 	--typing-text-left: 11px;
 
 	flex: 0 0 auto;
 
 	/* Always takes its height so the messages don't move when someone
-	   starts typing */
-	padding: 2px 10px 2px var(--typing-text-left);
+	   starts typing. Clear of the input below by about as much as the
+	   last message is above (the message list gives up its bottom padding
+	   for it, below) */
+	padding: 2px 10px 6px var(--typing-text-left);
 	font-size: 0.65em;
 	line-height: 1.2;
-	min-height: calc(1.2em + 4px);
+	min-height: calc(1.2em + 8px);
 	background: var(--window-bg-color);
 	color: var(--body-color-muted);
 	display: flex;
 	align-items: center;
 	gap: 4px;
+}
+
+#chat-container:has(> .typing-indicator) #chat .messages {
+	padding-bottom: 4px;
 }
 
 .typing-indicator strong {
@@ -79,7 +85,16 @@
 </style>
 
 <script lang="ts">
-import {computed, defineComponent, PropType} from "vue";
+import {
+	computed,
+	defineComponent,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	PropType,
+	ref,
+	watch,
+} from "vue";
 import type {ClientChan} from "../js/types";
 import {useStore} from "../js/store";
 
@@ -90,6 +105,60 @@ export default defineComponent({
 	},
 	setup(props) {
 		const store = useStore();
+		const root = ref<HTMLElement | null>(null);
+
+		// Line up with whatever the form starts with, whatever the theme
+		// does to its margins and padding
+		const align = () => {
+			const el = root.value;
+			const form = document.getElementById("form");
+			const input = document.getElementById("input");
+
+			if (!el || !form || !input) {
+				return;
+			}
+
+			const nick = form.querySelector<HTMLElement>("#nick");
+			let left: number;
+
+			if (nick && nick.offsetParent) {
+				left = nick.getBoundingClientRect().left;
+			} else {
+				const style = getComputedStyle(input);
+				left =
+					input.getBoundingClientRect().left +
+					parseFloat(style.borderLeftWidth) +
+					parseFloat(style.paddingLeft);
+			}
+
+			const offset = Math.max(0, Math.round(left - el.getBoundingClientRect().left));
+			el.style.setProperty("--typing-text-left", `${offset}px`);
+		};
+
+		let observer: ResizeObserver | undefined;
+
+		onMounted(() => {
+			align();
+			observer = new ResizeObserver(align);
+			const form = document.getElementById("form");
+
+			if (form) {
+				observer.observe(form);
+			}
+
+			if (root.value) {
+				observer.observe(root.value);
+			}
+		});
+
+		onBeforeUnmount(() => observer?.disconnect());
+
+		watch(
+			() => [store.state.settings.showInputNick, store.state.settings.theme],
+			() => {
+				void nextTick().then(align);
+			}
+		);
 
 		// Discord's wording: up to three names, then "several people"
 		const typing = computed(() => {
@@ -114,7 +183,7 @@ export default defineComponent({
 			return i === count - 1 ? " and " : ", ";
 		};
 
-		return {typing, separator};
+		return {root, typing, separator};
 	},
 });
 </script>

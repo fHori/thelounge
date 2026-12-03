@@ -156,6 +156,8 @@ export default defineComponent({
 		// Set to handleScroll once that exists further down
 		let syncScrollState = () => {};
 
+		let listResizeObserver: ResizeObserver | undefined;
+
 		// Flag to prevent scroll handler during programmatic scrolls
 		const isScrolling = ref(false);
 
@@ -966,6 +968,21 @@ export default defineComponent({
 			eventbus.on("resize", handleResize);
 			eventbus.on("messages:around", onMessagesAround);
 
+			// The list gets shorter when something opens under it (the reply
+			// bar, the input growing, a warning): keep the newest message in view
+			if (chat.value) {
+				let lastHeight = chat.value.clientHeight;
+				listResizeObserver = new ResizeObserver(() => {
+					const height = chat.value?.clientHeight ?? lastHeight;
+
+					if (height !== lastHeight) {
+						lastHeight = height;
+						void keepScrollPosition();
+					}
+				});
+				listResizeObserver.observe(chat.value);
+			}
+
 			const target = routeTarget();
 
 			if (target) {
@@ -1118,6 +1135,7 @@ export default defineComponent({
 
 		onBeforeUnmount(() => {
 			cancelAnimationFrame(followFrame);
+			listResizeObserver?.disconnect();
 
 			stopHolding?.();
 			cancelPendingJump(props.channel.id);

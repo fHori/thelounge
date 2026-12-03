@@ -14,6 +14,10 @@
  *     }
  *   }
  *
+ * An option can name a `group`: grouped options get a section of their own
+ * under Appearance, titled with the group's name, in the order groups first
+ * appear. Colour options show as swatches, side by side.
+ *
  * For the selected theme, the client sets `data-theme-<kebab-key>="<value>"` on
  * <html>, sets `cssVar` for color and range options, and loads the stylesheet
  * `css` maps the current value to (`"true"` for booleans).
@@ -31,6 +35,8 @@ export type ThemeOptionValue = string | number | boolean;
 type ThemeOptionBase = {
 	label: string;
 	description?: string;
+	// Section under Appearance; ungrouped options sit under the theme's name
+	group?: string;
 	// Value (or "true" for booleans) → stylesheet among the package's files
 	css?: Record<string, string>;
 };
@@ -59,6 +65,7 @@ export const themeOptionLimits = {
 	choices: 32,
 	label: 80,
 	description: 300,
+	group: 40,
 	// The whole themeOptions setting, which is sent to every client of the user
 	storedLength: 16 * 1024,
 };
@@ -127,10 +134,19 @@ export function parseThemeOptions(
 			continue;
 		}
 
+		if (def.group !== undefined && !shortString(def.group, themeOptionLimits.group)) {
+			error(`group must be a name of at most ${themeOptionLimits.group} characters`);
+			continue;
+		}
+
 		const base: ThemeOptionBase = {label: def.label};
 
 		if (typeof def.description === "string") {
 			base.description = def.description;
+		}
+
+		if (typeof def.group === "string") {
+			base.group = def.group;
 		}
 
 		let option: ThemeOption;
@@ -408,4 +424,40 @@ export function sanitizeThemeOptionsSetting(
 /** messageDisplay → message-display, for the data attribute. */
 export function themeOptionAttribute(key: string): string {
 	return "data-theme-" + key.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
+}
+
+/**
+ * Core's colour settings: the Accent and the Custom colours fields. Keys match
+ * client/js/themeColors.ts.
+ */
+export const themeColorKeys = [
+	"accent",
+	"window",
+	"sidebar",
+	"surface",
+	"border",
+	"text",
+	"muted",
+	"sidebarText",
+	"highlight",
+	"highlightBorder",
+] as const;
+
+export type ThemeColorKey = (typeof themeColorKeys)[number];
+
+/**
+ * A theme's "customColors": which of core's colour settings it supports, the
+ * rest are hidden and not applied. A list of keys, or false for none. Omitted
+ * (undefined) means all of them.
+ */
+export function parseCustomColors(raw: unknown): ThemeColorKey[] | undefined {
+	if (raw === false) {
+		return [];
+	}
+
+	if (!Array.isArray(raw)) {
+		return undefined;
+	}
+
+	return themeColorKeys.filter((key) => raw.includes(key));
 }

@@ -31,6 +31,8 @@
 			<ThemeOptions />
 		</SettingCard>
 
+		<ThemeOptionGroups />
+
 		<SettingCard title="Layout">
 			<SettingToggle
 				name="compactSidebar"
@@ -171,12 +173,18 @@ import SettingChoice from "./SettingChoice.vue";
 import SettingRange from "./SettingRange.vue";
 import SettingToggle from "./SettingToggle.vue";
 import ThemeColors from "./ThemeColors.vue";
-import {parseThemeCustom} from "../../js/themeColors";
+import {parseThemeCustom, supportedThemeColors} from "../../js/themeColors";
 import ThemeOptions from "./ThemeOptions.vue";
+import ThemeOptionGroups from "./ThemeOptionGroups.vue";
 import FeatureSettings from "./Features.vue";
 import {previewsPerMessage} from "../../../shared/settings";
 
-type ThemeInfo = {name: string; themeColor: string | null; preview?: Palette};
+type ThemeInfo = {
+	name: string;
+	themeColor: string | null;
+	preview?: Palette;
+	customColors?: string[];
+};
 type Palette = {side: string; window: string; line: string; accent: string};
 
 // Colours for the preview tiles. The built-in ones are spelled out, package
@@ -215,6 +223,7 @@ export default defineComponent({
 		SettingToggle,
 		ThemeColors,
 		ThemeOptions,
+		ThemeOptionGroups,
 		FeatureSettings,
 	},
 	setup() {
@@ -237,7 +246,10 @@ export default defineComponent({
 					line: "#dde2e6",
 					accent: "#84ce88",
 				};
-			const custom = parseThemeCustom(store.state.settings.themeCustom)[theme.name] ?? {};
+			const custom = supportedThemeColors(
+				parseThemeCustom(store.state.settings.themeCustom)[theme.name],
+				theme.customColors
+			);
 			return {
 				side: custom.sidebar ?? base.side,
 				window: custom.window ?? base.window,

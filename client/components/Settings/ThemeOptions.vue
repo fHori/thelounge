@@ -1,99 +1,109 @@
 <template>
 	<template v-if="theme">
-		<div v-if="theme.author || theme.repositoryUrl" class="setting-row theme-credits">
-			<div class="setting-row-text">
-				<div class="setting-row-label">{{ theme.displayName }}</div>
-				<div v-if="theme.author" class="setting-row-description">by {{ theme.author }}</div>
-			</div>
-			<a
-				v-if="theme.repositoryUrl"
-				:href="theme.repositoryUrl"
-				class="theme-credits-link"
-				target="_blank"
-				rel="noopener noreferrer"
-				>Source</a
-			>
-		</div>
-		<p
-			v-for="rec in missingRecommendations"
-			:key="rec.name"
-			class="setting-section-intro theme-recommends"
-		>
-			Goes well with <strong>{{ rec.name }}</strong><template v-if="rec.description"
-				>: {{ rec.description }}</template
-			>. Not installed on this Lounge; the server's admin can add it with
-			<code>{{ rec.install || `thelounge install ${rec.name}` }}</code>
-		</p>
-		<div
-			v-for="[key, option] in entries"
-			:key="key"
-			class="setting-row theme-option"
-			:data-setting="`themeOption-${key}`"
-		>
-			<div class="setting-row-text">
-				<label :for="`theme-option-${key}`" class="setting-row-label">{{
-					option.label
-				}}</label><SettingHelp
-					v-if="option.description"
-					:text="option.description"
-					:open="helpOpen === key"
-					@toggle="helpOpen = helpOpen === key ? null : key"
-				/>
-				<div v-if="helpOpen === key" class="setting-row-description">
-					{{ option.description }}
+		<template v-if="group === null">
+			<div v-if="theme.author || theme.repositoryUrl" class="setting-row theme-credits">
+				<div class="setting-row-text">
+					<div class="setting-row-label">{{ theme.displayName }}</div>
+					<div v-if="theme.author" class="setting-row-description">
+						by {{ theme.author }}
+					</div>
 				</div>
-			</div>
-			<div v-if="option.type === 'boolean'" class="setting-toggle">
-				<input
-					:id="`theme-option-${key}`"
-					type="checkbox"
-					:checked="values[key] === true"
-					@change.stop="set(key, ($event.target as HTMLInputElement).checked)"
-				/>
-				<div class="toggle-track">
-					<div class="toggle-thumb" />
-				</div>
-			</div>
-			<select
-				v-else-if="option.type === 'select'"
-				:id="`theme-option-${key}`"
-				class="input"
-				:value="values[key]"
-				@change.stop="set(key, ($event.target as HTMLSelectElement).value)"
-			>
-				<option v-for="(label, value) in option.choices" :key="value" :value="value">
-					{{ label }}
-				</option>
-			</select>
-			<div v-else-if="option.type === 'color'" class="theme-option-control">
-				<button
-					v-if="values[key] !== option.default"
-					type="button"
-					class="btn btn-small"
-					@click="set(key, option.default)"
+				<a
+					v-if="theme.repositoryUrl"
+					:href="theme.repositoryUrl"
+					class="theme-credits-link"
+					target="_blank"
+					rel="noopener noreferrer"
+					>Source</a
 				>
-					Reset
-				</button>
-				<input
-					:id="`theme-option-${key}`"
-					type="color"
-					:value="values[key]"
-					@change.stop="set(key, ($event.target as HTMLInputElement).value)"
-				/>
 			</div>
-			<div v-else-if="option.type === 'range'" class="theme-option-control">
-				<span>{{ values[key] }}{{ option.unit || "" }}</span>
-				<input
-					:id="`theme-option-${key}`"
-					type="range"
-					:min="option.min"
-					:max="option.max"
-					:step="option.step || 1"
-					:value="values[key]"
-					@change.stop="set(key, Number(($event.target as HTMLInputElement).value))"
-				/>
+			<p
+				v-for="rec in missingRecommendations"
+				:key="rec.name"
+				class="setting-section-intro theme-recommends"
+			>
+				Goes well with <strong>{{ rec.name }}</strong><template v-if="rec.description"
+					>: {{ rec.description }}</template
+				>. Not installed on this Lounge; the server's admin can add it with
+				<code>{{ rec.install || `thelounge install ${rec.name}` }}</code>
+			</p>
+		</template>
+		<template v-for="block in blocks" :key="block.key">
+			<div v-if="block.colors" class="theme-colors-grid theme-option-colors">
+				<div
+					v-for="[key, option] in block.entries"
+					:key="key"
+					class="theme-color-cell theme-option"
+					:data-setting="`themeOption-${key}`"
+				>
+					<label :for="`theme-option-${key}`">{{ option.label }}</label>
+					<ColorField
+						:id="`theme-option-${key}`"
+						:label="option.label"
+						:value="String(values[key])"
+						:changed="values[key] !== option.default"
+						@preview="(value) => previewColor(option, value)"
+						@commit="(value) => set(key, value)"
+						@reset="set(key, option.default)"
+					/>
+				</div>
 			</div>
-		</div>
+			<div
+				v-for="[key, option] in block.colors ? [] : block.entries"
+				v-else
+				:key="key"
+				class="setting-row theme-option"
+				:data-setting="`themeOption-${key}`"
+			>
+				<div class="setting-row-text">
+					<label :for="`theme-option-${key}`" class="setting-row-label">{{
+						option.label
+					}}</label><SettingHelp
+						v-if="option.description"
+						:text="option.description"
+						:open="helpOpen === key"
+						@toggle="helpOpen = helpOpen === key ? null : key"
+					/>
+					<div v-if="helpOpen === key" class="setting-row-description">
+						{{ option.description }}
+					</div>
+				</div>
+				<div v-if="option.type === 'boolean'" class="setting-toggle">
+					<input
+						:id="`theme-option-${key}`"
+						type="checkbox"
+						:checked="values[key] === true"
+						@change.stop="set(key, ($event.target as HTMLInputElement).checked)"
+					/>
+					<div class="toggle-track">
+						<div class="toggle-thumb" />
+					</div>
+				</div>
+				<select
+					v-else-if="option.type === 'select'"
+					:id="`theme-option-${key}`"
+					class="input"
+					:value="values[key]"
+					@change.stop="set(key, ($event.target as HTMLSelectElement).value)"
+				>
+					<option v-for="(label, value) in option.choices" :key="value" :value="value">
+						{{ label }}
+					</option>
+				</select>
+				<div v-else-if="option.type === 'range'" class="theme-option-control">
+					<span>{{ values[key] }}{{ option.unit || "" }}</span>
+					<input
+						:id="`theme-option-${key}`"
+						type="range"
+						:min="option.min"
+						:max="option.max"
+						:step="option.step || 1"
+						:value="values[key]"
+						@change.stop="set(key, Number(($event.target as HTMLInputElement).value))"
+					/>
+				</div>
+			</div>
+		</template>
 	</template>
 </template>
 
@@ -107,16 +117,25 @@
 </style>
 
 <script lang="ts">
-import {computed, defineComponent, ref} from "vue";
+import {computed, defineComponent, ref, type PropType} from "vue";
 import {useStore} from "../../js/store";
 import {selectedTheme, setThemeOption, themeOptionValues} from "../../js/themeOptions";
-import type {ThemeOptionValue} from "../../../shared/themeOptions";
+import type {ThemeOption, ThemeOptionValue} from "../../../shared/themeOptions";
+import ColorField from "./ColorField.vue";
 import SettingHelp from "./SettingHelp.vue";
 
+type Entry = [string, ThemeOption];
+
+// The selected theme's options in one group (null: the ungrouped ones, with
+// the theme's name and author above them). Colour options next to each other
+// share a row of swatches.
 export default defineComponent({
 	name: "ThemeOptions",
-	components: {SettingHelp},
-	setup() {
+	components: {ColorField, SettingHelp},
+	props: {
+		group: {type: String as PropType<string | null>, default: null},
+	},
+	setup(props) {
 		const store = useStore();
 
 		// Reading settings.theme and settings.themeOptions keeps these reactive
@@ -124,7 +143,27 @@ export default defineComponent({
 			void store.state.settings.theme;
 			return selectedTheme(store);
 		});
-		const entries = computed(() => Object.entries(theme.value?.options || {}));
+		const entries = computed(() =>
+			Object.entries(theme.value?.options || {}).filter(
+				([, option]) => (option.group ?? null) === props.group
+			)
+		);
+		const blocks = computed(() => {
+			const result: {key: string; colors: boolean; entries: Entry[]}[] = [];
+
+			for (const entry of entries.value) {
+				const colors = entry[1].type === "color";
+				const last = result[result.length - 1];
+
+				if (last && last.colors && colors) {
+					last.entries.push(entry);
+				} else {
+					result.push({key: entry[0], colors, entries: [entry]});
+				}
+			}
+
+			return result;
+		});
 		// Packages the theme recommends that aren't installed here
 		const missingRecommendations = computed(() =>
 			(theme.value?.recommends || []).filter((r) => !r.installed)
@@ -136,10 +175,17 @@ export default defineComponent({
 
 		const set = (key: string, value: ThemeOptionValue) => setThemeOption(store, key, value);
 
+		// While a swatch is dragged, show the colour without saving it
+		const previewColor = (option: ThemeOption, value: string) => {
+			if (option.type === "color" && option.cssVar) {
+				document.documentElement.style.setProperty(option.cssVar, value);
+			}
+		};
+
 		// Which option's "?" is open, shown under its label
 		const helpOpen = ref<string | null>(null);
 
-		return {theme, entries, missingRecommendations, values, set, helpOpen};
+		return {theme, blocks, missingRecommendations, values, set, previewColor, helpOpen};
 	},
 });
 </script>

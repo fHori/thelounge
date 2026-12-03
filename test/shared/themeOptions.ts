@@ -1,5 +1,6 @@
 import {expect} from "chai";
 import {
+	parseCustomColors,
 	parseThemeOptions,
 	parseThemeOptionsSetting,
 	resolveThemeOptionValues,
@@ -194,6 +195,31 @@ describe("theme options", function () {
 				{name: "evil"},
 			]);
 			expect(parseRecommends("nope")).to.deep.equal([]);
+		});
+	});
+
+	describe("groups", function () {
+		it("keeps a short group name and drops options with a bad one", function () {
+			const {options, errors} = parseThemeOptions({
+				a: {type: "boolean", label: "A", default: true, group: "Colours"},
+				b: {type: "boolean", label: "B", default: true, group: ""},
+				c: {type: "boolean", label: "C", default: true, group: "x".repeat(41)},
+				d: {type: "boolean", label: "D", default: true},
+			});
+			expect(options.a.group).to.equal("Colours");
+			expect(options).to.not.have.property("b");
+			expect(options).to.not.have.property("c");
+			expect(options.d).to.not.have.property("group");
+			expect(errors).to.have.length(2);
+		});
+	});
+
+	describe("customColors", function () {
+		it("is all colours when left out, none for false, and only known keys from a list", function () {
+			expect(parseCustomColors(undefined)).to.equal(undefined);
+			expect(parseCustomColors("accent")).to.equal(undefined);
+			expect(parseCustomColors(false)).to.deep.equal([]);
+			expect(parseCustomColors(["text", "nope", "accent"])).to.deep.equal(["accent", "text"]);
 		});
 	});
 });

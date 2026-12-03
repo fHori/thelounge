@@ -6,6 +6,7 @@ import {
 	applyThemeStyleOff,
 	parseThemeCustom,
 	parseThemeStyleOff,
+	supportedThemeColors,
 } from "./themeColors";
 import {previewsPerMessage} from "../../shared/settings";
 
@@ -13,7 +14,13 @@ import {previewsPerMessage} from "../../shared/settings";
 export const applyCurrentThemeColors = (store: TypedStore) => {
 	const theme = store.state.settings.theme ?? "";
 	applyThemeStyleOff(parseThemeStyleOff(store.state.settings.themeStyleOff)[theme]);
-	applyThemeColors(parseThemeCustom(store.state.settings.themeCustom)[theme]);
+	const info = store.state.serverConfiguration?.themes.find((t) => t.name === theme);
+	applyThemeColors(
+		supportedThemeColors(
+			parseThemeCustom(store.state.settings.themeCustom)[theme],
+			info?.customColors
+		)
+	);
 };
 
 // The toolbar colour the page loaded with, for themes that don't set one

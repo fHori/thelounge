@@ -5,7 +5,12 @@ import _ from "lodash";
 import log from "../../log.js";
 import Config from "../../config.js";
 import Utils from "../../command-line/utils.js";
-import {parseThemeOptions, ThemeOptions} from "../../../shared/themeOptions.js";
+import {
+	parseCustomColors,
+	parseThemeOptions,
+	type ThemeColorKey,
+	ThemeOptions,
+} from "../../../shared/themeOptions.js";
 import {parseFeatureValues, type FeatureValues} from "../../../shared/features.js";
 import type {ThemePreview, ThemeStyleGroup} from "../../../shared/types/config.js";
 
@@ -25,6 +30,7 @@ type ThemeModule = Module & {
 	recommends?: unknown;
 	styles?: unknown;
 	preview?: unknown;
+	customColors?: unknown;
 	// From package.json itself, not its "thelounge" field
 	author?: unknown;
 	repository?: unknown;
@@ -138,6 +144,8 @@ export type ThemeForClient = {
 	repositoryUrl?: string;
 	styles?: ThemeStyleGroup[];
 	preview?: ThemePreview;
+	// Core colour settings the theme supports; undefined is all of them
+	customColors?: ThemeColorKey[];
 };
 
 const themes = new Map<string, ThemeForClient>();
@@ -213,6 +221,7 @@ function getAll() {
 				"themeColor",
 				"styles",
 				"preview",
+				"customColors",
 				"options",
 				"features",
 				"client",
@@ -279,6 +288,12 @@ function makePackageThemeObject(
 
 	if (styles.length > 0) {
 		theme.styles = styles;
+	}
+
+	const customColors = parseCustomColors(module.customColors);
+
+	if (customColors) {
+		theme.customColors = customColors;
 	}
 
 	const preview = parsePreview(module.preview);

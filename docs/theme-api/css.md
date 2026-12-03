@@ -48,6 +48,16 @@ Settings pages derive their colours from these (`--settings-*` in `client/css/se
 
 Don't add a colour option for the accent. Set `--button-color` (and `--link-color` if it differs); the user's Accent setting overrides it and picks a readable `--button-text-color-hover`. Theme CSS that wants the accent reads `var(--button-color)`.
 
+### Supported colours
+
+The user's Accent and Custom colours each write one of these variables. If the theme draws parts of itself from colours of its own, a change there may only half apply. `customColors` lists the ones the theme supports; the others are hidden under Appearance and values the user saved for them aren't applied. Leave it out to support all of them, or set `false` for none.
+
+```json
+"customColors": ["accent", "window", "sidebar", "surface", "text", "muted"]
+```
+
+Keys: `accent`, `window`, `sidebar`, `surface`, `border`, `text`, `muted`, `sidebarText`, `highlight`, `highlightBorder` (the variables in the table above, in the order of the Custom colours grid). For anything else the theme wants changeable, add `color` options with a `cssVar` (see Options below).
+
 ## Logo
 
 The logo is inline SVG. `--logo-accent-color` colours its accent half (default `#ff9e18`), `--logo-color` the rest. Set `--logo-accent-color: var(--button-color)` to make it follow the Accent.
@@ -95,5 +105,16 @@ Unknown groups are ignored. Themes that don't list `styles` get no switches.
   "type": "theme",
   "css": "theme.css",
   "preview": {"side": "#121214", "window": "#1a1a1e", "line": "#2a2a2f", "accent": "#5966f3"}
+}
+```
+
+## Options
+
+`options` declares settings core renders under Appearance (types `boolean`, `select`, `color`, `range`; see `shared/themeOptions.ts`). Give options a `group` to put them in a section of their own, titled with the group's name; groups appear in the order they're first used, ungrouped options under the theme's name. Colour options next to each other show as swatches side by side.
+
+```json
+"options": {
+  "messageDisplay": {"type": "select", "label": "Message display", "default": "compact", "choices": {"compact": "Compact", "cozy": "Cozy"}, "group": "Messages"},
+  "mentionColor": {"type": "color", "label": "Mentions", "default": "#faa200", "cssVar": "--my-mention", "group": "Colours"}
 }
 ```

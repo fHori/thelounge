@@ -14,6 +14,8 @@ export type ConfigTheme = {
 	styles?: ThemeStyleGroup[];
 	// Colours of the theme's tile in Settings
 	preview?: ThemePreview;
+	// Core colour settings the theme supports; undefined is all of them
+	customColors?: import("../themeOptions").ThemeColorKey[];
 };
 export type ThemePreview = {side: string; window: string; line: string; accent: string};
 export type ThemeStyleGroup = "font" | "rounded" | "glow" | "shadows" | "layout";

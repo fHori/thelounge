@@ -3,7 +3,11 @@ import path from "path";
 import {expect} from "vitest";
 import util from "../util.js";
 import Config from "../../server/config.js";
-import link, {fetchRequestedPreview, requestLimits} from "../../server/plugins/irc-events/link.js";
+import link, {
+	fetchRequestedPreview,
+	previewAccept,
+	requestLimits,
+} from "../../server/plugins/irc-events/link.js";
 import Msg from "../../server/models/msg.js";
 import {LinkPreview} from "../../shared/types/msg.js";
 
@@ -634,6 +638,35 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 
 			link(irc, network.channels[0], message, message.text);
 		});
+	});
+
+	it("should ask for the file first when the link names a media file", function () {
+		return new Promise<void>((resolve) => {
+			app.get("/m/abc/laughing.gif", function (req, res) {
+				expect(req.headers.accept).to.equal("image/*,video/*,audio/*,*/*;q=0.8");
+				res.send();
+				resolve();
+			});
+
+			const message = irc.createMessage({
+				text: _makeUrl("m/abc/laughing.gif"),
+			});
+
+			link(irc, network.channels[0], message, message.text);
+		});
+	});
+
+	it("chooses the Accept header from the link's path", function () {
+		const page = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+		const media = "image/*,video/*,audio/*,*/*;q=0.8";
+
+		expect(previewAccept("https://media1.tenor.com/m/x/king-homer.gif")).to.equal(media);
+		expect(previewAccept("https://example.com/clip.MP4?x=1#t=2")).to.equal(media);
+		expect(previewAccept("https://example.com/song.mp3")).to.equal(media);
+		expect(previewAccept("https://example.com/article")).to.equal(page);
+		expect(previewAccept("https://example.com/page.html?f=a.gif")).to.equal(page);
+		expect(previewAccept("https://gif.example.com/")).to.equal(page);
+		expect(previewAccept("not a url")).to.equal(page);
 	});
 
 	it("should send accept */* for meta image", function () {

@@ -1,6 +1,6 @@
 <template>
 	<button
-		v-if="link.type !== 'loading'"
+		v-if="link.type !== 'loading' && link.type !== 'none'"
 		:class="['toggle-button', 'toggle-preview', {opened: link.shown}]"
 		:aria-label="ariaLabel"
 		@click="onClick"

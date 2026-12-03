@@ -12,6 +12,7 @@ import {MessageType, SharedMsg} from "../../shared/types/msg.js";
 import {ChanType, SpecialChanType, ChanState, UserGroup} from "../../shared/types/chan.js";
 import {SharedNetworkChan} from "../../shared/types/network.js";
 import {messageKey} from "../../shared/messageKey.js";
+import {insertByTime} from "../../shared/insertByTime.js";
 import {sendReadMarkerIfBeingRead} from "../plugins/readMarker.js";
 
 // The first read of a channel's history takes only its newest rows: a quiet
@@ -294,7 +295,7 @@ class Chan {
 	}
 
 	writeUserLog(client: Client, msg: Msg) {
-		this.messages.push(msg);
+		insertByTime(this.messages, msg);
 		this.rememberMsgids([msg]);
 		this.storeMessage(client, msg);
 	}

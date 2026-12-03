@@ -798,11 +798,37 @@ export default defineComponent({
 		};
 
 		const setNetworkAdded = (bouncer: SharedBouncer, netId: string, event: Event) => {
-			const added = (event.target as HTMLInputElement).checked;
-			socket.emit(added ? "bouncer:attach-network" : "bouncer:detach-network", {
-				bouncerUuid: bouncer.uuid,
-				netId,
-			});
+			const input = event.target as HTMLInputElement;
+			const emit = () =>
+				socket.emit(input.checked ? "bouncer:attach-network" : "bouncer:detach-network", {
+					bouncerUuid: bouncer.uuid,
+					netId,
+				});
+			const network = store.state.networks.find(
+				(n) => n.bouncerUuid === bouncer.uuid && n.bouncerNetId === netId
+			);
+
+			// Switching off a network you're connected to closes it here
+			if (input.checked || !network?.status.connected) {
+				emit();
+				return;
+			}
+
+			eventbus.emit(
+				"confirm-dialog",
+				{
+					title: "Remove network",
+					text: `You're connected to ${network.name}. Remove it here? Nothing is deleted on the bouncer.`,
+					button: "Remove network",
+				},
+				(result: boolean) => {
+					if (result) {
+						emit();
+					} else {
+						input.checked = true;
+					}
+				}
+			);
 		};
 
 		const setAutoAdd = (bouncer: SharedBouncer, event: Event) => {

@@ -70,6 +70,7 @@ import {MessageType} from "../../shared/types/msg";
 import eventbus from "../js/eventbus";
 import clipboard from "../js/clipboard";
 import socket from "../js/socket";
+import {requestHistoryPreviews} from "../js/linkPreviewRequest";
 import {cancelPendingJump, leaveHistorySlice, startPendingJump} from "../js/chan";
 import {startsNewDay, unreadMarkerIndex} from "../js/helpers/messageMarkers";
 import {blendLines} from "../js/helpers/blendLines";
@@ -89,6 +90,7 @@ import {
 	onMounted,
 	onUnmounted,
 	PropType,
+	provide,
 	ref,
 	toRaw,
 	watch,
@@ -154,6 +156,8 @@ export default defineComponent({
 
 		// Set to handleScroll once that exists further down
 		let syncScrollState = () => {};
+
+		let listResizeObserver: ResizeObserver | undefined;
 
 		// Flag to prevent scroll handler during programmatic scrolls
 		const isScrolling = ref(false);
@@ -867,6 +871,31 @@ export default defineComponent({
 			followNewest();
 		};
 
+		// Fetch previews for loaded links that have none, as history from
+		// before a restart, when the channel opens or messages arrive
+		watch(
+			() => [
+				props.channel.id,
+				props.channel.messages.length,
+				store.state.settings.historyPreviews,
+			],
+			() => {
+				if (
+					store.state.settings.historyPreviews &&
+					store.state.serverConfiguration?.prefetch
+				) {
+					requestHistoryPreviews(props.channel, store.state.settings.previewsPerMessage);
+				}
+			},
+			{immediate: true}
+		);
+
+		// Lets a link without a preview ask for one in this channel
+		provide(
+			"messageListChannel",
+			computed(() => props.channel)
+		);
+
 		const onLinkPreviewToggle = async (preview: ClientLinkPreview, message: ClientMessage) => {
 			await keepScrollPosition();
 			socket.emit("msg:preview:toggle", {
@@ -958,6 +987,21 @@ export default defineComponent({
 			window.addEventListener("keydown", markUserScroll, {capture: true, passive: true});
 			eventbus.on("resize", handleResize);
 			eventbus.on("messages:around", onMessagesAround);
+
+			// The list gets shorter when something opens under it (the reply
+			// bar, the input growing, a warning): keep the newest message in view
+			if (chat.value) {
+				let lastHeight = chat.value.clientHeight;
+				listResizeObserver = new ResizeObserver(() => {
+					const height = chat.value?.clientHeight ?? lastHeight;
+
+					if (height !== lastHeight) {
+						lastHeight = height;
+						void keepScrollPosition();
+					}
+				});
+				listResizeObserver.observe(chat.value);
+			}
 
 			const target = routeTarget();
 
@@ -1111,6 +1155,7 @@ export default defineComponent({
 
 		onBeforeUnmount(() => {
 			cancelAnimationFrame(followFrame);
+			listResizeObserver?.disconnect();
 
 			stopHolding?.();
 			cancelPendingJump(props.channel.id);

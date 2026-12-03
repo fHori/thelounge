@@ -340,7 +340,7 @@
 								autocomplete="off"
 								class="input"
 								name="leaveMessage"
-								placeholder="The Lounge - https://thelounge.chat"
+								placeholder="Horizon Lounge"
 							/>
 						</div>
 						<template v-if="defaults.uuid && !store.state.serverConfiguration?.public">

@@ -418,14 +418,3 @@ kbd {
 .user.color-30 { color: #69e5fd; }
 .user.color-31 { color: #f8996a; }
 .user.color-32 { color: #7cebb4; }
-
-/* Typing line: starts where the input's text does */
-:root:not(.theme-no-layout) .typing-indicator {
-	--typing-text-left: 28px;
-}
-
-@media (width <= 768px) {
-	:root:not(.theme-no-layout) .typing-indicator {
-		--typing-text-left: 22px;
-	}
-}

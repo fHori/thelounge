@@ -43,6 +43,14 @@ import {precompressed, setStaticHeaders} from "./staticAssets.js";
 import {setBrowserVisible} from "./plugins/readMarker.js";
 import * as youtube from "./plugins/irc-events/youtube.js";
 import {
+	allowGifSearch,
+	fetchGifFile,
+	gifImageHosts,
+	gifProviders,
+	searchGifs,
+	type Gif,
+} from "./plugins/gifs.js";
+import {
 	LockedSharedConfiguration,
 	SharedConfiguration,
 	ConfigNetDefaults,
@@ -465,7 +473,11 @@ function addSecurityHeaders(_req: Request, res: Response, next: NextFunction) {
 	// - https://user-images.githubusercontent.com is where we currently push our changelog screenshots
 	// - data: is required for the HTML5 video player
 	if (Config.values.prefetchStorage || !Config.values.prefetch) {
-		policies.push("img-src 'self' data: https://user-images.githubusercontent.com");
+		// The GIF picker shows the providers' images directly
+		const gifHosts = gifImageHosts()
+			.map((host) => ` ${host}`)
+			.join("");
+		policies.push(`img-src 'self' data: https://user-images.githubusercontent.com${gifHosts}`);
 		policies.unshift("block-all-mixed-content");
 	} else {
 		policies.push("img-src http: https: data:");
@@ -559,6 +571,66 @@ function initializeClient(
 		process.nextTick(() => client.clientDetach(socket.id));
 	});
 
+	// GIF picker: the server searches the provider, so browsers never talk to it
+	socket.on("gifs:search", (data) => {
+		if (
+			!_.isPlainObject(data) ||
+			typeof data.id !== "string" ||
+			data.id.length > 64 ||
+			typeof data.q !== "string"
+		) {
+			return;
+		}
+
+		const pos = typeof data.pos === "string" && data.pos.length < 200 ? data.pos : null;
+		const reply = (r: {items: Gif[]; next: string | null; error?: string}) =>
+			socket.emit("gifs:results", {id: data.id, ...r});
+
+		if (gifProviders().length === 0) {
+			return reply({items: [], next: null, error: "GIFs are off on this server"});
+		}
+
+		if (!allowGifSearch(client.name)) {
+			return reply({items: [], next: null, error: "Too many searches, wait a moment"});
+		}
+
+		searchGifs(data.q, pos, data.provider, data.kind === "stickers" ? "stickers" : "gifs")
+			.then((page) => reply(page))
+			.catch(() => reply({items: [], next: null, error: "GIF search failed"}));
+	});
+
+	// GIF picker with rehosting: the browser gets the GIF from here and uploads it
+	socket.on("gifs:fetch", (data) => {
+		if (
+			!_.isPlainObject(data) ||
+			typeof data.id !== "string" ||
+			data.id.length > 64 ||
+			typeof data.url !== "string" ||
+			data.url.length > 2048
+		) {
+			return;
+		}
+
+		const fail = (error: string) => socket.emit("gifs:file", {id: data.id, error});
+
+		if (!Config.values.fileUpload.enable) {
+			return fail("File uploads are off on this server");
+		}
+
+		if (!allowGifSearch(client.name)) {
+			return fail("Too many GIFs, wait a moment");
+		}
+
+		fetchGifFile(data.url, Uploader.getMaxFileSize())
+			.then((file) => socket.emit("gifs:file", {id: data.id, ...file}))
+			.catch((err: unknown) => {
+				const message =
+					err instanceof Error ? err.message : "The GIF couldn't be downloaded";
+				log.debug(`GIFs: rehost fetch failed: ${message}`);
+				fail(message);
+			});
+	});
+
 	socket.on("input", (data) => {
 		if (_.isPlainObject(data)) {
 			client.input(data);
@@ -594,7 +666,15 @@ function initializeClient(
 			return;
 		}
 
+		if (chan.type === ChanType.QUERY && !network.typingRefusals.canSend(chan.name)) {
+			return;
+		}
+
 		irc.tagmsg(chan.name, {"+typing": status});
+
+		if (chan.type === ChanType.QUERY) {
+			network.typingRefusals.noteSent(chan.name);
+		}
 	});
 
 	socket.on("more", async (data) => {
@@ -681,6 +761,7 @@ function initializeClient(
 			data.ignoreList = null;
 			data.bouncerUuid = undefined;
 			data.bouncerNetId = undefined;
+			data.bouncerUpstreamHost = undefined;
 
 			client.connectToNetwork(data);
 		}
@@ -913,6 +994,12 @@ function initializeClient(
 	// In public mode only one client can be connected,
 	// so there's no need to handle msg:preview:toggle
 	if (!Config.values.public) {
+		socket.on("msg:preview:fetch", (data) => {
+			if (_.isPlainObject(data)) {
+				void client.fetchLinkPreview(data);
+			}
+		});
+
 		socket.on("msg:preview:toggle", (data) => {
 			if (!_.isPlainObject(data)) {
 				return;
@@ -1320,12 +1407,14 @@ function initializeClient(
 function getClientConfiguration(): SharedConfiguration | LockedSharedConfiguration {
 	const common = {
 		fileUpload: Config.values.fileUpload.enable,
+		gifs: gifProviders(),
 		ldapEnabled: Config.values.ldap.enable,
 		isUpdateAvailable: changelog.isUpdateAvailable,
 		applicationServerKey: manager!.webPush.vapidKeys!.publicKey,
 		version: Helper.getVersionNumber(),
 		gitCommit: Helper.getGitCommit(),
 		themes: themes.getAll(),
+		plugins: packages.getLoadedPlugins(),
 		defaultTheme: Config.values.theme,
 		public: Config.values.public,
 		useHexIp: Config.values.useHexIp,

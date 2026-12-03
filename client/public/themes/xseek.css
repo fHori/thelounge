@@ -730,14 +730,3 @@ kbd {
 		border-left: 1px solid var(--border-color);
 	}
 }
-
-/* Typing line: starts where the input's text does */
-:root:not(.theme-no-layout) .typing-indicator {
-	--typing-text-left: 31px;
-}
-
-@media (width <= 768px) {
-	:root:not(.theme-no-layout) .typing-indicator {
-		--typing-text-left: 23px;
-	}
-}

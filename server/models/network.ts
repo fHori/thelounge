@@ -7,6 +7,7 @@ import Prefix from "./prefix.js";
 import Helper, {Hostmask} from "../helper.js";
 import Config, {WebIRC} from "../config.js";
 import STSPolicies from "../plugins/sts.js";
+import TypingRefusals from "../plugins/typingRefusals.js";
 import {compileHighlightRegex} from "../highlights.js";
 import ClientCertificate, {ClientCertificateType} from "../plugins/clientCertificate.js";
 import Client from "../client.js";
@@ -91,6 +92,7 @@ export type NetworkConfig = {
 	ignoreList: IgnoreListItem[];
 	bouncerUuid?: string;
 	bouncerNetId?: string;
+	bouncerUpstreamHost?: string;
 };
 
 // Form data coming from network create/edit forms
@@ -125,6 +127,7 @@ export type NetworkFormData = {
 	join?: string; // backwards compatibility
 	bouncerUuid?: string;
 	bouncerNetId?: string;
+	bouncerUpstreamHost?: string;
 };
 
 class Network {
@@ -185,12 +188,17 @@ class Network {
 	monitorList!: string[];
 	toBeMonitored!: string[];
 	typingObserved!: boolean;
+	// Nicks the server refuses typing notices for, on this connection
+	typingRefusals!: TypingRefusals;
 
 	// TODO: this is only available on export
 	hasSTSPolicy!: boolean;
 
 	bouncerUuid?: string;
 	bouncerNetId?: string;
+	// The IRC server the bouncer connects to for this network (its `host`
+	// attribute), lowercased. host and the 001 server name are the bouncer's.
+	bouncerUpstreamHost?: string;
 	bouncerDetected = false;
 	bouncerBindInstalled = false;
 
@@ -244,6 +252,7 @@ class Network {
 			monitorList: [],
 			toBeMonitored: [],
 			typingObserved: false,
+			typingRefusals: new TypingRefusals(),
 			customHighlightRegex: null,
 			customHighlightExceptionRegex: null,
 		});
@@ -683,12 +692,18 @@ class Network {
 	 * from config.js whose users chat here.
 	 */
 	getTrackerInfo() {
+		// trackerKey stays on the bouncer host and network id, so trackers the
+		// user already added keep matching.
 		return {
 			trackerKey: trackerNetworkKey(
 				this.host,
 				this.bouncerNetId || bouncerNetworkName(this.username, this.password)
 			),
-			trackers: Config.getTrackersForHost(this.host, this.irc?.network?.server),
+			trackers: Config.getTrackersForHost(
+				this.host,
+				this.irc?.network?.server,
+				this.bouncerUuid && this.bouncerNetId ? this.bouncerUpstreamHost : undefined
+			),
 		};
 	}
 
@@ -848,6 +863,10 @@ class Network {
 
 		if (this.bouncerNetId) {
 			network.bouncerNetId = this.bouncerNetId;
+		}
+
+		if (this.bouncerUpstreamHost) {
+			network.bouncerUpstreamHost = this.bouncerUpstreamHost;
 		}
 
 		network.channels = this.channels

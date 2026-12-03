@@ -84,6 +84,13 @@
 				:model-value="store.state.settings.previewsPerMessage"
 				@select="(value) => save('previewsPerMessage', value)"
 			/>
+			<SettingToggle
+				v-if="store.state.serverConfiguration?.prefetch"
+				name="historyPreviews"
+				label="Load history previews"
+				description="Fetches previews for links in history that have none, such as from before a restart"
+				:checked="store.state.settings.historyPreviews"
+			/>
 		</SettingCard>
 
 		<SettingCard title="Names and status">

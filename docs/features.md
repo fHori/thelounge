@@ -19,6 +19,7 @@ Highlights and additions included in Horizon Lounge.
 - **Read marker sync (`draft/read-marker`)**: On servers and bouncers that support it (soju, Ergo), opening a channel marks it read on your other IRC clients, and reading it elsewhere clears the unread badge here. A channel left open in a background tab does not count as read. Needs `server-time`, which those servers offer.
 - **Replies & commands**: Threaded replies on networks with IRCv3 `+reply`, and clickable quoted-reply previews on networks without it (clicking jumps to the quoted message or searches for it if it isn't loaded), plus `/rainbow` and `/cleartopic`.
 - **Redesigned Settings & network forms**: Settings split into focused pages with a **Find a setting** search bar (`/`), and sectioned add/edit network forms with per-network custom highlights.
+- **Emoji, sticker & GIF pickers**: Optional pickers in the message box (off by default, Settings → Input and typing). GIF search runs on the server ([`gifs`](/settings/server)).
 - **Typing indicators & live away status**: Receive-only typing indicators by default above the input box (or send-and-receive on networks with `+typing`), plus online/away status dots (or `zzz` when away) that default to live-only on servers with `away-notify`.
 
 ## File uploads & security

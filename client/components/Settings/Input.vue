@@ -99,7 +99,7 @@
 				:options="
 					(store.state.serverConfiguration?.gifs || []).map((value) => ({
 						value,
-						label: value === 'giphy' ? 'GIPHY' : 'Tenor',
+						label: gifProviderNames[value],
 					}))
 				"
 				:model-value="
@@ -156,6 +156,7 @@ import {useStore} from "../../js/store";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice, {type ChoiceValue} from "./SettingChoice.vue";
 import SettingToggle from "./SettingToggle.vue";
+import {gifProviderNames} from "../../../shared/types/gifs";
 
 export default defineComponent({
 	name: "InputSettings",
@@ -170,7 +171,7 @@ export default defineComponent({
 		const save = (name: string, value: ChoiceValue) =>
 			store.dispatch("settings/update", {name, value, sync: true});
 
-		return {store, save};
+		return {store, save, gifProviderNames};
 	},
 });
 </script>

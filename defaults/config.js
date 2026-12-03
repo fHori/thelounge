@@ -642,11 +642,14 @@ export default {
 	// Tenor key here to use yours instead.
 	//
 	// - `enable`: set to `false` to hide the GIF picker.
-	// - `provider`: the default, `"giphy"` or `"tenor"`. Users can switch to
-	//   any other provider that has a key (Settings → Input and typing).
+	// - `provider`: the default, `"giphy"`, `"tenor"` or `"klipy"`. Users can
+	//   switch to any other provider that has a key (Settings → Input and
+	//   typing).
 	// - `giphyKey`: a Giphy API key (developers.giphy.com).
 	// - `tenorKey`: a Tenor API key. Keys from Google Cloud (starting with
 	//   `AIza`) use Tenor's v2 API, older Tenor keys its v1 API.
+	// - `klipyKey`: a KLIPY API key (partner.klipy.com). There's no built-in one,
+	//   so KLIPY is only offered once this is set.
 	// - `rating`: the most mature content allowed: `"g"`, `"pg"`, `"pg-13"`
 	//   or `"r"`.
 	gifs: {
@@ -654,6 +657,7 @@ export default {
 		provider: "giphy",
 		giphyKey: "Gc7131jiJuvI7IdN0HZ1D7nh0ow5BU6g",
 		tenorKey: "3Z0688EVWYKH",
+		klipyKey: "",
 		rating: "pg-13",
 	},
 

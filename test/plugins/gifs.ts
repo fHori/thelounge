@@ -9,6 +9,7 @@ import {
 	gifProviders,
 	isGifMediaUrl,
 	parseGiphy,
+	parseKlipy,
 	parseTenor,
 	resetGifs,
 } from "../../server/plugins/gifs.js";
@@ -120,6 +121,42 @@ describe("GIF search", function () {
 			(e: Error) => (error = e.message)
 		);
 		expect(error).to.contain("Not a GIF");
+	});
+
+	it("reads KLIPY results and paging, without ads", function () {
+		const gif = (size: string) => ({
+			gif: {url: `https://static.klipy.com/ii/a/${size}.gif`, width: 200, height: 150},
+			mp4: {url: `https://static.klipy.com/ii/a/${size}.mp4`},
+		});
+		const page = parseKlipy({
+			result: true,
+			data: {
+				data: [
+					{id: 7, title: "wave", type: "gif", file: {sm: gif("sm"), md: gif("md")}},
+					{id: 8, type: "ad", file: {sm: gif("sm"), md: gif("md")}},
+					{id: 9, type: "gif", file: {}},
+				],
+				current_page: 2,
+				per_page: 30,
+				has_next: true,
+			},
+		});
+
+		expect(page.items).to.deep.equal([
+			{
+				id: "7",
+				title: "wave",
+				preview: {
+					url: "https://static.klipy.com/ii/a/sm.gif",
+					width: 200,
+					height: 150,
+					mp4: "https://static.klipy.com/ii/a/sm.mp4",
+				},
+				url: "https://static.klipy.com/ii/a/md.gif",
+			},
+		]);
+		expect(page.next).to.equal("3");
+		expect(parseKlipy({data: {data: [], has_next: false}}).next).to.equal(null);
 	});
 
 	it("offers every provider with a key, the configured one first", function () {

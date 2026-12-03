@@ -1,13 +1,21 @@
 // GIF picker (see server/plugins/gifs.ts)
 
-export type GifProvider = "giphy" | "tenor";
+export type GifProvider = "giphy" | "tenor" | "klipy";
+
+// As each provider writes its name
+export const gifProviderNames: Record<GifProvider, string> = {
+	giphy: "GIPHY",
+	tenor: "Tenor",
+	klipy: "KLIPY",
+};
 
 export type Gifs = {
 	enable: boolean;
 	provider: GifProvider;
 	giphyKey: string;
 	tenorKey: string;
-	// Giphy: g, pg, pg-13, r. Tenor: mapped to its content filter.
+	klipyKey?: string;
+	// Giphy: g, pg, pg-13, r. Tenor and KLIPY: mapped to their content filter.
 	rating: string;
 };
 

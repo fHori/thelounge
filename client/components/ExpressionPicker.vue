@@ -147,7 +147,7 @@
 						v-model="gifQuery"
 						type="search"
 						class="expression-picker-search input"
-						:placeholder="provider === 'tenor' ? 'Search Tenor' : 'Search GIPHY'"
+						:placeholder="`Search ${providerName}`"
 						aria-label="Search GIFs"
 						@input="onGifInput"
 					/>
@@ -245,7 +245,7 @@
 					</template>
 				</div>
 				<div class="gif-picker-footer">
-					{{ provider === "tenor" ? "Via Tenor" : "Powered by GIPHY" }}
+					{{ provider === "tenor" ? "Via Tenor" : `Powered by ${providerName}` }}
 				</div>
 			</template>
 		</div>
@@ -267,7 +267,7 @@ import storage from "../js/localStorage";
 import socket from "../js/socket";
 import {useStore} from "../js/store";
 import constants from "../js/constants";
-import type {Gif} from "../../shared/types/gifs";
+import {gifProviderNames, type Gif} from "../../shared/types/gifs";
 
 type Item = {name: string; emoji: string};
 type Tab = "emoji" | "gifs";
@@ -387,6 +387,9 @@ export default defineComponent({
 				gifProviders.value[0] ||
 				null
 		);
+
+		// KLIPY asks for "Search KLIPY" in the search box
+		const providerName = computed(() => gifProviderNames[provider.value || "giphy"]);
 		const emojiEnabled = computed(() => store.state.settings.emojiPicker);
 
 		// One button for both (tabs inside) or a button each; "auto" is one on phones
@@ -800,6 +803,7 @@ export default defineComponent({
 			searchInput,
 			gifsEnabled,
 			provider,
+			providerName,
 			emojiEnabled,
 			emojiSearch,
 			hovered,

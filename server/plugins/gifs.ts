@@ -4,7 +4,7 @@ import outgoingFetch from "./outgoingFetch.js";
 
 /**
  * GIF search for the message box's GIF picker. The server asks the provider
- * (Giphy or Tenor) so browsers never talk to it, results are cached briefly, and
+ * (Giphy, Tenor or KLIPY) so browsers never talk to it, results are cached briefly, and
  * each user is rate limited. A picked GIF is sent as a plain link, or, when the
  * user rehosts GIFs, fetched here (from the provider's media hosts only) so the
  * browser can upload it to the user's file host.
@@ -28,6 +28,7 @@ export const gifLimits = {
 const mediaHosts: Record<GifProvider, (host: string) => boolean> = {
 	giphy: (host) => host === "giphy.com" || host.endsWith(".giphy.com"),
 	tenor: (host) => host === "media.tenor.com" || host === "c.tenor.com",
+	klipy: (host) => host === "static.klipy.com",
 };
 
 /** True for an https address on the media hosts of one of the given providers. */
@@ -109,9 +110,12 @@ export function gifProviders(): GifProvider[] {
 		return [];
 	}
 
-	const keyed = (["giphy", "tenor"] as const).filter((p) =>
-		p === "giphy" ? !!gifs.giphyKey : !!gifs.tenorKey
-	);
+	const keys: Record<GifProvider, string | undefined> = {
+		giphy: gifs.giphyKey,
+		tenor: gifs.tenorKey,
+		klipy: gifs.klipyKey,
+	};
+	const keyed = (["giphy", "tenor", "klipy"] as const).filter((p) => !!keys[p]);
 
 	return keyed.sort((a, b) => Number(b === gifs.provider) - Number(a === gifs.provider));
 }
@@ -127,6 +131,7 @@ export function gifImageHosts(): string[] {
 	const hosts = {
 		giphy: ["https://*.giphy.com"],
 		tenor: ["https://media.tenor.com", "https://c.tenor.com"],
+		klipy: ["https://static.klipy.com"],
 	};
 	return gifProviders().flatMap((p) => hosts[p]);
 }
@@ -230,6 +235,46 @@ export function parseTenor(json: unknown): GifPage {
 	return {items, next: next && next !== "0" && items.length ? next : null};
 }
 
+export function parseKlipy(json: unknown): GifPage {
+	const root = obj(obj(json).data);
+	const data = Array.isArray(root.data) ? root.data : [];
+	const items: Gif[] = [];
+
+	for (const raw of data) {
+		const item = obj(raw);
+
+		// Ads (only on keys with ads switched on) aren't shown
+		if (item.type === "ad") {
+			continue;
+		}
+
+		const file = obj(item.file);
+		const small = obj(obj(file.sm).gif).url ? obj(file.sm) : obj(file.xs);
+		const send = obj(obj(file.md).gif).url ? obj(file.md) : obj(file.hd);
+		const preview = httpsUrl(obj(small.gif).url);
+		const url = httpsUrl(obj(send.gif).url);
+
+		if (!preview || !url) {
+			continue;
+		}
+
+		items.push({
+			id: typeof item.id === "number" ? String(item.id) : str(item.id),
+			title: str(item.title),
+			preview: {
+				url: preview,
+				width: num(obj(small.gif).width),
+				height: num(obj(small.gif).height),
+				mp4: httpsUrl(obj(small.mp4).url) || undefined,
+			},
+			url,
+		});
+	}
+
+	const next = root.has_next === true && items.length ? String(num(root.current_page) + 1) : null;
+	return {items, next};
+}
+
 function tenorFilter(rating: string) {
 	return {g: "high", pg: "medium", "pg-13": "low", r: "off"}[rating] || "low";
 }
@@ -253,6 +298,24 @@ function requestUrl(provider: GifProvider, query: string, pos: string | null): s
 		}
 
 		return `https://api.giphy.com/v1/gifs/trending?${params.toString()}`;
+	}
+
+	if (provider === "klipy") {
+		params.set("per_page", String(gifLimits.perPage));
+		params.set("content_filter", tenorFilter(gifs.rating));
+
+		if (pos) {
+			params.set("page", pos);
+		}
+
+		const base = `https://api.klipy.com/api/v1/${encodeURIComponent(gifs.klipyKey || "")}/gifs`;
+
+		if (query) {
+			params.set("q", query);
+			return `${base}/search?${params.toString()}`;
+		}
+
+		return `${base}/trending?${params.toString()}`;
 	}
 
 	// Tenor: keys from Google Cloud ("AIza…") use v2, older Tenor keys v1
@@ -313,7 +376,12 @@ export async function searchGifs(
 	}
 
 	const json: unknown = await res.json();
-	const page = provider === "giphy" ? parseGiphy(json) : parseTenor(json);
+	const page =
+		provider === "giphy"
+			? parseGiphy(json)
+			: provider === "klipy"
+				? parseKlipy(json)
+				: parseTenor(json);
 
 	if (cache.size >= gifLimits.cacheEntries) {
 		const oldest = cache.keys().next().value;

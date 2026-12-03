@@ -54,6 +54,7 @@ const events = [
 	"cap",
 	"connection",
 	"unhandled",
+	"chathistory",
 	"ctcp",
 	"chghost",
 	"error",

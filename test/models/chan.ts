@@ -392,19 +392,21 @@ describe("Chan", function () {
 		const connectedAt = 1700000100000;
 
 		function setup(opts: {
-			cap?: boolean;
+			cap?: boolean | string;
 			connected?: boolean;
 			stored?: Msg[];
 			clearedAt?: number;
 		}) {
 			const raw: string[][] = [];
+			const enabled = opts.cap === true ? "znc.in/playback" : opts.cap;
 			const net = {
 				name: "znc",
 				uuid: "net",
 				irc: {
 					connected: opts.connected ?? true,
 					network: {
-						cap: {isEnabled: (cap: string) => cap === "znc.in/playback" && !!opts.cap},
+						cap: {isEnabled: (cap: string) => !!enabled && cap === enabled},
+						supports: (token: string) => (token === "CHATHISTORY" ? "1000" : false),
 					},
 					raw: (...args: string[]) => raw.push(args),
 				},
@@ -506,6 +508,54 @@ describe("Chan", function () {
 			await new Chan({name: "#chan"}).requestPlayback(gone.client, gone.network, connectedAt);
 
 			expect([...noCap.raw, ...lobby.raw, ...gone.raw]).to.deep.equal([]);
+		});
+
+		it("asks a chathistory bouncer for the lines after the newest stored one", async function () {
+			const {
+				raw,
+				network: net,
+				client,
+			} = setup({
+				cap: "draft/chathistory",
+				stored: [new Msg({time: new Date(1700000000500)})],
+			});
+
+			const newest = await new Chan({name: "#chan"}).requestPlayback(
+				client,
+				net,
+				connectedAt
+			);
+
+			expect(newest).to.equal(1700000000500);
+			expect(raw).to.deep.equal([
+				["CHATHISTORY", "AFTER", "#chan", "timestamp=2023-11-14T22:13:20.500Z", "100"],
+			]);
+		});
+
+		it("asks a chathistory bouncer for its newest lines when nothing is stored", async function () {
+			const {raw, network: net, client} = setup({cap: "draft/chathistory", stored: []});
+
+			await new Chan({name: "nick", type: ChanType.QUERY}).requestPlayback(
+				client,
+				net,
+				connectedAt
+			);
+
+			expect(raw).to.deep.equal([["CHATHISTORY", "LATEST", "nick", "*", "100"]]);
+		});
+
+		it("asks a chathistory bouncer from the clear time", async function () {
+			const {
+				raw,
+				network: net,
+				client,
+			} = setup({cap: "draft/chathistory", stored: [], clearedAt: 1700000000500});
+
+			await new Chan({name: "#chan"}).requestPlayback(client, net, connectedAt);
+
+			expect(raw).to.deep.equal([
+				["CHATHISTORY", "AFTER", "#chan", "timestamp=2023-11-14T22:13:20.500Z", "100"],
+			]);
 		});
 	});
 });

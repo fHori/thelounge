@@ -9,6 +9,7 @@ import Helper from "../../helper.js";
 import Config from "../../config.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType, ChanState} from "../../../shared/types/chan.js";
+import {requestTargets} from "../chathistory.js";
 
 // https://ircv3.net/specs/extensions/monitor — RPL_ISUPPORT MONITOR token.
 // null = unsupported, 0 = supported with no limit, N>0 = supported with limit.
@@ -158,7 +159,16 @@ export default <IrcEventHandler>function (irc, network) {
 
 		// Fill the gap since the last message we have of each channel and query
 		const connectedAt = Date.now();
-		network.channels.forEach((chan) => void chan.requestPlayback(this, network, connectedAt));
+		void Promise.all(
+			network.channels.map((chan) => chan.requestPlayback(this, network, connectedAt))
+		).then((newest) => {
+			// Then find the conversations that started while we were away
+			const since = Math.max(0, ...newest.map((time) => time ?? 0));
+
+			if (network.irc?.connected) {
+				requestTargets(network, since);
+			}
+		});
 	});
 
 	irc.on("socket connected", () => {

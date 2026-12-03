@@ -8,6 +8,7 @@ import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType} from "../../../shared/types/chan.js";
 import {MessageEventArgs} from "irc-framework";
 import {requestReadMarker, scheduleReadMarker, wasReadElsewhere} from "../readMarker.js";
+import {chathistoryEnabled} from "../chathistory.js";
 
 const nickRegExp = /(?:\x03[0-9]{1,2}(?:,[0-9]{1,2})?)?([\p{Letter}\p{Number}_[\]\\`^{|}-]+)/gu;
 
@@ -29,7 +30,15 @@ type HandleInput = {
 	/** https://ircv3.net/specs/client-tags/reply */
 	replyTo?: string;
 	multiline?: boolean;
+	batch?: Batch;
 };
+
+type Batch = {type?: string; parent?: Batch | null};
+
+// A line played back from a chathistory batch, or a multiline message in one
+function isChathistory(batch?: Batch | null) {
+	return batch?.type === "chathistory" || batch?.parent?.type === "chathistory";
+}
 
 function convertForHandle(type: MessageType, data: MessageEventArgs): HandleInput {
 	return {
@@ -40,6 +49,7 @@ function convertForHandle(type: MessageType, data: MessageEventArgs): HandleInpu
 		// +draft/reply is the tag's name from before the spec was ratified
 		replyTo: data.tags?.["+reply"] ?? data.tags?.["+draft/reply"],
 		multiline: data.multiline,
+		batch: (data as {batch?: Batch}).batch,
 	};
 }
 
@@ -130,7 +140,8 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 						index: network.addChannel(chan),
 					});
 					this.save();
-					chan.loadMessages(this, network);
+					// A played back line asked for the history it is part of
+					chan.loadMessages(this, network, false, isChathistory(data.batch));
 					// Started while The Lounge was away, it may have been read elsewhere
 					requestReadMarker(network, chan);
 				}
@@ -150,7 +161,7 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 		// the same second as the clear, including playback already in flight.
 		if (
 			data.time &&
-			irc.network.cap.isEnabled("znc.in/playback") &&
+			(irc.network.cap.isEnabled("znc.in/playback") || chathistoryEnabled(irc)) &&
 			data.time <= this.getHistoryClearedAt(network, chan)
 		) {
 			return;

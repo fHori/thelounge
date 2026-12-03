@@ -55,6 +55,16 @@ A module package declares its API range, entry points, and requested capabilitie
 
 CSS themes without a module can still declare `styles` and `options`. The colour variables, style switch classes and logo variables they rely on are listed in the [CSS contract](./css.md).
 
+### Core settings
+
+A theme whose layout doesn't work with a core setting can set it with `coreSettings`. While the theme is selected the setting has the theme's value and its row is hidden in Settings (and in its search). The user's own value is kept, saved and synced as usual, and comes back with any theme that doesn't set it.
+
+```json
+"coreSettings": {"compactSidebar": false, "showInputNick": false}
+```
+
+Themes can set: `compactSidebar`, `showInputNick`, `jumpToEnabled`, `filterDmsEnabled`, `showAllDMs`, `disableMutedUnread`, `enhancedUserListEnabled`, `enhancedContextMenuEnabled`, `coloredNicks`, `statusStyle` (`"dots"` or `"away"`). Values must have the setting's type; others are ignored.
+
 ## Install & backwards compatibility
 
 - During `thelounge install` (and `thelounge upgrade`), the CLI displays requested capabilities and requires confirmation (`--yes` for non-interactive setups).

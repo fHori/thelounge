@@ -69,9 +69,12 @@ Slots inject Vue components into core UI points without replacing entire compone
 | `sidebar.rail`         | Vertical rail at left of sidebar         | `networks`, `activeNetwork`                         |
 | `chat.headerActions`   | Before mentions button in chat header    | `network`, `channel`                                |
 | `app.overlay`          | Top-level mount point for popovers/cards | `{}`                                                |
+| `chat.overlay`         | Inside the open conversation, popovers   | `network`, `channel`                                |
 | `settings.appearance`  | Under Theme picker in Appearance         | `{}`                                                |
 
 All slot props are read-only proxies.
+
+`chat.overlay` renders inside the conversation's view, so theme rules under `#chat` and avatars keyed to the channel apply to what it shows. Position it with `position: fixed`.
 
 ## Hooks
 
@@ -84,6 +87,14 @@ Hooks let a module customize specific core decisions synchronously:
 | `contextMenu.user`  | Append actions to the user context menu                            | `ModuleMenuItem[]` (`label`, `class`, `action`)     |
 | `userlist.group`    | Customize member-list grouping when not searching                  | Array of `{ key, label, users }` or `undefined`     |
 | `message.classes`   | Add prefixed CSS classes to message rows                           | `string[]` (must use module prefix)                 |
+
+`nick.click` is registered with `api.hooks.register("nick.click", fn)`. `fn` gets `{event, element, nick, user, network, channel}`; `network` and `channel` are the open conversation's when the name isn't in one (the member list).
+
+## Profiles, components & actions
+
+- **`api.profiles.get(channelId, nick, refresh?)`**: who someone is, from a WHOIS core sends quietly. Returns a reactive `{loading, profile}`; asked again after five minutes or with `refresh`.
+- **`api.components.ProfileCard`**: core's profile card (props `network`, `channel`, `nick`), the one in the profile panel. Its default slot goes at the bottom. It sets `--profile-color` from the avatar, see the [CSS contract](./css.md).
+- **`api.actions.openConversation(network, nick, text?)`** opens or starts a conversation, sending `text` if given. **`api.actions.sendMessage(channel, text)`** sends as if typed into its input.
 
 ## Store, RPC, settings & CSS
 

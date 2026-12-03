@@ -4,7 +4,7 @@
 		:data-name="user.nick"
 		role="button"
 		v-on="onHover ? {mouseenter: hover} : {}"
-		@click.prevent="openContextMenu"
+		@click.prevent="onClick"
 		@contextmenu.prevent="openContextMenu"
 		><slot
 			><template v-if="html"><span class="nick" v-html="html"></span></template
@@ -23,6 +23,7 @@ import type {ClientChan, ClientNetwork} from "../js/types";
 import StatusIcon from "./StatusIcon.vue";
 import {useStore} from "../js/store";
 import {ChanState} from "../../shared/types/chan";
+import {runNickClick, type NickClick} from "../js/themeModules";
 
 type UsernameUser = Partial<UserInMessage> & {
 	mode?: string;
@@ -82,6 +83,26 @@ export default defineComponent({
 
 		const store = useStore();
 
+		// A theme's nick.click hook can take a left-click (a profile popout);
+		// otherwise, and on right-click, the user menu opens
+		const onClick = (event: MouseEvent) => {
+			const active = store.state.activeChannel;
+			const taken =
+				event.currentTarget instanceof Element &&
+				runNickClick({
+					event,
+					element: event.currentTarget,
+					nick: props.user.nick!,
+					user: props.user as NickClick["user"],
+					network: props.network ?? active?.network,
+					channel: props.channel ?? active?.channel,
+				});
+
+			if (!taken) {
+				openContextMenu(event);
+			}
+		};
+
 		// Add to autocomplete for bridged users (need to switch channel after connect if channel active on connect)
 		if (
 			store.state.settings.beautifyBridgedMessages &&
@@ -121,6 +142,7 @@ export default defineComponent({
 			nickColor,
 			hover,
 			openContextMenu,
+			onClick,
 			store,
 		};
 	},

@@ -14,8 +14,12 @@ import {store} from "./store";
 import {navigate, switchToChannel} from "./router";
 import {feature} from "./features";
 import {browseChannels, backToConversation} from "./helpers/browseChannels";
-import {toggleProfilePanel} from "./profiles";
+import {getProfile, toggleProfilePanel} from "./profiles";
+import {openConversation, sendMessage} from "./helpers/openConversation";
 import socket from "./socket";
+import ProfileCard from "../components/ProfileCard.vue";
+import type {ClientChan, ClientNetwork} from "./types";
+import type {SharedUser} from "../../shared/types/user";
 
 /**
  * Theme client modules (version 1). A theme package can name a client module in
@@ -29,11 +33,22 @@ import socket from "./socket";
  *   chat.header.title  after a conversation's title        props {network, channel}
  *   settings.top       top of the settings window
  *   help.top           top of the help window
+ *   chat.overlay       inside the open conversation, for   props {network, channel}
+ *                      popovers (position: fixed)
  *
  * Components are plain Vue components using the Vue functions passed in (the
  * module must not bundle its own Vue), written with setup(): the options API
  * (mounted, methods...) is turned off in this build. A component that throws is
  * removed.
+ *
+ * Hooks let a module take over a decision of core's (api.hooks.register):
+ *
+ *   nick.click   a left-click on a name; return true to stop the user menu
+ *                ({event, element, nick, user, network, channel})
+ *
+ * The module also gets profile lookups (api.profiles), core components to
+ * reuse (api.components.ProfileCard) and actions to open a conversation or
+ * send a message.
  * Switching away from a theme with a module reloads the page.
  *
  * Other packages can have a client module too (same field); those load for
@@ -51,9 +66,39 @@ export const slotNames = [
 	"chat.header.title",
 	"settings.top",
 	"help.top",
+	"chat.overlay",
 ] as const;
 
 export type SlotName = (typeof slotNames)[number];
+
+export type NickClick = {
+	event: MouseEvent;
+	element: Element;
+	nick: string;
+	user: Partial<SharedUser> & {nick: string};
+	network: ClientNetwork | undefined;
+	channel: ClientChan | undefined;
+};
+
+const hookNames = ["nick.click"] as const;
+type HookName = (typeof hookNames)[number];
+const nickClickHooks: {theme: string; fn: (click: NickClick) => unknown}[] = [];
+
+/** Whether a module took this click on a name (returned true). */
+export function runNickClick(click: NickClick): boolean {
+	for (const hook of nickClickHooks) {
+		try {
+			if (hook.fn(click) === true) {
+				return true;
+			}
+		} catch (e) {
+			// eslint-disable-next-line no-console
+			console.error(`Theme ${hook.theme}: nick.click hook failed`, e);
+		}
+	}
+
+	return false;
+}
 
 type Registration = {id: number; component: Component; theme: string};
 
@@ -155,6 +200,25 @@ function apiFor(theme: string) {
 			toggleUserlist: () => store.commit("toggleUserlist"),
 			toggleProfilePanel,
 			openQuickSwitcher: () => store.commit("quickSwitcherOpen", true),
+			openConversation,
+			sendMessage,
+		}),
+		// Who someone is (WHOIS, asked quietly): reactive {loading, profile}
+		profiles: Object.freeze({
+			get: (channelId: number, nick: string, refresh = false) =>
+				getProfile(channelId, nick, refresh),
+		}),
+		components: Object.freeze({ProfileCard: markRaw(ProfileCard)}),
+		hooks: Object.freeze({
+			register(name: HookName, fn: (click: NickClick) => unknown) {
+				if (!(hookNames as readonly string[]).includes(name) || typeof fn !== "function") {
+					// eslint-disable-next-line no-console
+					console.warn(`Theme ${theme}: there is no hook "${name}"`);
+					return;
+				}
+
+				nickClickHooks.push({theme, fn});
+			},
 		}),
 		slots: Object.freeze({
 			register(name: SlotName, component: Component) {

@@ -1,5 +1,6 @@
 import {expect} from "chai";
 import {
+	parseCoreSettings,
 	parseCustomColors,
 	parseThemeOptions,
 	parseThemeOptionsSetting,
@@ -220,6 +221,22 @@ describe("theme options", function () {
 			expect(parseCustomColors("accent")).to.equal(undefined);
 			expect(parseCustomColors(false)).to.deep.equal([]);
 			expect(parseCustomColors(["text", "nope", "accent"])).to.deep.equal(["accent", "text"]);
+		});
+
+		it("keeps core settings with plain values", function () {
+			expect(parseCoreSettings(undefined)).to.equal(undefined);
+			expect(parseCoreSettings(["compactSidebar"])).to.equal(undefined);
+			expect(
+				parseCoreSettings({
+					compactSidebar: false,
+					previewsPerMessage: 2,
+					statusStyle: "away",
+					"bad key": true,
+					nested: {a: 1},
+					huge: "x".repeat(101),
+				})
+			).to.deep.equal({compactSidebar: false, previewsPerMessage: 2, statusStyle: "away"});
+			expect(parseCoreSettings({nested: {}})).to.equal(undefined);
 		});
 	});
 });

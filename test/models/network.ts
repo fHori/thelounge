@@ -105,6 +105,7 @@ describe("Network", function () {
 					new Chan({name: "&secure", key: "bar", muted: true}),
 					new Chan({name: "Channel List", type: ChanType.SPECIAL}),
 					new Chan({name: "PrivateChat", type: ChanType.QUERY, muted: true}),
+					new Chan({name: "Recent", type: ChanType.QUERY, lastActivity: 1234}),
 				],
 			});
 			network.setNick("chillin`");
@@ -141,6 +142,13 @@ describe("Network", function () {
 					{name: "#secret", key: "foo", muted: false},
 					{name: "&secure", key: "bar", muted: true},
 					{name: "PrivateChat", type: "query", muted: true, pinned: false},
+					{
+						name: "Recent",
+						type: "query",
+						muted: false,
+						pinned: false,
+						lastActivity: 1234,
+					},
 				],
 				ignoreList: [],
 			});

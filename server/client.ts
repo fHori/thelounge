@@ -434,6 +434,7 @@ class Client {
 						type: type,
 						muted: chan.muted,
 						pinned: chan.pinned,
+						lastActivity: chan.lastActivity || 0,
 					})
 				);
 			});

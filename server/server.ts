@@ -42,7 +42,14 @@ import {LoginThrottle, ipKey, userKey} from "./login-throttle.js";
 import {precompressed, setStaticHeaders} from "./staticAssets.js";
 import {setBrowserVisible} from "./plugins/readMarker.js";
 import * as youtube from "./plugins/irc-events/youtube.js";
-import {allowGifSearch, fetchGifFile, gifProvider, searchGifs, type Gif} from "./plugins/gifs.js";
+import {
+	allowGifSearch,
+	fetchGifFile,
+	gifImageHosts,
+	gifProviders,
+	searchGifs,
+	type Gif,
+} from "./plugins/gifs.js";
 import {
 	LockedSharedConfiguration,
 	SharedConfiguration,
@@ -466,14 +473,11 @@ function addSecurityHeaders(_req: Request, res: Response, next: NextFunction) {
 	// - https://user-images.githubusercontent.com is where we currently push our changelog screenshots
 	// - data: is required for the HTML5 video player
 	if (Config.values.prefetchStorage || !Config.values.prefetch) {
-		// The GIF picker shows the provider's images directly
-		const gifHosts = {
-			giphy: " https://*.giphy.com",
-			tenor: " https://media.tenor.com https://c.tenor.com",
-		}[gifProvider() || ""];
-		policies.push(
-			`img-src 'self' data: https://user-images.githubusercontent.com${gifHosts || ""}`
-		);
+		// The GIF picker shows the providers' images directly
+		const gifHosts = gifImageHosts()
+			.map((host) => ` ${host}`)
+			.join("");
+		policies.push(`img-src 'self' data: https://user-images.githubusercontent.com${gifHosts}`);
 		policies.unshift("block-all-mixed-content");
 	} else {
 		policies.push("img-src http: https: data:");
@@ -582,7 +586,7 @@ function initializeClient(
 		const reply = (r: {items: Gif[]; next: string | null; error?: string}) =>
 			socket.emit("gifs:results", {id: data.id, ...r});
 
-		if (!gifProvider()) {
+		if (gifProviders().length === 0) {
 			return reply({items: [], next: null, error: "GIFs are off on this server"});
 		}
 
@@ -590,7 +594,7 @@ function initializeClient(
 			return reply({items: [], next: null, error: "Too many searches, wait a moment"});
 		}
 
-		searchGifs(data.q, pos)
+		searchGifs(data.q, pos, data.provider)
 			.then((page) => reply(page))
 			.catch(() => reply({items: [], next: null, error: "GIF search failed"}));
 	});
@@ -1403,7 +1407,7 @@ function initializeClient(
 function getClientConfiguration(): SharedConfiguration | LockedSharedConfiguration {
 	const common = {
 		fileUpload: Config.values.fileUpload.enable,
-		gifs: gifProvider(),
+		gifs: gifProviders(),
 		ldapEnabled: Config.values.ldap.enable,
 		isUpdateAvailable: changelog.isUpdateAvailable,
 		applicationServerKey: manager!.webPush.vapidKeys!.publicKey,

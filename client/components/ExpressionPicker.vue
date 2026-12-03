@@ -147,7 +147,7 @@
 						v-model="gifQuery"
 						type="search"
 						class="expression-picker-search input"
-						:placeholder="gifsEnabled === 'tenor' ? 'Search Tenor' : 'Search GIPHY'"
+						:placeholder="provider === 'tenor' ? 'Search Tenor' : 'Search GIPHY'"
 						aria-label="Search GIFs"
 						@input="onGifInput"
 					/>
@@ -245,7 +245,7 @@
 					</template>
 				</div>
 				<div class="gif-picker-footer">
-					{{ gifsEnabled === "tenor" ? "Via Tenor" : "Powered by GIPHY" }}
+					{{ provider === "tenor" ? "Via Tenor" : "Powered by GIPHY" }}
 				</div>
 			</template>
 		</div>
@@ -253,7 +253,16 @@
 </template>
 
 <script lang="ts">
-import {computed, defineComponent, nextTick, onBeforeUnmount, reactive, ref, shallowRef} from "vue";
+import {
+	computed,
+	defineComponent,
+	nextTick,
+	onBeforeUnmount,
+	reactive,
+	ref,
+	shallowRef,
+	watch,
+} from "vue";
 import storage from "../js/localStorage";
 import socket from "../js/socket";
 import {useStore} from "../js/store";
@@ -367,8 +376,16 @@ export default defineComponent({
 		const searchInput = ref<HTMLInputElement | null>(null);
 
 		// Both are off until the user turns them on; GIFs also need GIF search on the server
-		const gifsEnabled = computed(() =>
-			store.state.settings.gifPicker ? store.state.serverConfiguration?.gifs || null : null
+		const gifProviders = computed(() =>
+			store.state.settings.gifPicker ? store.state.serverConfiguration?.gifs || [] : []
+		);
+		const gifsEnabled = computed(() => gifProviders.value.length > 0);
+		// The user's pick if this server offers it, otherwise the server's default
+		const provider = computed(
+			() =>
+				gifProviders.value.find((p) => p === store.state.settings.gifProvider) ||
+				gifProviders.value[0] ||
+				null
 		);
 		const emojiEnabled = computed(() => store.state.settings.emojiPicker);
 
@@ -546,7 +563,7 @@ export default defineComponent({
 			new Promise<{items: Gif[]; next: string | null; error?: string}>((resolve) => {
 				const id = `g${++requestCounter}`;
 				pending.set(id, resolve);
-				socket.emit("gifs:search", {id, q, pos});
+				socket.emit("gifs:search", {id, q, pos, provider: provider.value || undefined});
 				setTimeout(() => {
 					if (pending.has(id)) {
 						pending.delete(id);
@@ -609,6 +626,20 @@ export default defineComponent({
 			gifQuery.value = "";
 			gifView.value = "home";
 		};
+
+		// Another provider: its own tile images and results (favorites stay)
+		watch(provider, () => {
+			tiles.value = tileQueries.map((t) => ({...t, image: ""}));
+			gifs.value = [];
+
+			if (gifView.value === "results") {
+				goHome();
+			}
+
+			if (open.value && tab.value === "gifs") {
+				void loadTiles();
+			}
+		});
 
 		const onGifScroll = () => {
 			const el = gifGrid.value;
@@ -768,6 +799,7 @@ export default defineComponent({
 			panel,
 			searchInput,
 			gifsEnabled,
+			provider,
 			emojiEnabled,
 			emojiSearch,
 			hovered,

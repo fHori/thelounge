@@ -1,8 +1,12 @@
 import {expect} from "chai";
+import Config from "../../server/config.js";
 import {
 	allowGifSearch,
 	fetchGifFile,
+	gifImageHosts,
 	gifLimits,
+	gifProvider,
+	gifProviders,
 	isGifMediaUrl,
 	parseGiphy,
 	parseTenor,
@@ -97,17 +101,18 @@ describe("GIF search", function () {
 	});
 
 	it("rehosts only GIFs from the provider's media hosts", async function () {
-		expect(isGifMediaUrl("https://media.giphy.com/a/giphy.gif", "giphy")).to.equal(true);
-		expect(isGifMediaUrl("https://i.giphy.com/a.gif", "giphy")).to.equal(true);
-		expect(isGifMediaUrl("https://media.tenor.com/a.gif", "tenor")).to.equal(true);
-		expect(isGifMediaUrl("https://media.tenor.com/a.gif", "giphy")).to.equal(false);
-		expect(isGifMediaUrl("http://media.giphy.com/a.gif", "giphy")).to.equal(false);
-		expect(isGifMediaUrl("https://evilgiphy.com/a.gif", "giphy")).to.equal(false);
-		expect(isGifMediaUrl("https://giphy.com.evil.test/a.gif", "giphy")).to.equal(false);
-		expect(isGifMediaUrl("https://media.giphy.com:8443/a.gif", "giphy")).to.equal(false);
-		expect(isGifMediaUrl("https://u:p@media.giphy.com/a.gif", "giphy")).to.equal(false);
-		expect(isGifMediaUrl("not a url", "giphy")).to.equal(false);
-		expect(isGifMediaUrl("https://media.giphy.com/a.gif", null)).to.equal(false);
+		expect(isGifMediaUrl("https://media.giphy.com/a/giphy.gif", ["giphy"])).to.equal(true);
+		expect(isGifMediaUrl("https://i.giphy.com/a.gif", ["giphy"])).to.equal(true);
+		expect(isGifMediaUrl("https://media.tenor.com/a.gif", ["tenor"])).to.equal(true);
+		expect(isGifMediaUrl("https://media.tenor.com/a.gif", ["giphy"])).to.equal(false);
+		expect(isGifMediaUrl("http://media.giphy.com/a.gif", ["giphy"])).to.equal(false);
+		expect(isGifMediaUrl("https://evilgiphy.com/a.gif", ["giphy"])).to.equal(false);
+		expect(isGifMediaUrl("https://giphy.com.evil.test/a.gif", ["giphy"])).to.equal(false);
+		expect(isGifMediaUrl("https://media.giphy.com:8443/a.gif", ["giphy"])).to.equal(false);
+		expect(isGifMediaUrl("https://u:p@media.giphy.com/a.gif", ["giphy"])).to.equal(false);
+		expect(isGifMediaUrl("not a url", ["giphy"])).to.equal(false);
+		expect(isGifMediaUrl("https://media.tenor.com/a.gif", ["giphy", "tenor"])).to.equal(true);
+		expect(isGifMediaUrl("https://media.giphy.com/a.gif", [])).to.equal(false);
 
 		// Refused before any request is made
 		let error = "";
@@ -115,6 +120,44 @@ describe("GIF search", function () {
 			(e: Error) => (error = e.message)
 		);
 		expect(error).to.contain("Not a GIF");
+	});
+
+	it("offers every provider with a key, the configured one first", function () {
+		const saved = Config.values.gifs;
+
+		try {
+			Config.values.gifs = {
+				...saved,
+				enable: true,
+				provider: "tenor",
+				giphyKey: "g",
+				tenorKey: "t",
+			};
+			expect(gifProviders()).to.deep.equal(["tenor", "giphy"]);
+			expect(gifProvider()).to.equal("tenor");
+			expect(gifProvider("giphy")).to.equal("giphy");
+			expect(gifProvider("klipy")).to.equal("tenor");
+			expect(gifImageHosts())
+				.to.include("https://media.tenor.com")
+				.and.include("https://*.giphy.com");
+
+			Config.values.gifs = {
+				...saved,
+				enable: true,
+				provider: "tenor",
+				giphyKey: "g",
+				tenorKey: "",
+			};
+			expect(gifProviders()).to.deep.equal(["giphy"]);
+			expect(gifProvider("tenor")).to.equal("giphy");
+
+			Config.values.gifs = {...saved, enable: false};
+			expect(gifProviders()).to.deep.equal([]);
+			expect(gifProvider()).to.equal(null);
+			expect(gifImageHosts()).to.deep.equal([]);
+		} finally {
+			Config.values.gifs = saved;
+		}
 	});
 
 	it("rate limits searches per user", function () {

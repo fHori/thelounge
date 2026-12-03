@@ -288,6 +288,10 @@ const defaultConfig = {
 	gifPicker: {
 		default: false,
 	},
+	// "" for the server's default (see serverConfiguration.gifs)
+	gifProvider: {
+		default: "",
+	},
 	// Picked GIFs go to the user's file host first, and that link is sent
 	gifRehost: {
 		default: false,

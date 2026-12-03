@@ -51,7 +51,7 @@ Searches for the GIF picker go through the server; browsers load the GIF images 
 | Key        | Default   | What it does                                                           |
 | ---------- | --------- | ---------------------------------------------------------------------- |
 | `enable`   | `true`    | Offer the GIF picker.                                                  |
-| `provider` | `"giphy"` | `"giphy"` or `"tenor"`.                                                |
+| `provider` | `"giphy"` | Default provider. Users can pick any provider that has a key.          |
 | `giphyKey` | built in  | Giphy API key.                                                         |
 | `tenorKey` | built in  | Tenor API key. `AIza…` keys use Tenor's v2 API, older keys its v1 API. |
 | `rating`   | `"pg-13"` | Most mature content allowed: `"g"`, `"pg"`, `"pg-13"` or `"r"`.        |

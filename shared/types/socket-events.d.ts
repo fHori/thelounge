@@ -244,7 +244,12 @@ interface ClientToServerEvents {
 	"pin:change": EventHandler<{target: number; setPinnedTo: boolean}>;
 	"tracker:user": EventHandler<{target: number; nick: string}>;
 
-	"gifs:search": EventHandler<{id: string; q: string; pos?: string | null}>;
+	"gifs:search": EventHandler<{
+		id: string;
+		q: string;
+		pos?: string | null;
+		provider?: string;
+	}>;
 	"gifs:fetch": EventHandler<{id: string; url: string}>;
 
 	"push:register": EventHandler<PushSubscriptionJSON>;

@@ -642,7 +642,8 @@ export default {
 	// Tenor key here to use yours instead.
 	//
 	// - `enable`: set to `false` to hide the GIF picker.
-	// - `provider`: `"giphy"` or `"tenor"`.
+	// - `provider`: the default, `"giphy"` or `"tenor"`. Users can switch to
+	//   any other provider that has a key (Settings → Input and typing).
 	// - `giphyKey`: a Giphy API key (developers.giphy.com).
 	// - `tenorKey`: a Tenor API key. Keys from Google Cloud (starting with
 	//   `AIza`) use Tenor's v2 API, older Tenor keys its v1 API.

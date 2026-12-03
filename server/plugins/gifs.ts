@@ -30,12 +30,8 @@ const mediaHosts: Record<GifProvider, (host: string) => boolean> = {
 	tenor: (host) => host === "media.tenor.com" || host === "c.tenor.com",
 };
 
-/** True for an https address on the configured provider's media hosts. */
-export function isGifMediaUrl(url: string, provider = gifProvider()): boolean {
-	if (!provider) {
-		return false;
-	}
-
+/** True for an https address on the media hosts of one of the given providers. */
+export function isGifMediaUrl(url: string, providers: GifProvider[] = gifProviders()): boolean {
 	try {
 		const parsed = new URL(url);
 		return (
@@ -43,7 +39,7 @@ export function isGifMediaUrl(url: string, provider = gifProvider()): boolean {
 			!parsed.username &&
 			!parsed.password &&
 			!parsed.port &&
-			mediaHosts[provider](parsed.hostname)
+			providers.some((p) => mediaHosts[p](parsed.hostname))
 		);
 	} catch {
 		return false;
@@ -102,23 +98,37 @@ export async function fetchGifFile(
 const cache = new Map<string, {at: number; page: GifPage}>();
 const recent = new Map<string, number[]>(); // user → search times
 
-/** The configured provider, or null when GIFs are off or have no key. */
-export function gifProvider(): GifProvider | null {
+/**
+ * Providers users can pick from: every one with a key, the configured default
+ * (`provider`) first. Empty when GIFs are off.
+ */
+export function gifProviders(): GifProvider[] {
 	const gifs = Config.values.gifs;
 
 	if (!gifs?.enable) {
-		return null;
+		return [];
 	}
 
-	if (gifs.provider === "tenor" && gifs.tenorKey) {
-		return "tenor";
-	}
+	const keyed = (["giphy", "tenor"] as const).filter((p) =>
+		p === "giphy" ? !!gifs.giphyKey : !!gifs.tenorKey
+	);
 
-	if (gifs.provider === "giphy" && gifs.giphyKey) {
-		return "giphy";
-	}
+	return keyed.sort((a, b) => Number(b === gifs.provider) - Number(a === gifs.provider));
+}
 
-	return null;
+/** The provider to use for a user's choice, or null when GIFs are off. */
+export function gifProvider(wanted?: unknown): GifProvider | null {
+	const providers = gifProviders();
+	return providers.find((p) => p === wanted) || providers[0] || null;
+}
+
+/** Image hosts of the available providers, for the page's security policy. */
+export function gifImageHosts(): string[] {
+	const hosts = {
+		giphy: ["https://*.giphy.com"],
+		tenor: ["https://media.tenor.com", "https://c.tenor.com"],
+	};
+	return gifProviders().flatMap((p) => hosts[p]);
 }
 
 /** Per-user limit: true when the search may go ahead. */
@@ -273,8 +283,12 @@ function requestUrl(provider: GifProvider, query: string, pos: string | null): s
 }
 
 /** Search (or trending, for an empty query). Throws on provider errors. */
-export async function searchGifs(query: string, pos: string | null = null): Promise<GifPage> {
-	const provider = gifProvider();
+export async function searchGifs(
+	query: string,
+	pos: string | null = null,
+	wanted?: unknown
+): Promise<GifPage> {
+	const provider = gifProvider(wanted);
 
 	if (!provider) {
 		return {items: [], next: null};

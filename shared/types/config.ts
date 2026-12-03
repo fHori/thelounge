@@ -21,8 +21,8 @@ type SharedConfigurationBase = {
 	themes: ConfigTheme[];
 	defaultTheme: string;
 	fileUploadMaxFileSize?: number;
-	// GIF picker provider, null when GIFs are off
-	gifs?: "giphy" | "tenor" | null;
+	// GIF providers users can pick from, the default first; empty when GIFs are off
+	gifs?: ("giphy" | "tenor")[];
 	allowFileUploadBackendSelection?: boolean;
 	maskFileHost?: boolean;
 };

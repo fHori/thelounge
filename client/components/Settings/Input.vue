@@ -83,15 +83,35 @@
 				:checked="store.state.settings.emojiPicker"
 			/>
 			<SettingToggle
-				v-if="store.state.serverConfiguration?.gifs"
+				v-if="store.state.serverConfiguration?.gifs?.length"
 				name="gifPicker"
 				label="GIF picker"
 				description="GIFs are sent as links"
 				:checked="store.state.settings.gifPicker"
 			/>
+			<SettingChoice
+				v-if="
+					store.state.settings.gifPicker &&
+					(store.state.serverConfiguration?.gifs?.length || 0) > 1
+				"
+				name="gifProvider"
+				label="GIF search"
+				:options="
+					(store.state.serverConfiguration?.gifs || []).map((value) => ({
+						value,
+						label: value === 'giphy' ? 'GIPHY' : 'Tenor',
+					}))
+				"
+				:model-value="
+					store.state.settings.gifProvider ||
+					store.state.serverConfiguration?.gifs?.[0] ||
+					''
+				"
+				@select="(value) => save('gifProvider', value)"
+			/>
 			<SettingToggle
 				v-if="
-					store.state.serverConfiguration?.gifs &&
+					store.state.serverConfiguration?.gifs?.length &&
 					store.state.serverConfiguration?.fileUpload &&
 					store.state.settings.gifPicker
 				"
@@ -102,7 +122,7 @@
 			/>
 			<SettingChoice
 				v-if="
-					store.state.serverConfiguration?.gifs &&
+					store.state.serverConfiguration?.gifs?.length &&
 					store.state.settings.emojiPicker &&
 					store.state.settings.gifPicker
 				"

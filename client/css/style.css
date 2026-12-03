@@ -1502,7 +1502,6 @@ p {
 	flex-direction: column;
 	width: 220px;
 	max-height: 100%;
-	will-change: transform;
 	background-color: var(--sidebar-bg-color);
 	color: var(--sidebar-text-color);
 
@@ -4679,7 +4678,6 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 		left: -220px;
 		z-index: 10;
 		transition: transform 160ms;
-		transform: translateZ(0);
 	}
 
 	#sidebar-overlay {
@@ -4696,13 +4694,20 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 		opacity: 1;
 	}
 
+	/* A plain 2D transform, and no will-change while the sidebar sits open:
+	   a sidebar kept on its own GPU layer left rows blank while its list
+	   scrolled on iOS, drawn only after the scroll stopped */
 	#viewport.menu-open #sidebar {
-		transform: translate3d(220px, 0, 0);
+		transform: translateX(220px);
 	}
 
 	#viewport.menu-dragging #sidebar-overlay,
 	#viewport.menu-dragging #sidebar {
 		transition: none;
+	}
+
+	#viewport.menu-dragging #sidebar {
+		will-change: transform;
 	}
 
 	#viewport.menu-open #sidebar,

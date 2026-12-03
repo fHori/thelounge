@@ -5,23 +5,39 @@
 [![Docker image](https://img.shields.io/badge/docker-ghcr.io%2Ffhori%2Fthelounge-2496ED?logo=docker&logoColor=white)](https://github.com/fHori/thelounge/pkgs/container/thelounge)
 [![License](https://img.shields.io/github/license/fHori/thelounge)](LICENSE)
 
-Fork of the popular self-hosted web IRC client with tracker focused tweaks, better performance and a focus on expandability.
+Modern self-hosted web IRC built on The Lounge, with fast full-history search, built-in themes, bouncer sync, rich media previews, and tracker-friendly extras.
 
 **[Documentation →](https://fhori.github.io/thelounge/)**
 
+![Horizon Lounge chat overview in the Horizon theme](docs/public/screenshots/chat-overview.png)
+
 ## What's different
 
-- Fast full-history SQLite search with `from:`, `has:link`, and date filter chips (nick suggestions and a calendar picker), and jump straight to any result or mention
-- Long histories load quickly, scroll back without limit, and run SQLite on a dedicated worker thread
-- Security hardening: uploads require a logged-in session, malformed IRC or browser payloads cannot crash the server, and the Docker image supports rootless `user:` setups
-- Shoutbox messages relayed by tracker bots show the real sender
-- Right-click a user to open their tracker profile
-- Netsplits and mass reconnects collapse into one line
-- Direct messages get their own sidebar section, with pinning and filtering
-- Uploads to Catbox, Zipline, rustypaste and others, or local hosting with 1–7 day auto-delete
-- Clickable threaded replies on IRCv3 networks and clickable quoted-reply previews elsewhere, plus `/rainbow` and `/cleartopic`
-- Searchable Settings (`/` to jump to any setting) and sectioned network forms with per-network custom highlights
-- Receive-only typing indicators by default, live online/away status dots, and `draft/read-marker` sync across clients
+- **Instant full-history search**: Search every message you've ever saved with `from:`, `has:link`, and date filter chips, a calendar picker, and one-click jump back to the conversation
+- **Built for huge channels**: Unlimited scrollback with background SQLite storage and a virtualised user list so millions of messages and thousands of users stay snappy ([Performance benchmarks](docs/performance.md))
+- **Seven built-in themes**: Switch between `Horizon`, `xseek`, `Midnight`, `Graphite`, `Daylight`, `Default`, and `Morning`, and personalise accent colours, palettes, and style switches per theme
+- **Soju & ZNC bouncer sync**: Discover and toggle bouncer networks in **Settings → Bouncers** without losing history or your place, with automatic reconnect catch-up and tracker matching behind soju
+- **Rich previews & inline YouTube**: Side-by-side image rows, automatic history previews, direct GIF and media previews, configurable preview counts, and a resizable inline YouTube player
+- **Formatting, code & pickers**: Highlight text on desktop for colours, spoilers, formatting, and a live preview, share syntax-highlighted ` ``` ` code blocks, and drop in emoji, GIFs (with rehosting), and stickers
+- **Trackers & shoutbox bridges**: Right-click any user on a tracker network to open their profile, with bridged shoutbox bots rewritten to show the real person talking
+- **Cleaner chat & sidebar**: Collapsed netsplits, a dedicated pinnable DM sidebar, clickable threaded or quoted replies, typing indicators, live away dots, read-state sync across clients, plus `/rainbow` and `/cleartopic`
+- **Flexible file uploads**: Host files locally with 1–7 day auto-expiry, or upload straight to Catbox, Zipline, rustypaste, and other favourite hosts
+- **Modern Settings, Help & 4.x plugins**: Press `/` to search any setting, browse the redesigned Help menu, and keep using plugins and themes made for The Lounge 4.x
+- **Hardened out of the box**: Login throttling, authenticated uploads, safer input handling, and a rootless-friendly Docker image
+
+### Screenshots
+
+| **xseek** · Formatting toolbar & live preview                                   | **Midnight** · Search filter chips & calendar                                 |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| ![xseek formatting toolbar](docs/public/screenshots/theme-xseek-formatting.png) | ![Midnight search filters](docs/public/screenshots/theme-midnight-search.png) |
+
+| **Graphite** · GIF, sticker & emoji pickers                             | **Daylight** · Built-in light theme                                      |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| ![Graphite pickers](docs/public/screenshots/theme-graphite-pickers.png) | ![Daylight light theme](docs/public/screenshots/theme-daylight-chat.png) |
+
+| **Horizon** · Themes & custom colours                                       | **Horizon** · Soju & ZNC bouncer sync                      |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| ![Appearance theme settings](docs/public/screenshots/themes-appearance.png) | ![Soju bouncer sync](docs/public/screenshots/bouncers.png) |
 
 ## Docker
 
@@ -46,8 +62,8 @@ keeps copies of their images. Set `prefetch: false` in `config.js` to turn them
 off. Existing installs keep their current setting.
 
 `latest` is the newest release. Versions read year, feature release, fix:
-`2026.12.1` is the 12th feature release of 2026 with one fix on top. Pin
-`2026.12` to get its fixes but no new features, pin `2026.12.1` to upgrade on
+`2026.13.1` is the 13th feature release of 2026 with one fix on top. Pin
+`2026.13` to get its fixes but no new features, pin `2026.13.1` to upgrade on
 your own schedule, or use `edge` for the newest unreleased changes.
 More options in [Docker](docs/DOCKER.md).
 
@@ -74,7 +90,7 @@ yarn start
 
 ## Documentation & configuration
 
-- **[Horizon Lounge docs](https://fhori.github.io/thelounge/)**: Docker, migration, server & client settings, file uploads, trackers, and chat features.
+- **[Horizon Lounge docs](https://fhori.github.io/thelounge/)**: Getting started, performance benchmarks, Docker, migration, server & client settings, file uploads, trackers, and chat features.
 - Fork-specific `config.js` options are also documented inline in [`defaults/config.js`](defaults/config.js).
 
 ## Credits

@@ -1,34 +1,40 @@
 # What's different
 
-Highlights and additions included in Horizon Lounge.
+Horizon Lounge builds on The Lounge with a focus on speed, modern chat features, and quality-of-life improvements for everyday IRC and private trackers.
 
-## Search & message history
+![Horizon Lounge in the Horizon theme](/screenshots/chat-overview.png)
 
-- **Full-history FTS search**: Search across your entire SQLite message history instead of only recently loaded buffers, with results streaming in as they are found. Narrow searches with `from:nick`, `has:link`, `on:`, `before:`, and `after:` filter chips (including nick suggestions and a calendar picker), then click any result or mention to jump straight to it.
-- **Unlimited scrollback & fast loads**: Long channel histories load incrementally without freezing the browser or server.
-- **Dedicated SQLite worker**: Database reads and writes run on a separate thread so slow disks do not stall IRC traffic or UI updates.
-- **Reversible storage upgrades (`thelounge storage downgrade`)**: Converts an upgraded SQLite database back for stock The Lounge (`stock` / `stock-4.6`) or `tetra` (4.4 / `cmd430`) if you ever move back.
-- **`storagePolicy`**: Optional background cleanup for old SQLite entries (`statusOnly` or `everything` older than `maxAgeDays`).
+## Faster search & smoother history
 
-## Trackers & IRC quality of life
+- **Search everything you've ever saved**: Search your whole history (not just what's loaded in your tab) with `from:`, `has:link`, and date filter chips, a calendar picker, and one-click jump back to the conversation ([Search & chat features](/settings/chat-features#full-history-search-jump-to-message)).
+- **No more freezing on big channels**: Database reads and writes run in the background, so long histories load quickly and scroll back without limit. See [Performance](/performance) for NVMe SSD benchmarks against standard The Lounge.
+- **Automatic catch-up after disconnects**: Missed channel messages and DMs come back in order when reconnecting through Soju or ZNC.
+- **Easy to roll back or trim**: Convert your database back to stock The Lounge anytime with `thelounge storage downgrade`, or let [`storagePolicy`](/settings/server#message-history-cleanup) clean up old history automatically.
 
-- **Tracker profiles**: Right-click a nick on a configured network to open their profile on the tracker website (`{nick}` or `{ident}` resolution). Configure custom entries or overrides under `trackers` in `config.js`.
-- **Shoutbox bridge matchers**: Messages relayed by tracker shoutbox bots are rewritten to show the real sender and link to their tracker profile.
-- **Collapsible netsplits (`massEventDetection`)**: Rapid join/part/quit storms collapse into a single summary line in the UI while preserving full events in storage. Defaults to `10` status messages in `10s`, cooling down after `10s`, and refreshing `NAMES` afterward.
-- **Direct messages sidebar**: Private messages appear in their own sidebar section with channel/DM pinning.
-- **Read marker sync (`draft/read-marker`)**: On servers and bouncers that support it (soju, Ergo), opening a channel marks it read on your other IRC clients, and reading it elsewhere clears the unread badge here. A channel left open in a background tab does not count as read. Needs `server-time`, which those servers offer.
-- **Replies & commands**: Threaded replies on networks with IRCv3 `+reply`, and clickable quoted-reply previews on networks without it (clicking jumps to the quoted message or searches for it if it isn't loaded), plus `/rainbow` and `/cleartopic`.
-- **Redesigned Settings & network forms**: Settings split into focused pages with a **Find a setting** search bar (`/`), and sectioned add/edit network forms with per-network custom highlights.
-- **Emoji, sticker & GIF pickers**: Optional pickers in the message box (off by default, Settings → Input and typing). GIF search runs on the server ([`gifs`](/settings/server)).
-- **Typing indicators & live away status**: Receive-only typing indicators by default above the input box (or send-and-receive on networks with `+typing`), plus online/away status dots (or `zzz` when away) that default to live-only on servers with `away-notify`.
+## Better look & richer chat
 
-## File uploads & security
+- **Seven built-in themes**: Switch between `Horizon`, `xseek`, `Midnight`, `Graphite`, `Daylight`, `Default`, and `Morning`, and tune accent colours, styles, and custom colours per theme ([Appearance](/settings/client#appearance)).
+- **Link previews & inline YouTube**: Turned on by default for new installs, with 1–10 previews per message, side-by-side images, automatic history previews, direct GIF/media previews, and a resizable inline YouTube player ([Link previews](/settings/chat-features#link-previews-inline-youtube-player)).
+- **Formatting toolbar & code blocks**: Highlight text in the message box on desktop for colours, spoilers, formatting, and a live preview, alongside syntax-highlighted ` ``` ` code blocks ([Formatting](/settings/chat-features#formatting-toolbar-spoilers)).
+- **Optional emoji, GIF & sticker pickers**: Turn them on in settings to search Giphy, Tenor, or KLIPY through your server, with optional GIF rehosting ([Pickers](/settings/chat-features#emoji-gif-sticker-pickers)).
 
-- **Authenticated uploads**: Upload endpoints require a logged-in session.
-- **Multiple backends**: Upload to Catbox, Zipline, rustypaste, and other configured providers, or host locally under `${THELOUNGE_HOME}/uploads`.
-- **Local auto-expiry**: Users can opt into `1-7` day automatic expiration for local uploads; an hourly sweep removes expired files.
-- **Input & container hardening**: Malformed IRC or client payloads cannot crash the server, and the Docker image supports locked-down `user: "1000:1000"` + `read_only: true` + `cap_drop: [ALL]` setups.
+![Built-in themes and per-theme customisation](/screenshots/themes-appearance.png)
+
+## Built for bouncers, trackers & busy networks
+
+- **Soju & ZNC bouncer sync**: Add your bouncer in **Settings → Bouncers** to sync networks automatically or toggle them on and off without losing your history or scroll spot ([Bouncers](/settings/client#bouncers)).
+- **Tracker profiles & shoutbox bots**: Right-click a user to open their tracker profile (including behind Soju and ZNC), and see the real sender on bridged shoutbox messages ([Trackers & shoutbox](/settings/trackers)).
+- **Modern replies & presence**: Choose **Threaded** or **Quote** replies, see who's typing without broadcasting by default, get live away status dots, and keep read state synced across your IRC clients.
+- **Less clutter**: Netsplit storms collapse into one line, direct messages get their own pinnable sidebar section, and `/rainbow` and `/cleartopic` are built in.
+- **Cleaner Settings, Help & 4.x plugins**: Press `/` to search any setting, browse the redesigned Help menu, and keep using plugins and themes made for The Lounge 4.x.
+
+![Soju bouncer network sync](/screenshots/bouncers.png)
+
+## Uploads & safer defaults
+
+- **Flexible file uploads**: Host files locally with 1–7 day auto-expiry, or upload straight to Catbox, Zipline, rustypaste, and others, always behind your login ([File uploads](/settings/uploads)).
+- **Hardened out of the box**: Built-in login throttling, safer input handling, and a Docker image ready for rootless read-only setups.
 
 ## Theme Module API (Open Draft)
 
-An upcoming module API (currently an open, unimplemented draft) will let themes ship scoped client/server modules, declarative settings, RPC endpoints, and tracker profile integrations. See the [Theme Module API](/theme-api/) draft specification.
+We're also designing a module API so themes can ship their own scoped client/server features and settings. See the [Theme Module API](/theme-api/) draft if you're curious.

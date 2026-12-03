@@ -649,6 +649,7 @@ describe("SQLite databases from other builds", function () {
 						.pluck()
 						.all()
 				).to.deep.equal([
+					"msg_from_nick_time",
 					"msg_type_time_idx",
 					"msgid_unique",
 					"network_channel_time",
@@ -845,7 +846,8 @@ describe("SQLite msgid column", function () {
 		const store = await open();
 		await roundTrip(store);
 
-		const previous = migrations[migrations.length - 2].version;
+		const msgidAt = migrations.findIndex((m) => m.version === 1795976150103);
+		const previous = migrations[msgidAt - 1].version;
 		await store.downgrade_to(previous);
 
 		expect(columns(store)).to.not.include("msgid");
@@ -1959,6 +1961,59 @@ describe("SQLite Message Storage", function () {
 	it("should keep searches inside their channel", async function () {
 		expect(await findEveryWay("elsewhere")).to.deep.equal([]);
 		expect(await findEveryWay("elsewhere", ftsOther.name)).to.deep.equal(["quick, elsewhere"]);
+	});
+
+	it("should find a nick's messages with from:, through the nick index", async function () {
+		const said = [
+			["Alice", ftsChan, "alice says quick hello"],
+			["bob", ftsChan, "bob says quick hello"],
+			["ALICE", ftsOther, "alice elsewhere"],
+			["alice", ftsChan, "alice again"],
+		] as const;
+
+		for (const [i, [nick, chan, text]] of said.entries()) {
+			await store.index(
+				ftsNet,
+				chan,
+				new Msg({time: new Date(7000 + i), text, from: {nick, mode: ""}})
+			);
+		}
+
+		// A join by the same nick isn't a message
+		await store.index(
+			ftsNet,
+			ftsChan,
+			new Msg({
+				time: new Date(7100),
+				text: "alice joined",
+				type: MessageType.JOIN,
+				from: {nick: "alice", mode: ""},
+			})
+		);
+
+		expect(await findEveryWay("from:alice")).to.deep.equal([
+			"alice says quick hello",
+			"alice again",
+		]);
+		expect(await findEveryWay("from:ALICE quick")).to.deep.equal(["alice says quick hello"]);
+		expect(await findEveryWay("from:Alice", ftsOther.name)).to.deep.equal(["alice elsewhere"]);
+		expect(await findEveryWay("from:carol")).to.deep.equal([]);
+		expect(await collect("from:alice", "", 1)).to.deep.equal([
+			"alice says quick hello",
+			"alice elsewhere",
+			"alice again",
+		]);
+
+		// Only that nick's messages are walked, not the whole history
+		const plan = store.database
+			.prepare(
+				"EXPLAIN QUERY PLAN SELECT m.id FROM messages m INDEXED BY msg_from_nick_time WHERE m.type = 'message' AND LOWER(json_extract(m.msg, '$.from.nick')) = ? AND (m.time, m.id) < (?, ?) ORDER BY m.time DESC, m.id DESC"
+			)
+			.all("alice", 1e15, 1e15)
+			.map((row) => (row as {detail: string}).detail)
+			.join(" | ");
+		expect(plan).to.include("msg_from_nick_time");
+		expect(plan).to.not.include("TEMP B-TREE");
 	});
 
 	it("should only index plain messages", async function () {

@@ -34,12 +34,26 @@ type HandleInput = {
 	batch?: Batch;
 };
 
-type Batch = {type?: string; parent?: Batch | null};
+type Batch = {id?: string; type?: string; parent?: Batch | null};
 
-// A line played back from a chathistory batch, or a multiline message in one
-function isChathistory(batch?: Batch | null) {
-	return batch?.type === "chathistory" || batch?.parent?.type === "chathistory";
+// The chathistory batch a line was played back in, directly or as part of a
+// multiline message in one
+function chathistoryBatch(batch?: Batch | null): Batch | undefined {
+	if (batch?.type === "chathistory") {
+		return batch;
+	}
+
+	return batch?.parent?.type === "chathistory" ? batch.parent : undefined;
 }
+
+function isChathistory(batch?: Batch | null) {
+	return chathistoryBatch(batch) !== undefined;
+}
+
+// Messages played back without a msgid, by the id of the batch that brought
+// them: two identical lines of one playback in the same second are both real.
+// A reconnect can reuse an id, which only lets a repeat through.
+const playedBackIn = new WeakMap<Msg, string>();
 
 function convertForHandle(type: MessageType, data: MessageEventArgs): HandleInput {
 	return {
@@ -175,6 +189,21 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 			return;
 		}
 
+		// The same, from a bouncer that plays lines back without their msgid
+		// and to the second (soju's file store). Matched by sender and text.
+		const playback = data.msgid ? undefined : chathistoryBatch(data.batch)?.id;
+
+		if (
+			playback &&
+			data.time &&
+			chan.findSameLine(
+				{type: data.type, nick: data.nick, text: data.message, time: data.time},
+				(candidate) => playedBackIn.get(candidate) === playback
+			)
+		) {
+			return;
+		}
+
 		// https://ircv3.net/specs/extensions/bot-mode
 		if (data.tags && "bot" in data.tags) {
 			from.isBot = true;
@@ -255,6 +284,10 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 		// No prefetch URLs unless are simple MESSAGE or ACTION types
 		if ([MessageType.MESSAGE, MessageType.ACTION].includes(data.type)) {
 			LinkPrefetch(this, chan, msg, cleanMessage);
+		}
+
+		if (playback) {
+			playedBackIn.set(msg, playback);
 		}
 
 		chan.pushMessage(this, msg, !msg.self);

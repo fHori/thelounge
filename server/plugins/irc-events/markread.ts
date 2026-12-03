@@ -1,5 +1,10 @@
 import {IrcEventHandler} from "../../client.js";
-import {READ_MARKER_CAP, applyReadMarker, requestReadMarker} from "../readMarker.js";
+import {
+	READ_MARKER_CAP,
+	applyReadMarker,
+	requestReadMarker,
+	sendReadMarkerIfBeingRead,
+} from "../readMarker.js";
 
 const TIMESTAMP_PREFIX = "timestamp=";
 
@@ -35,11 +40,17 @@ export default <IrcEventHandler>function (irc, network) {
 
 	// The server sends the marker of a channel when it is joined,
 	// the one of a private conversation has to be asked for.
-	irc.on("registered", () => {
+	// A channel opened while connecting couldn't send its marker then.
+	// "connected" comes once the connection counts as registered,
+	// "registered" comes just before, while it doesn't yet.
+	irc.on("connected", () => {
 		if (!irc.network.cap.isEnabled(READ_MARKER_CAP)) {
 			return;
 		}
 
-		network.channels.forEach((chan) => requestReadMarker(network, chan));
+		network.channels.forEach((chan) => {
+			requestReadMarker(network, chan);
+			sendReadMarkerIfBeingRead(this, network, chan);
+		});
 	});
 };

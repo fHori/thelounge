@@ -551,7 +551,7 @@ describe("draft/read-marker", function () {
 		it("asks for the marker of private conversations", function () {
 			const {irc, raw} = setup();
 
-			irc.emit("registered");
+			irc.emit("connected");
 
 			expect(raw).to.deep.equal([["MARKREAD", "bob"]]);
 		});
@@ -565,10 +565,24 @@ describe("draft/read-marker", function () {
 			expect(raw).to.deep.equal([["MARKREAD", "bob"]]);
 		});
 
+		it("sends the marker of a channel opened while connecting", function () {
+			const {irc, chan, client, raw, receive} = setup({registered: false});
+
+			receive(chan, 1);
+			client.attachedClients.socket = {openChannel: chan.id};
+			irc.connection.registered = at(0).getTime();
+			irc.emit("connected");
+
+			expect(raw).to.deep.equal([
+				["MARKREAD", "#test", "timestamp=2026-01-01T12:00:01.000Z"],
+				["MARKREAD", "bob"],
+			]);
+		});
+
 		it("asks for nothing without the capability", function () {
 			const {irc, raw} = setup({cap: false});
 
-			irc.emit("registered");
+			irc.emit("connected");
 
 			expect(raw).to.have.lengthOf(0);
 		});

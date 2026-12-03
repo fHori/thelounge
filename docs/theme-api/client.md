@@ -72,6 +72,7 @@ export default function setup(api) {
 | `chat.overlay`      | Inside the open conversation, for popovers | `network`, `channel` |
 | `settings.top`      | Top of the settings window                 |                      |
 | `help.top`          | Top of the help window                     |                      |
+| `connect.top`       | Top of the Connect and Edit network window | `network` (editing)  |
 
 `chat.overlay` renders inside the conversation's view, so theme rules under `#chat` and avatars keyed to the channel apply to what it shows. Position it with `position: fixed`. Unknown slot names are ignored with a warning.
 

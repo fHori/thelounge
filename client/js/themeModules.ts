@@ -34,6 +34,7 @@ import type {SharedUser} from "../../shared/types/user";
  *   chat.header.title  after a conversation's title        props {network, channel}
  *   settings.top       top of the settings window
  *   help.top           top of the help window
+ *   connect.top        top of the Connect and Edit network window (network when editing)
  *   chat.overlay       inside the open conversation, for   props {network, channel}
  *                      popovers (position: fixed)
  *
@@ -69,6 +70,7 @@ export const slotNames = [
 	"chat.header.title",
 	"settings.top",
 	"help.top",
+	"connect.top",
 	"chat.overlay",
 ] as const;
 

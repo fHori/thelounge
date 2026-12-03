@@ -1,16 +1,19 @@
 <template>
 	<template v-if="theme">
-		<p v-if="theme.author || theme.repositoryUrl" class="setting-section-intro theme-credits">
-			<template v-if="theme.author">by {{ theme.author }}</template>
-			<template v-if="theme.author && theme.repositoryUrl"> · </template>
+		<div v-if="theme.author || theme.repositoryUrl" class="setting-row theme-credits">
+			<div class="setting-row-text">
+				<div class="setting-row-label">{{ theme.displayName }}</div>
+				<div v-if="theme.author" class="setting-row-description">by {{ theme.author }}</div>
+			</div>
 			<a
 				v-if="theme.repositoryUrl"
 				:href="theme.repositoryUrl"
+				class="theme-credits-link"
 				target="_blank"
 				rel="noopener noreferrer"
 				>Source</a
 			>
-		</p>
+		</div>
 		<p
 			v-for="rec in missingRecommendations"
 			:key="rec.name"

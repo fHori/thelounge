@@ -3,8 +3,8 @@ layout: home
 
 hero:
   name: Horizon Lounge
-  text: Self-hosted web IRC client
-  tagline: Fork of the popular client with tracker focused tweaks, better performance and a focus on expandability.
+  text: Modern self-hosted web IRC
+  tagline: Fast full-history search, built-in themes, bouncer sync, rich media previews, and tracker-friendly extras — all in one clean web client.
   image:
     src: /logo.svg
     alt: Horizon Lounge
@@ -13,29 +13,29 @@ hero:
       text: Get started
       link: /getting-started
     - theme: alt
+      text: What's different
+      link: /features
+    - theme: alt
       text: Migrating
       link: /migrating
-    - theme: alt
-      text: Settings
-      link: /settings/server
 
 features:
-  - title: Full-history FTS search
-    details: Fast SQLite full-text search across your entire channel history, with from:, has:link, and date filter chips, a calendar picker, and instant jump to any result or mention.
-  - title: Worker-thread SQLite storage
-    details: Long histories load quickly, scroll back without limit, and run SQLite on its own worker thread so slow disks cannot freeze the server.
-  - title: Built-in themes & customisation
-    details: Seven built-in themes including Horizon, xseek, Midnight, Graphite, and Daylight, with per-theme accent, custom colours, and style switches.
+  - title: Instant full-history search
+    details: Search every message you've ever saved with nick, link, and date filter chips, a calendar picker, and one-click jump straight back to the conversation.
+  - title: Built for huge channels
+    details: Long histories load fast and scroll back without limit, with database work tucked away in the background so chat stays snappy even on slow disks.
+  - title: Seven themes, made yours
+    details: Switch between Horizon, xseek, Midnight, Graphite, Daylight, Default, and Morning — and personalise accent colours, styles, and palettes per theme.
   - title: Soju & ZNC bouncer sync
-    details: Discover and toggle networks from Soju or ZNC without losing history or scroll position, with automatic reconnect catch-up and tracker matching behind soju.
-  - title: Rich previews, YouTube & pickers
-    details: Link previews on by default, resizable inline YouTube player, side-by-side images, formatting toolbar with live preview, code blocks, and optional emoji/GIF/sticker pickers.
-  - title: Tracker profiles & shoutbox bridges
-    details: Right-click any user on a configured tracker network to open their profile, with bridged shoutbox bots rewritten to show the real sender.
-  - title: Upload backends & local expiry
-    details: Upload straight to Catbox, Zipline, rustypaste, and others, or host locally with configurable 1-7 day auto-deletion.
-  - title: Replies, netsplits & DM sidebar
-    details: Clickable threaded or quoted replies, typing indicators, searchable Settings and Help menus, collapsible join/quit storms, and a pinnable DM section.
-  - title: Hardened defaults & 4.x plugins
-    details: Authenticated file uploads, login throttling, rootless-friendly Docker running as UID 1000, and compatibility with The Lounge 4.x plugins and themes.
+    details: Connect your bouncer to sync networks effortlessly, toggle them without losing history or your place, and catch up on missed messages automatically.
+  - title: Rich previews & inline YouTube
+    details: Side-by-side image rows, automatic history previews, direct GIF and media previews, and a resizable YouTube player right inside chat.
+  - title: Formatting, code & pickers
+    details: Highlight text for colours, spoilers, formatting, and a live preview, share syntax-highlighted code blocks, and drop in emoji, GIFs, and stickers.
+  - title: Trackers & shoutbox bridges
+    details: Right-click any user on a tracker network to open their profile, with bridged shoutbox bots rewritten to show the real person talking.
+  - title: Flexible file uploads
+    details: Host files on your own server with automatic expiry, or upload straight to Catbox, Zipline, rustypaste, and other favourite image and file hosts.
+  - title: Modern IRC, hardened out of the box
+    details: Threaded and quoted replies, collapsed netsplits, a dedicated DM sidebar, searchable Settings, The Lounge 4.x plugin support, and safer defaults.
 ---

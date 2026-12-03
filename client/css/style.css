@@ -2650,6 +2650,20 @@ textarea.input {
 }
 
 /* A quiet text button, not a call to action */
+#chat .channel-browser-all {
+	margin-left: auto;
+	font-size: 0.9em;
+	text-decoration: none;
+}
+
+#chat .channel-browser-all:hover {
+	text-decoration: underline;
+}
+
+#chat .channel-browser-all + .channel-browser-refresh {
+	margin-left: 4px;
+}
+
 #chat .channel-browser-refresh {
 	margin-left: auto;
 	padding: 4px 10px;

@@ -7,7 +7,7 @@ Horizon Lounge builds on The Lounge with a focus on speed, modern chat features,
 ## Faster search & smoother history
 
 - **Search everything you've ever saved**: Search your whole history (not just what's loaded in your tab) with `from:`, `has:link`, and date filter chips, a calendar picker, and one-click jump back to the conversation ([Search & chat features](/settings/chat-features#full-history-search-jump-to-message)).
-- **No more freezing on big channels**: Database reads and writes run in the background, so long histories load quickly and scroll back without limit.
+- **No more freezing on big channels**: Database reads and writes run in the background, so long histories load quickly and scroll back without limit. See [Performance](/performance) for NVMe SSD benchmarks against standard The Lounge.
 - **Automatic catch-up after disconnects**: Missed channel messages and DMs come back in order when reconnecting through Soju or ZNC.
 - **Easy to roll back or trim**: Convert your database back to stock The Lounge anytime with `thelounge storage downgrade`, or let [`storagePolicy`](/settings/server#message-history-cleanup) clean up old history automatically.
 

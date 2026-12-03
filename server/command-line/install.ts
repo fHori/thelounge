@@ -101,6 +101,12 @@ program
 
 				const wantsServer = wantsAdvancedApi(json.thelounge);
 
+				if (wantsServer && !json.version) {
+					throw new Error(
+						`${json.name} must declare a version to request server code approval.`
+					);
+				}
+
 				return (
 					wantsServer
 						? askToAllow(json, humanVersion, Boolean(options.allowServerCode))
@@ -154,7 +160,7 @@ program
 						return;
 					}
 
-					setAllowed(json.name, allowed);
+					setAllowed(json.name, allowed ? (json.version ?? null) : null);
 					log.info(
 						allowed
 							? `${json.name} may run server code. Restart The Lounge to start it.`

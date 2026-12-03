@@ -48,6 +48,7 @@
     "./yarn.lock",
     "./dist/package.json",
     "./dist/**/*.js",
+    "./shared/types/theme-view.d.ts",
     "./public/**"
   ],
   "dependencies": {

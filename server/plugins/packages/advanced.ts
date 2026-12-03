@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import type {Request, Response} from "express";
 
+import {forgetPrivateAssets, registerPrivateAssets} from "./privateAssets.js";
 import log from "../../log.js";
 import Config from "../../config.js";
 import type Client from "../../client.js";
@@ -25,32 +26,55 @@ export const advancedApiVersion = 1;
 
 // --- Which packages may use it ---
 
-const allowedFile = () => path.join(Config.getPackagesPath(), "allowed-server-packages.json");
+const approvalDir = () => path.join(Config.getPackagesPath(), "allowed-server-packages");
+const approvalFile = (name: string) => path.join(approvalDir(), encodeURIComponent(name) + ".json");
+
+function approvedVersion(packageName: string): string | null {
+	try {
+		const version: unknown = JSON.parse(fs.readFileSync(approvalFile(packageName), "utf-8"));
+		return typeof version === "string" ? version : null;
+	} catch {
+		return null;
+	}
+}
 
 export function allowedPackages(): string[] {
-	try {
-		const list: unknown = JSON.parse(fs.readFileSync(allowedFile(), "utf-8"));
-		return Array.isArray(list) ? list.filter((n): n is string => typeof n === "string") : [];
-	} catch {
+	if (!fs.existsSync(approvalDir())) {
 		return [];
 	}
+
+	return fs
+		.readdirSync(approvalDir())
+		.filter((file) => file.endsWith(".json"))
+		.flatMap((file) => {
+			const name = decodeURIComponent(file.slice(0, -5));
+			const version = approvedVersion(name);
+			return version ? [`${name}@${version}`] : [];
+		})
+		.sort();
 }
 
-export function isAllowed(packageName: string) {
-	return allowedPackages().includes(packageName);
+export function isAllowed(packageName: string, version: string) {
+	return Boolean(version) && approvedVersion(packageName) === version;
 }
 
-export function setAllowed(packageName: string, allowed: boolean) {
-	const list = new Set(allowedPackages());
+export function setAllowed(packageName: string, version: string | null) {
+	const file = approvalFile(packageName);
 
-	if (allowed) {
-		list.add(packageName);
-	} else {
-		list.delete(packageName);
+	if (!version) {
+		fs.rmSync(file, {force: true});
+		return;
 	}
 
-	fs.mkdirSync(path.dirname(allowedFile()), {recursive: true});
-	fs.writeFileSync(allowedFile(), JSON.stringify([...list].sort(), null, "\t") + "\n");
+	const temp = `${file}.${process.pid}.tmp`;
+	fs.mkdirSync(approvalDir(), {recursive: true});
+
+	try {
+		fs.writeFileSync(temp, JSON.stringify(version) + "\n");
+		fs.renameSync(temp, file);
+	} finally {
+		fs.rmSync(temp, {force: true});
+	}
 }
 
 /** Whether a package.json asks for the advanced API. */
@@ -83,11 +107,12 @@ type Events = {
 
 type RpcContext = {client: PackageClient; socketId: string};
 type RpcHandler = (ctx: RpcContext, args: unknown) => unknown;
+type RpcMethod = {handler: RpcHandler; validate?: (args: unknown) => boolean};
 // `rest` is what follows the route's path ("img" serves img/<rest>)
 type RouteHandler = (req: Request, res: Response, rest: string) => void;
 
 const listeners = new Map<keyof Events, {pkg: string; fn: (e: never) => void}[]>();
-const methods = new Map<string, Map<string, RpcHandler>>(); // package → method → handler
+const methods = new Map<string, Map<string, RpcMethod>>(); // package → method → handler
 const routes = new Map<string, Map<string, RouteHandler>>(); // package → path → handler
 
 // How the server reaches users and their browsers, set by server.ts
@@ -154,14 +179,22 @@ export async function callMethod(
 	method: string,
 	args: unknown
 ): Promise<{result?: unknown; error?: string}> {
-	const handler = methods.get(pkg)?.get(method);
+	const registered = methods.get(pkg)?.get(method);
 
-	if (!handler) {
+	if (!registered) {
 		return {error: "no such method"};
 	}
 
 	try {
-		return {result: await handler({client: view(client), socketId}, args)};
+		if (args !== undefined && Buffer.byteLength(JSON.stringify(args)) > 64 * 1024) {
+			return {error: "arguments too large"};
+		}
+
+		if (registered.validate && !registered.validate(args)) {
+			return {error: "invalid arguments"};
+		}
+
+		return {result: await registered.handler({client: view(client), socketId}, args)};
 	} catch (e) {
 		log.error(`[${pkg}] method ${method} failed: ${String(e)}`);
 		return {error: "failed"};
@@ -196,6 +229,7 @@ export function forgetPackage(pkg: string) {
 
 	methods.delete(pkg);
 	routes.delete(pkg);
+	forgetPrivateAssets(pkg);
 }
 
 const routePathRegex = /^[a-zA-Z0-9._-]+(\/[a-zA-Z0-9._-]+)*$/;
@@ -211,7 +245,7 @@ export function advancedApiFor(pkg: string) {
 			},
 		}),
 		rpc: Object.freeze({
-			register(method: string, handler: RpcHandler) {
+			register(method: string, handler: RpcHandler, validate?: (args: unknown) => boolean) {
 				if (!methodRegex.test(method)) {
 					throw new Error(`invalid method name "${method}"`);
 				}
@@ -220,7 +254,7 @@ export function advancedApiFor(pkg: string) {
 					methods.set(pkg, new Map());
 				}
 
-				methods.get(pkg)!.set(method, handler);
+				methods.get(pkg)!.set(method, {handler, validate});
 			},
 		}),
 		push: Object.freeze({
@@ -237,9 +271,10 @@ export function advancedApiFor(pkg: string) {
 				transport?.toSocket(socketId, pkg, event, data);
 			},
 		}),
+		privateAssets: Object.freeze({register: registerPrivateAssets.bind(null, pkg)}),
 		routes: Object.freeze({
-			/** Answers GET /packages/<package>/x/<path> and everything under it. */
-			get(routePath: string, handler: RouteHandler) {
+			/** Unauthenticated GET under /packages/<package>/x/<path>. */
+			getPublic(routePath: string, handler: RouteHandler) {
 				if (
 					!routePathRegex.test(routePath) ||
 					routePath.split("/").some((segment) => /^\.+$/.test(segment))

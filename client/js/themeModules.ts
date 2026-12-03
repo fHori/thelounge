@@ -6,11 +6,13 @@ import {
 	onBeforeUnmount,
 	onMounted,
 	reactive,
+	toRaw,
 	ref,
 	watch,
 	type Component,
 } from "vue";
 import {store} from "./store";
+import {themeView} from "./themeView";
 import {navigate, switchToChannel} from "./router";
 import {feature} from "./features";
 import {browseChannels, backToConversation} from "./helpers/browseChannels";
@@ -91,11 +93,11 @@ export type NickClick = {
 
 const hookNames = ["nick.click"] as const;
 type HookName = (typeof hookNames)[number];
-const nickClickHooks: {theme: string; fn: (click: NickClick) => unknown}[] = [];
+const nickClickHooks: {theme: string; id: number; fn: (click: NickClick) => unknown}[] = [];
 
 /** Whether a module took this click on a name (returned true). */
 export function runNickClick(click: NickClick): boolean {
-	for (const hook of nickClickHooks) {
+	for (const hook of [...nickClickHooks]) {
 		try {
 			if (hook.fn(click) === true) {
 				return true;
@@ -107,6 +109,11 @@ export function runNickClick(click: NickClick): boolean {
 	}
 
 	return false;
+}
+
+// Package names make load timing irrelevant. Within one package, use registration order.
+function registrationOrder(a: {theme: string; id: number}, b: {theme: string; id: number}) {
+	return a.theme === b.theme ? a.id - b.id : a.theme < b.theme ? -1 : 1;
 }
 
 type Registration = {id: number; component: Component; theme: string};
@@ -125,7 +132,6 @@ export function removeRegistration(name: SlotName, id: number) {
 // Calls to packages' server methods waiting for an answer
 const pendingRpc = new Map<string, (r: {result?: unknown; error?: string}) => void>();
 const pushListeners = new Map<string, ((data: unknown) => void)[]>(); // `${pkg} ${event}`
-const initListeners: (() => void)[] = [];
 let rpcCounter = 0;
 
 socket.on("package:rpc:result", (r) => {
@@ -144,18 +150,24 @@ socket.on("package:push", (p) => {
 	}
 });
 
-socket.on("init", () => {
-	for (const fn of initListeners) {
-		try {
-			fn();
-		} catch (e) {
-			// eslint-disable-next-line no-console
-			console.error("A package's init listener failed", e);
-		}
-	}
-});
+export function onAuthenticatedConnection(fn: () => void) {
+	return watch(
+		() => store.state.isConnected,
+		(connected) => {
+			if (connected) {
+				void Promise.resolve()
+					.then(fn)
+					.catch((e) => {
+						// eslint-disable-next-line no-console
+						console.error("A package's init listener failed", e);
+					});
+			}
+		},
+		{immediate: true, flush: "sync"}
+	);
+}
 
-function apiFor(theme: string) {
+export function apiFor(theme: string) {
 	const pkg = decodeURIComponent(theme);
 
 	return Object.freeze({
@@ -183,9 +195,7 @@ function apiFor(theme: string) {
 			const key = `${pkg} ${event}`;
 			pushListeners.set(key, [...(pushListeners.get(key) || []), fn]);
 		},
-		onInit(fn: () => void) {
-			initListeners.push(fn);
-		},
+		onInit: onAuthenticatedConnection,
 		socketConnected: () => socket.connected,
 		version: themeApiVersion,
 		// Components use setup(); the options API (mounted, methods...) is off in this build
@@ -200,9 +210,17 @@ function apiFor(theme: string) {
 			onBeforeUnmount,
 		}),
 		store,
+		view: themeView,
 		feature,
 		actions: Object.freeze({
 			switchToChannel,
+			openChannel(id: number) {
+				const channel = store.getters.findChannel(id)?.channel;
+
+				if (channel) {
+					switchToChannel(channel);
+				}
+			},
 			navigate,
 			browseChannels,
 			backToConversation,
@@ -227,7 +245,38 @@ function apiFor(theme: string) {
 		}),
 		networks: Object.freeze({
 			// The site icon of the network's domain, a data: URL, or null
-			favicon: (network: ClientNetwork) => networkFavicon(network.uuid),
+			favicon: (network: {uuid: string}) => networkFavicon(network.uuid),
+		}),
+		privateAssets: Object.freeze({
+			async get(path: string): Promise<Blob | null> {
+				if (!socket.connected || !store.state.isConnected) {
+					return null;
+				}
+
+				try {
+					const token = await socket
+						.timeout(5000)
+						.emitWithAck("package:asset:ticket", {pkg, path});
+
+					if (!token) {
+						return null;
+					}
+
+					const url = new URL(
+						`storage/package-private/${theme}/${path.split("/").map(encodeURIComponent).join("/")}`,
+						document.baseURI
+					);
+					const response = await fetch(url, {
+						headers: {Authorization: `Bearer ${token}`},
+						redirect: "error",
+						cache: "no-store",
+						signal: AbortSignal.timeout(10000),
+					});
+					return response.ok ? await response.blob() : null;
+				} catch {
+					return null;
+				}
+			},
 		}),
 		networkPages: Object.freeze({
 			register(id: string, label: string, component: Component) {
@@ -239,12 +288,29 @@ function apiFor(theme: string) {
 					return;
 				}
 
-				networkPages.push({
-					id: `${pkg.replace(/[^a-z0-9-]/gi, "-")}-${id}`,
+				const page = {
+					id: `${theme}:${id}`,
 					label: label.slice(0, 40),
 					component: markRaw(component),
 					theme,
-				});
+				};
+
+				if (networkPages.some((registered) => registered.id === page.id)) {
+					return;
+				}
+
+				networkPages.push(page);
+				networkPages.sort((a, b) => (a.id < b.id ? -1 : Number(a.id > b.id)));
+
+				return () => {
+					const index = networkPages.findIndex(
+						(registered) => toRaw(registered) === page
+					);
+
+					if (index !== -1) {
+						networkPages.splice(index, 1);
+					}
+				};
 			},
 		}),
 		hooks: Object.freeze({
@@ -255,7 +321,17 @@ function apiFor(theme: string) {
 					return;
 				}
 
-				nickClickHooks.push({theme, fn});
+				const hook = {theme, fn, id: nextId++};
+				nickClickHooks.push(hook);
+				nickClickHooks.sort(registrationOrder);
+
+				return () => {
+					const index = nickClickHooks.indexOf(hook);
+
+					if (index !== -1) {
+						nickClickHooks.splice(index, 1);
+					}
+				};
 			},
 		}),
 		slots: Object.freeze({
@@ -266,10 +342,14 @@ function apiFor(theme: string) {
 					return;
 				}
 
-				slots.set(name, [
-					...(slots.get(name) || []),
-					{id: nextId++, component: markRaw(component), theme},
-				]);
+				const id = nextId++;
+				slots.set(
+					name,
+					[...(slots.get(name) || []), {id, component: markRaw(component), theme}].sort(
+						registrationOrder
+					)
+				);
+				return () => removeRegistration(name, id);
 			},
 		}),
 	});

@@ -44,18 +44,29 @@ export default function setup(api) {
 | `networks.favicon(network)`                                    | A promise of the network's site icon as a `data:` URL, or `null`, below                                                                                                                                                                             |
 | `networkPages.register(id, label, component)`                  | Adds a page under **Extensions** in a network's settings, below                                                                                                                                                                                     |
 | `rpc(method, args?)`, `onPush(event, fn)`                      | Calls to the package's server methods and messages from them, for packages with the [server API](./server.md)                                                                                                                                       |
-| `onInit(fn)`                                                   | Runs on every (re)connection                                                                                                                                                                                                                        |
+| `onInit(fn)`                                                   | Runs after authentication, including the current connection if registered late. Returns an unsubscribe function.                                                                                                                                    |
 | `socketConnected()`                                            | Whether the browser is connected                                                                                                                                                                                                                    |
 
 `openConversation` opens the conversation with `nick`, starting it if needed, and sends `text` if given. `sendMessage` sends as if typed into the channel's input.
 
+### Read-only UI state
+
+`api.view` exposes reactive getters. Read them inside a Vue computed or render function.
+
+- `networks` contains frozen summaries with `uuid`, `name`, `nick`, `connected`, `mentions` and `channels`.
+- `active` contains `{networkId, channel}` or `null`. Channel summaries contain `id`, `name`, `type`, `unread`, `mentions` and `muted`.
+- `lastNetworkId`, `connected` and `appearance` expose the last conversation's network, authenticated connection state, and selected appearance preferences (`theme`, `compactSidebar`, `coloredNicks`, and `statusStyle`).
+- `actions.openChannel(id)` works with a view's channel ID. `networks.favicon()` accepts any object carrying a network UUID.
+
+The Lounge package ships type-only declarations for `ThemeView`, `ThemeNetwork`, and `ThemeChannel` under `thelounge/shared/types/theme-view`. The raw `store` is available to existing consumers as a compatibility API.
+
 ### Storage
 
-`api.storage` keeps small JSON values for the user, saved on the server and sent to each of their browsers; `get` and `all` are reactive. `set(key, null)` removes a key. Keys are up to 100 letters, digits or `. : _ -`; a package gets 200 keys, 256 KB per value and 1 MB in all, and a `set` over that is dropped. Values go through JSON, so only plain data is kept.
+`api.storage` keeps small JSON values for the user, saved on the server and sent to each of their browsers; `get` and `all` are reactive. `set(key, null)` removes a key. Keys are up to 100 letters, digits or `. : _ -`; a package gets 200 keys, 256 KB per value and 1 MB in all. `await storage.set(key, value)` returns `{ok: true}` when the server accepted the update and scheduled persistence. It returns `{ok: false, error: "invalid-or-over-quota"}` for invalid or oversized values and `{ok: false, error: "unavailable"}` when acceptance cannot be confirmed. Reactive storage reflects updates broadcast by the server. Values go through JSON, so only plain data is kept.
 
 ### Network icons
 
-`api.networks.favicon(network)` asks the server for the icon of the network's website: the parent domain first (`irc.libera.chat` → `libera.chat`), then the host. The server only fetches public addresses, follows up to three redirects, caps sizes and keeps results for a day. Hosts that are IPs or single names give `null`. Save what you get with `api.storage` rather than asking on every load.
+`api.networks.favicon(network)` asks the server for the icon of the network's website: the parent domain first (`irc.libera.chat` → `libera.chat`), then the host. The server limits redirects, response size, lookup duration and concurrent requests, and caches successful lookups for a day. Hosts that are IPs or single names give `null`. Treat a null result as a missing or temporarily unavailable icon. The server caches lookup results.
 
 ### Network pages
 
@@ -83,6 +94,14 @@ export default function setup(api) {
 | `nick.click` | A left-click on a name (right-click is the menu) | `{event, element, nick, user, network, channel}` | `true` to stop the user menu |
 
 `network` and `channel` are the open conversation's when the name isn't in one (the member list). A hook that throws is logged and skipped.
+
+### Coexistence and cleanup
+
+Slots and hooks run in package-name order, with registration order breaking ties within a package. The first `nick.click` handler returning `true` wins. Network pages are ordered by package and page ID. The first registration of a page ID within a package owns it until disposed. Valid registrations return an idempotent disposer. Theme switches still reload the page when leaving a theme with a browser module.
+
+### Private images
+
+`await api.privateAssets.get("icons/my-network.png")` returns a raster image as a Blob or `null`. It requests a short-lived ticket for the current user and sends it in an Authorization header. To render an image under the Lounge CSP, read the Blob as a data URL with `FileReader.readAsDataURL()`. Keep private image data in memory.
 
 ### Errors
 

@@ -17,8 +17,10 @@ const limits = {
 	html: 128 * 1024,
 	image: 256 * 1024,
 	redirects: 3,
-	timeout: 5000,
+	timeout: 10000,
+	concurrent: 8,
 	cacheMs: 24 * 60 * 60 * 1000,
+	negativeCacheMs: 5 * 60 * 1000,
 } as const;
 
 /** Whether an address is loopback, private, link-local or otherwise not public. */
@@ -47,7 +49,7 @@ export function isPrivateAddress(address: string): boolean {
 		}
 
 		return (
-			lower === "::" ||
+			lower.startsWith("::") ||
 			lower === "::1" ||
 			lower.startsWith("fc") ||
 			lower.startsWith("fd") ||
@@ -67,6 +69,14 @@ export function faviconDomains(host: string): string[] {
 	const clean = host.trim().toLowerCase().replace(/\.$/, "");
 
 	if (!clean || net.isIP(clean) || !/^[a-z0-9.-]+$/.test(clean) || !clean.includes(".")) {
+		return [];
+	}
+
+	try {
+		if (net.isIP(new URL(`https://${clean}`).hostname)) {
+			return [];
+		}
+	} catch {
 		return [];
 	}
 
@@ -156,19 +166,28 @@ function publicAgent() {
 	return agent.agent;
 }
 
-async function get(url: string, limit: number) {
+async function get(url: string, limit: number, signal: AbortSignal) {
 	let current = url;
 
 	for (let hop = 0; hop <= limits.redirects; hop++) {
 		const parsed = new URL(current);
 
-		if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+		const host = parsed.hostname.replace(/^\[|\]$/g, "");
+
+		if (
+			(parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+			net.isIP(host) ||
+			parsed.username ||
+			parsed.password ||
+			parsed.port ||
+			!host.includes(".")
+		) {
 			return null;
 		}
 
 		const response = await undiciFetch(current, {
 			redirect: "manual",
-			signal: AbortSignal.timeout(limits.timeout),
+			signal,
 			headers: {Accept: "text/html,image/*;q=0.9,*/*;q=0.5"},
 			dispatcher: publicAgent(),
 		});
@@ -176,11 +195,13 @@ async function get(url: string, limit: number) {
 		const location = response.headers.get("location");
 
 		if (response.status >= 300 && response.status < 400 && location) {
+			await response.body?.cancel();
 			current = new URL(location, current).href;
 			continue;
 		}
 
 		if (!response.ok || !response.body) {
+			await response.body?.cancel();
 			return null;
 		}
 
@@ -217,11 +238,11 @@ const imageTypes = new Set([
 	"image/vnd.microsoft.icon",
 ]);
 
-async function iconOf(domain: string): Promise<string | null> {
+async function iconOf(domain: string, signal: AbortSignal): Promise<string | null> {
 	const candidates: string[] = [];
 
 	try {
-		const page = await get(`https://${domain}/`, limits.html);
+		const page = await get(`https://${domain}/`, limits.html, signal);
 
 		if (page && page.type === "text/html") {
 			const icon = iconFromHtml(page.body.toString("utf8"), page.url);
@@ -238,7 +259,7 @@ async function iconOf(domain: string): Promise<string | null> {
 
 	for (const candidate of candidates) {
 		try {
-			const image = await get(candidate, limits.image);
+			const image = await get(candidate, limits.image, signal);
 
 			if (image && imageTypes.has(image.type) && image.body.length > 0) {
 				return `data:${image.type};base64,${image.body.toString("base64")}`;
@@ -251,9 +272,10 @@ async function iconOf(domain: string): Promise<string | null> {
 	return null;
 }
 
-const cache = new Map<string, {at: number; result: Promise<string | null>}>();
+let inFlight = 0;
+const cache = new Map<string, {expires: number; result: Promise<string | null>}>();
 
-/** The site icon for a network host as a data: URL, or null. Cached per domain for a day. */
+/** The site icon for a network host as a data: URL, or null. Successful lookups are cached for a day. */
 export function faviconFor(host: string): Promise<string | null> {
 	const domains = faviconDomains(host);
 	const key = domains.join(" ");
@@ -264,13 +286,19 @@ export function faviconFor(host: string): Promise<string | null> {
 
 	const cached = cache.get(key);
 
-	if (cached && Date.now() - cached.at < limits.cacheMs) {
+	if (cached && Date.now() < cached.expires) {
 		return cached.result;
 	}
 
+	if (inFlight >= limits.concurrent) {
+		return Promise.resolve(null);
+	}
+
+	inFlight++;
+	const signal = AbortSignal.timeout(limits.timeout);
 	const result = (async () => {
 		for (const domain of domains) {
-			const icon = await iconOf(domain);
+			const icon = await iconOf(domain, signal);
 
 			if (icon) {
 				return icon;
@@ -278,9 +306,15 @@ export function faviconFor(host: string): Promise<string | null> {
 		}
 
 		return null;
-	})();
+	})().finally(() => inFlight--);
 
-	cache.set(key, {at: Date.now(), result});
+	const entry = {expires: Date.now() + limits.cacheMs, result};
+	cache.set(key, entry);
+	void result.then((icon) => {
+		if (!icon) {
+			entry.expires = Date.now() + limits.negativeCacheMs;
+		}
+	});
 
 	if (cache.size > 500) {
 		cache.delete(cache.keys().next().value!);

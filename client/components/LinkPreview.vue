@@ -15,8 +15,10 @@
 					opened: isContentShown,
 					playing: isPlaying,
 					vertical: isPlaying && link.embed?.vertical,
+					resizing: isResizing,
 				},
 			]"
+			:style="isPlaying ? {width: playerWidthCss} : undefined"
 		>
 			<template v-if="link.type === 'link'">
 				<div v-if="isPlaying" class="toggle-player">
@@ -28,6 +30,18 @@
 						referrerpolicy="strict-origin-when-cross-origin"
 					/>
 				</div>
+				<span
+					v-if="isPlaying"
+					class="player-resize"
+					role="separator"
+					aria-orientation="vertical"
+					aria-label="Resize player"
+					title="Drag to resize, double-click to reset"
+					tabindex="0"
+					@pointerdown="onResizeStart"
+					@dblclick="resetPlayerWidth"
+					@keydown="onResizeKey"
+				/>
 				<a
 					v-else-if="link.thumb"
 					v-show="link.sourceLoaded"
@@ -170,6 +184,34 @@ import friendlysize from "../js/helpers/friendlysize";
 import {useStore} from "../js/store";
 import type {ClientChan, ClientLinkPreview} from "../js/types";
 import {imageViewerKey} from "./App.vue";
+import storage from "../js/localStorage";
+
+// One player width for every preview, kept per browser. Vertical videos use
+// 9/16 of it so a resized pair keeps the same height.
+const PLAYER_WIDTH_KEY = "thelounge.youtubePlayerWidth";
+const PLAYER_WIDTH_DEFAULT = 480;
+const PLAYER_WIDTH_MIN = 240;
+const PLAYER_WIDTH_MAX = 1920;
+
+const clampPlayerWidth = (width: number) =>
+	Math.round(Math.min(PLAYER_WIDTH_MAX, Math.max(PLAYER_WIDTH_MIN, width)));
+
+const storedWidth = Number(storage.get(PLAYER_WIDTH_KEY));
+const playerWidth = ref(
+	Number.isFinite(storedWidth) && storedWidth > 0
+		? clampPlayerWidth(storedWidth)
+		: PLAYER_WIDTH_DEFAULT
+);
+
+const savePlayerWidth = (width: number) => {
+	playerWidth.value = clampPlayerWidth(width);
+
+	if (playerWidth.value === PLAYER_WIDTH_DEFAULT) {
+		storage.remove(PLAYER_WIDTH_KEY);
+	} else {
+		storage.set(PLAYER_WIDTH_KEY, String(playerWidth.value));
+	}
+};
 
 export default defineComponent({
 	name: "LinkPreview",
@@ -293,6 +335,63 @@ export default defineComponent({
 			props.keepScrollPosition();
 		};
 
+		const isVertical = computed(() => !!props.link.embed?.vertical);
+		const widthScale = computed(() => (isVertical.value ? 9 / 16 : 1));
+		const playerWidthCss = computed(() => `${playerWidth.value * widthScale.value}px`);
+		const isResizing = ref(false);
+
+		const onResizeStart = (e: PointerEvent) => {
+			if (e.button !== 0 || !content.value) {
+				return;
+			}
+
+			e.preventDefault();
+			const grip = e.currentTarget as HTMLElement;
+			grip.setPointerCapture(e.pointerId);
+
+			const startX = e.clientX;
+			// Start from the drawn width, which max-width may have capped
+			const startWidth = content.value.getBoundingClientRect().width / widthScale.value;
+			// No dead zone when dragging back after going past the chat's width
+			const maxWidth = (container.value?.clientWidth ?? Infinity) / widthScale.value;
+			isResizing.value = true;
+
+			const onMove = (ev: PointerEvent) => {
+				const width = startWidth + (ev.clientX - startX) / widthScale.value;
+				savePlayerWidth(Math.min(width, maxWidth));
+				props.keepScrollPosition();
+			};
+
+			const onEnd = () => {
+				isResizing.value = false;
+				grip.removeEventListener("pointermove", onMove);
+				grip.removeEventListener("pointerup", onEnd);
+				grip.removeEventListener("pointercancel", onEnd);
+			};
+
+			grip.addEventListener("pointermove", onMove);
+			grip.addEventListener("pointerup", onEnd);
+			grip.addEventListener("pointercancel", onEnd);
+		};
+
+		const resetPlayerWidth = () => {
+			savePlayerWidth(PLAYER_WIDTH_DEFAULT);
+			props.keepScrollPosition();
+		};
+
+		const onResizeKey = (e: KeyboardEvent) => {
+			const step = e.key === "ArrowRight" ? 40 : e.key === "ArrowLeft" ? -40 : 0;
+
+			if (!step || !content.value) {
+				return;
+			}
+
+			e.preventDefault();
+			const drawn = content.value.getBoundingClientRect().width / widthScale.value;
+			savePlayerWidth(drawn + step);
+			props.keepScrollPosition();
+		};
+
 		const onThumbnailClick = (e: MouseEvent) => {
 			e.preventDefault();
 
@@ -373,6 +472,11 @@ export default defineComponent({
 			canPlay,
 			isPlaying,
 			playerUrl,
+			playerWidthCss,
+			isResizing,
+			onResizeStart,
+			onResizeKey,
+			resetPlayerWidth,
 			moreButtonLabel,
 			imageMaxSize,
 			onThumbnailClick,

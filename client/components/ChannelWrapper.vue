@@ -28,7 +28,7 @@
 		@click="click"
 		@contextmenu.prevent="openContextMenu"
 	>
-		<slot :network="network" :channel="channel" :active-channel="activeChannel" />
+		<slot :network="network" :channel="channel" />
 	</div>
 </template>
 
@@ -38,7 +38,6 @@ import {ChanType} from "../../shared/types/chan";
 import isChannelCollapsed from "../js/helpers/isChannelCollapsed";
 import {ClientNetwork, ClientChan} from "../js/types";
 import {computed, defineComponent, PropType} from "vue";
-import {useStore} from "../js/store";
 import {switchToChannel} from "../js/router";
 
 export default defineComponent({
@@ -56,8 +55,6 @@ export default defineComponent({
 		isFiltering: Boolean,
 	},
 	setup(props) {
-		const store = useStore();
-		const activeChannel = computed(() => store.state.activeChannel);
 		const isChannelVisible = computed(
 			() => props.isFiltering || !isChannelCollapsed(props.network, props.channel)
 		);
@@ -110,7 +107,6 @@ export default defineComponent({
 		};
 
 		return {
-			activeChannel,
 			isChannelVisible,
 			getAriaLabel,
 			click,

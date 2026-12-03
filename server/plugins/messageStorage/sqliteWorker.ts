@@ -65,7 +65,15 @@ async function shutdown() {
 	}
 
 	stores.clear();
-	await Promise.allSettled(Array.from(closing));
+	const settled = await Promise.allSettled(Array.from(closing));
+	const failures = settled.filter((result) => result.status === "rejected");
+
+	if (failures.length) {
+		throw new AggregateError(
+			failures.map(({reason}) => reason as unknown),
+			`Could not close message storage: ${failures.map(({reason}) => String(reason)).join("; ")}`
+		);
+	}
 }
 
 const methods = {

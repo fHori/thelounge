@@ -110,7 +110,7 @@ class ClientManager {
 					const client = _.find(this.clients, {name});
 
 					if (client) {
-						client.quit(true);
+						void client.quit(true).catch((err: unknown) => log.error(String(err)));
 						this.clients = _.without(this.clients, client);
 						log.info(`User ${colors.bold(name)} disconnected and removed.`);
 					}
@@ -145,7 +145,7 @@ class ClientManager {
 				const client = _.find(this.clients, {name});
 
 				if (client) {
-					client.quit(true);
+					void client.quit(true).catch((err: unknown) => log.error(String(err)));
 					this.clients = _.without(this.clients, client);
 					log.info(`User ${colors.bold(name)} disconnected and removed.`);
 				}

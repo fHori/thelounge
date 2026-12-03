@@ -833,8 +833,14 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			return;
 		}
 
-		// Flush any pending batched messages
-		await this.flushBatch();
+		const errors: unknown[] = [];
+
+		// The handles and timers are released even if the last batch fails
+		try {
+			await this.flushBatch();
+		} catch (err: unknown) {
+			errors.push(err);
+		}
 
 		// Clear batch timer
 		if (this.batchTimer) {
@@ -860,9 +866,20 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		try {
 			this.database.close();
 		} catch (err: unknown) {
-			throw new Error(
-				`Failed to close sqlite database: ${err instanceof Error ? err.message : String(err)}`
+			errors.push(
+				new Error(
+					`Failed to close sqlite database: ${err instanceof Error ? err.message : String(err)}`
+				)
 			);
+		}
+
+		if (errors.length === 1) {
+			throw errors[0];
+		}
+
+		// Report both, a failed close must not hide the messages that were lost
+		if (errors.length) {
+			throw new AggregateError(errors, errors.map(String).join("; "));
 		}
 	}
 

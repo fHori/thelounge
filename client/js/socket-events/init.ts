@@ -1,7 +1,7 @@
 import socket from "../socket";
 import storage from "../localStorage";
 import drafts, {DRAFT_PREFIX, draftKey} from "../drafts";
-import {toClientChan, markMsgsRaw} from "../chan";
+import {toClientChan, applyReconnectHistory} from "../chan";
 import {router, switchToChannel, navigate} from "../router";
 import {store} from "../store";
 import {forgetParents} from "../replyParents";
@@ -143,6 +143,35 @@ function mergeNetworkData(newNetworks: SharedNetwork[]): ClientNetwork[] {
 	return result;
 }
 
+// The channel state the server owns, copied onto the client's channel on
+// reconnect. Messages are merged separately (applyReconnectHistory). A field
+// added to SharedNetworkChan has to be listed here, or this doesn't compile.
+const serverOwnedFields = Object.keys({
+	id: true,
+	name: true,
+	key: true,
+	topic: true,
+	firstUnread: true,
+	unread: true,
+	highlight: true,
+	muted: true,
+	type: true,
+	state: true,
+	pinned: true,
+	isOnline: true,
+	userAway: true,
+	special: true,
+	data: true,
+	closed: true,
+	num_users: true,
+	groups: true,
+	totalMessages: true,
+	historyLoaded: true,
+} satisfies Record<Exclude<keyof SharedNetworkChan, "messages" | "historySync">, true>) as Exclude<
+	keyof SharedNetworkChan,
+	"messages" | "historySync"
+>[];
+
 function mergeChannelData(
 	networkUuid: string,
 	oldChannels: ClientChan[],
@@ -175,33 +204,13 @@ function mergeChannelData(
 
 		emitNamesOrMarkUsersOudated(currentChannel); // TODO: this should not carry logic like that
 
-		// Reconnection only sends new messages, so merge it on the client
-		// Only concat if server sent us less than 100 messages so we don't introduce gaps
-		if (currentChannel.historySlice) {
-			// What the server sends is the present, not a continuation of the
-			// old slice that was on screen
-			currentChannel.historySlice = undefined;
-			currentChannel.messages = markMsgsRaw(newChannel.messages);
-		} else if (currentChannel.messages && newChannel.messages.length < 100) {
-			currentChannel.messages = currentChannel.messages.concat(
-				markMsgsRaw(newChannel.messages)
-			);
-		} else {
-			currentChannel.messages = markMsgsRaw(newChannel.messages);
-		}
+		applyReconnectHistory(currentChannel, newChannel);
 
-		// TODO: this is copies more than what the compiler knows about
-		for (const key in newChannel) {
-			if (!Object.hasOwn(currentChannel, key)) {
-				continue;
+		for (const key of serverOwnedFields) {
+			// Fields the client never had are left out, as they always were
+			if (Object.hasOwn(newChannel, key) && Object.hasOwn(currentChannel, key)) {
+				(currentChannel as Record<string, unknown>)[key] = newChannel[key];
 			}
-
-			if (key === "messages") {
-				// already handled
-				continue;
-			}
-
-			currentChannel[key] = newChannel[key];
 		}
 
 		if (!currentChannel.pendingMessage) {

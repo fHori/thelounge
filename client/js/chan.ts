@@ -219,6 +219,79 @@ export function receiveLiveMessage(channel: ClientChan, message: SharedMsg): boo
 	return false;
 }
 
+/**
+ * Brings a channel up to date with what the server sent on reconnect.
+ *
+ * A "delta" is what was missed while disconnected. Those messages are taken
+ * like live ones that arrived late: each goes where its time puts it (a
+ * bouncer may have played older ones back meanwhile), and a channel showing
+ * a history slice keeps them aside for when it reaches the present.
+ *
+ * A "reset" is the newest page, sent when too much was missed. It replaces
+ * the messages held, and the storage cursor that pointed below them. A
+ * history slice stays on screen, its live messages are dropped instead and
+ * come back from storage.
+ */
+export function applyReconnectHistory(
+	channel: ClientChan,
+	shared: Pick<SharedNetworkChan, "messages" | "historySync" | "historyLoaded" | "totalMessages">
+): void {
+	const slice = channel.historySlice;
+
+	if (shared.historySync === "delta") {
+		const held = new Set(channel.messages.map(messageKey));
+
+		for (const message of slice?.live || []) {
+			held.add(messageKey(message));
+		}
+
+		for (const message of shared.messages) {
+			if (!held.has(messageKey(message))) {
+				receiveLiveMessage(channel, message);
+			}
+		}
+
+		return;
+	}
+
+	if (slice) {
+		slice.live = [];
+		slice.liveDropped = true;
+		slice.hasNewer = true;
+		return;
+	}
+
+	channel.messages = markMsgsRaw(shared.messages);
+	channel.storageHistoryCursor = undefined;
+	channel.moreHistoryAvailable =
+		!shared.historyLoaded || shared.totalMessages > shared.messages.length;
+}
+
+/**
+ * The highest message id the client holds, for the server to send what
+ * came after it on reconnect, or -1 when it holds none.
+ *
+ * This is not the id of the last message in each list: a message played
+ * back by a bouncer is put where its time belongs, but has a newer id.
+ */
+export function newestMessageId(networks: ClientNetwork[]): number {
+	let newest = -1;
+
+	for (const network of networks) {
+		for (const channel of network.channels) {
+			for (const message of channel.messages) {
+				newest = Math.max(newest, message.id);
+			}
+
+			for (const message of channel.historySlice?.live || []) {
+				newest = Math.max(newest, message.id);
+			}
+		}
+	}
+
+	return newest;
+}
+
 type PendingJump = {
 	channel: ClientChan;
 	time: number;
@@ -363,7 +436,13 @@ export function liveMessageLimit(channel: ClientChan, isActiveChannel: boolean):
 export function toClientChan(shared: SharedNetworkChan, networkUuid?: string): ClientChan {
 	const history: string[] = [""].concat(extractInputHistory(shared.messages, 99));
 	// filter the unused vars
-	const {messages, ...props} = shared;
+	const {
+		messages,
+		...props
+	}: Partial<Pick<SharedNetworkChan, "historySync">> & Omit<SharedNetworkChan, "historySync"> =
+		shared;
+	// Only means something for a channel being merged on reconnect
+	delete props.historySync;
 	const channel: ClientChan = {
 		...props,
 		editTopic: false,

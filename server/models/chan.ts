@@ -22,6 +22,10 @@ import {chathistoryEnabled, requestHistory} from "../plugins/chathistory.js";
 // pages come from storage as the client scrolls back.
 const firstLoadRows = 200;
 
+// Most messages a reconnecting client is sent per channel. Past this many
+// missed ones it gets the newest page instead and scrolls back for the rest.
+const reconnectPageSize = 100;
+
 const UNREAD_LOG_LIMIT = 10000;
 
 export type ChanConfig = {
@@ -234,6 +238,32 @@ class Chan {
 	}
 
 	/**
+	 * The messages with an id above `lastMessage`, in channel order, or null
+	 * when there are more than `limit` of them.
+	 *
+	 * Ids are not in channel order: a message a bouncer plays back late is
+	 * put where its time belongs, but gets the next id. So the whole list is
+	 * walked from the newest end until `limit` is exceeded.
+	 */
+	missedSince(lastMessage: number, limit: number): Msg[] | null {
+		const missed: Msg[] = [];
+
+		for (let i = this.messages.length - 1; i >= 0; i--) {
+			const message = this.messages[i];
+
+			if (message.id > lastMessage) {
+				if (missed.length === limit) {
+					return null;
+				}
+
+				missed.push(message);
+			}
+		}
+
+		return missed.reverse();
+	}
+
+	/**
 	 * Get a clean clone of this channel that will be sent to the client.
 	 * This function performs manual cloning of channel object for
 	 * better control of performance and memory usage.
@@ -247,22 +277,20 @@ class Chan {
 		lastMessage?: number
 	): SharedNetworkChan {
 		let msgs: SharedMsg[];
+		let historySync: SharedNetworkChan["historySync"] = "reset";
 
-		// If client is reconnecting, only send new messages that client has not seen yet
-		if (lastMessage && lastMessage > -1) {
-			// When reconnecting, always send up to 100 messages to prevent message gaps on the client
-			// See https://github.com/thelounge/thelounge/issues/1883
-			msgs = [];
+		if (lastMessage !== undefined && lastMessage > -1) {
+			// A reconnecting client: send what it missed, unless that is more
+			// than a page. Then send the newest page in one piece instead, so
+			// the client can replace what it holds without leaving a gap.
+			const missed = this.missedSince(lastMessage, reconnectPageSize);
 
-			for (let i = this.messages.length - 1; i >= 0 && msgs.length < 100; i--) {
-				const message = this.messages[i];
-
-				if (message.id > lastMessage) {
-					msgs.push(message);
-				}
+			if (missed) {
+				msgs = missed;
+				historySync = "delta";
+			} else {
+				msgs = this.messages.slice(-reconnectPageSize);
 			}
-
-			msgs.reverse();
 		} else {
 			// If channel is active, send up to 100 last messages, for all others send just 1
 			// Client will automatically load more messages whenever needed based on last seen messages
@@ -274,6 +302,7 @@ class Chan {
 		return {
 			id: this.id,
 			messages: msgs,
+			historySync,
 			totalMessages: this.messages.length,
 			historyLoaded: this.historyLoaded,
 			name: this.name,

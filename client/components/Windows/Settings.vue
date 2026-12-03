@@ -25,7 +25,12 @@
 			</div>
 		</div>
 		<div class="settings-shell" :class="{'show-menu': showMenu && !query}">
-			<Navigation @navigate="onNavigate" />
+			<Navigation
+				:pages="pages"
+				base="/settings"
+				label="Settings pages"
+				@navigate="onNavigate"
+			/>
 			<div ref="pageEl" class="settings-page">
 				<div class="settings-page-inner">
 					<div v-if="query">
@@ -92,6 +97,7 @@ export default defineComponent({
 			settingsPages().find((p) => p.path === path)?.name ?? "Settings";
 
 		const results = computed(() => searchSettings(query.value));
+		const pages = computed(() => settingsPages());
 
 		const onNavigate = () => {
 			showMenu.value = false;
@@ -179,6 +185,7 @@ export default defineComponent({
 			pageEl,
 			showMenu,
 			pageNameOf,
+			pages,
 			results,
 			onNavigate,
 			openResult,

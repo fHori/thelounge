@@ -1,5 +1,5 @@
 <template>
-	<nav class="settings-nav" aria-label="Settings pages">
+	<nav class="settings-nav" :aria-label="label">
 		<ul>
 			<template v-for="(page, i) in pages" :key="page.path">
 				<li
@@ -26,30 +26,35 @@
 </template>
 
 <script lang="ts">
-import {computed, defineComponent} from "vue";
+import {computed, defineComponent, type PropType} from "vue";
 import {useRoute, useRouter} from "vue-router";
-import {settingsPages} from "../../js/helpers/settingsPages";
+import type {SettingsPage} from "../../js/helpers/settingsPages";
 
 export default defineComponent({
 	name: "SettingsNavigation",
+	// Also Help's menu: the pages, and the route they live under
+	props: {
+		pages: {type: Array as PropType<SettingsPage[]>, required: true},
+		base: {type: String, required: true},
+		label: {type: String, required: true},
+	},
 	emits: ["navigate"],
 	setup(props, {emit}) {
 		const route = useRoute();
 		const router = useRouter();
-		const pages = computed(() => settingsPages());
 
 		const current = computed(() =>
-			(route.path.split("/settings")[1] ?? "").replace(/^\/|\/$/g, "")
+			(route.path.split(props.base)[1] ?? "").replace(/^\/|\/$/g, "")
 		);
 
 		const isActive = (path: string) => current.value === path;
 
 		const open = (path: string) => {
 			emit("navigate");
-			void router.push("/settings/" + path);
+			void router.push(props.base + "/" + path);
 		};
 
-		return {pages, isActive, open};
+		return {isActive, open};
 	},
 });
 </script>

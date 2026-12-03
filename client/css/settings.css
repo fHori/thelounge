@@ -42,7 +42,18 @@
 	max-width: 760px;
 }
 
+#help .settings-page-inner h2 {
+	margin-top: 28px;
+}
+
+#help .help-version-title small {
+	font-size: 14px;
+	font-weight: 400;
+	color: var(--body-color-muted);
+}
+
 #settings .settings-page-title,
+#help .settings-page-title,
 #connect .settings-page-title {
 	font-size: 22px;
 	font-weight: 600;
@@ -199,6 +210,7 @@
 }
 
 #settings .setting-section-title,
+#help .settings-page h2,
 #connect .setting-section-title {
 	font-size: 15px;
 	font-weight: 600;
@@ -804,6 +816,11 @@ p.upload-note {
 		flex-wrap: wrap;
 	}
 
+	/* The label keeps its width (and its "?"); the choice moves below when both don't fit */
+	.setting-row:has(.setting-choice) .setting-row-text {
+		flex: 1 1 auto;
+	}
+
 	.setting-row > .input,
 	.setting-row > select.input,
 	.setting-row > .password-container {
@@ -878,6 +895,30 @@ p.upload-note {
 
 .settings-nav .icon-account::before {
 	content: "\f007"; /* user */
+}
+
+.settings-nav .icon-about::before {
+	content: "\f05a"; /* circle info */
+}
+
+.settings-nav .icon-plugins::before {
+	content: "\f12e"; /* puzzle piece */
+}
+
+.settings-nav .icon-shortcuts::before {
+	content: "\f11c"; /* keyboard */
+}
+
+.settings-nav .icon-gestures::before {
+	content: "\f256"; /* hand */
+}
+
+.settings-nav .icon-autocompletion::before {
+	content: "\f0d0"; /* magic wand */
+}
+
+.settings-nav .icon-commands::before {
+	content: "\f120"; /* terminal */
 }
 
 /* Help bubbles wrap, and open to the right of the "?" so they stay on screen */

@@ -32,6 +32,22 @@ describe("packages", function () {
 		});
 	});
 
+	describe(".getLoadedPlugins", function () {
+		it("lists loaded plugins for the Help page", async function () {
+			assert.isEmpty(packages.getLoadedPlugins());
+			await packages.loadPackages();
+
+			expect(packages.getLoadedPlugins()).to.deep.equal([
+				{
+					name: "thelounge-package-foo",
+					displayName: "thelounge-package-foo",
+					version: "dummy",
+					upstream: false,
+				},
+			]);
+		});
+	});
+
 	describe(".getPackage", function () {
 		it("should contain no reference to packages before loading them", function () {
 			expect(packages.getPackage("thelounge-package-foo")).to.equal(undefined);

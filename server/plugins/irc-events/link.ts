@@ -66,15 +66,73 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 	}, []);
 }
 
-// Previews someone asked for by hand: these report back even when there
-// turns out to be nothing to show, so the client stops waiting
-const requestedPreviews = new WeakSet<LinkPreview>();
+// Previews a client asked for, such as for links in history. These report
+// back even when there turns out to be nothing to show, so the client stops
+// waiting: as an error when asked by hand, as "none" when asked quietly (the
+// client loading history previews by itself). `done` frees the request's slot.
+const requestedPreviews = new WeakMap<LinkPreview, {quiet: boolean; done: () => void}>();
+
+// A client loading history can ask for many previews at once: only a few are
+// fetched at a time, the rest wait their turn, and past a point are dropped
+export const requestLimits = {active: 4, waiting: 500, timeout: 30 * 1000};
+const requestQueues = new WeakMap<Client, {active: number; waiting: (() => void)[]}>();
+
+function queueRequest(client: Client, start: (done: () => void) => void) {
+	let queue = requestQueues.get(client);
+
+	if (!queue) {
+		queue = {active: 0, waiting: []};
+		requestQueues.set(client, queue);
+	}
+
+	const q = queue;
+
+	const run = () => {
+		q.active++;
+		let finished = false;
+		// A fetch that never reports back must not hold its slot forever
+		const timer = setTimeout(() => done(), requestLimits.timeout);
+
+		function done() {
+			if (finished) {
+				return;
+			}
+
+			finished = true;
+			clearTimeout(timer);
+			q.active--;
+			q.waiting.shift()?.();
+		}
+
+		start(done);
+	};
+
+	if (q.active < requestLimits.active) {
+		run();
+		return true;
+	}
+
+	if (q.waiting.length >= requestLimits.waiting) {
+		return false;
+	}
+
+	q.waiting.push(run);
+	return true;
+}
 
 /**
  * Fetches the preview of one link in a message that has none, such as one
- * loaded from storage. Only links that are in the message's text count.
+ * loaded from storage. Only links that are in the message's text count. A
+ * quiet request is answered with a hidden "none" preview when there is
+ * nothing to show, and isn't repeated once answered so.
  */
-export function fetchRequestedPreview(client: Client, chan: Chan, msg: Msg, link: string) {
+export function fetchRequestedPreview(
+	client: Client,
+	chan: Chan,
+	msg: Msg,
+	link: string,
+	quiet = false
+) {
 	if (!Config.values.prefetch) {
 		return false;
 	}
@@ -89,22 +147,46 @@ export function fetchRequestedPreview(client: Client, chan: Chan, msg: Msg, link
 	msg.previews = msg.previews || [];
 	let preview = msg.findPreview(link);
 
-	if (preview && preview.type !== "error") {
-		return false;
+	if (preview) {
+		// Already known, or nothing to show and asked quietly again
+		if (preview.type === "none" && quiet) {
+			emitPreview(client, chan, msg, preview);
+			return false;
+		}
+
+		if (preview.type !== "error" && preview.type !== "none") {
+			return false;
+		}
 	}
 
 	if (!preview) {
 		preview = {type: "loading", head: "", body: "", thumb: "", size: -1, link, shown: true};
 		msg.previews.push(preview);
 	} else {
-		Object.assign(preview, {type: "loading", head: "", body: "", thumb: "", size: -1});
+		Object.assign(preview, {
+			type: "loading",
+			head: "",
+			body: "",
+			thumb: "",
+			size: -1,
+			shown: true,
+		});
 		delete preview.error;
 		delete preview.message;
 	}
 
-	requestedPreviews.add(preview);
-	startPreview(client, chan, msg, preview, url);
-	return true;
+	const requested = preview;
+	const queued = queueRequest(client, (done) => {
+		requestedPreviews.set(requested, {quiet, done});
+		startPreview(client, chan, msg, requested, url);
+	});
+
+	// Too many waiting: forget it, so it can be asked for again later
+	if (!queued) {
+		msg.previews.splice(msg.previews.indexOf(requested), 1);
+	}
+
+	return queued;
 }
 
 function startPreview(client: Client, chan: Chan, msg: Msg, preview: LinkPreview, url: string) {
@@ -115,6 +197,23 @@ function startPreview(client: Client, chan: Chan, msg: Msg, preview: LinkPreview
 	} else {
 		previewPage(client, chan, msg, preview, url, youTubePageOptions(url));
 	}
+}
+
+// A link that names a media file asks for the file first: some hosts (Tenor's
+// /m/ share links) answer a request that prefers HTML with a web page instead
+const mediaPath =
+	/\.(gifv?|png|jpe?g|webp|avif|apng|bmp|mp4|webm|mov|m4v|ogv|mp3|ogg|oga|wav|flac|m4a)$/i;
+
+export function previewAccept(url: string): string {
+	try {
+		if (mediaPath.test(new URL(url).pathname)) {
+			return "image/*,video/*,audio/*,*/*;q=0.8";
+		}
+	} catch {
+		// Not a URL we can read, ask as for a page
+	}
+
+	return "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 }
 
 function previewPage(
@@ -128,7 +227,7 @@ function previewPage(
 	fetch(
 		url,
 		{
-			accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+			accept: previewAccept(url),
 			language: client.config.browser?.language || "",
 		},
 		options
@@ -517,6 +616,13 @@ function emitPreview(client: Client, chan: Chan, msg: Msg, preview: LinkPreview)
 		}
 	}
 
+	const request = requestedPreviews.get(preview);
+
+	if (request) {
+		requestedPreviews.delete(preview);
+		request.done();
+	}
+
 	client.emit("msg:preview", {
 		id: msg.id,
 		chan: chan.id,
@@ -527,10 +633,17 @@ function emitPreview(client: Client, chan: Chan, msg: Msg, preview: LinkPreview)
 }
 
 function removePreview(client: Client, chan: Chan, msg: Msg, preview: LinkPreview) {
-	// Asked for by hand: say there's nothing, or the client keeps waiting
-	if (requestedPreviews.has(preview)) {
-		requestedPreviews.delete(preview);
-		Object.assign(preview, {type: "error", error: "message", message: "No preview"});
+	// Asked for: say there's nothing, or the client keeps waiting. Asked
+	// quietly, the hidden "none" also stops the link being asked for again.
+	const request = requestedPreviews.get(preview);
+
+	if (request) {
+		if (request.quiet) {
+			Object.assign(preview, {type: "none", shown: false});
+		} else {
+			Object.assign(preview, {type: "error", error: "message", message: "No preview"});
+		}
+
 		emitPreview(client, chan, msg, preview);
 		return;
 	}

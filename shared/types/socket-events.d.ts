@@ -66,6 +66,23 @@ interface ServerToClientEvents {
 		hostname?: string;
 	}>;
 
+	// GIF picker results (see server/plugins/gifs.ts)
+	"gifs:results": EventHandler<{
+		id: string;
+		items: import("./gifs").Gif[];
+		next: string | null;
+		error?: string;
+	}>;
+
+	// A GIF fetched for rehosting (see server/plugins/gifs.ts)
+	// Sent as a Buffer, received in the browser as an ArrayBuffer
+	"gifs:file": EventHandler<{
+		id: string;
+		data?: ArrayBuffer | Uint8Array;
+		type?: string;
+		error?: string;
+	}>;
+
 	names: EventHandler<{id: number; users: SharedUser[]}>;
 
 	network: EventHandler<{network: SharedNetwork}>;
@@ -227,6 +244,15 @@ interface ClientToServerEvents {
 	"pin:change": EventHandler<{target: number; setPinnedTo: boolean}>;
 	"tracker:user": EventHandler<{target: number; nick: string}>;
 
+	"gifs:search": EventHandler<{
+		id: string;
+		q: string;
+		pos?: string | null;
+		provider?: string;
+		kind?: "gifs" | "stickers";
+	}>;
+	"gifs:fetch": EventHandler<{id: string; url: string}>;
+
 	"push:register": EventHandler<PushSubscriptionJSON>;
 	"push:unregister": NoPayloadEventHandler;
 
@@ -263,7 +289,13 @@ interface ClientToServerEvents {
 
 	"messages:after": EventHandler<{target: number; afterTime: number}>;
 
-	"msg:preview:fetch": EventHandler<{target: number; msgId: number; time: number; link: string}>;
+	"msg:preview:fetch": EventHandler<{
+		target: number;
+		msgId: number;
+		time: number;
+		link: string;
+		quiet?: boolean;
+	}>;
 	"msg:preview:toggle": EventHandler<{
 		target: number;
 		messageIds?: number[];

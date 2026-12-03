@@ -45,7 +45,7 @@
 				:aria-label="day.value"
 				:aria-selected="day.value === activeDay"
 				@click="$emit('pick', day.value)"
-				@mousemove="$emit('hover', day.value)"
+				@mousemove="hover(day.value)"
 			>
 				{{ day.date }}
 			</button>
@@ -211,7 +211,7 @@ export default defineComponent({
 		activeDay: {type: String, required: true},
 	},
 	emits: ["pick", "hover"],
-	setup(props) {
+	setup(props, {emit}) {
 		const firstOfMonth = (day: string) => {
 			const [y, m] = day.split("-").map(Number);
 			return new Date(y, m - 1, 1);
@@ -223,11 +223,26 @@ export default defineComponent({
 		const year = ref(month.value.getFullYear());
 		const firstYear = computed(() => year.value - (year.value % 12));
 
+		// The day under the mouse also becomes activeDay, but hovering a day
+		// of the next or previous month must not turn the page
+		let hoveredDay = "";
+
+		const hover = (day: string) => {
+			hoveredDay = day;
+			emit("hover", day);
+		};
+
 		// Keyboard moves can cross into another month, and go back to days
 		watch(
 			() => props.activeDay,
 			(day) => {
 				const first = firstOfMonth(day);
+
+				if (day === hoveredDay) {
+					return;
+				}
+
+				hoveredDay = "";
 
 				if (first.getTime() !== month.value.getTime()) {
 					month.value = first;
@@ -320,6 +335,7 @@ export default defineComponent({
 
 		return {
 			view,
+			hover,
 			year,
 			title,
 			titleHint,

@@ -27,6 +27,8 @@ export const applyCurrentThemeColors = (store: TypedStore) => {
 let initialThemeColor: string | null = null;
 
 const defaultSettingConfig = {
+	// Whether a theme can set it for as long as it's selected ("coreSettings")
+	themeable: false,
 	apply() {},
 	default: null,
 	sync: null,
@@ -53,6 +55,7 @@ const defaultConfig = {
 		default: "",
 	},
 	coloredNicks: {
+		themeable: true,
 		default: true,
 	},
 	statusIndicators: {
@@ -66,6 +69,7 @@ const defaultConfig = {
 	// "dots": green online, grey away, red offline. "away": nothing for
 	// online, a small zzz for away, a quiet ring for offline
 	statusStyle: {
+		themeable: true,
 		default: "dots",
 	},
 	desktopNotifications: {
@@ -173,6 +177,8 @@ const defaultConfig = {
 			// The theme's client module, if any (see themeModules.ts)
 			void import("./themeModules").then((m) => m.loadThemeModule(!auto));
 
+			void store.dispatch("settings/ownByTheme");
+
 			if (hrefAttr.value === themeUrl) {
 				applyThemeOptions(store);
 				applyCurrentThemeColors(store);
@@ -267,21 +273,27 @@ const defaultConfig = {
 		sync: "server",
 	},
 	jumpToEnabled: {
+		themeable: true,
 		default: true,
 	},
 	filterDmsEnabled: {
+		themeable: true,
 		default: true,
 	},
 	showAllDMs: {
+		themeable: true,
 		default: false,
 	},
 	showInputNick: {
+		themeable: true,
 		default: true,
 	},
 	disableMutedUnread: {
+		themeable: true,
 		default: false,
 	},
 	compactSidebar: {
+		themeable: true,
 		default: false,
 	},
 	beautifyBridgedMessages: {
@@ -291,9 +303,11 @@ const defaultConfig = {
 		default: "parentheses",
 	},
 	enhancedUserListEnabled: {
+		themeable: true,
 		default: true,
 	},
 	enhancedContextMenuEnabled: {
+		themeable: true,
 		default: true,
 	},
 	enableRainbowHotkey: {

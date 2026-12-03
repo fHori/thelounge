@@ -16,6 +16,8 @@ export type ConfigTheme = {
 	preview?: ThemePreview;
 	// Core colour settings the theme supports; undefined is all of them
 	customColors?: import("../themeOptions").ThemeColorKey[];
+	// Core settings the theme sets while it's selected
+	coreSettings?: import("../themeOptions").ThemeCoreSettings;
 };
 export type ThemePreview = {side: string; window: string; line: string; accent: string};
 export type ThemeStyleGroup = "font" | "rounded" | "glow" | "shadows" | "layout";

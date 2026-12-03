@@ -461,3 +461,35 @@ export function parseCustomColors(raw: unknown): ThemeColorKey[] | undefined {
 
 	return themeColorKeys.filter((key) => raw.includes(key));
 }
+
+export type ThemeCoreSettings = Record<string, boolean | number | string>;
+
+/**
+ * A theme's "coreSettings": core settings it sets while it's selected, such as
+ * {"compactSidebar": false} for a layout that has no compact sidebar. Only the
+ * shape is checked here; the client keeps the settings themes may own (see
+ * themeable in client/js/settings.ts) whose value has the right type.
+ */
+export function parseCoreSettings(raw: unknown): ThemeCoreSettings | undefined {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+		return undefined;
+	}
+
+	const result: ThemeCoreSettings = {};
+
+	for (const [key, value] of Object.entries(raw).slice(0, 32)) {
+		if (!/^[a-zA-Z][a-zA-Z0-9]{0,39}$/.test(key)) {
+			continue;
+		}
+
+		if (
+			typeof value === "boolean" ||
+			(typeof value === "number" && Number.isFinite(value)) ||
+			(typeof value === "string" && value.length <= 100)
+		) {
+			result[key] = value;
+		}
+	}
+
+	return Object.keys(result).length > 0 ? result : undefined;
+}

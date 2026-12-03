@@ -6,9 +6,11 @@ import log from "../../log.js";
 import Config from "../../config.js";
 import Utils from "../../command-line/utils.js";
 import {
+	parseCoreSettings,
 	parseCustomColors,
 	parseThemeOptions,
 	type ThemeColorKey,
+	type ThemeCoreSettings,
 	ThemeOptions,
 } from "../../../shared/themeOptions.js";
 import {parseFeatureValues, type FeatureValues} from "../../../shared/features.js";
@@ -31,6 +33,7 @@ type ThemeModule = Module & {
 	styles?: unknown;
 	preview?: unknown;
 	customColors?: unknown;
+	coreSettings?: unknown;
 	// From package.json itself, not its "thelounge" field
 	author?: unknown;
 	repository?: unknown;
@@ -146,6 +149,8 @@ export type ThemeForClient = {
 	preview?: ThemePreview;
 	// Core colour settings the theme supports; undefined is all of them
 	customColors?: ThemeColorKey[];
+	// Core settings the theme sets while it's selected
+	coreSettings?: ThemeCoreSettings;
 };
 
 const themes = new Map<string, ThemeForClient>();
@@ -222,6 +227,7 @@ function getAll() {
 				"styles",
 				"preview",
 				"customColors",
+				"coreSettings",
 				"options",
 				"features",
 				"client",
@@ -291,6 +297,12 @@ function makePackageThemeObject(
 	}
 
 	const customColors = parseCustomColors(module.customColors);
+
+	const coreSettings = parseCoreSettings(module.coreSettings);
+
+	if (coreSettings) {
+		theme.coreSettings = coreSettings;
+	}
 
 	if (customColors) {
 		theme.customColors = customColors;

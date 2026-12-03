@@ -37,6 +37,7 @@ Defaults are the Default theme; the full list with comments is the `:root` block
 | `--code-*`                                                                          | Inline code and code blocks                            |
 | `--success-color`, `--error-color`, `--warning-color`                               | Status                                                 |
 | `--highlight-bg-color`, `--highlight-border-color`                                  | Mentions                                               |
+| `--profile-color`                                                                   | On `.profile-card`: the main colour of the avatar      |
 | `--shadow-color`                                                                    | Opaque base of every shadow                            |
 | `--scrollbar-color`                                                                 | `scrollbar-color` value                                |
 | `--font-family`, `--font-family-mono`                                               | Font stacks                                            |

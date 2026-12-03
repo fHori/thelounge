@@ -133,6 +133,7 @@
 					>
 						<ProfileCard :network="network" :channel="channel" :nick="channel.name" />
 					</aside>
+					<ThemeSlot name="chat.overlay" :props="{network, channel}" />
 					<MessageList
 						ref="messageList"
 						:network="network"

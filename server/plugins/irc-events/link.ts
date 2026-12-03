@@ -117,6 +117,23 @@ function startPreview(client: Client, chan: Chan, msg: Msg, preview: LinkPreview
 	}
 }
 
+// A link that names a media file asks for the file first: some hosts (Tenor's
+// /m/ share links) answer a request that prefers HTML with a web page instead
+const mediaPath =
+	/\.(gifv?|png|jpe?g|webp|avif|apng|bmp|mp4|webm|mov|m4v|ogv|mp3|ogg|oga|wav|flac|m4a)$/i;
+
+export function previewAccept(url: string): string {
+	try {
+		if (mediaPath.test(new URL(url).pathname)) {
+			return "image/*,video/*,audio/*,*/*;q=0.8";
+		}
+	} catch {
+		// Not a URL we can read, ask as for a page
+	}
+
+	return "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+}
+
 function previewPage(
 	client: Client,
 	chan: Chan,
@@ -128,7 +145,7 @@ function previewPage(
 	fetch(
 		url,
 		{
-			accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+			accept: previewAccept(url),
 			language: client.config.browser?.language || "",
 		},
 		options

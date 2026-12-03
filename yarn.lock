@@ -4142,7 +4142,7 @@ __metadata:
 
 "irc-framework@patch:irc-framework@npm%3A4.14.0#~/.yarn/patches/irc-framework-npm-4.14.0-807fa50.patch":
   version: 4.14.0
-  resolution: "irc-framework@patch:irc-framework@npm%3A4.14.0#~/.yarn/patches/irc-framework-npm-4.14.0-807fa50.patch::version=4.14.0&hash=0864fb"
+  resolution: "irc-framework@patch:irc-framework@npm%3A4.14.0#~/.yarn/patches/irc-framework-npm-4.14.0-807fa50.patch::version=4.14.0&hash=bba71e"
   dependencies:
     buffer: "npm:^6.0.3"
     core-js: "npm:^3.38.1"
@@ -4156,7 +4156,7 @@ __metadata:
     socks: "npm:^2.8.3"
     stream-browserify: "npm:^3.0.0"
     util: "npm:^0.12.5"
-  checksum: 10c0/9190aa8e48a999070e65135200de235ef848663e4df86ba0a698767e86e04596c8c738cf06c50ab3f070982c59d4b6fa0ea73b5fbfdfc9837faa06a419aab5f3
+  checksum: 10c0/d72244a2b46c7dc9bcbf60adfdf80a7f0a8341107a2ffed09cd1e23da8576069e7b190eeaca25468b7827d8551b50ef6de33f81796e4deee1e9e5bea38723d0d
   languageName: node
   linkType: hard
 

@@ -1,4 +1,5 @@
 import {expect} from "chai";
+import IrcFramework from "irc-framework";
 import type Network from "../../server/models/network.js";
 import {
 	onHistoryBatch,
@@ -34,6 +35,12 @@ function setup(opts: {caps?: string[]; isupport?: string; channels?: string[]} =
 
 	return {network, raw};
 }
+
+// Exported by irc-framework, missing from its types
+const parseLine = (IrcFramework as unknown as {ircLineParser: (line: string) => unknown})
+	.ircLineParser;
+
+type BatchInfo = {type?: string; parent?: BatchInfo | null};
 
 const at = (iso: string) => `timestamp=${iso}`;
 
@@ -113,5 +120,70 @@ describe("chathistory", function () {
 		onTargetsBatch(network, ["red"]);
 
 		expect(raw).to.deep.equal([]);
+	});
+});
+
+describe("chathistory batches in irc-framework", function () {
+	function replay(lines: string[]) {
+		const irc = new IrcFramework.Client({enable_multiline: true});
+		irc.network.cap.enabled = ["batch", "draft/multiline", "message-tags", "server-time"];
+		const seen: {text: string; types: string[]; time?: number}[] = [];
+		let count = -1;
+
+		irc.on("privmsg", (m: {message: string; time?: number; batch?: BatchInfo}) =>
+			seen.push({
+				text: m.message,
+				types: [m.batch?.type, m.batch?.parent?.type].filter((t) => t) as string[],
+				time: m.time,
+			})
+		);
+		irc.on("batch end chathistory", (b: {commands: unknown[]}) => (count = b.commands.length));
+
+		const handler = (irc as unknown as {command_handler: {dispatch(m: unknown): void}})
+			.command_handler;
+
+		for (const line of lines) {
+			handler.dispatch(parseLine(line));
+		}
+
+		return {seen, count};
+	}
+
+	it("keeps a multiline message nested in a replay", function () {
+		const {seen, count} = replay([
+			"BATCH +ch chathistory #test",
+			"@batch=ch;time=2026-12-03T05:00:00.000Z :a!a@h PRIVMSG #test :before",
+			"@batch=ch;time=2026-12-03T05:00:01.000Z :a!a@h BATCH +ml draft/multiline #test",
+			"@batch=ml :a!a@h PRIVMSG #test :line one",
+			"@batch=ml :a!a@h PRIVMSG #test :line two",
+			"@batch=ch BATCH -ml",
+			"@batch=ch;time=2026-12-03T05:00:02.000Z :a!a@h PRIVMSG #test :after",
+			"BATCH -ch",
+		]);
+
+		expect(seen).to.deep.equal([
+			{text: "before", types: ["chathistory"], time: Date.parse("2026-12-03T05:00:00Z")},
+			{
+				text: "line one\nline two",
+				types: ["draft/multiline", "chathistory"],
+				time: Date.parse("2026-12-03T05:00:01Z"),
+			},
+			{text: "after", types: ["chathistory"], time: Date.parse("2026-12-03T05:00:02Z")},
+		]);
+		// Counted once, like the server counts it against the page size
+		expect(count).to.equal(3);
+	});
+
+	it("still handles a multiline message on its own", function () {
+		const {seen} = replay([
+			":a!a@h BATCH +ml draft/multiline #test",
+			"@batch=ml :a!a@h PRIVMSG #test :one",
+			"@batch=ml :a!a@h PRIVMSG #test :two",
+			"BATCH -ml",
+		]);
+
+		expect(seen.map((m) => [m.text, m.types])).to.deep.equal([
+			["one\ntwo", ["draft/multiline"]],
+		]);
 	});
 });

@@ -30,8 +30,15 @@ type HandleInput = {
 	/** https://ircv3.net/specs/client-tags/reply */
 	replyTo?: string;
 	multiline?: boolean;
-	batch?: {type?: string};
+	batch?: Batch;
 };
+
+type Batch = {type?: string; parent?: Batch | null};
+
+// A line played back from a chathistory batch, or a multiline message in one
+function isChathistory(batch?: Batch | null) {
+	return batch?.type === "chathistory" || batch?.parent?.type === "chathistory";
+}
 
 function convertForHandle(type: MessageType, data: MessageEventArgs): HandleInput {
 	return {
@@ -42,7 +49,7 @@ function convertForHandle(type: MessageType, data: MessageEventArgs): HandleInpu
 		// +draft/reply is the tag's name from before the spec was ratified
 		replyTo: data.tags?.["+reply"] ?? data.tags?.["+draft/reply"],
 		multiline: data.multiline,
-		batch: (data as {batch?: {type?: string}}).batch,
+		batch: (data as {batch?: Batch}).batch,
 	};
 }
 
@@ -134,7 +141,7 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 					});
 					this.save();
 					// A played back line asked for the history it is part of
-					chan.loadMessages(this, network, false, data.batch?.type === "chathistory");
+					chan.loadMessages(this, network, false, isChathistory(data.batch));
 					// Started while The Lounge was away, it may have been read elsewhere
 					requestReadMarker(network, chan);
 				}

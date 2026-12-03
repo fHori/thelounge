@@ -24,9 +24,16 @@ export default <IrcEventHandler>function (irc, network) {
 			return;
 		}
 
+		// A multiline message counts once, by the end of its nested batch,
+		// which has no time: the next page starts from the last line that has
 		const commands = batch.commands ?? [];
-		const last = commands[commands.length - 1];
-		onHistoryBatch(network, target, last?.getServerTime?.(), commands.length);
+		let lastTime: number | undefined;
+
+		for (let i = commands.length - 1; i >= 0 && !lastTime; i--) {
+			lastTime = commands[i].getServerTime?.();
+		}
+
+		onHistoryBatch(network, target, lastTime, commands.length);
 	});
 
 	irc.on("batch end draft/chathistory-targets", (batch: BatchEndEvent) => {

@@ -312,9 +312,14 @@ describe("IRC formatted message parser", () => {
 			expected: '<span class="irc-fg8">yellowText</span>',
 		},
 		{
-			name: "foreground and background colors (white)",
+			name: "same foreground and background colour is a spoiler",
 			input: "\x030,0white,white",
-			expected: '<span class="irc-fg0 irc-bg0">white,white</span>',
+			expected: '<span class="irc-fg0 irc-bg0 irc-spoiler" tabindex="0">white,white</span>',
+		},
+		{
+			name: "same hex colours are a spoiler",
+			input: "\x04000000,000000hidden",
+			expected: '<span class="irc-spoiler" tabindex="0">hidden</span>',
 		},
 		{
 			name: "foreground and background colors",

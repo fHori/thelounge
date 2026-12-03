@@ -3013,12 +3013,74 @@ textarea.input {
 	content: "\f070"; /* fa-eye-slash */
 }
 
+#form .format-color .format-icon::before {
+	content: "\f53f"; /* fa-palette */
+}
+
 #form .format-rainbow .format-icon::before {
 	content: "\f75b"; /* fa-rainbow */
 }
 
 #form .format-clear .format-icon::before {
 	content: "\f87d"; /* fa-text-slash */
+}
+
+#form .format-palette {
+	position: absolute;
+	bottom: calc(100% + 4px);
+	right: 0;
+	padding: 6px;
+	background: var(--surface-color);
+	border: 1px solid var(--border-color);
+	border-radius: 6px;
+	box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+}
+
+#form .format-palette-layers {
+	display: flex;
+	gap: 2px;
+	margin-bottom: 6px;
+}
+
+#form .format-palette-layers button {
+	flex: 1;
+	padding: 2px 8px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--body-color-muted);
+	font-size: 12px;
+	cursor: pointer;
+}
+
+#form .format-palette-layers button[aria-pressed="true"] {
+	color: var(--surface-text-color);
+	background: var(--surface-hover-color);
+}
+
+#form .format-palette-swatches {
+	display: grid;
+	grid-template-columns: repeat(8, 20px);
+	gap: 4px;
+}
+
+#form .format-swatch {
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 1px solid color-mix(in srgb, var(--body-color) 25%, transparent);
+	border-radius: 4px;
+	cursor: pointer;
+}
+
+#form .format-swatch:hover {
+	opacity: 1;
+	transform: scale(1.1);
+}
+
+#form .format-swatch[aria-pressed="true"] {
+	outline: 2px solid var(--accent-color);
+	outline-offset: 1px;
 }
 
 /* What the formatted message will look like */
@@ -3901,6 +3963,23 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 .textcomplete-item .irc-bg {
 	display: block;
+}
+
+/* Same text and background colour: hidden until hovered or tapped */
+:is(#chat, #form) .irc-spoiler {
+	color: transparent;
+	background-color: color-mix(in srgb, var(--body-color) 30%, var(--window-bg-color));
+	border-radius: 3px;
+	cursor: pointer;
+	transition:
+		color 0.15s,
+		background-color 0.15s;
+}
+
+:is(#chat, #form) .irc-spoiler:is(:hover, :focus) {
+	color: inherit;
+	background-color: color-mix(in srgb, var(--body-color) 10%, var(--window-bg-color));
+	outline: none;
 }
 
 /**

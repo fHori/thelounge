@@ -1,6 +1,8 @@
 import {expect} from "vitest";
 import {
 	clearSelection,
+	colorSelection,
+	selectionColors,
 	FormatEdit,
 	hasFormatting,
 	isFormatted,
@@ -73,5 +75,54 @@ describe("formatSelection", function () {
 		const edit = clearSelection(text, 0, text.length - 2);
 		expect(apply(text, edit).text).toBe("bo red x");
 		expect(hasFormatting(apply(text, edit).text)).toBe(false);
+	});
+});
+
+describe("colorSelection", function () {
+	it("colours the selection with a two-digit code", function () {
+		const text = "go 2 now";
+		const edit = colorSelection(text, 3, 4, {fg: 4});
+		const out = apply(text, edit);
+		expect(out).toEqual({text: "go \x03042\x03 now", selected: "2"});
+		expect(selectionColors(out.text, edit.selStart, edit.selEnd)).toEqual({fg: 4});
+	});
+
+	it("changes the colour instead of nesting another one", function () {
+		const text = "a \x0304red\x03 b";
+		const edit = colorSelection(text, 5, 8, {fg: 12});
+		expect(apply(text, edit)).toEqual({text: "a \x0312red\x03 b", selected: "red"});
+		const inside = colorSelection(text, 2, 9, {fg: 3});
+		expect(apply(text, inside).text).toBe("a \x0303red\x03 b");
+	});
+
+	it("ends the colour before a digit", function () {
+		expect(apply("ab1", colorSelection("ab1", 0, 2, {fg: 7})).text).toBe(
+			"\x0307ab\x03\x02\x021"
+		);
+	});
+
+	it("reports no colour for plain text", function () {
+		expect(selectionColors("plain", 0, 5)).toBe(null);
+	});
+
+	it("adds a background, keeping the text colour", function () {
+		const text = "a \x0304red\x03 b";
+		const edit = colorSelection(text, 5, 8, {bg: 8});
+		const out = apply(text, edit);
+		expect(out).toEqual({text: "a \x0304,08red\x03 b", selected: "red"});
+		expect(selectionColors(out.text, edit.selStart, edit.selEnd)).toEqual({fg: 4, bg: 8});
+		expect(
+			apply(out.text, colorSelection(out.text, edit.selStart, edit.selEnd, {fg: 2})).text
+		).toBe("a \x0302,08red\x03 b");
+	});
+
+	it("uses the default text colour for a background on plain text", function () {
+		expect(apply("x", colorSelection("x", 0, 1, {bg: 4})).text).toBe("\x0399,04x\x03");
+	});
+
+	it("keeps a comma after the code from reading as a background", function () {
+		const out = apply(",5", colorSelection(",5", 0, 2, {fg: 4}));
+		expect(out.text).toBe("\x0304\x02\x02,5\x03");
+		expect(selectionColors("\x0304\x02\x02,5\x03", 5, 7)).toEqual({fg: 4});
 	});
 });

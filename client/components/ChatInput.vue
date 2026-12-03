@@ -17,7 +17,7 @@
 				&times;
 			</button>
 		</div>
-		<FormatToolbar :input="input" />
+		<FormatToolbar :input="input" @edit="hideAutocomplete" />
 		<div v-if="showPreview" class="format-preview" aria-hidden="true">
 			<ParsedMessage :text="channel.pendingMessage" :network="network" />
 		</div>
@@ -397,6 +397,11 @@ export default defineComponent({
 			input.value?.focus();
 		};
 
+		// A format ending in a colour code would open the colour list
+		const hideAutocomplete = () => {
+			autocompletionRef.value?.hide();
+		};
+
 		const blurInput = () => {
 			input.value?.blur();
 		};
@@ -488,6 +493,7 @@ export default defineComponent({
 							? rainbowSelection(value, start, end)
 							: toggleFormat(value, start, end, selectionHotkeys[key])
 					);
+					hideAutocomplete();
 
 					return false;
 				}
@@ -597,6 +603,7 @@ export default defineComponent({
 			onUploadInputChange,
 			openFileUpload,
 			blurInput,
+			hideAutocomplete,
 			onBlur,
 			setInputSize,
 			upload,

@@ -18,13 +18,49 @@
 					'tooltipped tooltipped-n tooltipped-no-touch',
 				]"
 				:aria-label="button.label"
-				:aria-pressed="button.toggle ? active.includes(button.name) : undefined"
+				:aria-pressed="
+					button.name === 'color'
+						? paletteOpen
+						: button.toggle
+							? active.includes(button.name)
+							: undefined
+				"
 				@touchend.prevent="run(button.name)"
 				@click="run(button.name)"
 			>
 				<span class="format-icon" aria-hidden="true" />
 			</button>
 		</template>
+		<div v-if="paletteOpen" class="format-palette">
+			<div class="format-palette-layers">
+				<button
+					v-for="option in layers"
+					:key="option.layer"
+					type="button"
+					:aria-pressed="layer === option.layer"
+					@touchend.prevent="layer = option.layer"
+					@click="layer = option.layer"
+				>
+					{{ option.label }}
+				</button>
+			</div>
+			<div class="format-palette-swatches">
+				<button
+					v-for="(colorName, n) in colorNames"
+					:key="n"
+					type="button"
+					:class="[
+						'format-swatch',
+						`irc-bg${n}`,
+						'tooltipped tooltipped-n tooltipped-no-touch',
+					]"
+					:aria-label="colorName"
+					:aria-pressed="current === n"
+					@touchend.prevent="pick(n)"
+					@click="pick(n)"
+				/>
+			</div>
+		</div>
 	</div>
 </template>
 
@@ -33,16 +69,21 @@ import {computed, defineComponent, onMounted, onUnmounted, PropType, ref, watch}
 import {
 	applyEdit,
 	clearSelection,
+	colorNames,
+	Colors,
+	colorSelection,
 	FormatName,
 	formats,
 	isFormatted,
 	rainbowSelection,
+	selectionColors,
 	toggleFormat,
 } from "../js/helpers/formatSelection";
 import {useStore} from "../js/store";
 import constants from "../js/constants";
 
-type ButtonName = FormatName | "rainbow" | "clear";
+type ButtonName = FormatName | "color" | "rainbow" | "clear";
+type Layer = "fg" | "bg";
 
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
@@ -51,10 +92,21 @@ export default defineComponent({
 	props: {
 		input: {type: Object as PropType<HTMLTextAreaElement>, required: false},
 	},
-	setup(props) {
+	emits: ["edit"],
+	setup(props, {emit}) {
 		const store = useStore();
 		const visible = ref(false);
 		const active = ref<string[]>([]);
+		const colors = ref<Colors | null>(null);
+		const paletteOpen = ref(false);
+		const layer = ref<Layer>("fg");
+		const layers: {layer: Layer; label: string}[] = [
+			{layer: "fg", label: "Text"},
+			{layer: "bg", label: "Background"},
+		];
+		const current = computed(() =>
+			layer.value === "fg" ? colors.value?.fg : colors.value?.bg
+		);
 
 		const groups = computed(
 			() =>
@@ -70,6 +122,7 @@ export default defineComponent({
 						{name: "spoiler", label: "Spoiler", toggle: true},
 					],
 					[
+						{name: "color", label: "Colour", toggle: false},
 						{
 							name: "rainbow",
 							label:
@@ -94,6 +147,7 @@ export default defineComponent({
 				input.selectionStart === input.selectionEnd
 			) {
 				visible.value = false;
+				paletteOpen.value = false;
 				return;
 			}
 
@@ -102,10 +156,16 @@ export default defineComponent({
 			active.value = (Object.keys(formats) as FormatName[]).filter((name) =>
 				isFormatted(value, start, end, name)
 			);
+			colors.value = selectionColors(value, start, end);
 		};
 
 		const run = (name: ButtonName) => {
 			const input = props.input;
+
+			if (name === "color") {
+				paletteOpen.value = !paletteOpen.value;
+				return;
+			}
 
 			if (!input) {
 				return;
@@ -125,11 +185,26 @@ export default defineComponent({
 						: toggleFormat(value, start, end, name);
 
 			applyEdit(input, edit);
+			emit("edit");
+			update();
+		};
+
+		const pick = (n: number) => {
+			const input = props.input;
+
+			if (!input || input.selectionStart === input.selectionEnd) {
+				return;
+			}
+
+			const {value, selectionStart: start, selectionEnd: end} = input;
+			applyEdit(input, colorSelection(value, start, end, {[layer.value]: n}));
+			emit("edit");
 			update();
 		};
 
 		const hide = () => {
 			visible.value = false;
+			paletteOpen.value = false;
 		};
 
 		const bind = (input?: HTMLTextAreaElement, old?: HTMLTextAreaElement) => {
@@ -152,7 +227,18 @@ export default defineComponent({
 			bind(undefined, props.input);
 		});
 
-		return {visible, active, groups, run};
+		return {
+			visible,
+			active,
+			groups,
+			run,
+			paletteOpen,
+			layer,
+			layers,
+			current,
+			colorNames,
+			pick,
+		};
 	},
 });
 </script>

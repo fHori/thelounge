@@ -1,80 +1,53 @@
 # Migrating to Horizon Lounge
 
-This covers moving an existing Docker setup from:
+Moving over from another The Lounge image keeps all of your settings, users, and message history. The only differences are where the data folder sits inside the container and which user owns it.
 
-- **A. LinuxServer.io (`lscr.io/linuxserver/thelounge`) or `cmd430/docker-thelounge`** (both keep data in `/config` and use `PUID`/`PGID`)
-- **B. The official image (`thelounge/thelounge`)**
-
-All three keep your settings, users, and message history. The only differences are where the data folder lives inside the container and which user owns it.
-
-|                          | A. LinuxServer / cmd430                                             | B. Official           | Horizon Lounge                                                    |
+|                          | LinuxServer.io / `cmd430`                                           | Official image        | Horizon Lounge                                                    |
 | ------------------------ | ------------------------------------------------------------------- | --------------------- | ----------------------------------------------------------------- |
 | Image                    | `lscr.io/linuxserver/thelounge` / `ghcr.io/cmd430/docker-thelounge` | `thelounge/thelounge` | `ghcr.io/fhori/thelounge`                                         |
 | Data folder in container | `/config`                                                           | `/var/opt/thelounge`  | `/var/opt/thelounge` (or `/config` with `THELOUNGE_HOME=/config`) |
-| Runs as                  | `PUID`:`PGID` (default `911:911`)                                   | `1000` (`node`)       | `PUID`:`PGID` (default `1000:1000`), or `user:`                   |
+| Runs as                  | `PUID:PGID` (default `911:911`)                                     | `1000` (`node`)       | `PUID:PGID` (default `1000:1000`), or `user:`                     |
 | Port                     | `9000`                                                              | `9000`                | `9000`                                                            |
 
-> **If you only change the `image:` line and start it, you may see an empty instance** if your data is in `/config` while something already exists in `/var/opt/thelounge`. Your data is not lost; set `THELOUNGE_HOME=/config` explicitly (see Scenario A below).
+::: warning Seeing an empty instance after switching?
+Your data isn't gone. This usually means your old files are in `/config` while `/var/opt/thelounge` already had something in it. Add `THELOUNGE_HOME=/config` (see Option A below) and restart.
+:::
 
----
+## Before you switch
 
-## Before you start (both scenarios)
-
-1. **Stop the old container.**
+1. **Stop the old container** (don't add `-v`, which deletes named volumes):
 
    ```bash
    docker compose down
    ```
 
-   Do not use `-v`: it deletes named volumes.
-
-2. **Back up the data folder** (the host path or volume mounted into the old container). For a bind mount:
+2. **Back up your data folder**:
 
    ```bash
    sudo cp -a /path/to/thelounge /path/to/thelounge.backup
    ```
 
-   **The SQLite schema upgrade changes the database.** On first start, Horizon Lounge upgrades each user's message history to add a full-text search index and a faster history index. Official, LinuxServer, and `cmd430` builds cannot open an upgraded database directly — downgrade it first (below), or restore your backup.
+   On first start, Horizon Lounge upgrades each user's SQLite database to add full-text search and faster history indexes. Other builds of The Lounge can't read an upgraded database directly, so if you ever switch back, run `thelounge storage downgrade` first (below) or restore your backup.
 
-   ::: info Downgrading back to an earlier schema
-   `thelounge storage downgrade` converts the databases back for the build you came from: `stock` (The Lounge 4.5 and the official image), `stock-4.6`, or `tetra` (The Lounge 4.4, tetrahydroc and `cmd430`). Stop Horizon Lounge first, then run it in a one-off container:
+   ::: info Going back to another build later
+   Stop Horizon Lounge and run a one-off downgrade for the build you're moving back to (`stock` for 4.5/official, `stock-4.6` for 4.6, or `tetra` for 4.4 / `cmd430`):
 
    ```bash
    docker compose run --rm thelounge storage downgrade stock
    ```
 
-   Message history is kept; what only Horizon Lounge stores (the search index, message ids) is dropped. Keep the backup anyway.
+   All of your message history stays intact; only Horizon Lounge extras (like the search index) are removed. Still keep a backup just in case.
    :::
 
-3. **Note who owns the files.** You need these numbers if your old image ran with custom `PUID`/`PGID`:
+3. **Check who owns your files** if you used custom `PUID`/`PGID`:
+
    ```bash
    stat -c '%u:%g' /path/to/thelounge/config.js
    ```
 
----
+## Option A: From LinuxServer.io or `cmd430`
 
-## A. From LinuxServer (`lscr.io/linuxserver/thelounge`) or `cmd430/docker-thelounge`
-
-Both LinuxServer.io and `cmd430/docker-thelounge` keep data in `/config`, owned by `PUID:PGID` (`911:911` if you never set them). Keep the same `/config` mount and `PUID`/`PGID`, and set `THELOUNGE_HOME=/config`:
-
-**Old compose (LinuxServer / cmd430):**
-
-```yaml
-services:
-  thelounge:
-    image: lscr.io/linuxserver/thelounge:latest
-    environment:
-      - PUID=1000
-      - PGID=1000
-      - TZ=Etc/UTC
-    volumes:
-      - /path/to/thelounge/config:/config
-    ports:
-      - 9000:9000
-    restart: unless-stopped
-```
-
-**New compose (Horizon Lounge):**
+Keep your `/config` volume and your existing `PUID`/`PGID` (`911:911` if you never set them), swap the image, and add `THELOUNGE_HOME=/config`:
 
 ```yaml
 services:
@@ -83,40 +56,21 @@ services:
     environment:
       - PUID=1000 # match your old PUID:PGID (or 911 if unset)
       - PGID=1000
-      - THELOUNGE_HOME=/config # keep using the existing /config mount
+      - THELOUNGE_HOME=/config
       - TZ=Etc/UTC
     volumes:
       - /path/to/thelounge/config:/config
     ports:
-      - 9000:9000
+      - "9000:9000"
     restart: unless-stopped
 ```
 
-- **Running locked-down without root (`user:`)**: Replace `PUID`/`PGID` with `user: "1000:1000"` (matching the `stat` output above); Horizon Lounge starts directly as that UID/GID without modifying ownership.
-- **Alternative without `THELOUNGE_HOME`**: Mount `/path/to/thelounge/config:/var/opt/thelounge` instead of `/config`.
+- **Prefer non-root (`user:`)?** Replace `PUID`/`PGID` with `user: "1000:1000"` matching the `stat` output from step 3.
+- **Prefer not to set `THELOUNGE_HOME`?** Mount `/path/to/thelounge/config:/var/opt/thelounge` instead.
 
----
+## Option B: From the official image (`thelounge/thelounge`)
 
-## B. From the official image (`thelounge/thelounge`)
-
-> **If you tried migrating before 16 November 2026 and saw no message history:** earlier builds failed to upgrade databases from The Lounge 4.5 (`Migration failed: index network_channel_time already exists`). Failed upgrades roll back without changing data. Pull `:latest` (`docker compose pull`) and start again.
-
-The official image uses the same `/var/opt/thelounge` path and `1000` user as Horizon Lounge. Usually only the `image:` line changes:
-
-**Old compose:**
-
-```yaml
-services:
-  thelounge:
-    image: thelounge/thelounge:latest
-    volumes:
-      - /path/to/thelounge:/var/opt/thelounge
-    ports:
-      - 9000:9000
-    restart: unless-stopped
-```
-
-**New compose:**
+The official image already uses `/var/opt/thelounge` and UID `1000`, so you usually only need to change the `image:` line:
 
 ```yaml
 services:
@@ -125,15 +79,13 @@ services:
     volumes:
       - /path/to/thelounge:/var/opt/thelounge
     ports:
-      - 9000:9000
+      - "9000:9000"
     restart: unless-stopped
 ```
 
-**Coming from The Lounge 4.6:** your message history upgrades the same way as older versions and preserves the 4.6 message IDs used by replies. Horizon Lounge is based on The Lounge 4.4.x, so settings added in stock 4.5.x log an `Unknown key` warning on startup and are otherwise ignored.
+- **Coming from The Lounge 4.6?** Your history upgrades cleanly and keeps 4.6 reply message IDs. Any stock-only config keys log a harmless `Unknown key` warning and are ignored.
 
----
-
-## Starting it (both scenarios)
+## Start up & check the logs
 
 ```bash
 docker compose pull
@@ -141,24 +93,14 @@ docker compose up -d
 docker compose logs -f thelounge
 ```
 
-On first start you should see:
+What you should see on first start:
 
-- **Your existing config being used:** `Configuration file: /config/config.js` (Scenario A) or `/var/opt/thelounge/config.js` (Scenario B). If it says `Configuration file created`, the mount or `THELOUNGE_HOME` is wrong — stop and recheck.
-- **A database upgrade for each user:** `sqlite messages schema version is out of date ... Running migrations, this can take a while on a large history.`
+- **Your existing config loaded**: `Configuration file: /config/config.js` (Option A) or `/var/opt/thelounge/config.js` (Option B). If it says `Configuration file created`, stop and double-check your volume path or `THELOUNGE_HOME`.
+- **Database upgrade**: A one-time migration message for each user.
 
-**Search is slower briefly after first start.** Users can connect right away while the full-text search index builds in the background per user (progress appears in the container logs). If restarted mid-index, it resumes where it left off.
-
-### Managing users
-
-```bash
-docker compose exec thelounge thelounge add <name>
-docker compose exec thelounge thelounge reset <name>
-docker compose exec thelounge thelounge list
-```
-
----
+You can connect and chat right away while the search index builds in the background (progress shows in the logs and resumes cleanly if you restart).
 
 ## Troubleshooting
 
-- **User loads with no message history and logs show `Migration failed`:** Pull the latest image (`docker compose pull`) and restart. Your history was rolled back untouched.
-- **Empty instance or setup screen:** The container is not seeing your existing folder. Verify the right-hand side of your `volumes:` mapping and `THELOUNGE_HOME=/config` in Scenario A.
+- **Empty instance or setup screen**: Horizon Lounge isn't looking at your old folder. Double-check the right side of your `volumes:` mapping and `THELOUNGE_HOME=/config` for Option A.
+- **No message history and `Migration failed` in logs**: Pull the latest image (`docker compose pull`) and restart. Failed migrations roll back automatically without touching your data.

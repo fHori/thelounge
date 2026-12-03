@@ -9,10 +9,12 @@ Horizon Lounge includes built-in tracker awareness so IRC conversations and shou
 
 ## Per-user configuration (`Settings → Trackers`)
 
+![Trackers settings page](/screenshots/settings-trackers.png)
+
 Each user can customize trackers without touching `config.js`:
 
-- **Override a server tracker**: Click **Change link** next to a server-defined tracker to supply your own profile URL template, or **Hide** to suppress it, or **Reset** to restore the server default.
-- **Add your own tracker**: Click **Add tracker** and fill in:
+- **Override a server tracker**: Click **Change link** next to a server-defined tracker to edit its profile URL template in place, or **Hide** to suppress it, or **Reset** to restore the server default.
+- **Add or edit your own tracker**: Click **Add tracker** (or edit an existing personal tracker in place) and fill in:
   - **Name**: Display name for the tracker.
   - **Network**: Pick one of your connected IRC networks (matches server hostname).
   - **Channels**: Optional comma-separated channel list (leave empty if the whole IRC network belongs to one tracker).
@@ -48,14 +50,14 @@ trackers: null,
 
 ### Field reference
 
-| Field        | Required       | Description                                                                                                                           |
-| ------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`       | Yes            | Human-readable tracker name.                                                                                                          |
-| `network`    | Yes            | IRC server hostname (compared case-insensitively against your network host and IRC server name, including through bouncers like ZNC). |
-| `channels`   | No             | Restrict matching to specific channels when multiple trackers share an IRC network.                                                   |
-| `profileUrl` | No             | Profile URL template with `{nick}` or `{ident}`. Omit to disable profile links while still identifying the tracker.                   |
-| `userHost`   | With `{ident}` | Hostmask pattern (supports `*`) such as `*@*.tracker.org` so `{ident}` lookups only run for matching users.                           |
-| `disabled`   | No             | Set to `true` to ignore the entry.                                                                                                    |
+| Field        | Required       | Description                                                                                                                                    |
+| ------------ | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | Yes            | Human-readable tracker name.                                                                                                                   |
+| `network`    | Yes            | IRC server hostname (compared case-insensitively against your network host and IRC server name, including through bouncers like Soju and ZNC). |
+| `channels`   | No             | Restrict matching to specific channels when multiple trackers share an IRC network.                                                            |
+| `profileUrl` | No             | Profile URL template with `{nick}` or `{ident}`. Omit to disable profile links while still identifying the tracker.                            |
+| `userHost`   | With `{ident}` | Hostmask pattern (supports `*`) such as `*@*.tracker.org` so `{ident}` lookups only run for matching users.                                    |
+| `disabled`   | No             | Set to `true` to ignore the entry.                                                                                                             |
 
 ::: tip How `{ident}` lookup works
 On trackers whose IRC hosts use `<user id>@<name>.<class>.<tracker>`, Horizon Lounge queries the user's ident silently on click rather than caching or exposing raw metadata in chat.
@@ -63,7 +65,7 @@ On trackers whose IRC hosts use `<user id>@<name>.<class>.<tracker>`, Horizon Lo
 
 ## Shoutbox bridge display options
 
-Under **Settings → Messages** (under **Bridged shoutbox messages**):
+Under **Settings → Messages → Bridged shoutbox messages**:
 
-- **Show as the original sender** (`beautifyBridgedMessages`): Rewrites bot-relayed lines so the original author stands out cleanly.
-- **Nickname style** (`bridgedMessageNicksStyle`): Display bridged authors in parentheses `(nick)` (default) or like a standard IRC nick (`nick`).
+- **Show as the original sender**: Rewrites bot-relayed messages so the real author stands out cleanly.
+- **Nickname style**: Show bridged authors in parentheses `(nick)` (default) or like a regular IRC nick (`nick`).

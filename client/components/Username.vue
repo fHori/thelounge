@@ -22,8 +22,8 @@ import colorClass from "../js/helpers/colorClass";
 import type {ClientChan, ClientNetwork} from "../js/types";
 import StatusIcon from "./StatusIcon.vue";
 import {useStore} from "../js/store";
-import {ChanState} from "../../shared/types/chan";
 import {runNickClick, type NickClick} from "../js/themeModules";
+import {addBridgedUser} from "../js/helpers/bridgedUsers";
 
 type UsernameUser = Partial<UserInMessage> & {
 	mode?: string;
@@ -104,20 +104,8 @@ export default defineComponent({
 		};
 
 		// Add to autocomplete for bridged users (need to switch channel after connect if channel active on connect)
-		if (
-			store.state.settings.beautifyBridgedMessages &&
-			props.user.shoutbox &&
-			store.state.activeChannel?.channel.state === ChanState.JOINED &&
-			!store.state.activeChannel?.channel.users.find((u) => u.nick === props.user.nick)
-		) {
-			store.state.activeChannel?.channel.users.push({
-				nick: props.user.nick!,
-				modes: [],
-				lastMessage: Date.now(),
-				mode: "",
-				away: "",
-				isBot: false,
-			});
+		if (store.state.settings.beautifyBridgedMessages && props.user.shoutbox) {
+			addBridgedUser(props.channel, props.user.nick!);
 		}
 
 		// Allow adjusting nick display via setting

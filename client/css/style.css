@@ -2787,16 +2787,16 @@ textarea.input {
 	color: var(--button-text-color-hover);
 }
 
-/* Joined is a state: muted, and it opens the channel */
+/* Joined is a state: a soft chip that opens the channel */
 #chat .channel-browser-join[aria-pressed="true"] {
 	border-color: transparent;
-	color: var(--body-color-muted);
+	background: color-mix(in srgb, var(--button-color) 14%, transparent);
+	color: var(--button-color);
 }
 
 #chat .channel-browser-join[aria-pressed="true"]:hover {
-	border-color: var(--border-color);
-	background: none;
-	color: var(--body-color);
+	background: color-mix(in srgb, var(--button-color) 24%, transparent);
+	color: var(--button-color);
 }
 
 #chat .channel-browser-join:disabled {

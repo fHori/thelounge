@@ -80,7 +80,7 @@
 							@click="chan.joined ? open(chan.channel) : join(chan.channel, false)"
 						>
 							{{
-								chan.joined ? "✓ Joined" : pending.has(chan.key) ? "Joining…" : "Join"
+								chan.joined ? "Joined" : pending.has(chan.key) ? "Joining…" : "Join"
 							}}
 						</button>
 					</li>

@@ -7,6 +7,7 @@ import {
 	customFields,
 	normalizeHex,
 	parseThemeCustom,
+	isStyleOn,
 	parseThemeStyleOff,
 	serializeThemeStyleOff,
 	serializeThemeCustom,
@@ -106,5 +107,13 @@ describe("Theme colours", function () {
 		expect(parseThemeStyleOff("{")).toEqual({});
 		expect(serializeThemeStyleOff({a: [], b: ["layout"]})).toBe('{"b":["layout"]}');
 		expect(serializeThemeStyleOff({a: []})).toBe("");
+	});
+
+	it("starts opt-in groups off and others on", function () {
+		expect(isStyleOn("glow", [])).toBe(true);
+		expect(isStyleOn("glow", ["glow"])).toBe(false);
+		expect(isStyleOn("ripples", [])).toBe(false);
+		expect(isStyleOn("ripples", ["ripples"])).toBe(true);
+		expect(parseThemeStyleOff('{"xseek":["ripples"]}')).toEqual({xseek: ["ripples"]});
 	});
 });

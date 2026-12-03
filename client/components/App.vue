@@ -13,6 +13,7 @@
 		<ContextMenu ref="contextMenu" />
 		<ConfirmDialog ref="confirmDialog" />
 		<div id="upload-overlay"></div>
+		<div id="theme-ripples" aria-hidden="true"><i></i><i></i><i></i></div>
 	</div>
 </template>
 

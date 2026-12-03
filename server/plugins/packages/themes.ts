@@ -43,7 +43,7 @@ const builtInThemes: Record<
 	xseek: {
 		displayName: "xseek",
 		themeColor: "#020202",
-		styles: ["font", "rounded", "glow", "shadows", "layout"],
+		styles: ["font", "rounded", "glow", "shadows", "layout", "ripples"],
 	},
 	midnight: {
 		displayName: "Midnight",

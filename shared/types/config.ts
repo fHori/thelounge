@@ -5,7 +5,7 @@ export type ConfigTheme = {
 	// Style groups the theme changes beyond colour, each of which the user can turn off
 	styles?: ThemeStyleGroup[];
 };
-export type ThemeStyleGroup = "font" | "rounded" | "glow" | "shadows" | "layout";
+export type ThemeStyleGroup = "font" | "rounded" | "glow" | "shadows" | "layout" | "ripples";
 // A server plugin, shown on the Help page. upstream: made for The Lounge 4.x, not this fork
 export type LoadedPlugin = {
 	name: string;

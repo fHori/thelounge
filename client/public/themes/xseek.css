@@ -11,6 +11,8 @@
  *   shadows  deep popup shadows
  *   layout   flush panes, inset sidebar rows, small-caps section labels,
  *            the rounded input bar with its accent send key, flat buttons
+ *   ripples  slow accent rings spreading from the top right, as on xseek-match
+ *            (opt-in: off until switched on)
  */
 
 @font-face {
@@ -734,5 +736,92 @@ kbd {
 
 	:root:not(.theme-no-layout) #chat .userlist {
 		border-left: 1px solid var(--border-color);
+	}
+}
+
+/* ================= Ripples (opt-in) ================= */
+
+/* Drawn over the panes with screen blending, so on black they read as faint
+   light and never darken text. Faded out where the messages are. */
+:root.theme-ripples #theme-ripples {
+	display: block;
+	position: fixed;
+	inset: 0;
+	z-index: 1;
+	overflow: hidden;
+	pointer-events: none;
+	mix-blend-mode: screen;
+	opacity: 0.9;
+	mask-image: radial-gradient(ellipse 34% 30% at 50% 45%, #0005, black 95%);
+}
+
+:root.theme-ripples #theme-ripples i {
+	position: absolute;
+	left: 80%;
+	top: 24%;
+	width: 130vmax;
+	height: 130vmax;
+	border: 1px solid color-mix(in srgb, var(--button-color) 32%, transparent);
+	border-radius: 50%;
+	transform: translate(-50%, -50%) scale(0.2);
+	opacity: 0;
+}
+
+:root.theme-ripples #theme-ripples i:nth-child(2) {
+	border-color: color-mix(in srgb, var(--body-color) 12%, transparent);
+}
+
+:root.theme-ripples #theme-ripples i:nth-child(3) {
+	border-color: color-mix(in srgb, var(--button-color) 22%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:root.theme-ripples #theme-ripples i {
+		animation: xseek-droplet 24s cubic-bezier(0.16, 0.45, 0.4, 1) infinite;
+	}
+
+	:root.theme-ripples #theme-ripples i:nth-child(2) {
+		animation-delay: -8s;
+	}
+
+	:root.theme-ripples #theme-ripples i:nth-child(3) {
+		animation-delay: -16s;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root.theme-ripples #theme-ripples i {
+		opacity: 0.4;
+		transform: translate(-50%, -50%) scale(0.3);
+	}
+
+	:root.theme-ripples #theme-ripples i:nth-child(2) {
+		opacity: 0.3;
+		transform: translate(-50%, -50%) scale(0.6);
+	}
+
+	:root.theme-ripples #theme-ripples i:nth-child(3) {
+		opacity: 0.2;
+		transform: translate(-50%, -50%) scale(0.9);
+	}
+}
+
+@keyframes xseek-droplet {
+	0% {
+		transform: translate(-50%, -50%) scale(0.025);
+		opacity: 0;
+	}
+
+	15% {
+		opacity: 0.7;
+	}
+
+	65% {
+		opacity: 0.35;
+	}
+
+	100% {
+		transform: translate(-50%, -50%) scale(1);
+		opacity: 0;
 	}
 }

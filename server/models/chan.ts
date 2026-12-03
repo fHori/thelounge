@@ -306,6 +306,42 @@ class Chan {
 		return this.byMsgid.get(msgid);
 	}
 
+	/**
+	 * The message in memory that a line played back without a msgid repeats:
+	 * same type, sender and text in the same second. soju's file store keeps
+	 * neither msgids nor milliseconds. `skip` leaves out candidates that can't
+	 * be the original, such as lines of the same playback.
+	 */
+	findSameLine(
+		line: {type: MessageType; nick: string; text: string; time: number},
+		skip?: (msg: Msg) => boolean
+	): Msg | undefined {
+		const second = Math.floor(line.time / 1000);
+		const nick = line.nick.toLowerCase();
+
+		// Sorted by time: walk back from the newest until before that second
+		for (let i = this.messages.length - 1; i >= 0; i--) {
+			const msg = this.messages[i];
+			const msgSecond = Math.floor(msg.time.getTime() / 1000);
+
+			if (msgSecond < second) {
+				break;
+			}
+
+			if (
+				msgSecond === second &&
+				msg.type === line.type &&
+				msg.text === line.text &&
+				msg.from?.nick?.toLowerCase() === nick &&
+				!skip?.(msg)
+			) {
+				return msg;
+			}
+		}
+
+		return undefined;
+	}
+
 	clearMessages() {
 		this.messages = [];
 		this.byMsgid.clear();

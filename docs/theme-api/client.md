@@ -1,16 +1,80 @@
 # Client API v1
 
-::: warning Open draft — not yet implemented
-The Theme Module API is an open design draft and is not yet implemented in Horizon Lounge. Interfaces, capabilities, and slot names may change before v1 ships.
+::: warning Open draft
+The Theme Module API is a draft: what's under **Available now** works in Horizon Lounge today and may still change before v1 is final; **Planned** is the design for what comes next.
 :::
 
-A theme package can ship a browser ES module (`"client": "dist/client.mjs"`) and optional companion styles (`"clientCss"`). Core loads the module only while that theme is active, and unloads all registrations cleanly when the user switches away.
+A theme package can ship a browser ES module (`"client": "client.js"` in its `thelounge` field, listed in `files`). Core loads it while the theme is selected; switching to another theme reloads the page. Any other package can ship one too, loaded for everyone.
 
 ::: tip Safe mode
 Appending `?nomodules` to the Horizon Lounge URL skips all client modules while keeping theme CSS active.
 :::
 
-## Entry contract
+## Available now
+
+### Entry
+
+The module's default export is called once with the API:
+
+```js
+// client.js
+export default function setup(api) {
+  if (api.version !== 1) {
+    return;
+  }
+
+  api.slots.register("footer.start", MyComponent);
+}
+```
+
+### `api`
+
+| Member                                    | What it is                                                                                                                                                                                                                                          |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`                                 | `1`                                                                                                                                                                                                                                                 |
+| `vue`                                     | `h`, `computed`, `ref`, `reactive`, `watch`, `defineComponent`, `onMounted`, `onBeforeUnmount`. Components use `setup()` and render functions: there is no template compiler, and the options API is off                                            |
+| `store`                                   | The app's store (`store.state.networks`, `activeChannel`, `settings`, `serverConfiguration`…). Read it; change things through `actions`                                                                                                             |
+| `feature(name)`                           | Whether an optional feature is on (see `shared/features.ts`)                                                                                                                                                                                        |
+| `actions`                                 | `switchToChannel(channel)`, `navigate(name, params?)`, `browseChannels(network)`, `backToConversation()`, `toggleUserlist()`, `toggleProfilePanel()`, `openQuickSwitcher()`, `openConversation(network, nick, text?)`, `sendMessage(channel, text)` |
+| `slots.register(name, component)`         | Adds a component to a slot, below                                                                                                                                                                                                                   |
+| `hooks.register(name, fn)`                | Takes over a core decision, below                                                                                                                                                                                                                   |
+| `profiles.get(channelId, nick, refresh?)` | Who someone is, from a WHOIS core sends quietly: a reactive `{loading, profile}`, asked again after five minutes or with `refresh`                                                                                                                  |
+| `components.ProfileCard`                  | Core's profile card (props `network`, `channel`, `nick`), as in the profile panel. Its default slot goes at the bottom. It sets `--profile-color` from the avatar (see the [CSS contract](./css.md))                                                |
+| `rpc(method, args?)`, `onPush(event, fn)` | Calls to the package's server methods and messages from them, for packages with the [server API](./server.md)                                                                                                                                       |
+| `onInit(fn)`                              | Runs on every (re)connection                                                                                                                                                                                                                        |
+| `socketConnected()`                       | Whether the browser is connected                                                                                                                                                                                                                    |
+
+`openConversation` opens the conversation with `nick`, starting it if needed, and sends `text` if given. `sendMessage` sends as if typed into the channel's input.
+
+### Slots
+
+| Slot                | Where                                      | Props                |
+| ------------------- | ------------------------------------------ | -------------------- |
+| `sidebar.rail.end`  | After the network list                     |                      |
+| `network.header`    | For each network, after its lobby          | `network`            |
+| `footer.start`      | Start of the sidebar footer                |                      |
+| `chat.header.title` | After a conversation's title               | `network`, `channel` |
+| `chat.overlay`      | Inside the open conversation, for popovers | `network`, `channel` |
+| `settings.top`      | Top of the settings window                 |                      |
+| `help.top`          | Top of the help window                     |                      |
+
+`chat.overlay` renders inside the conversation's view, so theme rules under `#chat` and avatars keyed to the channel apply to what it shows. Position it with `position: fixed`. Unknown slot names are ignored with a warning.
+
+### Hooks
+
+| Hook         | Called on                                        | Gets                                             | Return                       |
+| ------------ | ------------------------------------------------ | ------------------------------------------------ | ---------------------------- |
+| `nick.click` | A left-click on a name (right-click is the menu) | `{event, element, nick, user, network, channel}` | `true` to stop the user menu |
+
+`network` and `channel` are the open conversation's when the name isn't in one (the member list). A hook that throws is logged and skipped.
+
+### Errors
+
+A slot component that throws is removed for the session; the rest of the page carries on. A module that fails to load is logged and skipped.
+
+## Planned
+
+### Entry contract
 
 ```ts
 // dist/client.mjs
@@ -27,7 +91,7 @@ export function deactivate(): void {
 
 Because browsers cache ES modules by URL, `activate` must be idempotent and keep all mutable state inside its closure so switching away and back works cleanly.
 
-## `api` surface
+### `api` surface
 
 ```ts
 interface ModuleClientAPI {
@@ -54,7 +118,7 @@ interface ModuleClientAPI {
 
 Core runs the runtime-only build of Vue (no runtime template compiler under CSP), so client modules author render functions via `api.vue` (`h`, `defineComponent`, `ref`, `computed`) or precompile `.vue` SFCs against `thelounge-module-types/vue-shim`.
 
-## Slots
+### Slots
 
 Slots inject Vue components into core UI points without replacing entire components. Every slot site is guarded reactively (`v-if`), creating zero component instances when no module registers that slot.
 
@@ -69,41 +133,29 @@ Slots inject Vue components into core UI points without replacing entire compone
 | `sidebar.rail`         | Vertical rail at left of sidebar         | `networks`, `activeNetwork`                         |
 | `chat.headerActions`   | Before mentions button in chat header    | `network`, `channel`                                |
 | `app.overlay`          | Top-level mount point for popovers/cards | `{}`                                                |
-| `chat.overlay`         | Inside the open conversation, popovers   | `network`, `channel`                                |
 | `settings.appearance`  | Under Theme picker in Appearance         | `{}`                                                |
 
 All slot props are read-only proxies.
 
-`chat.overlay` renders inside the conversation's view, so theme rules under `#chat` and avatars keyed to the channel apply to what it shows. Position it with `position: fixed`.
-
-## Hooks
+### Hooks
 
 Hooks let a module customize specific core decisions synchronously:
 
-| Hook                | Purpose                                                            | Return contract                                     |
-| ------------------- | ------------------------------------------------------------------ | --------------------------------------------------- |
-| `message.groupWith` | Override consecutive message grouping (e.g. 7-minute window)       | `boolean` to force, or `undefined` for core default |
-| `nick.click`        | Intercept left-click on a username (right-click always opens menu) | Return `true` to suppress default menu              |
-| `contextMenu.user`  | Append actions to the user context menu                            | `ModuleMenuItem[]` (`label`, `class`, `action`)     |
-| `userlist.group`    | Customize member-list grouping when not searching                  | Array of `{ key, label, users }` or `undefined`     |
-| `message.classes`   | Add prefixed CSS classes to message rows                           | `string[]` (must use module prefix)                 |
+| Hook                | Purpose                                                      | Return contract                                     |
+| ------------------- | ------------------------------------------------------------ | --------------------------------------------------- |
+| `message.groupWith` | Override consecutive message grouping (e.g. 7-minute window) | `boolean` to force, or `undefined` for core default |
+| `contextMenu.user`  | Append actions to the user context menu                      | `ModuleMenuItem[]` (`label`, `class`, `action`)     |
+| `userlist.group`    | Customize member-list grouping when not searching            | Array of `{ key, label, users }` or `undefined`     |
+| `message.classes`   | Add prefixed CSS classes to message rows                     | `string[]` (must use module prefix)                 |
 
-`nick.click` is registered with `api.hooks.register("nick.click", fn)`. `fn` gets `{event, element, nick, user, network, channel}`; `network` and `channel` are the open conversation's when the name isn't in one (the member list).
-
-## Profiles, components & actions
-
-- **`api.profiles.get(channelId, nick, refresh?)`**: who someone is, from a WHOIS core sends quietly. Returns a reactive `{loading, profile}`; asked again after five minutes or with `refresh`.
-- **`api.components.ProfileCard`**: core's profile card (props `network`, `channel`, `nick`), the one in the profile panel. Its default slot goes at the bottom. It sets `--profile-color` from the avatar, see the [CSS contract](./css.md).
-- **`api.actions.openConversation(network, nick, text?)`** opens or starts a conversation, sending `text` if given. **`api.actions.sendMessage(channel, text)`** sends as if typed into its input.
-
-## Store, RPC, settings & CSS
+### Store, RPC, settings & CSS
 
 - **Read-only store (`api.store`)**: Exposes read-only reactive state (`networks`, `activeChannel`, `isConnected`, `serverConfiguration`, `settings`), helpers (`findNetwork`, `findChannel`, `watch`), and `openChannel(id)` for navigation.
 - **Client RPC & storage (`api.rpc`, `api.storage`, `api.assets`)**: Scoped automatically to the module's package. `api.rpc` rejects immediately with `code: "offline"` when disconnected; `api.storage` syncs per-user keys across tabs via `$storage.*` RPC.
 - **Settings (`api.settings`)**: Register `boolean`, `select`, or `text` options stored under `m:<pkg>:<key>` that render automatically under **Settings → Appearance** and sync across devices.
 - **CSS helpers (`api.css`)**: Toggle package-prefixed body classes (`setBodyClass`) and `:root` custom properties (`setRootVar`), automatically reverted on deactivation.
 
-## Error isolation & performance
+### Error isolation & performance
 
 - Each slot component renders inside its own Vue error boundary (`onErrorCaptured`); `3` render errors disable that slot registration for the session.
 - Hook exceptions fall back to core defaults and disable the hook after `5` errors.

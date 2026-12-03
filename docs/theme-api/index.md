@@ -27,6 +27,34 @@ When no module theme is selected, Horizon Lounge renders the standard UI with ze
 
 ## Package manifest
 
+### Theme fields available now
+
+| Field          | What it does                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| `css`          | The theme's stylesheet                                                                   |
+| `themeColor`   | Browser toolbar colour                                                                   |
+| `files`        | Other files the theme serves (fonts, extra stylesheets, its client module)               |
+| `client`       | Its client module, see [Client API](./client.md)                                         |
+| `options`      | Settings under Appearance, in sections by `group` (see [CSS contract](./css.md#options)) |
+| `styles`       | Style switches (see [CSS contract](./css.md#style-switches))                             |
+| `preview`      | Colours of its tile under Appearance                                                     |
+| `customColors` | Which of the user's Accent and Custom colours it supports                                |
+| `coreSettings` | Core settings it sets while selected, see below                                          |
+| `features`     | Optional features it turns on by default for its users                                   |
+| `recommends`   | Packages that go well with it, shown under Appearance                                    |
+
+### Core settings
+
+A theme whose layout doesn't work with a core setting can set it with `coreSettings`. While the theme is selected the setting has the theme's value and its row is hidden in Settings (and in its search). The user's own value is kept, saved and synced as usual, and comes back with any theme that doesn't set it.
+
+```json
+"coreSettings": {"compactSidebar": false, "showInputNick": false}
+```
+
+Themes can set: `compactSidebar`, `showInputNick`, `jumpToEnabled`, `filterDmsEnabled`, `showAllDMs`, `disableMutedUnread`, `enhancedUserListEnabled`, `enhancedContextMenuEnabled`, `coloredNicks`, `statusStyle` (`"dots"` or `"away"`). Values must have the setting's type; others are ignored.
+
+### Planned
+
 A module package declares its API range, entry points, and requested capabilities inside the `"thelounge"` field of `package.json`:
 
 ```json
@@ -54,16 +82,6 @@ A module package declares its API range, entry points, and requested capabilitie
 | `publicMode`   | `boolean`     | Opt in to run when `public: true`. Storage becomes memory-only; `assets` and `fetch` are disabled.     |
 
 CSS themes without a module can still declare `styles` and `options`. The colour variables, style switch classes and logo variables they rely on are listed in the [CSS contract](./css.md).
-
-### Core settings
-
-A theme whose layout doesn't work with a core setting can set it with `coreSettings`. While the theme is selected the setting has the theme's value and its row is hidden in Settings (and in its search). The user's own value is kept, saved and synced as usual, and comes back with any theme that doesn't set it.
-
-```json
-"coreSettings": {"compactSidebar": false, "showInputNick": false}
-```
-
-Themes can set: `compactSidebar`, `showInputNick`, `jumpToEnabled`, `filterDmsEnabled`, `showAllDMs`, `disableMutedUnread`, `enhancedUserListEnabled`, `enhancedContextMenuEnabled`, `coloredNicks`, `statusStyle` (`"dots"` or `"away"`). Values must have the setting's type; others are ignored.
 
 ## Install & backwards compatibility
 

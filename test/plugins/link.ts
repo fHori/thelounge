@@ -3,7 +3,7 @@ import path from "path";
 import {expect} from "vitest";
 import util from "../util.js";
 import Config from "../../server/config.js";
-import link, {fetchRequestedPreview} from "../../server/plugins/irc-events/link.js";
+import link, {fetchRequestedPreview, requestLimits} from "../../server/plugins/irc-events/link.js";
 import Msg from "../../server/models/msg.js";
 import {LinkPreview} from "../../shared/types/msg.js";
 
@@ -978,6 +978,112 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 
 				fetchRequestedPreview(irc, network.channels[0], message, url);
 			});
+		});
+
+		it("answers a quiet request with nothing to show with a hidden preview, once", function () {
+			return new Promise<void>((resolve) => {
+				const url = _makeUrl("empty-quiet");
+				const message = historyMessage(url);
+				let fetched = 0;
+
+				app.get("/empty-quiet", function (req, res) {
+					fetched++;
+					res.send("<p>nothing</p>");
+				});
+
+				irc.once("msg:preview", function (data) {
+					expect(data.preview.type).to.equal("none");
+					expect(data.preview.shown).to.equal(false);
+
+					// Asked quietly again: answered from what is known
+					irc.once("msg:preview", function (again) {
+						expect(again.preview.type).to.equal("none");
+						expect(fetched).to.equal(1);
+						resolve();
+					});
+					expect(
+						fetchRequestedPreview(irc, network.channels[0], message, url, true)
+					).to.equal(false);
+				});
+
+				fetchRequestedPreview(irc, network.channels[0], message, url, true);
+			});
+		});
+
+		it("fetches a few requested previews at a time", function () {
+			const saved = {...requestLimits};
+			requestLimits.active = 1;
+			requestLimits.waiting = 1;
+
+			return new Promise<void>((resolve, reject) => {
+				const order: string[] = [];
+				let release: (() => void) | undefined;
+
+				app.get("/slow-:n", function (req, res) {
+					const first = req.params.n === "1";
+					order.push(first ? "1" : "2");
+
+					const send = () => {
+						res.send(
+							`<title>slow ${first ? 1 : 2}</title><meta name="description" content="x">`
+						);
+					};
+
+					if (first) {
+						release = send;
+					} else {
+						send();
+					}
+				});
+
+				const first = historyMessage(_makeUrl("slow-1"));
+				const second = historyMessage(_makeUrl("slow-2"));
+				const third = historyMessage(_makeUrl("slow-3"));
+				const chan = network.channels[0];
+
+				expect(fetchRequestedPreview(irc, chan, first, _makeUrl("slow-1"), true)).to.equal(
+					true
+				);
+				expect(fetchRequestedPreview(irc, chan, second, _makeUrl("slow-2"), true)).to.equal(
+					true
+				);
+				// Nothing left to wait in: dropped, and can be asked for later
+				expect(fetchRequestedPreview(irc, chan, third, _makeUrl("slow-3"), true)).to.equal(
+					false
+				);
+				expect(third.previews).to.deep.equal([]);
+
+				const heads: string[] = [];
+
+				const onPreview = (data: {preview: {head: string}}) => {
+					heads.push(data.preview.head);
+
+					if (heads.length === 2) {
+						irc.off("msg:preview", onPreview);
+
+						try {
+							expect(order).to.deep.equal(["1", "2"]);
+							expect(heads).to.deep.equal(["slow 1", "slow 2"]);
+							resolve();
+						} catch (err) {
+							reject(err instanceof Error ? err : new Error(String(err)));
+						}
+					}
+				};
+
+				irc.on("msg:preview", onPreview);
+
+				// The second waits for the first to finish
+				setTimeout(() => {
+					try {
+						expect(order).to.deep.equal(["1"]);
+					} catch (err) {
+						reject(err instanceof Error ? err : new Error(String(err)));
+					}
+
+					release?.();
+				}, 200);
+			}).finally(() => Object.assign(requestLimits, saved));
 		});
 	});
 

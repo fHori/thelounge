@@ -1031,7 +1031,13 @@ class Client {
 	 * storage. Messages paged from storage aren't kept in memory, so it is
 	 * looked up there by its id and time.
 	 */
-	async fetchLinkPreview(data: {target: number; msgId: number; time: number; link: string}) {
+	async fetchLinkPreview(data: {
+		target: number;
+		msgId: number;
+		time: number;
+		link: string;
+		quiet?: boolean;
+	}) {
 		const target = this.find(data.target);
 
 		if (
@@ -1063,7 +1069,7 @@ class Client {
 		}
 
 		if (msg && [MessageType.MESSAGE, MessageType.ACTION].includes(msg.type)) {
-			fetchRequestedPreview(this, chan, msg, data.link);
+			fetchRequestedPreview(this, chan, msg, data.link, data.quiet === true);
 		}
 	}
 

@@ -7,6 +7,10 @@
 				}}{{ channels.length }}
 				{{ channels.length === 1 ? "channel" : "channels" }}
 			</span>
+			<!-- Discover: the same browser over every network -->
+			<router-link v-if="allNetworksShown" to="/discover" class="channel-browser-all">
+				All networks →
+			</router-link>
 			<button
 				type="button"
 				class="btn btn-small channel-browser-refresh"
@@ -102,6 +106,8 @@ import socket from "../../js/socket";
 import {switchToChannel} from "../../js/router";
 import {joinQuietly} from "../../js/quietJoins";
 import ParsedMessage from "../ParsedMessage.vue";
+import {useStore} from "../../js/store";
+import {feature} from "../../js/features";
 
 type ListedChannel = {channel: string; num_users?: number; topic?: string};
 
@@ -115,6 +121,7 @@ export default defineComponent({
 		channel: {type: Object as PropType<ClientChan>, required: true},
 	},
 	setup(props) {
+		const store = useStore();
 		const search = ref("");
 		const sort = ref<"users" | "name">("users");
 		const pending = reactive(new Set<string>());
@@ -199,7 +206,15 @@ export default defineComponent({
 
 		const refresh = () => socket.emit("input", {target: props.channel.id, text: "/list"});
 
+		// Only worth it with more than one network to search
+		const allNetworksShown = computed(
+			() =>
+				feature("discover") &&
+				store.state.networks.filter((n) => n.status.connected).length > 1
+		);
+
 		return {
+			allNetworksShown,
 			search,
 			sort,
 			pending,

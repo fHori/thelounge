@@ -90,7 +90,7 @@ export const searchPageSize = 100;
 const newestCursor = Number.MAX_SAFE_INTEGER;
 type Rollback = {version: number; rollback_forbidden?: boolean; stmts: string[]};
 
-export const currentSchemaVersion = 1795976150103; // use `new Date().getTime()`
+export const currentSchemaVersion = 1796301807405; // use `new Date().getTime()`
 
 // Schemas of other builds that `thelounge storage downgrade` can go back to by
 // name. Downgrading to one makes a database usable by that build again.
@@ -110,6 +110,15 @@ export const namedSchemaVersions = {
 // parent up here. Most messages have no id, so they are left out.
 const msgidIndex =
 	"CREATE UNIQUE INDEX IF NOT EXISTS msgid_unique ON messages (network, channel, msgid) WHERE msgid IS NOT NULL";
+
+// A search's from: filter, as searchFilter() writes it
+const nickExpr = "LOWER(json_extract(m.msg, '$.from.nick'))";
+
+// The messages of each nick, newest last: a from: search walks this instead
+// of the whole history. The expression has to match nickExpr for SQLite to
+// use it, so it leaves out the table name the same way.
+const nickIndex =
+	"CREATE INDEX IF NOT EXISTS msg_from_nick_time ON messages (LOWER(json_extract(msg, '$.from.nick')), time) WHERE type = 'message'";
 
 // Desired schema, adapt to the newest version and add migrations to the array below
 const schema = [
@@ -133,6 +142,7 @@ const schema = [
 	// The storage cleaner's queries: the oldest rows of the given types
 	"CREATE INDEX msg_type_time_idx ON messages (type, time)",
 	msgidIndex,
+	nickIndex,
 	ftsTable,
 	ftsDeleteTrigger,
 ];
@@ -243,6 +253,12 @@ export const migrations: Migration[] = [
 			msgidIndex,
 		],
 	},
+	{
+		// from: searches walked every message: 2-3s for a nick with few
+		// messages on a 5M message history. About 4s to build there.
+		version: 1796301807405,
+		stmts: [nickIndex],
+	},
 ];
 
 // down migrations need to restore the state of the prior version.
@@ -310,6 +326,10 @@ export const rollbacks: Rollback[] = [
 			"DROP INDEX IF EXISTS msgid_idx",
 			"ALTER TABLE messages DROP COLUMN msgid",
 		],
+	},
+	{
+		version: 1796301807405,
+		stmts: ["DROP INDEX IF EXISTS msg_from_nick_time"],
 	},
 ];
 
@@ -1485,7 +1505,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		// and a lookup cursor means nothing to a scan
 		const plan =
 			query.cursor === null
-				? this.searchPlan(filter.term)
+				? this.searchPlan(filter.term, filter.nick)
 				: query.cursor.kind === "lookup"
 					? {match: trigramQuery(filter.term)}
 					: {match: null};
@@ -1509,16 +1529,28 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		// Walk the messages in scope newest first, on an index that has them
 		// in that order. Named explicitly because the planner otherwise
-		// prefers msg_type_idx and sorts every message there is.
+		// prefers msg_type_idx and sorts every message there is. A from:
+		// search walks only that nick's messages; the filter decides, so a
+		// search goes on the same way it started.
 		const before =
 			query.cursor?.kind === "scan"
 				? [query.cursor.beforeTime, query.cursor.beforeId]
 				: [newestCursor, newestCursor];
 		const scope = query.networkUuid && query.channelName;
-		const walk = scope
-			? "messages m INDEXED BY network_channel_time WHERE m.network = ? AND m.channel = ? AND"
-			: "messages m INDEXED BY time WHERE";
-		const scopeParams = scope ? [query.networkUuid, query.channelName.toLowerCase()] : [];
+		let walk: string;
+		let scopeParams: unknown[];
+
+		if (filter.nick !== null) {
+			walk = `messages m INDEXED BY msg_from_nick_time WHERE m.type = 'message' AND ${nickExpr} = ? AND`;
+			scopeParams = [filter.nick];
+		} else if (scope) {
+			walk =
+				"messages m INDEXED BY network_channel_time WHERE m.network = ? AND m.channel = ? AND";
+			scopeParams = [query.networkUuid, query.channelName.toLowerCase()];
+		} else {
+			walk = "messages m INDEXED BY time WHERE";
+			scopeParams = [];
+		}
 
 		// The oldest row this batch looks at, from the index alone; none when
 		// fewer than `rows` are left
@@ -1654,7 +1686,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		if (userFilter !== null) {
-			where += " AND LOWER(json_extract(m.msg, '$.from.nick')) = ?";
+			where += ` AND ${nickExpr} = ?`;
 			params.push(userFilter.toLowerCase());
 		}
 
@@ -1686,7 +1718,9 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			}
 		}
 
-		return {term, where, params, after: dateStartFilter};
+		const nick = userFilter === null ? null : userFilter.toLowerCase();
+
+		return {term, where, params, after: dateStartFilter, nick};
 	}
 
 	/**
@@ -1694,8 +1728,36 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	 * where it is: until every message is in the index, it can't say where
 	 * a term isn't, and a term under 3 characters has no trigram.
 	 */
-	private searchPlan(term: string): {match: string | null} {
-		return {match: this.searchIndexReady ? trigramQuery(term) : null};
+	private searchPlan(term: string, nick: string | null): {match: string | null} {
+		const match = this.searchIndexReady ? trigramQuery(term) : null;
+
+		// With from: as well, whichever has fewer rows: the nick's messages
+		// (walked by the scan) or the term's index hits. A common word with
+		// a nick that said little went through most of the index (6.5s for
+		// "the" on a 5M message history), a busy nick with a rare word the
+		// other way round. Counted only up to a point, which is enough to
+		// tell them apart and costs a few ms at most.
+		if (match !== null && nick !== null) {
+			const cap = 20000;
+			const nickRows = this.database
+				.prepare(
+					`SELECT count(*) FROM (SELECT 1 FROM messages m INDEXED BY msg_from_nick_time WHERE m.type = 'message' AND ${nickExpr} = ? LIMIT ?)`
+				)
+				.pluck()
+				.get(nick, cap) as number;
+			const termRows = this.database
+				.prepare(
+					"SELECT count(*) FROM (SELECT 1 FROM messages_fts WHERE messages_fts MATCH ? LIMIT ?)"
+				)
+				.pluck()
+				.get(match, cap) as number;
+
+			if (nickRows <= termRows) {
+				return {match: null};
+			}
+		}
+
+		return {match};
 	}
 
 	async deleteMessages(req: DeletionRequest): Promise<number> {

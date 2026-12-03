@@ -129,8 +129,8 @@ export default {
 	// When set to `true`, The Lounge will load thumbnails and site descriptions
 	// from URLs posted in channels and private messages.
 	//
-	// This value is set to `false` by default.
-	prefetch: false,
+	// This value is set to `true` by default.
+	prefetch: true,
 
 	// ### `disableMediaPreview`
 	//
@@ -161,8 +161,8 @@ export default {
 	// (controlled by `maxHistory`), and the folder is cleaned up when The Lounge
 	// restarts.
 	//
-	// This value is set to `false` by default.
-	prefetchStorage: false,
+	// This value is set to `true` by default.
+	prefetchStorage: true,
 
 	// ### `prefetchMaxImageSize`
 	//

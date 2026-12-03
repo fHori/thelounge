@@ -624,11 +624,17 @@ kbd {
 	align-self: center;
 }
 
-:root:not(.theme-no-layout) #form #upload {
+:root:not(.theme-no-layout) #form #upload,
+:root:not(.theme-no-layout) #form #gif,
+:root:not(.theme-no-layout) #form #emoji {
 	border-radius: var(--xs-radius-md);
 }
 
-:root:not(.theme-no-layout) #form #upload:hover {
+:root:not(.theme-no-layout) #form #upload:not([disabled]):hover,
+:root:not(.theme-no-layout) #form #gif:hover,
+:root:not(.theme-no-layout) #form #gif[aria-expanded="true"],
+:root:not(.theme-no-layout) #form #emoji:hover,
+:root:not(.theme-no-layout) #form #emoji[aria-expanded="true"] {
 	background-color: var(--hover-bg-color);
 	color: var(--body-color);
 }

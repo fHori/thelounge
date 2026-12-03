@@ -6,15 +6,6 @@
  */
 
 export const features = {
-	emojiPicker: {
-		label: "Emoji picker in the message box",
-		default: true,
-	},
-	gifPicker: {
-		label: "GIF picker in the message box",
-		description: "Shown when this Lounge has GIF search set up.",
-		default: true,
-	},
 	quickSwitcher: {
 		label: "Quick switcher",
 		description:

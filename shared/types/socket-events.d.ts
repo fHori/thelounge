@@ -95,14 +95,6 @@ interface ServerToClientEvents {
 	"package:push": EventHandler<{pkg: string; event: string; data: unknown}>;
 	"package:rpc:result": EventHandler<{pkg: string; id: string; result?: unknown; error?: string}>;
 
-	// GIF picker results (see server/plugins/gifs.ts)
-	"gifs:results": EventHandler<{
-		id: string;
-		items: import("./gifs").Gif[];
-		next: string | null;
-		error?: string;
-	}>;
-
 	open: (id: number) => void;
 
 	"channel:unread": EventHandler<{
@@ -224,7 +216,6 @@ interface ClientToServerEvents {
 	"pin:change": EventHandler<{target: number; setPinnedTo: boolean}>;
 	"tracker:user": EventHandler<{target: number; nick: string}>;
 
-	"gifs:search": EventHandler<{id: string; q: string; pos?: string | null}>;
 	"package:rpc": EventHandler<{pkg: string; id: string; method: string; args?: unknown}>;
 	"profile:get": EventHandler<{target: number; nick: string}>;
 	"details:links": EventHandler<{target: number; offset: number}>;

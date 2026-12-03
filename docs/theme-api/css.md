@@ -4,7 +4,7 @@
 The Theme Module API is an open design draft. The variables and classes below are what core ships today; they become part of the v1 contract when it does.
 :::
 
-Themes colour the UI by setting custom properties on `:root`. Core reads these variables everywhere, including the details page, quick switcher, emoji/GIF picker and channel browser, so a theme that sets them covers those too. The user's **Accent** and **Custom colours** (Settings → Appearance) write the same variables after the theme's stylesheet, so they apply to every theme.
+Themes colour the UI by setting custom properties on `:root`. Core reads these variables everywhere, including the details page, quick switcher and channel browser, so a theme that sets them covers those too. The user's **Accent** and **Custom colours** (Settings → Appearance) write the same variables after the theme's stylesheet, so they apply to every theme.
 
 The variables, the `theme-no-<group>` classes and the logo variables are covered by the module API's semver (see [Versioning & security](./security.md)): renaming or removing one is a major change, adding one is minor. Other core class names stay best effort.
 

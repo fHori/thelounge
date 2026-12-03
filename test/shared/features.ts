@@ -8,7 +8,7 @@ describe("optional features", function () {
 		).to.deep.equal({quickSwitcher: true});
 		expect(parseFeatureValues("{broken")).to.deep.equal({});
 		expect(parseFeatureValues("")).to.deep.equal({});
-		expect(parseFeatureValues({emojiPicker: false})).to.deep.equal({emojiPicker: false});
+		expect(parseFeatureValues({discover: false})).to.deep.equal({discover: false});
 	});
 
 	it("the user's choice wins over the theme's default, which wins over the built-in one", function () {
@@ -17,6 +17,6 @@ describe("optional features", function () {
 		expect(
 			featureEnabled("quickSwitcher", {quickSwitcher: false}, {quickSwitcher: true})
 		).to.equal(false);
-		expect(featureEnabled("emojiPicker", {}, {})).to.equal(true);
+		expect(featureEnabled("discover", {}, {discover: true})).to.equal(true);
 	});
 });

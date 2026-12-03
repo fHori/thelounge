@@ -234,13 +234,30 @@ function createFragment(fragment: StyledFragment): VNode | string | undefined {
 		classes.push("irc-monospace");
 	}
 
+	// Text the same colour as its background is a spoiler: hidden the same way
+	// in every theme, shown on hover or tap
+	const spoiler =
+		(fragment.textColor !== undefined &&
+			String(fragment.textColor) === String(fragment.bgColor)) ||
+		(!!fragment.hexColor &&
+			fragment.hexColor.toLowerCase() === fragment.hexBgColor?.toLowerCase());
+
+	if (spoiler) {
+		classes.push("irc-spoiler");
+	}
+
 	const data: {
 		class?: string[];
 		style?: Record<string, string>;
+		tabindex?: string;
 	} = {
 		class: undefined,
 		style: undefined,
 	};
+
+	if (spoiler) {
+		data.tabindex = "0";
+	}
 
 	let hasData = false;
 
@@ -249,7 +266,7 @@ function createFragment(fragment: StyledFragment): VNode | string | undefined {
 		data.class = classes;
 	}
 
-	if (fragment.hexColor) {
+	if (fragment.hexColor && !spoiler) {
 		hasData = true;
 		data.style = {
 			color: `#${fragment.hexColor}`,

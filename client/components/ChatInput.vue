@@ -17,6 +17,10 @@
 				&times;
 			</button>
 		</div>
+		<FormatToolbar :input="input" @edit="hideAutocomplete" />
+		<div v-if="showPreview" class="format-preview" aria-hidden="true">
+			<ParsedMessage :text="channel.pendingMessage" :network="network" />
+		</div>
 		<span id="upload-progressbar" />
 		<span v-if="store.state.settings.showInputNick" id="nick">{{ network.nick }}</span>
 		<label for="input" class="sr-only">Message input</label>
@@ -87,7 +91,16 @@ type GifFileEvent = {
 	error?: string;
 };
 import eventbus from "../js/eventbus";
-import {watch, defineComponent, nextTick, onMounted, PropType, ref, onUnmounted} from "vue";
+import {
+	computed,
+	watch,
+	defineComponent,
+	nextTick,
+	onMounted,
+	PropType,
+	ref,
+	onUnmounted,
+} from "vue";
 import type {ClientNetwork, ClientChan} from "../js/types";
 import {useStore} from "../js/store";
 import ExpressionPicker from "./ExpressionPicker.vue";
@@ -98,6 +111,15 @@ import type {TypingStatus} from "../../shared/types/typing";
 
 const TYPING_THROTTLE_MS = 3000;
 import drafts from "../js/drafts";
+import FormatToolbar from "./FormatToolbar.vue";
+import ParsedMessage from "./ParsedMessage.vue";
+import {
+	applyEdit,
+	FormatName,
+	hasFormatting,
+	rainbowSelection,
+	toggleFormat,
+} from "../js/helpers/formatSelection";
 
 const formattingHotkeys = {
 	"mod+k": "\x03",
@@ -108,6 +130,15 @@ const formattingHotkeys = {
 	"mod+s": "\x1e",
 	"mod+m": "\x11",
 	"mod+r": "/rainbow",
+};
+
+// With text selected, these toggle the format on it
+const selectionHotkeys: Record<string, FormatName> = {
+	"mod+b": "bold",
+	"mod+u": "underline",
+	"mod+i": "italic",
+	"mod+s": "strikethrough",
+	"mod+m": "monospace",
 };
 
 // Autocomplete bracket and quote characters like in a modern IDE
@@ -127,7 +158,7 @@ const bracketWraps = {
 
 export default defineComponent({
 	name: "ChatInput",
-	components: {ExpressionPicker},
+	components: {ExpressionPicker, FormatToolbar, ParsedMessage},
 	props: {
 		network: {type: Object as PropType<ClientNetwork>, required: true},
 		channel: {type: Object as PropType<ClientChan>, required: true},
@@ -222,6 +253,9 @@ export default defineComponent({
 				sendTypingStatus("done");
 			}
 		};
+
+		// The input can't show formatting, so a line above it does
+		const showPreview = computed(() => hasFormatting(props.channel.pendingMessage));
 
 		// A GIF from the picker goes out right away, as a link: the provider's, or
 		// with rehosting on, one from the user's file host (the server fetches the GIF)
@@ -434,6 +468,11 @@ export default defineComponent({
 			input.value?.focus();
 		};
 
+		// A format ending in a colour code would open the colour list
+		const hideAutocomplete = () => {
+			autocompletionRef.value?.hide();
+		};
+
 		const blurInput = () => {
 			input.value?.blur();
 		};
@@ -513,6 +552,21 @@ export default defineComponent({
 
 				if (!e.target) {
 					return;
+				}
+
+				const target = e.target as HTMLTextAreaElement;
+				const {value, selectionStart: start, selectionEnd: end} = target;
+
+				if (start !== end && (key in selectionHotkeys || key === "mod+r")) {
+					applyEdit(
+						target,
+						key === "mod+r"
+							? rainbowSelection(value, start, end)
+							: toggleFormat(value, start, end, selectionHotkeys[key])
+					);
+					hideAutocomplete();
+
+					return false;
 				}
 
 				// eslint-disable-next-line eqeqeq
@@ -620,10 +674,12 @@ export default defineComponent({
 			onUploadInputChange,
 			openFileUpload,
 			blurInput,
+			hideAutocomplete,
 			onBlur,
 			setInputSize,
 			upload,
 			getInputPlaceholder,
+			showPreview,
 			onSubmit,
 			setPendingMessage,
 			insertText,

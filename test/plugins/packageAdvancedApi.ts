@@ -4,6 +4,7 @@ import {
 	callMethod,
 	emitEvent,
 	forgetPackage,
+	allowedPackages,
 	isAllowed,
 	routeFor,
 	setAllowed,
@@ -22,12 +23,13 @@ describe("advanced package API", function () {
 		expect(wantsAdvancedApi({api: []})).to.equal(false);
 		expect(wantsAdvancedApi(undefined)).to.equal(false);
 
-		expect(isAllowed("test-pkg", "1.0.0")).to.equal(false);
+		expect(isAllowed("test-pkg")).to.equal(false);
 		setAllowed("test-pkg", "1.0.0");
-		expect(isAllowed("test-pkg", "1.0.0")).to.equal(true);
-		expect(isAllowed("test-pkg", "2.0.0")).to.equal(false);
+		// Upgrades keep the approval
+		expect(isAllowed("test-pkg")).to.equal(true);
+		expect(allowedPackages()).to.deep.equal(["test-pkg@1.0.0"]);
 		setAllowed("test-pkg", null);
-		expect(isAllowed("test-pkg", "1.0.0")).to.equal(false);
+		expect(isAllowed("test-pkg")).to.equal(false);
 	});
 
 	it("routes requests under a package's path to its handler", function () {

@@ -28,6 +28,7 @@ import socket from "./socket";
  *   footer.start       start of the sidebar footer
  *   chat.header.title  after a conversation's title        props {network, channel}
  *   settings.top       top of the settings window
+ *   help.top           top of the help window
  *
  * Components are plain Vue components using the Vue functions passed in (the
  * module must not bundle its own Vue), written with setup(): the options API
@@ -49,6 +50,7 @@ export const slotNames = [
 	"footer.start",
 	"chat.header.title",
 	"settings.top",
+	"help.top",
 ] as const;
 
 export type SlotName = (typeof slotNames)[number];

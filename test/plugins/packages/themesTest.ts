@@ -1,5 +1,5 @@
 import {expect} from "vitest";
-import themes, {parseStyles} from "../../../server/plugins/packages/themes";
+import themes, {parsePreview, parseStyles} from "../../../server/plugins/packages/themes";
 
 describe("themes", function () {
 	it("lists the built-in themes first, in order, with their names, colours and styles", function () {
@@ -46,5 +46,14 @@ describe("themes", function () {
 			themeColor: "#000000",
 			styles: ["rounded", "shadows"],
 		});
+	});
+
+	it("takes a package theme's tile colours only when all four are #rrggbb", function () {
+		const preview = {side: "#121214", window: "#1A1A1E", line: "#2a2a2f", accent: "#5966f3"};
+		expect(parsePreview(preview)).toEqual(preview);
+		expect(parsePreview({...preview, accent: "blue"})).toBeUndefined();
+		expect(parsePreview({side: "#121214"})).toBeUndefined();
+		expect(parsePreview([preview])).toBeUndefined();
+		expect(parsePreview({...preview, extra: "#000000"})).toEqual(preview);
 	});
 });

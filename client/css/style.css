@@ -2723,6 +2723,7 @@ textarea.input {
 	grid-area: name;
 	display: flex;
 	align-items: center;
+	gap: 8px;
 	min-width: 0;
 	padding: 0;
 	border: 0;
@@ -2747,6 +2748,17 @@ textarea.input {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* Which network a row is on (Discover) */
+#chat .channel-browser-network {
+	flex: none;
+	padding: 1px 6px;
+	border-radius: var(--border-radius);
+	background: color-mix(in srgb, var(--body-color) 8%, transparent);
+	color: var(--body-color-muted);
+	font-size: 0.75em;
+	font-weight: normal;
 }
 
 #chat .channel-browser-meta {

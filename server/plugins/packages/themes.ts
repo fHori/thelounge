@@ -7,7 +7,7 @@ import Config from "../../config.js";
 import Utils from "../../command-line/utils.js";
 import {parseThemeOptions, ThemeOptions} from "../../../shared/themeOptions.js";
 import {parseFeatureValues, type FeatureValues} from "../../../shared/features.js";
-import type {ThemeStyleGroup} from "../../../shared/types/config.js";
+import type {ThemePreview, ThemeStyleGroup} from "../../../shared/types/config.js";
 
 type Module = {
 	type?: string;
@@ -24,6 +24,7 @@ type ThemeModule = Module & {
 	client?: unknown;
 	recommends?: unknown;
 	styles?: unknown;
+	preview?: unknown;
 	// From package.json itself, not its "thelounge" field
 	author?: unknown;
 	repository?: unknown;
@@ -55,6 +56,24 @@ export function parseStyles(raw: unknown): ThemeStyleGroup[] {
 	// "effects" was glows and shadows in one group
 	const listed = raw.includes("effects") ? [...raw, "glow", "shadows"] : raw;
 	return themeStyleGroups.filter((group) => listed.includes(group));
+}
+
+const previewKeys = ["side", "window", "line", "accent"] as const;
+
+/** A theme's "preview": the colours of its tile in Settings, each a #rrggbb. */
+export function parsePreview(raw: unknown): ThemePreview | undefined {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+		return undefined;
+	}
+
+	const colors = raw as Record<string, unknown>;
+	const isHex = (value: unknown) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+
+	if (!previewKeys.every((key) => isHex(colors[key]))) {
+		return undefined;
+	}
+
+	return Object.fromEntries(previewKeys.map((key) => [key, colors[key]])) as ThemePreview;
 }
 
 const packageNameRegex = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
@@ -118,6 +137,7 @@ export type ThemeForClient = {
 	author?: string;
 	repositoryUrl?: string;
 	styles?: ThemeStyleGroup[];
+	preview?: ThemePreview;
 };
 
 const themes = new Map<string, ThemeForClient>();
@@ -192,6 +212,7 @@ function getAll() {
 				"name",
 				"themeColor",
 				"styles",
+				"preview",
 				"options",
 				"features",
 				"client",
@@ -258,6 +279,12 @@ function makePackageThemeObject(
 
 	if (styles.length > 0) {
 		theme.styles = styles;
+	}
+
+	const preview = parsePreview(module.preview);
+
+	if (preview) {
+		theme.preview = preview;
 	}
 
 	const recommends = parseRecommends(module.recommends);

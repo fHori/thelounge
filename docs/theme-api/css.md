@@ -85,3 +85,15 @@ Each listed group gets a switch under Appearance. When the user turns one off, c
 ```
 
 Unknown groups are ignored. Themes that don't list `styles` get no switches.
+
+## Settings tile
+
+`preview` sets the colours of the theme's tile under Appearance: sidebar, window, the lines on it and the accent line. All four must be `#rrggbb`. Without it the tile shows `themeColor` next to a light window.
+
+```json
+"thelounge": {
+  "type": "theme",
+  "css": "theme.css",
+  "preview": {"side": "#121214", "window": "#1a1a1e", "line": "#2a2a2f", "accent": "#5966f3"}
+}
+```

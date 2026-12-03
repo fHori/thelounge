@@ -357,6 +357,11 @@ export function cancelAllHistoryRequests(networks: ClientNetwork[]): void {
 	for (const network of networks) {
 		for (const channel of network.channels) {
 			channel.historyLoading = false;
+
+			// A history slice outlives the reconnect, its request doesn't
+			if (channel.historySlice) {
+				channel.historySlice.loadingNewer = false;
+			}
 		}
 	}
 }

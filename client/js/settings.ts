@@ -288,6 +288,10 @@ const defaultConfig = {
 	gifPicker: {
 		default: false,
 	},
+	// "auto": one button on phones, one each on wider screens
+	pickerButtons: {
+		default: "auto",
+	},
 	// Trackers the user added or changed, as JSON (see shared/trackers.ts)
 	userTrackers: {
 		default: "",

@@ -3765,6 +3765,10 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	color: var(--body-color);
 	box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-color) 30%, transparent);
 	overflow: hidden;
+
+	/* Sideways swipes switch tabs instead of navigating back */
+	touch-action: pan-y;
+	overscroll-behavior: contain;
 }
 
 .expression-picker-tabs {
@@ -3914,6 +3918,13 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	height: 28px;
 	justify-content: flex-end;
 	font-size: 11px;
+}
+
+/* No hover preview or shift-click on a touch screen */
+@media (hover: none) {
+	.emoji-picker-footer {
+		display: none;
+	}
 }
 
 .emoji-picker-preview {

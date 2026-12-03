@@ -1,7 +1,7 @@
 <template>
 	<span v-if="gifsEnabled || emojiEnabled" class="expression-picker-wrap">
 		<button
-			v-if="gifsEnabled"
+			v-if="gifsEnabled && !oneButton"
 			id="gif"
 			type="button"
 			aria-label="Pick a GIF"
@@ -15,8 +15,8 @@
 			type="button"
 			aria-label="Pick an emoji"
 			title="Emoji"
-			:aria-expanded="open && tab === 'emoji' ? 'true' : 'false'"
-			@click="toggle('emoji')"
+			:aria-expanded="open && (oneButton || tab === 'emoji') ? 'true' : 'false'"
+			@click="oneButton ? toggleAny() : toggle('emoji')"
 		/>
 		<div
 			v-if="open"
@@ -25,6 +25,9 @@
 			role="dialog"
 			aria-label="GIFs and emoji"
 			@keydown.esc.stop.prevent="close(true)"
+			@touchstart.passive.stop="onTouchStart"
+			@touchmove="onTouchMove"
+			@touchend.passive="onTouchEnd"
 		>
 			<nav class="expression-picker-tabs" role="tablist">
 				<button
@@ -254,6 +257,7 @@ import {computed, defineComponent, nextTick, onBeforeUnmount, reactive, ref, sha
 import storage from "../js/localStorage";
 import socket from "../js/socket";
 import {useStore} from "../js/store";
+import constants from "../js/constants";
 import type {Gif} from "../../shared/types/gifs";
 
 type Item = {name: string; emoji: string};
@@ -367,6 +371,23 @@ export default defineComponent({
 			store.state.settings.gifPicker ? store.state.serverConfiguration?.gifs || null : null
 		);
 		const emojiEnabled = computed(() => store.state.settings.emojiPicker);
+
+		// One button for both (tabs inside) or a button each; "auto" is one on phones
+		const narrowQuery = window.matchMedia(`(max-width: ${constants.mobileViewportPixels}px)`);
+		const narrow = ref(narrowQuery.matches);
+		const onNarrowChange = () => (narrow.value = narrowQuery.matches);
+		narrowQuery.addEventListener("change", onNarrowChange);
+		const oneButton = computed(() => {
+			const mode = store.state.settings.pickerButtons;
+			return (
+				!!gifsEnabled.value &&
+				emojiEnabled.value &&
+				(mode === "one" || (mode !== "separate" && narrow.value))
+			);
+		});
+
+		// No search focus (and on-screen keyboard) on touch screens
+		const touchScreen = window.matchMedia("(hover: none)");
 
 		// --- Emoji ---
 
@@ -642,7 +663,10 @@ export default defineComponent({
 
 		const switchTab = (next: Tab) => {
 			tab.value = next;
-			void nextTick(() => searchInput.value?.focus());
+
+			if (!touchScreen.matches) {
+				void nextTick(() => searchInput.value?.focus());
+			}
 
 			if (next === "gifs") {
 				void loadTiles();
@@ -675,7 +699,63 @@ export default defineComponent({
 			switchTab(next);
 		};
 
+		// The single button opens the tab used last
+		const toggleAny = () => {
+			if (open.value) {
+				close(true);
+				return;
+			}
+
+			toggle(tab.value === "gifs" && gifsEnabled.value ? "gifs" : "emoji");
+		};
+
+		// Swiping sideways switches between GIFs and Emoji (the sidebar doesn't get the swipe)
+		let touchStart: {x: number; y: number} | null = null;
+
+		const onTouchStart = (e: TouchEvent) => {
+			const t = e.touches[0];
+			touchStart = e.touches.length === 1 ? {x: t.clientX, y: t.clientY} : null;
+		};
+
+		// A sideways drag is ours: keep the browser from treating it as "back"
+		const onTouchMove = (e: TouchEvent) => {
+			const t = e.touches[0];
+
+			if (
+				touchStart &&
+				t &&
+				e.cancelable &&
+				Math.abs(t.clientX - touchStart.x) > Math.abs(t.clientY - touchStart.y)
+			) {
+				e.preventDefault();
+			}
+		};
+
+		const onTouchEnd = (e: TouchEvent) => {
+			const t = e.changedTouches[0];
+
+			if (!touchStart || !t || !gifsEnabled.value || !emojiEnabled.value) {
+				return;
+			}
+
+			const dx = t.clientX - touchStart.x;
+			const dy = t.clientY - touchStart.y;
+			touchStart = null;
+
+			if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) {
+				return;
+			}
+
+			// Tabs are GIFs then Emoji: swipe left goes right
+			const next: Tab = dx < 0 ? "emoji" : "gifs";
+
+			if (next !== tab.value) {
+				toggle(next);
+			}
+		};
+
 		onBeforeUnmount(() => {
+			narrowQuery.removeEventListener("change", onNarrowChange);
 			document.removeEventListener("mousedown", onOutside, true);
 			socket.off("gifs:results", onResults);
 			cancelAnimationFrame(renderTimer);
@@ -717,6 +797,11 @@ export default defineComponent({
 			toggleFavorite,
 			sendGif,
 			toggle,
+			toggleAny,
+			oneButton,
+			onTouchStart,
+			onTouchMove,
+			onTouchEnd,
 			switchTab,
 			close,
 		};

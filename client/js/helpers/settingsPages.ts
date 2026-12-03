@@ -169,6 +169,7 @@ export const settingsIndex: SettingsEntry[] = [
 	{label: "Rainbow text with Ctrl+R", page: "input", setting: "enableRainbowHotkey"},
 	{label: "Emoji picker", page: "input", setting: "emojiPicker"},
 	{label: "GIF picker", page: "input", setting: "gifPicker"},
+	{label: "Picker buttons", page: "input", setting: "pickerButtons"},
 	{
 		label: "Browser notifications",
 		page: "notifications",

@@ -89,6 +89,23 @@
 				description="GIFs are sent as links"
 				:checked="store.state.settings.gifPicker"
 			/>
+			<SettingChoice
+				v-if="
+					store.state.serverConfiguration?.gifs &&
+					store.state.settings.emojiPicker &&
+					store.state.settings.gifPicker
+				"
+				name="pickerButtons"
+				label="Picker buttons"
+				description="One button opens both, with tabs. Auto uses one on phones."
+				:options="[
+					{value: 'auto', label: 'Auto'},
+					{value: 'one', label: 'One'},
+					{value: 'separate', label: 'Separate'},
+				]"
+				:model-value="store.state.settings.pickerButtons"
+				@select="(value) => save('pickerButtons', value)"
+			/>
 		</SettingCard>
 
 		<SettingCard title="Shortcuts">

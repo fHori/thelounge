@@ -1420,10 +1420,19 @@ describe("SQLite Message Storage", function () {
 	});
 
 	afterAll(function () {
-		// After tests run, remove the logs folder so we return to the clean
-		// state. All of it: SQLite can leave its -wal and -shm files behind,
-		// and rmdir failing on those made CI flaky.
-		fs.rmSync(path.join(Config.getHomePath(), "logs"), {recursive: true, force: true});
+		// Remove this test's database, with the -wal and -shm files SQLite can
+		// leave behind, then the logs folder if nothing else is in it. Other
+		// test files (sqliteThread.ts) run at the same time and keep their
+		// databases in the same folder, so it must not be removed under them.
+		for (const suffix of ["", "-wal", "-shm"]) {
+			fs.rmSync(expectedPath + suffix, {force: true});
+		}
+
+		try {
+			fs.rmdirSync(path.dirname(expectedPath));
+		} catch {
+			// Still in use by another test file, which cleans up after itself
+		}
 	});
 
 	it("should create database file", async function () {

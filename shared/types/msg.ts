@@ -57,6 +57,8 @@ export type LinkPreview = {
 	mediaType?: string;
 	maxSize?: number;
 	thumbActualUrl?: string;
+	// A player the client may show in place of the thumbnail (YouTube)
+	embed?: {url: string; vertical: boolean};
 };
 
 export interface WhoisData {
@@ -92,6 +94,8 @@ export type SharedMsg = {
 	type?: MessageType;
 	self?: boolean;
 	time: Date;
+	// The time is the server's clock, not a `time` tag from the IRC server
+	localTime?: boolean;
 	hostmask?: string;
 	target?: UserInMessage;
 	// TODO: new_nick is only on MessageType.NICK,

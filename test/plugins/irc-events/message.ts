@@ -20,7 +20,11 @@ type HighlightLists = {
 };
 
 function setup(notifyAllMessages?: boolean, highlights: HighlightLists = {}) {
-	const irc = Object.assign(new EventEmitter(), {user: {nick: "me"}});
+	const isEnabled: (name: string) => boolean = () => false;
+	const irc = Object.assign(new EventEmitter(), {
+		user: {nick: "me"},
+		network: {cap: {isEnabled}},
+	});
 	const chan = new Chan({name: "#test", state: ChanState.JOINED});
 	const network = new Network({host: "example.com", channels: [chan]});
 	network.highlightRegex = /\bme\b/i;
@@ -31,6 +35,7 @@ function setup(notifyAllMessages?: boolean, highlights: HighlightLists = {}) {
 	const pushed: Pushed[] = [];
 	const client = {
 		idMsg: 1,
+		getHistoryClearedAt: () => 0,
 		attachedClients: {},
 		messageStorage: [],
 		mentions: [],
@@ -63,6 +68,28 @@ function setup(notifyAllMessages?: boolean, highlights: HighlightLists = {}) {
 
 	return {irc, chan, network, client, pushed, say};
 }
+
+describe("message event ZNC playback", function () {
+	it("discards replay through the clear time and keeps later messages", function () {
+		const {irc, client, say} = setup();
+		const messages: string[] = [];
+		Object.assign(client, {
+			emit(event: string, data: {msg: {text: string}}) {
+				if (event === "msg") {
+					messages.push(data.msg.text);
+				}
+			},
+		});
+		const clearedAt = Date.now() - 500;
+		irc.network.cap.isEnabled = (cap) => cap === "znc.in/playback";
+		client.getHistoryClearedAt = () => clearedAt;
+
+		say("cleared history", {time: clearedAt});
+		say("new history", {time: clearedAt + 1});
+
+		expect(messages).to.deep.equal(["new history"]);
+	});
+});
 
 describe("message event web push", function () {
 	it("pushes highlights only by default", function () {
@@ -114,6 +141,7 @@ describe("message event read marker", function () {
 		const {irc, network, client} = setup();
 		const raw: string[][] = [];
 		Object.assign(irc, {
+			connection: {registered: 1},
 			network: {cap: {isEnabled: (name: string) => name === READ_MARKER_CAP}},
 			raw: (...args: string[]) => raw.push(args),
 		});

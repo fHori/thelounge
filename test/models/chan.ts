@@ -7,6 +7,8 @@ import Prefix from "../../server/models/prefix.js";
 import User from "../../server/models/user.js";
 import Config from "../../server/config.js";
 import type Client from "../../server/client.js";
+import {ChanType} from "../../shared/types/chan.js";
+import {MessageType} from "../../shared/types/msg.js";
 describe("Chan", function () {
 	const network = {
 		network: {
@@ -94,6 +96,54 @@ describe("Chan", function () {
 			} finally {
 				Config.values.maxHistory = maxHistory;
 			}
+		});
+	});
+
+	describe("#pushMessage(client, msg)", function () {
+		const client = {idMsg: 1, attachedClients: {}, messageStorage: [], emit() {}};
+		let wasPublic: boolean;
+
+		beforeEach(function () {
+			wasPublic = Config.values.public;
+			Config.values.public = false;
+		});
+
+		afterEach(function () {
+			Config.values.public = wasPublic;
+		});
+
+		it("places messages a bouncer replays after the rejoin by their time", function () {
+			const chan = new Chan();
+			const push = (text: string, time: number) =>
+				chan.pushMessage(
+					client as unknown as Client,
+					new Msg({text, time: new Date(time)})
+				);
+
+			push("before", 1000);
+			push("join", 5000);
+			push("missed 1", 2000);
+			push("missed 2", 3000);
+			push("live", 6000);
+
+			expect(chan.messages.map((m) => m.text)).toEqual([
+				"before",
+				"missed 1",
+				"missed 2",
+				"join",
+				"live",
+			]);
+		});
+
+		it("appends messages without a server time", function () {
+			const chan = new Chan();
+			chan.pushMessage(
+				client as unknown as Client,
+				new Msg({text: "future", time: new Date(Date.now() + 60000)})
+			);
+			chan.pushMessage(client as unknown as Client, new Msg({text: "local"}));
+
+			expect(chan.messages.map((m) => m.text)).toEqual(["future", "local"]);
 		});
 	});
 
@@ -335,6 +385,177 @@ describe("Chan", function () {
 			expect(messages).to.have.lengthOf(3);
 			expect(messages[0].id).to.equal(13);
 			expect(messages[2].id).to.equal(15);
+		});
+	});
+
+	describe("#requestPlayback(client, network, connectedAt)", function () {
+		const connectedAt = 1700000100000;
+
+		function setup(opts: {
+			cap?: boolean | string;
+			connected?: boolean;
+			stored?: Msg[];
+			clearedAt?: number;
+		}) {
+			const raw: string[][] = [];
+			const enabled = opts.cap === true ? "znc.in/playback" : opts.cap;
+			const net = {
+				name: "znc",
+				uuid: "net",
+				irc: {
+					connected: opts.connected ?? true,
+					network: {
+						cap: {isEnabled: (cap: string) => !!enabled && cap === enabled},
+						supports: (token: string) => (token === "CHATHISTORY" ? "1000" : false),
+					},
+					raw: (...args: string[]) => raw.push(args),
+				},
+			} as unknown as Network;
+			const client = {
+				getHistoryClearedAt: () => opts.clearedAt ?? 0,
+				messageProvider: opts.stored
+					? {
+							getMessagesBefore(
+								_n: string,
+								_c: string,
+								before: number,
+								limit: number
+							) {
+								const older = opts.stored!.filter((m) => m.time.getTime() < before);
+								return Promise.resolve(older.slice(-limit));
+							},
+						}
+					: undefined,
+			} as unknown as Client;
+			return {raw, network: net, client};
+		}
+
+		it("should play back from the newest message stored before connecting", async function () {
+			const {
+				raw,
+				network: net,
+				client,
+			} = setup({
+				cap: true,
+				stored: [
+					new Msg({time: new Date(1700000000500)}),
+					// This connection's join, stored before the read
+					new Msg({type: MessageType.JOIN, time: new Date(connectedAt + 200)}),
+				],
+			});
+
+			await new Chan({name: "#chan"}).requestPlayback(client, net, connectedAt);
+
+			expect(raw).to.deep.equal([["ZNC", "*playback", "PLAY", "#chan", "1700000000"]]);
+		});
+
+		it("should play back everything when nothing is stored", async function () {
+			const {raw, network: net, client} = setup({cap: true, stored: []});
+
+			await new Chan({name: "#chan"}).requestPlayback(client, net, connectedAt);
+
+			expect(raw).to.deep.equal([["ZNC", "*playback", "PLAY", "#chan", "0"]]);
+		});
+
+		it("uses the persisted clear time when storage has no messages", async function () {
+			const {
+				raw,
+				network: net,
+				client,
+			} = setup({
+				cap: true,
+				stored: [],
+				clearedAt: 1700000000500,
+			});
+
+			await new Chan({name: "#chan"}).requestPlayback(client, net, connectedAt);
+
+			expect(raw).to.deep.equal([["ZNC", "*playback", "PLAY", "#chan", "1700000000"]]);
+		});
+
+		it("should play back from the newest message in memory without storage", async function () {
+			const {raw, network: net, client} = setup({cap: true});
+			const chan = new Chan({
+				name: "nick",
+				type: ChanType.QUERY,
+				messages: [
+					new Msg({time: new Date(1700000000000)}),
+					new Msg({time: new Date(connectedAt + 200)}),
+				],
+			});
+
+			await chan.requestPlayback(client, net, connectedAt);
+
+			expect(raw).to.deep.equal([["ZNC", "*playback", "PLAY", "nick", "1700000000"]]);
+		});
+
+		it("should not ask without the cap, for the lobby, or once disconnected", async function () {
+			const noCap = setup({cap: false, stored: []});
+			await new Chan({name: "#chan"}).requestPlayback(
+				noCap.client,
+				noCap.network,
+				connectedAt
+			);
+
+			const lobby = setup({cap: true, stored: []});
+			await new Chan({name: "znc", type: ChanType.LOBBY}).requestPlayback(
+				lobby.client,
+				lobby.network,
+				connectedAt
+			);
+
+			const gone = setup({cap: true, connected: false, stored: []});
+			await new Chan({name: "#chan"}).requestPlayback(gone.client, gone.network, connectedAt);
+
+			expect([...noCap.raw, ...lobby.raw, ...gone.raw]).to.deep.equal([]);
+		});
+
+		it("asks a chathistory bouncer for the lines after the newest stored one", async function () {
+			const {
+				raw,
+				network: net,
+				client,
+			} = setup({
+				cap: "draft/chathistory",
+				stored: [new Msg({time: new Date(1700000000500)})],
+			});
+
+			const newest = await new Chan({name: "#chan"}).requestPlayback(
+				client,
+				net,
+				connectedAt
+			);
+
+			expect(newest).to.equal(1700000000500);
+			expect(raw).to.deep.equal([
+				["CHATHISTORY", "AFTER", "#chan", "timestamp=2023-11-14T22:13:20.500Z", "100"],
+			]);
+		});
+
+		it("asks a chathistory bouncer for its newest lines when nothing is stored", async function () {
+			const {raw, network: net, client} = setup({cap: "draft/chathistory", stored: []});
+
+			await new Chan({name: "nick", type: ChanType.QUERY}).requestPlayback(
+				client,
+				net,
+				connectedAt
+			);
+
+			expect(raw).to.deep.equal([["CHATHISTORY", "LATEST", "nick", "*", "100"]]);
+		});
+
+		it("asks a chathistory bouncer from the clear time", async function () {
+			const {
+				raw,
+				network: net,
+				client,
+			} = setup({cap: "draft/chathistory", stored: [], clearedAt: 1700000000500});
+
+			await new Chan({name: "#chan"}).requestPlayback(client, net, connectedAt);
+
+			expect(raw).to.deep.equal([
+				["CHATHISTORY", "AFTER", "#chan", "timestamp=2023-11-14T22:13:20.500Z", "100"],
+			]);
 		});
 	});
 });

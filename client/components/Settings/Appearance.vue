@@ -75,6 +75,23 @@
 				description="Adds Tracker Profile links, the person's group and extras such as Slap to the right-click menus"
 				:checked="store.state.settings.enhancedContextMenuEnabled"
 			/>
+			<SettingRange
+				v-if="store.state.serverConfiguration?.prefetch"
+				name="previewsPerMessage"
+				label="Previews per message"
+				description="Applies to new messages"
+				:min="previewsPerMessage.min"
+				:max="previewsPerMessage.max"
+				:model-value="store.state.settings.previewsPerMessage"
+				@select="(value) => save('previewsPerMessage', value)"
+			/>
+			<SettingToggle
+				v-if="store.state.serverConfiguration?.prefetch"
+				name="historyPreviews"
+				label="Load history previews"
+				description="Fetches previews for links in history that have none, such as from before a restart"
+				:checked="store.state.settings.historyPreviews"
+			/>
 		</SettingCard>
 
 		<FeatureSettings />
@@ -151,11 +168,13 @@ import {useStore} from "../../js/store";
 import {BeforeInstallPromptEvent} from "../../js/types";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice from "./SettingChoice.vue";
+import SettingRange from "./SettingRange.vue";
 import SettingToggle from "./SettingToggle.vue";
 import ThemeColors from "./ThemeColors.vue";
 import {parseThemeCustom} from "../../js/themeColors";
 import ThemeOptions from "./ThemeOptions.vue";
 import FeatureSettings from "./Features.vue";
+import {previewsPerMessage} from "../../../shared/settings";
 
 type ThemeInfo = {name: string; themeColor: string | null};
 type Palette = {side: string; window: string; line: string; accent: string};
@@ -192,6 +211,7 @@ export default defineComponent({
 	components: {
 		SettingCard,
 		SettingChoice,
+		SettingRange,
 		SettingToggle,
 		ThemeColors,
 		ThemeOptions,
@@ -225,7 +245,7 @@ export default defineComponent({
 			};
 		};
 
-		const save = (name: string, value: boolean | string) =>
+		const save = (name: string, value: boolean | string | number) =>
 			store.dispatch("settings/update", {name, value, sync: true});
 
 		// Two settings behind one control
@@ -269,6 +289,7 @@ export default defineComponent({
 		return {
 			store,
 			save,
+			previewsPerMessage,
 			palette,
 			statusDots,
 			setStatusDots,

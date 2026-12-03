@@ -10,7 +10,8 @@
  * --focus-ring-color, and every tint is a color-mix of the base tokens, so the
  * Accent and Custom colours settings carry through.
  *
- * Style groups (Settings > Appearance can switch them off): rounded, layout.
+ * Style groups (Settings > Appearance can switch them off): rounded, shadows
+ * (core's, through --shadow-color), layout.
  */
 
 :root {
@@ -194,6 +195,7 @@
 /* Message input: a bordered field with margins and an accent focus ring */
 :root:not(.theme-no-layout) #form {
 	margin: 0 12px 12px;
+	padding: 4px 6px;
 	border: 1px solid var(--input-border-color);
 	border-radius: calc(var(--border-radius) + 2px);
 	background: var(--input-bg-color);
@@ -203,6 +205,16 @@
 :root:not(.theme-no-layout) #form:focus-within {
 	border-color: var(--button-color);
 	box-shadow: 0 0 0 3px var(--focus-ring-color);
+}
+
+/* Reply bar: a strip of the input's own colour, with the same gap above
+   the input as around it. Corners at the theme's radius: the form's radius
+   less its padding came out nearly square */
+:root:not(.theme-no-layout) #form .reply-bar {
+	background: color-mix(in srgb, var(--body-color) 6%, var(--input-bg-color));
+	border-bottom: 0;
+	border-radius: var(--border-radius);
+	margin-bottom: 4px;
 }
 
 :root:not(.theme-no-layout) #form #submit {
@@ -235,38 +247,38 @@
 /* ---------- Nicknames: >= 4.6:1 on white, the sidebar and the mention tint ---------- */
 
 .user { color: #3d6cae; }
-.user.color-1 { color: #c33d53; }
-.user.color-2 { color: #b25049; }
-.user.color-3 { color: #c14317; }
-.user.color-4 { color: #ac5621; }
-.user.color-5 { color: #b55100; }
-.user.color-6 { color: #9e6000; }
-.user.color-7 { color: #a15c3c; }
-.user.color-8 { color: #876a00; }
-.user.color-9 { color: #7c6e00; }
-.user.color-10 { color: #697400; }
-.user.color-11 { color: #4e7a00; }
-.user.color-12 { color: #407b2a; }
-.user.color-13 { color: #00802a; }
-.user.color-14 { color: #007d4e; }
-.user.color-15 { color: #007e57; }
-.user.color-16 { color: #007b6c; }
-.user.color-17 { color: #007a7e; }
-.user.color-18 { color: #00798a; }
-.user.color-19 { color: #0076a2; }
-.user.color-20 { color: #3d6f94; }
-.user.color-21 { color: #0070bf; }
-.user.color-22 { color: #2971b7; }
-.user.color-23 { color: #3669d1; }
-.user.color-24 { color: #5968bb; }
-.user.color-25 { color: #6b5dcf; }
-.user.color-26 { color: #795fb4; }
-.user.color-27 { color: #8e51be; }
-.user.color-28 { color: #9156a2; }
-.user.color-29 { color: #a947a3; }
-.user.color-30 { color: #a45189; }
-.user.color-31 { color: #ba3f7e; }
-.user.color-32 { color: #af4e6b; }
+.user.color-1 { color: #925ebe; }
+.user.color-2 { color: #915103; }
+.user.color-3 { color: #12846e; }
+.user.color-4 { color: #a63452; }
+.user.color-5 { color: #678004; }
+.user.color-6 { color: #83429c; }
+.user.color-7 { color: #a4690d; }
+.user.color-8 { color: #107368; }
+.user.color-9 { color: #c34e59; }
+.user.color-10 { color: #477204; }
+.user.color-11 { color: #a557ab; }
+.user.color-12 { color: #825b0b; }
+.user.color-13 { color: #14827f; }
+.user.color-14 { color: #a83632; }
+.user.color-15 { color: #3a8526; }
+.user.color-16 { color: #933b86; }
+.user.color-17 { color: #906f0f; }
+.user.color-18 { color: #007177; }
+.user.color-19 { color: #c25238; }
+.user.color-20 { color: #087831; }
+.user.color-21 { color: #b45192; }
+.user.color-22 { color: #746208; }
+.user.color-23 { color: #008090; }
+.user.color-24 { color: #a33f03; }
+.user.color-25 { color: #018752; }
+.user.color-26 { color: #9f366e; }
+.user.color-27 { color: #7f770d; }
+.user.color-28 { color: #016f86; }
+.user.color-29 { color: #bb5c0b; }
+.user.color-30 { color: #0e7556; }
+.user.color-31 { color: #be4d77; }
+.user.color-32 { color: #646905; }
 
 /* ---------- IRC colours: darken the pale ones when there's no background ---------- */
 

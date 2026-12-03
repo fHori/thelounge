@@ -3,8 +3,35 @@ import path from "path";
 import {expect} from "vitest";
 import util from "../util.js";
 import Config from "../../server/config.js";
-import link from "../../server/plugins/irc-events/link.js";
+import link, {
+	fetchRequestedPreview,
+	previewAccept,
+	requestLimits,
+} from "../../server/plugins/irc-events/link.js";
+import Msg from "../../server/models/msg.js";
 import {LinkPreview} from "../../shared/types/msg.js";
+
+// Requests to YouTube are sent to the test server instead (see "YouTube links")
+const youtubeRedirect = vi.hoisted(() => ({
+	to: null as ((url: string) => string | null) | null,
+	requests: [] as {url: string; maxHeaderSize?: number}[],
+}));
+
+vi.mock("../../server/plugins/outgoingFetch.js", async (importActual) => {
+	const actual = await importActual<typeof import("../../server/plugins/outgoingFetch.js")>();
+
+	return {
+		default(...[url, init, options]: Parameters<typeof actual.default>) {
+			const redirected = youtubeRedirect.to?.(url);
+
+			if (redirected) {
+				youtubeRedirect.requests.push({url, maxHeaderSize: options?.maxHeaderSize});
+			}
+
+			return actual.default(redirected || url, init, options);
+		},
+	};
+});
 
 // The test server sends this from memory, read once
 const testImage = fs.readFileSync(path.resolve("client/public/img/logo-grey-bg-120x120px.png"));
@@ -613,6 +640,35 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 		});
 	});
 
+	it("should ask for the file first when the link names a media file", function () {
+		return new Promise<void>((resolve) => {
+			app.get("/m/abc/laughing.gif", function (req, res) {
+				expect(req.headers.accept).to.equal("image/*,video/*,audio/*,*/*;q=0.8");
+				res.send();
+				resolve();
+			});
+
+			const message = irc.createMessage({
+				text: _makeUrl("m/abc/laughing.gif"),
+			});
+
+			link(irc, network.channels[0], message, message.text);
+		});
+	});
+
+	it("chooses the Accept header from the link's path", function () {
+		const page = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+		const media = "image/*,video/*,audio/*,*/*;q=0.8";
+
+		expect(previewAccept("https://media1.tenor.com/m/x/king-homer.gif")).to.equal(media);
+		expect(previewAccept("https://example.com/clip.MP4?x=1#t=2")).to.equal(media);
+		expect(previewAccept("https://example.com/song.mp3")).to.equal(media);
+		expect(previewAccept("https://example.com/article")).to.equal(page);
+		expect(previewAccept("https://example.com/page.html?f=a.gif")).to.equal(page);
+		expect(previewAccept("https://gif.example.com/")).to.equal(page);
+		expect(previewAccept("not a url")).to.equal(page);
+	});
+
 	it("should send accept */* for meta image", function () {
 		return new Promise<void>((resolve) => {
 			const msg_url = _makeUrl("msg");
@@ -699,6 +755,62 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 					resolve();
 				}
 			});
+		});
+	});
+
+	describe("previews per message", function () {
+		// Twelve different image links in one message
+		const manyImages = () =>
+			Array.from({length: 12}, (_, i) => _makeUrl(`real-test-image.png?n=${i}`)).join(" ");
+
+		// Builds the previews and waits for every fetch to finish
+		const previewCount = (setting?: unknown) =>
+			new Promise<number>((resolve) => {
+				if (setting !== undefined) {
+					irc.config.clientSettings.previewsPerMessage = setting;
+				}
+
+				const message = irc.createMessage({text: manyImages()});
+				link(irc, network.channels[0], message, message.text);
+
+				const expected = message.previews.length;
+				let done = 0;
+
+				irc.on("msg:preview", () => {
+					if (++done === expected) {
+						resolve(expected);
+					}
+				});
+			});
+
+		it("gives 5 previews by default", async function () {
+			expect(await previewCount()).to.equal(5);
+		});
+
+		it("gives as many previews as the user's setting", async function () {
+			expect(await previewCount(2)).to.equal(2);
+			irc.removeAllListeners("msg:preview");
+			expect(await previewCount(8)).to.equal(8);
+		});
+
+		it("keeps the first links in the message", function () {
+			irc.config.clientSettings.previewsPerMessage = 3;
+			const message = irc.createMessage({text: manyImages()});
+			link(irc, network.channels[0], message, message.text);
+
+			expect(message.previews.map((p: LinkPreview) => p.link)).to.deep.equal([
+				_makeUrl("real-test-image.png?n=0"),
+				_makeUrl("real-test-image.png?n=1"),
+				_makeUrl("real-test-image.png?n=2"),
+			]);
+		});
+
+		it("clamps a stored value outside 1 to 10", async function () {
+			expect(await previewCount(50)).to.equal(10);
+			irc.removeAllListeners("msg:preview");
+			expect(await previewCount(0)).to.equal(1);
+			irc.removeAllListeners("msg:preview");
+			expect(await previewCount("nonsense")).to.equal(5);
 		});
 	});
 
@@ -844,6 +956,319 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			};
 
 			irc.on("msg:preview", cb);
+		});
+	});
+	describe("previews asked for by hand", function () {
+		const historyMessage = (text: string) =>
+			new Msg({text, time: new Date("2026-01-02T03:04:05.000Z")});
+
+		it("fetches a link in the message and says which message by its time", function () {
+			return new Promise<void>((resolve) => {
+				const url = _makeUrl("asked");
+				const message = historyMessage(`look ${url}`);
+
+				app.get("/asked", function (req, res) {
+					res.send("<title>asked for</title>");
+				});
+
+				irc.once("msg:preview", function (data) {
+					expect(data.preview.head).to.equal("asked for");
+					expect(data.preview.shown).to.equal(true);
+					expect(data.time).to.equal(message.time.getTime());
+					resolve();
+				});
+
+				expect(fetchRequestedPreview(irc, network.channels[0], message, url)).to.equal(
+					true
+				);
+				expect(message.previews[0].type).to.equal("loading");
+			});
+		});
+
+		it("does not fetch a link that isn't in the message", function () {
+			const message = historyMessage("no links here");
+
+			expect(
+				fetchRequestedPreview(irc, network.channels[0], message, _makeUrl("elsewhere"))
+			).to.equal(false);
+			expect(message.previews).to.deep.equal([]);
+		});
+
+		it("reports a page with nothing to show instead of going quiet", function () {
+			return new Promise<void>((resolve) => {
+				const url = _makeUrl("empty");
+				const message = historyMessage(url);
+
+				app.get("/empty", function (req, res) {
+					res.send("<p>nothing</p>");
+				});
+
+				irc.once("msg:preview", function (data) {
+					expect(data.preview.type).to.equal("error");
+					expect(data.preview.message).to.equal("No preview");
+					resolve();
+				});
+
+				fetchRequestedPreview(irc, network.channels[0], message, url);
+			});
+		});
+
+		it("answers a quiet request with nothing to show with a hidden preview, once", function () {
+			return new Promise<void>((resolve) => {
+				const url = _makeUrl("empty-quiet");
+				const message = historyMessage(url);
+				let fetched = 0;
+
+				app.get("/empty-quiet", function (req, res) {
+					fetched++;
+					res.send("<p>nothing</p>");
+				});
+
+				irc.once("msg:preview", function (data) {
+					expect(data.preview.type).to.equal("none");
+					expect(data.preview.shown).to.equal(false);
+
+					// Asked quietly again: answered from what is known
+					irc.once("msg:preview", function (again) {
+						expect(again.preview.type).to.equal("none");
+						expect(fetched).to.equal(1);
+						resolve();
+					});
+					expect(
+						fetchRequestedPreview(irc, network.channels[0], message, url, true)
+					).to.equal(false);
+				});
+
+				fetchRequestedPreview(irc, network.channels[0], message, url, true);
+			});
+		});
+
+		it("fetches a few requested previews at a time", function () {
+			const saved = {...requestLimits};
+			requestLimits.active = 1;
+			requestLimits.waiting = 1;
+
+			return new Promise<void>((resolve, reject) => {
+				const order: string[] = [];
+				let release: (() => void) | undefined;
+
+				app.get("/slow-:n", function (req, res) {
+					const first = req.params.n === "1";
+					order.push(first ? "1" : "2");
+
+					const send = () => {
+						res.send(
+							`<title>slow ${first ? 1 : 2}</title><meta name="description" content="x">`
+						);
+					};
+
+					if (first) {
+						release = send;
+					} else {
+						send();
+					}
+				});
+
+				const first = historyMessage(_makeUrl("slow-1"));
+				const second = historyMessage(_makeUrl("slow-2"));
+				const third = historyMessage(_makeUrl("slow-3"));
+				const chan = network.channels[0];
+
+				expect(fetchRequestedPreview(irc, chan, first, _makeUrl("slow-1"), true)).to.equal(
+					true
+				);
+				expect(fetchRequestedPreview(irc, chan, second, _makeUrl("slow-2"), true)).to.equal(
+					true
+				);
+				// Nothing left to wait in: dropped, and can be asked for later
+				expect(fetchRequestedPreview(irc, chan, third, _makeUrl("slow-3"), true)).to.equal(
+					false
+				);
+				expect(third.previews).to.deep.equal([]);
+
+				const heads: string[] = [];
+
+				const onPreview = (data: {preview: {head: string}}) => {
+					heads.push(data.preview.head);
+
+					if (heads.length === 2) {
+						irc.off("msg:preview", onPreview);
+
+						try {
+							expect(order).to.deep.equal(["1", "2"]);
+							expect(heads).to.deep.equal(["slow 1", "slow 2"]);
+							resolve();
+						} catch (err) {
+							reject(err instanceof Error ? err : new Error(String(err)));
+						}
+					}
+				};
+
+				irc.on("msg:preview", onPreview);
+
+				// The second waits for the first to finish
+				setTimeout(() => {
+					try {
+						expect(order).to.deep.equal(["1"]);
+					} catch (err) {
+						reject(err instanceof Error ? err : new Error(String(err)));
+					}
+
+					release?.();
+				}, 200);
+			}).finally(() => Object.assign(requestLimits, saved));
+		});
+	});
+
+	describe("YouTube links", function () {
+		const id = "dQw4w9WgXcQ";
+		// YouTube sends about 18 KiB of headers, Node accepts 16 KiB by default
+		const bigHeader = "a".repeat(20 * 1024);
+		const thumbUrl = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+		const requested = () => youtubeRedirect.requests.map((r) => r.url);
+
+		// Requests to YouTube go to the test server, under /yt/<host>/<path>
+		beforeEach(function () {
+			youtubeRedirect.requests = [];
+
+			youtubeRedirect.to = (target) => {
+				const url = new URL(target);
+
+				return /(^|\.)(youtube\.com|ytimg\.com)$/.test(url.hostname)
+					? _makeUrl(`yt/${url.hostname}${url.pathname}${url.search}`)
+					: null;
+			};
+
+			app.get(`/yt/i.ytimg.com/vi/${id}/hqdefault.jpg`, function (req, res) {
+				res.type("png").send(testImage);
+			});
+		});
+
+		afterEach(function () {
+			youtubeRedirect.to = null;
+			Config.values.disableMediaPreview = false;
+		});
+
+		const serveOEmbed = (body: unknown) => {
+			app.get("/yt/www.youtube.com/oembed", function (req, res) {
+				expect(req.query.url).to.equal(`https://www.youtube.com/watch?v=${id}`);
+				res.json(body);
+			});
+		};
+
+		const preview = (text: string) =>
+			new Promise<LinkPreview>((resolve) => {
+				const message = irc.createMessage({text});
+				irc.once("msg:preview", (data) => resolve(data.preview));
+				link(irc, network.channels[0], message, message.text);
+			});
+
+		it("should preview a youtu.be link from oEmbed", async function () {
+			serveOEmbed({title: "A video", author_name: "A channel", thumbnail_url: thumbUrl});
+
+			const data = await preview(`https://youtu.be/${id}?si=share`);
+
+			expect(data.type).to.equal("link");
+			expect(data.head).to.equal("A video");
+			expect(data.body).to.equal("A channel");
+			expect(data.thumb).to.equal(thumbUrl);
+			expect(data.link).to.equal(`https://youtu.be/${id}?si=share`);
+			expect(data.embed).to.deep.equal({
+				url: `https://www.youtube-nocookie.com/embed/${id}`,
+				vertical: false,
+			});
+			expect(requested()).to.have.length(2);
+			expect(requested()[0]).to.match(/^https:\/\/www\.youtube\.com\/oembed\?/);
+			expect(requested()[1]).to.equal(thumbUrl);
+		});
+
+		it("should use the video's hqdefault thumbnail when oEmbed has none", async function () {
+			serveOEmbed({title: "A short"});
+
+			const data = await preview(`https://www.youtube.com/shorts/${id}`);
+
+			expect(data.head).to.equal("A short");
+			expect(data.body).to.equal("");
+			expect(data.thumb).to.equal(thumbUrl);
+			expect(data.embed?.vertical).to.equal(true);
+		});
+
+		it("should preview the page when there is no oEmbed", async function () {
+			app.get("/yt/www.youtube.com/oembed", function (req, res) {
+				res.status(401).send("Unauthorized");
+			});
+			app.get("/yt/m.youtube.com/watch", function (req, res) {
+				expect(req.query.v).to.equal(id);
+				res.set("X-Large", bigHeader).send("<title>A video - YouTube</title>");
+			});
+
+			const data = await preview(`https://m.youtube.com/watch?v=${id}`);
+
+			expect(data.type).to.equal("link");
+			expect(data.head).to.equal("A video - YouTube");
+			expect(data.thumb).to.equal(thumbUrl);
+			// No oEmbed, the video may not allow embedding
+			expect(data.embed).to.equal(undefined);
+		});
+
+		it("should accept the large headers of other YouTube pages", async function () {
+			app.get("/yt/www.youtube.com/@channel", function (req, res) {
+				res.set("X-Large", bigHeader).send("<title>A channel - YouTube</title>");
+			});
+
+			const data = await preview("https://www.youtube.com/@channel");
+
+			expect(data.type).to.equal("link");
+			expect(data.head).to.equal("A channel - YouTube");
+			expect(youtubeRedirect.requests[0].maxHeaderSize).to.equal(64 * 1024);
+		});
+
+		it("should keep the default header limit for other sites", async function () {
+			app.get("/large-headers", function (req, res) {
+				res.set("X-Large", bigHeader).send("<title>Too big</title>");
+			});
+
+			const data = await preview(_makeUrl("large-headers"));
+
+			expect(data.type).to.equal("error");
+		});
+
+		it("should not send a thumbnail that doesn't load", async function () {
+			serveOEmbed({
+				title: "A video",
+				thumbnail_url: `https://i.ytimg.com/vi/${id}/missing.jpg`,
+			});
+
+			const data = await preview(`https://www.youtube.com/watch?v=${id}`);
+
+			expect(data.head).to.equal("A video");
+			expect(data.thumb).to.equal("");
+		});
+
+		it("should not offer the player if youtubeEmbed is off", async function () {
+			Config.values.youtubeEmbed = false;
+			serveOEmbed({title: "A video", thumbnail_url: thumbUrl});
+
+			try {
+				const data = await preview(`https://www.youtube.com/watch?v=${id}`);
+
+				expect(data.thumb).to.equal(thumbUrl);
+				expect(data.embed).to.equal(undefined);
+			} finally {
+				Config.values.youtubeEmbed = true;
+			}
+		});
+
+		it("should not fetch the thumbnail if disableMediaPreview", async function () {
+			Config.values.disableMediaPreview = true;
+			serveOEmbed({title: "A video", thumbnail_url: thumbUrl});
+
+			const data = await preview(`https://www.youtube.com/watch?v=${id}`);
+
+			expect(data.head).to.equal("A video");
+			expect(data.thumb).to.equal("");
+			expect(data.embed).to.equal(undefined);
+			expect(requested()).to.have.length(1);
 		});
 	});
 });

@@ -1060,7 +1060,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@eslint/config-array@npm:^0.23.6":
+"@eslint/config-array@npm:^0.23.7":
   version: 0.23.7
   resolution: "@eslint/config-array@npm:0.23.7"
   dependencies:
@@ -1468,7 +1468,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@stylistic/stylelint-plugin@npm:^6.0.1":
+"@stylistic/stylelint-plugin@npm:6.0.1":
   version: 6.0.1
   resolution: "@stylistic/stylelint-plugin@npm:6.0.1"
   dependencies:
@@ -1651,10 +1651,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/lodash@npm:4.17.27":
-  version: 4.17.27
-  resolution: "@types/lodash@npm:4.17.27"
-  checksum: 10c0/3769c022437664352a78234b8d9f6ba24693893552ef4192e507bbc7412dc621098afad0bc36f9d03855f629b143c01f3574afb2f818abcb447ebba066ad16bf
+"@types/lodash@npm:4.17.28":
+  version: 4.17.28
+  resolution: "@types/lodash@npm:4.17.28"
+  checksum: 10c0/f1f4277e33628bb1cadb88dfff8086ce2ef89d4b8755a3f63319ccc34b8fed006c9b4aa0b9d5ebcde1eb687cc041f502dd62313512b8c5a5518a1a07a71c3d46
   languageName: node
   linkType: hard
 
@@ -1730,7 +1730,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/sinon@npm:^22.0.2":
+"@types/sinon@npm:22.0.2":
   version: 22.0.2
   resolution: "@types/sinon@npm:22.0.2"
   dependencies:
@@ -2870,13 +2870,13 @@ __metadata:
   linkType: hard
 
 "cross-spawn@npm:^7.0.6":
-  version: 7.0.6
-  resolution: "cross-spawn@npm:7.0.6"
+  version: 7.1.2
+  resolution: "cross-spawn@npm:7.1.2"
   dependencies:
     path-key: "npm:^3.1.0"
     shebang-command: "npm:^2.0.0"
     which: "npm:^2.0.1"
-  checksum: 10c0/053ea8b2135caff68a9e81470e845613e374e7309a47731e81639de3eaeb90c3d01af0e0b44d2ab9d50b43467223b88567dfeb3262db942dc063b9976718ffc1
+  checksum: 10c0/cecdc14aceff68436dd7472d0a64dc26c7e60bdd976089380c0ec2fccb8fe6ac31a9c4832f573f28b4b6e4c8c091baae8ea93ce4254ad26934b590cad26680d1
   languageName: node
   linkType: hard
 
@@ -3190,8 +3190,8 @@ __metadata:
   linkType: hard
 
 "engine.io@npm:~6.6.0":
-  version: 6.6.11
-  resolution: "engine.io@npm:6.6.11"
+  version: 6.6.13
+  resolution: "engine.io@npm:6.6.13"
   dependencies:
     "@types/cors": "npm:^2.8.12"
     "@types/node": "npm:>=10.0.0"
@@ -3201,8 +3201,8 @@ __metadata:
     cors: "npm:~2.8.5"
     debug: "npm:~4.4.1"
     engine.io-parser: "npm:~5.2.1"
-    ws: "npm:~8.21.0"
-  checksum: 10c0/b15b395dbbb8ea98942786f738794d2c2a38b9aa79d2d0eb861e26e20a9ac27beaf178e5bcf9b725bc85625748f7eb66158407932c25b89ef41e783bdbf22bc6
+    ws: "npm:^8.23.0"
+  checksum: 10c0/8a04236f1f2925f3bc32844f75585912fa2d4ce1784e40647419c0517ded83a43bda0473f84f55df354d154c9927df13634ce9632b3ec49ed6fe9eec30d61685
   languageName: node
   linkType: hard
 
@@ -3442,13 +3442,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eslint@npm:10.15.0":
-  version: 10.15.0
-  resolution: "eslint@npm:10.15.0"
+"eslint@npm:10.16.0":
+  version: 10.16.0
+  resolution: "eslint@npm:10.16.0"
   dependencies:
     "@eslint-community/eslint-utils": "npm:^4.8.0"
     "@eslint-community/regexpp": "npm:^4.12.2"
-    "@eslint/config-array": "npm:^0.23.6"
+    "@eslint/config-array": "npm:^0.23.7"
     "@eslint/config-helpers": "npm:^0.7.0"
     "@eslint/core": "npm:^1.2.1"
     "@eslint/plugin-kit": "npm:^0.7.3"
@@ -3483,7 +3483,7 @@ __metadata:
       optional: true
   bin:
     eslint: bin/eslint.js
-  checksum: 10c0/81775d3bc273007b3b6f08d114f57b0c83527e8ebbb89674726bbd29b66883a6fef016a0271e05014a067d1c1079514c5523df96b86740fdfe65ef56abacb030
+  checksum: 10c0/64e67dc2e943a596987f4f7ed721b0de5fdc3dcbfbeef64866c6415bf3d21d0a69a0b0d9e26b4092e295a5020f6f3ddd8e98d074e25e6528e53288e5dc48f771
   languageName: node
   linkType: hard
 
@@ -4142,7 +4142,7 @@ __metadata:
 
 "irc-framework@patch:irc-framework@npm%3A4.14.0#~/.yarn/patches/irc-framework-npm-4.14.0-807fa50.patch":
   version: 4.14.0
-  resolution: "irc-framework@patch:irc-framework@npm%3A4.14.0#~/.yarn/patches/irc-framework-npm-4.14.0-807fa50.patch::version=4.14.0&hash=0864fb"
+  resolution: "irc-framework@patch:irc-framework@npm%3A4.14.0#~/.yarn/patches/irc-framework-npm-4.14.0-807fa50.patch::version=4.14.0&hash=bba71e"
   dependencies:
     buffer: "npm:^6.0.3"
     core-js: "npm:^3.38.1"
@@ -4156,7 +4156,7 @@ __metadata:
     socks: "npm:^2.8.3"
     stream-browserify: "npm:^3.0.0"
     util: "npm:^0.12.5"
-  checksum: 10c0/9190aa8e48a999070e65135200de235ef848663e4df86ba0a698767e86e04596c8c738cf06c50ab3f070982c59d4b6fa0ea73b5fbfdfc9837faa06a419aab5f3
+  checksum: 10c0/d72244a2b46c7dc9bcbf60adfdf80a7f0a8341107a2ffed09cd1e23da8576069e7b190eeaca25468b7827d8551b50ef6de33f81796e4deee1e9e5bea38723d0d
   languageName: node
   linkType: hard
 
@@ -4735,7 +4735,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mime@npm:^4.1.0":
+"mime@npm:4.1.2":
   version: 4.1.2
   resolution: "mime@npm:4.1.2"
   bin:
@@ -6452,7 +6452,7 @@ __metadata:
   dependencies:
     "@eslint/js": "npm:10.0.1"
     "@fastify/busboy": "npm:3.2.6"
-    "@stylistic/stylelint-plugin": "npm:^6.0.1"
+    "@stylistic/stylelint-plugin": "npm:6.0.1"
     "@textcomplete/core": "npm:0.1.13"
     "@textcomplete/textarea": "npm:0.1.13"
     "@types/better-sqlite3": "npm:9.6.0"
@@ -6460,12 +6460,12 @@ __metadata:
     "@types/content-disposition": "npm:0.5.8"
     "@types/express": "npm:5.0.6"
     "@types/linkify-it": "npm:3.0.5"
-    "@types/lodash": "npm:4.17.27"
+    "@types/lodash": "npm:4.17.28"
     "@types/mousetrap": "npm:1.6.15"
     "@types/node": "npm:24.19.4"
     "@types/read": "npm:0.0.32"
     "@types/semver": "npm:7.8.0"
-    "@types/sinon": "npm:^22.0.2"
+    "@types/sinon": "npm:22.0.2"
     "@types/sortablejs": "npm:1.15.9"
     "@types/subset-font": "npm:2.3.0"
     "@types/ua-parser-js": "npm:0.7.39"
@@ -6486,7 +6486,7 @@ __metadata:
     cssnano: "npm:9.9.0"
     dayjs: "npm:1.11.23"
     emoji-regex: "npm:11.0.0"
-    eslint: "npm:10.15.0"
+    eslint: "npm:10.16.0"
     eslint-config-prettier: "npm:10.1.9"
     eslint-plugin-vue: "npm:10.12.1"
     express: "npm:5.3.0"
@@ -6500,7 +6500,7 @@ __metadata:
     ldapts: "npm:9.3.6"
     linkify-it: "npm:5.0.2"
     lodash: "npm:4.18.1"
-    mime: "npm:^4.1.0"
+    mime: "npm:4.1.2"
     mousetrap: "npm:1.6.5"
     node-forge: "npm:1.4.4"
     normalize.css: "npm:8.0.1"
@@ -6522,7 +6522,7 @@ __metadata:
     stylelint-config-standard: "npm:41.1.0"
     subset-font: "npm:2.9.0"
     tlds: "npm:1.261.0"
-    tsx: "npm:^4.21.0"
+    tsx: "npm:4.23.15"
     typescript: "npm:6.0.3"
     ua-parser-js: "npm:2.0.10"
     undate: "npm:0.3.0"
@@ -6660,7 +6660,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tsx@npm:^4.21.0":
+"tsx@npm:4.23.15":
   version: 4.23.15
   resolution: "tsx@npm:4.23.15"
   dependencies:
@@ -7358,6 +7358,21 @@ __metadata:
   dependencies:
     signal-exit: "npm:^4.0.1"
   checksum: 10c0/49567002e4747e6f738373bc3cda591948c45b39282b835bf51143b483800f6c2e6259d2c187dbe08951fe5752ddec7751e52a90033eff3e93ad04b64cc091ae
+  languageName: node
+  linkType: hard
+
+"ws@npm:^8.23.0":
+  version: 8.23.1
+  resolution: "ws@npm:8.23.1"
+  peerDependencies:
+    bufferutil: ^4.0.1
+    utf-8-validate: ">=5.0.2"
+  peerDependenciesMeta:
+    bufferutil:
+      optional: true
+    utf-8-validate:
+      optional: true
+  checksum: 10c0/32af99bf5f81d55a76446de997d4335e4a2597f2d70ed6e1955fad2df397f48ed076ccc26595980890b71da68e72bfa87f7a99f7a8d2e8f65f2a998ea32b8c68
   languageName: node
   linkType: hard
 

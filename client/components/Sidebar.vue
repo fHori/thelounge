@@ -76,7 +76,7 @@
 					aria-controls="help"
 				>
 					<button
-						:aria-selected="route.name === 'Help'"
+						:aria-selected="isActive"
 						:class="[
 							'icon',
 							'help',

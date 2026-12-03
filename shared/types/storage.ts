@@ -1,5 +1,7 @@
 import {SharedMsg} from "./msg";
 
+export type HistoryCursor = {time: number; rowId: number};
+
 export type SearchQuery = {
 	searchTerm: string;
 	networkUuid: string;
@@ -37,6 +39,7 @@ export type SearchResultsChunk = {
 	results: SharedMsg[];
 	done: boolean;
 	cursor: SearchCursor | null;
+	error?: "storage-unavailable" | "search-failed";
 };
 
 // One step of a search on the storage side

@@ -7,7 +7,8 @@
  * of the style groups the user can switch off in Settings → Appearance:
  *   font     Geist / Geist Mono, mono timestamps and badges, tracking tweaks
  *   rounded  10–14px radii, pill badges and chips
- *   effects  focus glow on the input bar, deep popup shadows
+ *   glow     focus glow on the input bar
+ *   shadows  deep popup shadows
  *   layout   flush panes, inset sidebar rows, small-caps section labels,
  *            the rounded input bar with its accent send key, flat buttons
  */
@@ -158,10 +159,6 @@
 	color: var(--sidebar-heading-strong-color);
 }
 
-#chat .msg:hover {
-	background-color: var(--hover-bg-color);
-}
-
 .window h2 {
 	border-bottom-color: var(--border-color);
 }
@@ -182,11 +179,6 @@
 #chat .msg[data-type="warn"],
 #chat .msg[data-type="warn"] .from {
 	color: var(--warning-color);
-}
-
-#chat .msg .msg-actions {
-	background: var(--surface-color);
-	border-color: var(--border-color);
 }
 
 #chat .userlist .count {
@@ -272,38 +264,38 @@ kbd {
 	color: #c9c4c3;
 }
 
-.user.color-1 { color: #e2a383; }
-.user.color-2 { color: #a8e6cf; }
-.user.color-3 { color: #d963e3; }
-.user.color-4 { color: #a5dd9d; }
-.user.color-5 { color: #9d8ff0; }
-.user.color-6 { color: #dee6a8; }
-.user.color-7 { color: #63aee3; }
-.user.color-8 { color: #ddb59d; }
-.user.color-9 { color: #83e2c2; }
-.user.color-10 { color: #e3a8e6; }
-.user.color-11 { color: #6ee363; }
-.user.color-12 { color: #aa9ddd; }
-.user.color-13 { color: #d2e283; }
-.user.color-14 { color: #a8c9e6; }
-.user.color-15 { color: #e39863; }
-.user.color-16 { color: #9dddca; }
-.user.color-17 { color: #e283e2; }
-.user.color-18 { color: #abe6a8; }
-.user.color-19 { color: #9a80ee; }
-.user.color-20 { color: #cfdd9d; }
-.user.color-21 { color: #83b3e2; }
-.user.color-22 { color: #e6c4a8; }
-.user.color-23 { color: #63e3c3; }
-.user.color-24 { color: #dd9dda; }
-.user.color-25 { color: #83e283; }
-.user.color-26 { color: #baa8e6; }
-.user.color-27 { color: #c3e363; }
-.user.color-28 { color: #9dbadd; }
-.user.color-29 { color: #e2b383; }
-.user.color-30 { color: #a8e6d9; }
-.user.color-31 { color: #e363d9; }
-.user.color-32 { color: #9ddda0; }
+.user.color-1 { color: #efa056; }
+.user.color-2 { color: #60edcd; }
+.user.color-3 { color: #b2a6ff; }
+.user.color-4 { color: #c1df7c; }
+.user.color-5 { color: #56c0fc; }
+.user.color-6 { color: #ffc57e; }
+.user.color-7 { color: #26cfbe; }
+.user.color-8 { color: #d7c7fc; }
+.user.color-9 { color: #95c56b; }
+.user.color-10 { color: #acd6fd; }
+.user.color-11 { color: #e0aa48; }
+.user.color-12 { color: #4bece9; }
+.user.color-13 { color: #ca9df5; }
+.user.color-14 { color: #a1e695; }
+.user.color-15 { color: #80b8fc; }
+.user.color-16 { color: #f4cc64; }
+.user.color-17 { color: #0bccd7; }
+.user.color-18 { color: #ebbdfe; }
+.user.color-19 { color: #74cb86; }
+.user.color-20 { color: #bbd2fd; }
+.user.color-21 { color: #ccb447; }
+.user.color-22 { color: #57e7ff; }
+.user.color-23 { color: #dd97e2; }
+.user.color-24 { color: #80ebb1; }
+.user.color-25 { color: #9ab0fe; }
+.user.color-26 { color: #ddd66b; }
+.user.color-27 { color: #2fc7ed; }
+.user.color-28 { color: #ffb5f1; }
+.user.color-29 { color: #4fcea3; }
+.user.color-30 { color: #c8cdff; }
+.user.color-31 { color: #b3be55; }
+.user.color-32 { color: #94ddfd; }
 
 /* IRC colours that vanish on black */
 .irc-fg1:not([class*="irc-bg"]) { color: #8a8a8a; }
@@ -388,7 +380,6 @@ kbd {
 :root:not(.theme-no-rounded) #viewport .lt,
 :root:not(.theme-no-rounded) #viewport .rt,
 :root:not(.theme-no-rounded) #chat .toggle-content,
-:root:not(.theme-no-rounded) #chat .msg .msg-actions,
 :root:not(.theme-no-rounded) #version-checker {
 	border-radius: var(--xs-radius-md);
 }
@@ -405,17 +396,13 @@ kbd {
 
 /* ================= Effects: glow and deep shadows ================= */
 
-:root:not(.theme-no-effects) .mentions-popup,
-:root:not(.theme-no-effects) #context-menu,
-:root:not(.theme-no-effects) .textcomplete-menu {
+.mentions-popup,
+#context-menu,
+.textcomplete-menu {
 	box-shadow: 0 16px 48px color-mix(in srgb, var(--shadow-color) 70%, transparent);
 }
 
-:root:not(.theme-no-effects) #chat .msg .msg-actions {
-	box-shadow: 0 6px 20px color-mix(in srgb, var(--shadow-color) 60%, transparent);
-}
-
-:root:not(.theme-no-layout, .theme-no-effects) #form:focus-within {
+:root:not(.theme-no-layout, .theme-no-glow) #form:focus-within {
 	box-shadow: 0 0 0 3px color-mix(in srgb, var(--button-color) 8%, transparent);
 }
 
@@ -584,6 +571,12 @@ kbd {
 	border-left-width: 2px;
 }
 
+:root:not(.theme-no-layout) #chat .chat-view[data-type="channel"] .msg.highlight::after,
+:root:not(.theme-no-layout) #chat .chat-view[data-type="channel"] .msg.is-focused::after {
+	left: -2px;
+	width: 2px;
+}
+
 @media (width >= 480px) {
 	:root:not(.theme-no-layout) #chat .chat-view[data-type="channel"] .msg.highlight .time {
 		padding-left: 22px;
@@ -631,11 +624,17 @@ kbd {
 	align-self: center;
 }
 
-:root:not(.theme-no-layout) #form #upload {
+:root:not(.theme-no-layout) #form #upload,
+:root:not(.theme-no-layout) #form #gif,
+:root:not(.theme-no-layout) #form #emoji {
 	border-radius: var(--xs-radius-md);
 }
 
-:root:not(.theme-no-layout) #form #upload:hover {
+:root:not(.theme-no-layout) #form #upload:not([disabled]):hover,
+:root:not(.theme-no-layout) #form #gif:hover,
+:root:not(.theme-no-layout) #form #gif[aria-expanded="true"],
+:root:not(.theme-no-layout) #form #emoji:hover,
+:root:not(.theme-no-layout) #form #emoji[aria-expanded="true"] {
 	background-color: var(--hover-bg-color);
 	color: var(--body-color);
 }
@@ -659,10 +658,14 @@ kbd {
 }
 
 :root:not(.theme-no-layout) #form .reply-bar {
+	/* The input's own colour; corners follow the form's, less its padding */
+	background: color-mix(in srgb, var(--body-color) 6%, var(--input-bg-color));
 	border-bottom: 0;
-	border-radius: var(--xs-radius-md);
-	margin-bottom: 4px;
-	padding: 3px 6px 3px 10px;
+	border-radius: calc(var(--xs-radius-lg) - 4px);
+	margin-bottom: 6px;
+
+	/* Lined up with the input text and the send key's centre */
+	padding: 3px 7px 3px 8px;
 }
 
 :root:not(.theme-no-layout) #upload-progressbar {

@@ -72,13 +72,15 @@
 					:channel="channel"
 					dir="auto"
 				/>&#32;<ParsedMessage :message="shownMessage" />
-				<LinkPreview
-					v-for="preview in prettyMessage.previews"
-					:key="preview.link"
-					:keep-scroll-position="keepScrollPosition"
-					:link="preview"
-					:channel="channel"
-				/>
+				<div v-if="prettyMessage.previews?.length" class="previews">
+					<LinkPreview
+						v-for="preview in prettyMessage.previews"
+						:key="preview.link"
+						:keep-scroll-position="keepScrollPosition"
+						:link="preview"
+						:channel="channel"
+					/>
+				</div>
 			</span>
 		</template>
 		<template v-else>
@@ -136,28 +138,17 @@
 						:message="shownMessage"
 				/></span>
 				<ParsedMessage v-else :network="network" :message="shownMessage" />
-				<LinkPreview
-					v-for="preview in prettyMessage.previews"
-					:key="preview.link"
-					:keep-scroll-position="keepScrollPosition"
-					:link="preview"
-					:channel="channel"
-				/>
+				<div v-if="prettyMessage.previews?.length" class="previews">
+					<LinkPreview
+						v-for="preview in prettyMessage.previews"
+						:key="preview.link"
+						:keep-scroll-position="keepScrollPosition"
+						:link="preview"
+						:channel="channel"
+					/>
+				</div>
 			</span>
-			<span :class="['actions', {'beside-msg-actions': canReply && message.msgid}]">
-				<span v-if="canQuoteReply" class="reply-action">
-					<button
-						type="button"
-						class="reply-button"
-						aria-label="Reply to message"
-						title="Reply to message"
-						@click="replyToMessage"
-					>
-						<span aria-hidden="true">
-							<i class="fas fa-reply" style="width: 35px"></i>
-						</span>
-					</button>
-				</span>
+			<span :class="['actions', {'beside-msg-actions': hasReplyButton}]">
 				<i
 					v-for="(action, id) in messageActions"
 					:key="id"
@@ -166,9 +157,12 @@
 				></i>
 			</span>
 		</template>
-		<div v-if="canReply && message.msgid" class="msg-actions">
+		<div v-if="hasReplyButton" class="msg-actions">
 			<span class="tooltipped tooltipped-w tooltipped-no-touch" aria-label="Reply"
-				><button class="msg-action-reply" aria-label="Reply" @click.stop="startReply"
+				><button
+					class="msg-action-reply"
+					aria-label="Reply"
+					@click.stop="canQuoteReply ? replyToMessage() : startReply()"
 			/></span>
 		</div>
 	</div>
@@ -182,17 +176,16 @@
 	margin-left: auto;
 	opacity: 0;
 	pointer-events: none;
-	transition: opacity 0.15s ease;
 	position: absolute;
-	height: 25px;
+	height: 20px;
 	z-index: 1;
-	top: -5px;
+	top: 0;
 	right: 5px;
 }
 
-/* Leave room for the IRCv3 reply toolbar (.msg-actions) at the right edge */
+/* Leave room for the reply icon (.msg-actions) at the right edge */
 #chat .msg .actions.beside-msg-actions {
-	right: 40px;
+	right: 30px;
 }
 
 #chat .msg:hover .actions,
@@ -200,28 +193,6 @@
 #chat .msg.is-focused .actions {
 	opacity: 1;
 	pointer-events: auto;
-}
-
-#chat .msg .reply-action {
-	display: inline-flex;
-	align-items: center;
-}
-
-#chat .msg .reply-button {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	padding: 0;
-	line-height: 1;
-	background: transparent;
-	border: 0;
-	color: inherit;
-}
-
-#chat .msg .reply-button:hover,
-#chat .msg .reply-button:focus {
-	color: var(--button-color);
-	opacity: 1;
 }
 </style>
 
@@ -475,6 +446,22 @@ export default defineComponent({
 			return Boolean(prettyMessage.value.from?.nick && props.message.text);
 		});
 
+		// One toolbar button for either reply style, so both look and sit the
+		// same. The quote button keeps to plain messages, as it always has.
+		const hasReplyButton = computed(() => {
+			if (canReply.value) {
+				return !!props.message.msgid;
+			}
+
+			const t = prettyMessage.value.type;
+			return (
+				canQuoteReply.value &&
+				t !== MessageType.UNHANDLED &&
+				t !== MessageType.ACTION &&
+				!isAction()
+			);
+		});
+
 		const messageActions = computed(() => {
 			return (
 				(
@@ -677,6 +664,7 @@ export default defineComponent({
 			replyParent,
 			isAction,
 			canQuoteReply,
+			hasReplyButton,
 			isReplyTarget,
 			messageActions,
 			replyToMessage,

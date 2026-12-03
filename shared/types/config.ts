@@ -13,11 +13,20 @@ export type ConfigTheme = {
 	// Style groups the theme changes beyond colour, each of which the user can turn off
 	styles?: ThemeStyleGroup[];
 };
-export type ThemeStyleGroup = "font" | "rounded" | "effects" | "layout";
+export type ThemeStyleGroup = "font" | "rounded" | "glow" | "shadows" | "layout";
+// A server plugin, shown on the Help page. upstream: made for The Lounge 4.x, not this fork
+export type LoadedPlugin = {
+	name: string;
+	displayName: string;
+	version: string;
+	upstream: boolean;
+};
 type SharedConfigurationBase = {
 	public: boolean;
 	useHexIp: boolean;
 	prefetch: boolean;
+	// Link previews may carry an inline YouTube player
+	youtubeEmbed: boolean;
 	fileUpload: boolean;
 	ldapEnabled: boolean;
 	isUpdateAvailable: boolean;
@@ -27,8 +36,11 @@ type SharedConfigurationBase = {
 	themes: ConfigTheme[];
 	// Client modules of non-theme packages (theme modules come with their theme)
 	packageModules?: {name: string; client: string}[];
+	plugins: LoadedPlugin[];
 	defaultTheme: string;
 	fileUploadMaxFileSize?: number;
+	// GIF providers users can pick from, the default first; empty when GIFs are off
+	gifs?: ("giphy" | "tenor" | "klipy")[];
 	allowFileUploadBackendSelection?: boolean;
 	maskFileHost?: boolean;
 };

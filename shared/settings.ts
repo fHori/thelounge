@@ -30,3 +30,26 @@ export function migrateRenamedSettings(settings: Record<string, unknown>): boole
 
 // Settings the server sets itself; clients may not change them
 export const serverOwnedSettings: ReadonlySet<string> = new Set(["searchEnabled"]);
+
+// How many link previews one message gets, a synced setting the server reads
+export const previewsPerMessage = {
+	name: "previewsPerMessage",
+	min: 1,
+	max: 10,
+	default: 5,
+} as const;
+
+/**
+ * The user's previews-per-message value as a whole number from 1 to 10.
+ * Anything that isn't a number (unset, or a hand-edited user file) gets the
+ * default.
+ */
+export function clampPreviewsPerMessage(value: unknown): number {
+	const number = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+
+	if (typeof number !== "number" || !Number.isFinite(number)) {
+		return previewsPerMessage.default;
+	}
+
+	return Math.min(previewsPerMessage.max, Math.max(previewsPerMessage.min, Math.round(number)));
+}

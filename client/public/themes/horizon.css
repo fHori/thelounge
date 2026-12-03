@@ -7,7 +7,7 @@
  *
  * Colours are unconditional. Each style group can be switched off in
  * Settings → Appearance (core sets html.theme-no-<group>):
- * font, rounded, effects, layout.
+ * font, rounded, glow, shadows, layout.
  */
 
 @font-face {
@@ -92,7 +92,7 @@
 	--toggle-thumb-color: #f2f5f8;
 
 	/* Message types */
-	--action-color: color-mix(in srgb, var(--button-color) 50%, var(--body-color));
+	--action-color: color-mix(in srgb, var(--body-color) 60%, var(--body-color-muted));
 	--notice-color: #7fb2f0;
 	--note-color: var(--link-color);
 
@@ -227,20 +227,20 @@ kbd {
 /* ================= Effects: glows and elevation ================= */
 
 /* Faint violet glow behind the sidebar header, like the docs hero */
-:root:not(.theme-no-effects) #sidebar .logo-container {
+:root:not(.theme-no-glow) #sidebar .logo-container {
 	background: radial-gradient(ellipse 80% 90% at 50% 0%, color-mix(in srgb, var(--button-color) 16%, transparent), transparent 75%);
 }
 
 /* Sign-in: the hero glow */
-:root:not(.theme-no-effects) #sign-in {
+:root:not(.theme-no-glow) #sign-in {
 	background:
 		radial-gradient(ellipse 34% 40% at 50% 36%, color-mix(in srgb, var(--button-color) 15%, transparent), color-mix(in srgb, var(--button-color) 6%, transparent) 55%, transparent),
 		var(--window-bg-color);
 }
 
-:root:not(.theme-no-effects) .mentions-popup,
-:root:not(.theme-no-effects) #context-menu,
-:root:not(.theme-no-effects) .textcomplete-menu {
+.mentions-popup,
+#context-menu,
+.textcomplete-menu {
 	box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-color) 45%, transparent);
 }
 
@@ -297,7 +297,17 @@ kbd {
 	border-color: color-mix(in srgb, var(--button-color) 60%, var(--input-border-color));
 }
 
-:root:not(.theme-no-layout, .theme-no-effects) #form:focus-within {
+/* Reply bar: a strip of the input's own colour, with the same gap above
+   the input as around it. Corners at the theme's radius: the form's radius
+   less its padding came out nearly square */
+:root:not(.theme-no-layout) #form .reply-bar {
+	background: color-mix(in srgb, var(--body-color) 6%, var(--input-bg-color));
+	border-bottom: 0;
+	border-radius: var(--border-radius);
+	margin-bottom: 4px;
+}
+
+:root:not(.theme-no-layout, .theme-no-glow) #form:focus-within {
 	box-shadow: 0 0 0 3px color-mix(in srgb, var(--button-color) 14%, transparent);
 }
 
@@ -344,35 +354,35 @@ kbd {
 
 /* Nick colours, tuned for #0e1217 (all >= 6.5:1) */
 .user { color: #a8b4c4; }
-.user.color-1 { color: #7dc4e8; }
-.user.color-2 { color: #e79dc9; }
-.user.color-3 { color: #b7e87d; }
-.user.color-4 { color: #9dc0e7; }
-.user.color-5 { color: #e87daa; }
-.user.color-6 { color: #b7e79d; }
-.user.color-7 { color: #7d9ce8; }
-.user.color-8 { color: #e79dae; }
-.user.color-9 { color: #8fe87d; }
-.user.color-10 { color: #9da5e7; }
-.user.color-11 { color: #e87d81; }
-.user.color-12 { color: #9de79f; }
-.user.color-13 { color: #968eeb; }
-.user.color-14 { color: #e7a89d; }
-.user.color-15 { color: #7de893; }
-.user.color-16 { color: #b19de7; }
-.user.color-17 { color: #e8a17d; }
-.user.color-18 { color: #9de7ba; }
-.user.color-19 { color: #b386ea; }
-.user.color-20 { color: #e7c39d; }
-.user.color-21 { color: #7de8bb; }
-.user.color-22 { color: #cd9de7; }
-.user.color-23 { color: #e8c97d; }
-.user.color-24 { color: #9de7d6; }
-.user.color-25 { color: #d67de8; }
-.user.color-26 { color: #e7df9d; }
-.user.color-27 { color: #7de8e4; }
-.user.color-28 { color: #e79de5; }
-.user.color-29 { color: #dfe87d; }
-.user.color-30 { color: #9ddce7; }
-.user.color-31 { color: #e87dd2; }
-.user.color-32 { color: #d3e79d; }
+.user.color-1 { color: #e993d1; }
+.user.color-2 { color: #f0ce65; }
+.user.color-3 { color: #10cbdc; }
+.user.color-4 { color: #fdc1ad; }
+.user.color-5 { color: #6dcc8c; }
+.user.color-6 { color: #feb9dd; }
+.user.color-7 { color: #c7b649; }
+.user.color-8 { color: #70e4fd; }
+.user.color-9 { color: #f79968; }
+.user.color-10 { color: #79ecb6; }
+.user.color-11 { color: #f590b8; }
+.user.color-12 { color: #d7d86d; }
+.user.color-13 { color: #37c6f0; }
+.user.color-14 { color: #fdc39b; }
+.user.color-15 { color: #47cfa8; }
+.user.color-16 { color: #fdbdcb; }
+.user.color-17 { color: #adbf59; }
+.user.color-18 { color: #9bdbfd; }
+.user.color-19 { color: #eca252; }
+.user.color-20 { color: #5bedd3; }
+.user.color-21 { color: #fb909d; }
+.user.color-22 { color: #bbe181; }
+.user.color-23 { color: #5dbeff; }
+.user.color-24 { color: #fec678; }
+.user.color-25 { color: #1ecec3; }
+.user.color-26 { color: #ffbebb; }
+.user.color-27 { color: #8fc771; }
+.user.color-28 { color: #aed5fe; }
+.user.color-29 { color: #dcac46; }
+.user.color-30 { color: #49ebee; }
+.user.color-31 { color: #fc9381; }
+.user.color-32 { color: #9be79a; }

@@ -15,8 +15,12 @@ socket.on("network", function (data) {
 
 	store.commit("networks", [...store.state.networks, network]);
 
-	// Open last channel specified in `join`
-	switchToChannel(network.channels[network.channels.length - 1]);
+	// Bouncer-managed networks appear asynchronously from background discovery;
+	// avoid stealing focus from whatever the user is currently viewing.
+	if (!data.network.bouncerManaged) {
+		// Open last channel specified in `join`
+		switchToChannel(network.channels[network.channels.length - 1]);
+	}
 });
 
 socket.on("network:options", function (data) {
@@ -79,5 +83,24 @@ socket.on("network:name", function (data) {
 
 	if (network) {
 		network.name = network.channels[0].name = data.name;
+	}
+});
+
+socket.on("network:bouncer-managed", function (data) {
+	const network = store.getters.findNetwork(data.network);
+
+	if (network) {
+		network.bouncerUuid = data.bouncerUuid;
+		network.bouncerNetId = data.bouncerNetId;
+		network.bouncerManaged = true;
+		network.bouncerDetected = false;
+	}
+});
+
+socket.on("network:bouncer-detected", function (data) {
+	const network = store.getters.findNetwork(data.network);
+
+	if (network) {
+		network.bouncerDetected = data.detected;
 	}
 });

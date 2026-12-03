@@ -7,6 +7,7 @@ import {
 	parseThemeCustom,
 	parseThemeStyleOff,
 } from "./themeColors";
+import {previewsPerMessage} from "../../shared/settings";
 
 // The user's colours and switched-off style groups for the current theme
 export const applyCurrentThemeColors = (store: TypedStore) => {
@@ -110,6 +111,19 @@ const defaultConfig = {
 		default: false,
 	},
 	links: {
+		default: true,
+	},
+	// Read by the server when a message arrives, so it syncs even with settings sync off
+	previewsPerMessage: {
+		default: previewsPerMessage.default,
+		sync: "always",
+	},
+	// Fetch previews for links in history that have none
+	historyPreviews: {
+		default: true,
+	},
+	// Play YouTube links in the preview instead of opening YouTube
+	youtubePlayer: {
 		default: true,
 	},
 	motd: {
@@ -287,6 +301,29 @@ const defaultConfig = {
 	},
 	replyToMessagePlainText: {
 		default: false,
+	},
+	// Pickers in the message box, off by default
+	emojiPicker: {
+		default: false,
+	},
+	gifPicker: {
+		default: false,
+	},
+	// Stickers tab in the picker, from a provider that has stickers
+	stickerPicker: {
+		default: false,
+	},
+	// "" for the server's default (see serverConfiguration.gifs)
+	gifProvider: {
+		default: "",
+	},
+	// Picked GIFs go to the user's file host first, and that link is sent
+	gifRehost: {
+		default: false,
+	},
+	// "auto": one button on phones, one each on wider screens
+	pickerButtons: {
+		default: "auto",
 	},
 	// Trackers the user added or changed, as JSON (see shared/trackers.ts)
 	userTrackers: {

@@ -24,12 +24,13 @@ describe("themes", function () {
 			displayName: "xseek",
 			name: "xseek",
 			themeColor: "#020202",
-			styles: ["font", "rounded", "effects", "layout"],
+			styles: ["font", "rounded", "glow", "shadows", "layout"],
 		});
 	});
 
 	it("passes a package theme's style groups through, in a fixed order and without unknowns", function () {
-		expect(parseStyles(["layout", "font", "glow", 3, "font"])).toEqual(["font", "layout"]);
+		expect(parseStyles(["layout", "font", "bold", 3, "font"])).toEqual(["font", "layout"]);
+		expect(parseStyles(["effects"])).toEqual(["glow", "shadows"]);
 		expect(parseStyles("font")).toEqual([]);
 
 		themes.addTheme("thelounge-theme-styled", {
@@ -37,13 +38,13 @@ describe("themes", function () {
 			name: "Styled",
 			themeColor: "#000000",
 			css: "theme.css",
-			styles: ["rounded", "effects"],
+			styles: ["rounded", "shadows"],
 		});
 		expect(themes.getAll().find((theme) => theme.name === "thelounge-theme-styled")).toEqual({
 			displayName: "Styled",
 			name: "thelounge-theme-styled",
 			themeColor: "#000000",
-			styles: ["rounded", "effects"],
+			styles: ["rounded", "shadows"],
 		});
 	});
 });

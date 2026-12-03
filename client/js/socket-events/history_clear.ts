@@ -10,6 +10,7 @@ socket.on("history:clear", function (data) {
 		netChan.channel.unread = 0;
 		netChan.channel.highlight = 0;
 		netChan.channel.firstUnread = 0;
+		netChan.channel.storageHistoryCursor = undefined;
 		netChan.channel.moreHistoryAvailable = false;
 	}
 });

@@ -6,7 +6,8 @@ import {SharedMsg, LinkPreview, ReplyParent} from "./msg";
 import {SharedUser} from "./user";
 import {SharedChangelogData} from "./changelog";
 import {SharedConfiguration, LockedSharedConfiguration} from "./config";
-import {SearchRequest, SearchResultsChunk} from "./storage";
+import {HistoryCursor, SearchRequest, SearchResultsChunk} from "./storage";
+import {BouncerAddNetworkData, BouncerFormData, SharedBouncer} from "./bouncer";
 
 type Session = {
 	current: boolean;
@@ -24,6 +25,9 @@ interface ServerToClientEvents {
 	"auth:start": (serverHash: number) => void;
 	"auth:failed": (data?: {retryAfter: number}) => void;
 	"auth:success": NoPayloadEventHandler;
+
+	"bouncer:list": EventHandler<SharedBouncer[]>;
+	"bouncer:error": EventHandler<{uuid?: string; message: string}>;
 
 	"upload:auth": (token: string) => void;
 
@@ -62,6 +66,23 @@ interface ServerToClientEvents {
 		hostname?: string;
 	}>;
 
+	// GIF picker results (see server/plugins/gifs.ts)
+	"gifs:results": EventHandler<{
+		id: string;
+		items: import("./gifs").Gif[];
+		next: string | null;
+		error?: string;
+	}>;
+
+	// A GIF fetched for rehosting (see server/plugins/gifs.ts)
+	// Sent as a Buffer, received in the browser as an ArrayBuffer
+	"gifs:file": EventHandler<{
+		id: string;
+		data?: ArrayBuffer | Uint8Array;
+		type?: string;
+		error?: string;
+	}>;
+
 	names: EventHandler<{id: number; users: SharedUser[]}>;
 
 	network: EventHandler<{network: SharedNetwork}>;
@@ -73,6 +94,15 @@ interface ServerToClientEvents {
 		network: string;
 		trackerKey: string;
 		trackers?: SharedNetwork["trackers"];
+	}>;
+	"network:bouncer-managed": EventHandler<{
+		network: string;
+		bouncerUuid: string;
+		bouncerNetId: string;
+	}>;
+	"network:bouncer-detected": EventHandler<{
+		network: string;
+		detected: boolean;
 	}>;
 
 	nick: EventHandler<{network: string; nick: string}>;
@@ -127,6 +157,7 @@ interface ServerToClientEvents {
 		messages: SharedMsg[];
 		totalMessages: number;
 		hasMore: boolean;
+		storageCursor?: HistoryCursor;
 	}>;
 
 	// The message a reply answers, looked up by its msgid: null when the
@@ -148,11 +179,18 @@ interface ServerToClientEvents {
 
 	"messages:after": EventHandler<{chan: number; messages: SharedMsg[]; hasMore: boolean}>;
 
-	"msg:preview": EventHandler<{id: number; chan: number; preview: LinkPreview}>;
+	"msg:preview": EventHandler<{id: number; chan: number; time?: number; preview: LinkPreview}>;
 	"msg:special": EventHandler<{chan: number; data?: unknown}>;
 	msg: EventHandler<{msg: SharedMsg; chan: number; highlight?: number; unread?: number}>;
 
-	init: EventHandler<{active: number; networks: SharedNetwork[]; token?: string}>;
+	init: EventHandler<{
+		active: number;
+		networks: SharedNetwork[];
+		bouncers?: SharedBouncer[];
+		token?: string;
+		storageUnavailable?: boolean;
+	}>;
+	"storage:unavailable": NoPayloadEventHandler;
 
 	"search:results": EventHandler<SearchResultsChunk>;
 
@@ -192,6 +230,14 @@ type AuthPerformData =
 interface ClientToServerEvents {
 	"auth:perform": EventHandler<AuthPerformData>;
 
+	"bouncer:list": NoPayloadEventHandler;
+	"bouncer:add": EventHandler<BouncerFormData>;
+	"bouncer:edit": EventHandler<BouncerFormData & {uuid: string}>;
+	"bouncer:remove": EventHandler<{uuid: string}>;
+	"bouncer:add-network": EventHandler<BouncerAddNetworkData>;
+	"bouncer:attach-network": EventHandler<{bouncerUuid: string; netId: string}>;
+	"bouncer:detach-network": EventHandler<{bouncerUuid: string; netId: string}>;
+
 	changelog: NoPayloadEventHandler;
 
 	"change-password": EventHandler<{
@@ -220,6 +266,14 @@ interface ClientToServerEvents {
 	"profile:get": EventHandler<{target: number; nick: string}>;
 	"details:links": EventHandler<{target: number; offset: number}>;
 	"details:preview": EventHandler<{url: string}>;
+	"gifs:search": EventHandler<{
+		id: string;
+		q: string;
+		pos?: string | null;
+		provider?: string;
+		kind?: "gifs" | "stickers";
+	}>;
+	"gifs:fetch": EventHandler<{id: string; url: string}>;
 
 	"push:register": EventHandler<PushSubscriptionJSON>;
 	"push:unregister": NoPayloadEventHandler;
@@ -249,6 +303,7 @@ interface ClientToServerEvents {
 		// Time of the oldest message the client holds, used to page from
 		// storage once the server no longer has that message in memory
 		beforeTime?: number;
+		storageCursor?: HistoryCursor;
 	}>;
 
 	"messages:around": EventHandler<{target: number; time: number}>;
@@ -256,6 +311,13 @@ interface ClientToServerEvents {
 
 	"messages:after": EventHandler<{target: number; afterTime: number}>;
 
+	"msg:preview:fetch": EventHandler<{
+		target: number;
+		msgId: number;
+		time: number;
+		link: string;
+		quiet?: boolean;
+	}>;
 	"msg:preview:toggle": EventHandler<{
 		target: number;
 		messageIds?: number[];

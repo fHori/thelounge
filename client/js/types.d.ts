@@ -1,3 +1,4 @@
+import {HistoryCursor} from "../../shared/types/storage";
 import {SharedChan} from "../../shared/types/chan";
 import {SharedNetwork} from "../../shared/types/network";
 import {SharedUser} from "../../shared/types/user";
@@ -16,6 +17,7 @@ export type ClientMessage = SharedMsg;
 
 type ClientChan = Omit<SharedChan, "messages"> & {
 	moreHistoryAvailable: boolean;
+	storageHistoryCursor?: HistoryCursor;
 	editTopic: boolean;
 	messages: ClientMessage[];
 

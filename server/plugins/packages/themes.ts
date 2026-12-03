@@ -38,7 +38,13 @@ export type ThemeRecommendation = {
 	installed?: boolean;
 };
 
-const themeStyleGroups: readonly ThemeStyleGroup[] = ["font", "rounded", "effects", "layout"];
+const themeStyleGroups: readonly ThemeStyleGroup[] = [
+	"font",
+	"rounded",
+	"glow",
+	"shadows",
+	"layout",
+];
 
 /** A theme's "styles": the style groups it changes, each of which the user can turn off. */
 export function parseStyles(raw: unknown): ThemeStyleGroup[] {
@@ -46,7 +52,9 @@ export function parseStyles(raw: unknown): ThemeStyleGroup[] {
 		return [];
 	}
 
-	return themeStyleGroups.filter((group) => raw.includes(group));
+	// "effects" was glows and shadows in one group
+	const listed = raw.includes("effects") ? [...raw, "glow", "shadows"] : raw;
+	return themeStyleGroups.filter((group) => listed.includes(group));
 }
 
 const packageNameRegex = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
@@ -125,27 +133,27 @@ const builtInThemes: Record<
 	horizon: {
 		displayName: "Horizon",
 		themeColor: "#0a0d11",
-		styles: ["font", "rounded", "effects", "layout"],
+		styles: ["font", "rounded", "glow", "shadows", "layout"],
 	},
 	xseek: {
 		displayName: "xseek",
 		themeColor: "#020202",
-		styles: ["font", "rounded", "effects", "layout"],
+		styles: ["font", "rounded", "glow", "shadows", "layout"],
 	},
 	midnight: {
 		displayName: "Midnight",
 		themeColor: "#0e0a19",
-		styles: ["rounded", "effects", "layout"],
+		styles: ["rounded", "glow", "shadows", "layout"],
 	},
 	graphite: {
 		displayName: "Graphite",
 		themeColor: "#232428",
-		styles: ["rounded", "layout"],
+		styles: ["rounded", "shadows", "layout"],
 	},
 	daylight: {
 		displayName: "Daylight",
 		themeColor: "#f3f4f6",
-		styles: ["rounded", "layout"],
+		styles: ["rounded", "shadows", "layout"],
 	},
 };
 const builtInOrder = Object.keys(builtInThemes);

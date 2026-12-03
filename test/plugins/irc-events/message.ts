@@ -141,6 +141,7 @@ describe("message event read marker", function () {
 		const {irc, network, client} = setup();
 		const raw: string[][] = [];
 		Object.assign(irc, {
+			connection: {registered: 1},
 			network: {cap: {isEnabled: (name: string) => name === READ_MARKER_CAP}},
 			raw: (...args: string[]) => raw.push(args),
 		});

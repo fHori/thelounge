@@ -2623,20 +2623,25 @@ textarea.input {
 
 /* Channel browser (/list) */
 
+/* It sits in a message row, which is a flex row: take the width up to the cap */
 #chat .channel-browser {
-	max-width: 960px;
-	padding: 10px 15px 20px;
+	flex: 1;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 16px 20px 24px;
 }
 
 #chat .channel-browser-header {
 	display: flex;
-	align-items: center;
-	gap: 12px;
-	margin-bottom: 10px;
+	align-items: baseline;
+	gap: 10px;
+	margin-bottom: 12px;
 }
 
 #chat .channel-browser-title {
 	margin: 0;
+	padding: 0;
+	border: 0;
 	font-size: 1.25em;
 }
 
@@ -2644,14 +2649,19 @@ textarea.input {
 	color: var(--body-color-muted);
 }
 
+/* A quiet text button, not a call to action */
 #chat .channel-browser-refresh {
 	margin-left: auto;
+	padding: 4px 10px;
+	text-transform: none;
+	letter-spacing: normal;
+	font-weight: normal;
 }
 
 #chat .channel-browser-tools {
 	display: flex;
-	gap: 10px;
-	margin-bottom: 6px;
+	gap: 8px;
+	margin-bottom: 8px;
 }
 
 #chat .channel-browser-search {
@@ -2659,9 +2669,18 @@ textarea.input {
 	margin: 0;
 }
 
+/* The search box's look, with a muted chevron instead of the browser's arrow */
 #chat .channel-browser-sort select {
-	margin: 0;
 	width: auto;
+	height: 100%;
+	margin: 0;
+	padding-right: 32px;
+	appearance: none;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8f98' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+	background-position: right 10px center;
+	background-size: 16px;
+	background-repeat: no-repeat;
+	cursor: pointer;
 }
 
 #chat .channel-browser-status {
@@ -2670,9 +2689,11 @@ textarea.input {
 }
 
 #chat .channel-browser-group {
-	margin: 16px 0 6px;
-	color: var(--window-heading-color);
-	font-size: 0.85em;
+	margin: 20px 0 4px;
+	padding: 0 10px;
+	color: var(--body-color-muted);
+	font-size: 0.8em;
+	font-weight: bold;
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 }
@@ -2683,21 +2704,25 @@ textarea.input {
 	padding: 0;
 }
 
+/* Rows light up on hover instead of being ruled off */
 #chat .channel-browser-item {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	grid-template-areas: "name join" "meta join";
 	align-items: center;
-	column-gap: 12px;
-	padding: 8px 4px;
-	border-bottom: 1px solid var(--border-color);
+	gap: 2px 16px;
+	padding: 8px 10px;
+	border-radius: var(--border-radius);
+}
+
+#chat .channel-browser-item:hover {
+	background: color-mix(in srgb, var(--body-color) 5%, transparent);
 }
 
 #chat .channel-browser-name {
 	grid-area: name;
 	display: flex;
 	align-items: center;
-	gap: 6px;
 	min-width: 0;
 	padding: 0;
 	border: 0;
@@ -2713,10 +2738,9 @@ textarea.input {
 	text-decoration: underline;
 }
 
-#chat .channel-browser-icon::before {
-	content: "\f086";
-	color: var(--body-color-muted);
-	font: normal normal 900 13px/1 "Font Awesome 7 Pro";
+/* Channel names start with # already */
+#chat .channel-browser-icon {
+	display: none;
 }
 
 #chat .channel-browser-label {
@@ -2747,8 +2771,8 @@ textarea.input {
 
 #chat .channel-browser-join {
 	grid-area: join;
-	min-width: 72px;
-	padding: 4px 10px;
+	min-width: 76px;
+	padding: 5px 12px;
 	border: 1px solid var(--button-color);
 	border-radius: var(--border-radius);
 	background: none;
@@ -2758,10 +2782,21 @@ textarea.input {
 	cursor: pointer;
 }
 
-#chat .channel-browser-join:hover:not(:disabled),
-#chat .channel-browser-join[aria-pressed="true"] {
+#chat .channel-browser-join:hover:not(:disabled) {
 	background: var(--button-color);
 	color: var(--button-text-color-hover);
+}
+
+/* Joined is a state: muted, and it opens the channel */
+#chat .channel-browser-join[aria-pressed="true"] {
+	border-color: transparent;
+	color: var(--body-color-muted);
+}
+
+#chat .channel-browser-join[aria-pressed="true"]:hover {
+	border-color: var(--border-color);
+	background: none;
+	color: var(--body-color);
 }
 
 #chat .channel-browser-join:disabled {

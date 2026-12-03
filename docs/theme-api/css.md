@@ -59,6 +59,22 @@ The user's Accent and Custom colours each write one of these variables. If the t
 
 Keys: `accent`, `window`, `sidebar`, `surface`, `border`, `text`, `muted`, `sidebarText`, `highlight`, `highlightBorder` (the variables in the table above, in the order of the Custom colours grid). For anything else the theme wants changeable, add `color` options with a `cssVar` (see Options below).
 
+## Data attributes
+
+Some elements carry data for themes to show with `attr()`:
+
+| Element                                 | Attribute        | Value                                          |
+| --------------------------------------- | ---------------- | ---------------------------------------------- |
+| Member list groups (`.user-mode.op`, …) | `data-count`     | How many people are in the group               |
+| Channel badges (`.badge.highlight`)     | `data-highlight` | Mentions, when the channel has any (not muted) |
+| Profile cards (`.profile-card`)         | `data-name`      | The nick                                       |
+
+```css
+#chat .user-mode.op::before {
+  content: "Operators — " attr(data-count);
+}
+```
+
 ## Logo
 
 The logo is inline SVG. `--logo-accent-color` colours its accent half (default `#ff9e18`), `--logo-color` the rest. Set `--logo-accent-color: var(--button-color)` to make it follow the Accent.

@@ -235,9 +235,11 @@ function createFragment(fragment: StyledFragment): VNode | string | undefined {
 	}
 
 	// Text the same colour as its background is a spoiler: hidden the same way
-	// in every theme, shown on hover or tap
+	// in every theme, shown on hover or tap. Colour 99 means "default", so
+	// 99,99 is plain text, not a spoiler
 	const spoiler =
 		(fragment.textColor !== undefined &&
+			Number(fragment.textColor) !== 99 &&
 			String(fragment.textColor) === String(fragment.bgColor)) ||
 		(!!fragment.hexColor &&
 			fragment.hexColor.toLowerCase() === fragment.hexBgColor?.toLowerCase());

@@ -42,6 +42,15 @@ import {isSearchCursor} from "./searchCursor.js";
 import {LoginThrottle, ipKey, userKey} from "./login-throttle.js";
 import {precompressed, setStaticHeaders} from "./staticAssets.js";
 import {setBrowserVisible} from "./plugins/readMarker.js";
+import * as youtube from "./plugins/irc-events/youtube.js";
+import {
+	allowGifSearch,
+	fetchGifFile,
+	gifImageHosts,
+	gifProviders,
+	searchGifs,
+	type Gif,
+} from "./plugins/gifs.js";
 import {
 	LockedSharedConfiguration,
 	SharedConfiguration,
@@ -55,7 +64,11 @@ import {findLinksWithSchema} from "../shared/linkify.js";
 import {cleanIrcMessage} from "../shared/irc.js";
 import type {ConversationLink, UserProfile} from "../shared/types/profile.js";
 import {MessageType, type LinkPreview} from "../shared/types/msg.js";
-import {serverOwnedSettings} from "../shared/settings.js";
+import {
+	clampPreviewsPerMessage,
+	previewsPerMessage,
+	serverOwnedSettings,
+} from "../shared/settings.js";
 
 type ServerOptions = {
 	dev: boolean;
@@ -490,10 +503,19 @@ function addSecurityHeaders(_req: Request, res: Response, next: NextFunction) {
 	// - https://user-images.githubusercontent.com is where we currently push our changelog screenshots
 	// - data: is required for the HTML5 video player
 	if (Config.values.prefetchStorage || !Config.values.prefetch) {
-		policies.push("img-src 'self' data: https://user-images.githubusercontent.com");
+		// The GIF picker shows the providers' images directly
+		const gifHosts = gifImageHosts()
+			.map((host) => ` ${host}`)
+			.join("");
+		policies.push(`img-src 'self' data: https://user-images.githubusercontent.com${gifHosts}`);
 		policies.unshift("block-all-mixed-content");
 	} else {
 		policies.push("img-src http: https: data:");
+	}
+
+	// The inline YouTube player, loaded only when the user presses play
+	if (youtube.embedAllowed()) {
+		policies.push(`frame-src ${youtube.embedOrigin}`);
 	}
 
 	res.setHeader("Content-Security-Policy", policies.join("; "));
@@ -734,6 +756,66 @@ function initializeClient(
 			.catch(() => reply(null));
 	});
 
+	// GIF picker: the server searches the provider, so browsers never talk to it
+	socket.on("gifs:search", (data) => {
+		if (
+			!_.isPlainObject(data) ||
+			typeof data.id !== "string" ||
+			data.id.length > 64 ||
+			typeof data.q !== "string"
+		) {
+			return;
+		}
+
+		const pos = typeof data.pos === "string" && data.pos.length < 200 ? data.pos : null;
+		const reply = (r: {items: Gif[]; next: string | null; error?: string}) =>
+			socket.emit("gifs:results", {id: data.id, ...r});
+
+		if (gifProviders().length === 0) {
+			return reply({items: [], next: null, error: "GIFs are off on this server"});
+		}
+
+		if (!allowGifSearch(client.name)) {
+			return reply({items: [], next: null, error: "Too many searches, wait a moment"});
+		}
+
+		searchGifs(data.q, pos, data.provider, data.kind === "stickers" ? "stickers" : "gifs")
+			.then((page) => reply(page))
+			.catch(() => reply({items: [], next: null, error: "GIF search failed"}));
+	});
+
+	// GIF picker with rehosting: the browser gets the GIF from here and uploads it
+	socket.on("gifs:fetch", (data) => {
+		if (
+			!_.isPlainObject(data) ||
+			typeof data.id !== "string" ||
+			data.id.length > 64 ||
+			typeof data.url !== "string" ||
+			data.url.length > 2048
+		) {
+			return;
+		}
+
+		const fail = (error: string) => socket.emit("gifs:file", {id: data.id, error});
+
+		if (!Config.values.fileUpload.enable) {
+			return fail("File uploads are off on this server");
+		}
+
+		if (!allowGifSearch(client.name)) {
+			return fail("Too many GIFs, wait a moment");
+		}
+
+		fetchGifFile(data.url, Uploader.getMaxFileSize())
+			.then((file) => socket.emit("gifs:file", {id: data.id, ...file}))
+			.catch((err: unknown) => {
+				const message =
+					err instanceof Error ? err.message : "The GIF couldn't be downloaded";
+				log.debug(`GIFs: rehost fetch failed: ${message}`);
+				fail(message);
+			});
+	});
+
 	socket.on("input", (data) => {
 		if (_.isPlainObject(data)) {
 			client.input(data);
@@ -769,7 +851,15 @@ function initializeClient(
 			return;
 		}
 
+		if (chan.type === ChanType.QUERY && !network.typingRefusals.canSend(chan.name)) {
+			return;
+		}
+
 		irc.tagmsg(chan.name, {"+typing": status});
+
+		if (chan.type === ChanType.QUERY) {
+			network.typingRefusals.noteSent(chan.name);
+		}
 	});
 
 	socket.on("more", async (data) => {
@@ -786,6 +876,18 @@ function initializeClient(
 			// Only used as a time anchor for stored history
 			if (data.beforeTime !== undefined && !Number.isFinite(data.beforeTime)) {
 				delete data.beforeTime;
+			}
+
+			const cursor = data.storageCursor;
+
+			if (
+				!cursor ||
+				!_.isPlainObject(cursor) ||
+				!Number.isSafeInteger(cursor.time) ||
+				!Number.isSafeInteger(cursor.rowId) ||
+				cursor.rowId <= 0
+			) {
+				delete data.storageCursor;
 			}
 
 			const history = await client.more(data);
@@ -838,10 +940,13 @@ function initializeClient(
 
 	socket.on("network:new", (data) => {
 		if (_.isPlainObject(data)) {
-			// prevent people from overriding webirc settings
+			// prevent people from overriding webirc settings or bouncer ownership
 			data.uuid = null;
 			data.commands = null;
 			data.ignoreList = null;
+			data.bouncerUuid = undefined;
+			data.bouncerNetId = undefined;
+			data.bouncerUpstreamHost = undefined;
 
 			client.connectToNetwork(data);
 		}
@@ -880,6 +985,91 @@ function initializeClient(
 			client.clearHistory(data);
 		}
 	});
+
+	if (!Config.values.public) {
+		socket.on("bouncer:list", () => {
+			socket.emit(
+				"bouncer:list",
+				client.bouncers.map((b) => b.getFilteredClone(client))
+			);
+		});
+
+		socket.on("bouncer:add", (data) => {
+			if (!_.isPlainObject(data)) {
+				return;
+			}
+
+			const error = client.addBouncer(data);
+
+			if (error) {
+				socket.emit("bouncer:error", {message: error});
+			}
+		});
+
+		socket.on("bouncer:edit", (data) => {
+			if (!_.isPlainObject(data) || typeof data.uuid !== "string") {
+				return;
+			}
+
+			const error = client.editBouncer(data);
+
+			if (error) {
+				socket.emit("bouncer:error", {uuid: data.uuid, message: error});
+			}
+		});
+
+		socket.on("bouncer:remove", (data) => {
+			if (!_.isPlainObject(data) || typeof data.uuid !== "string") {
+				return;
+			}
+
+			client.removeBouncer(data.uuid);
+		});
+
+		socket.on("bouncer:add-network", (data) => {
+			if (
+				!_.isPlainObject(data) ||
+				typeof data.bouncerUuid !== "string" ||
+				typeof data.host !== "string"
+			) {
+				return;
+			}
+
+			const error = client.addBouncerNetwork(data);
+
+			if (error) {
+				socket.emit("bouncer:error", {uuid: data.bouncerUuid, message: error});
+			}
+		});
+
+		socket.on("bouncer:attach-network", (data) => {
+			if (
+				!_.isPlainObject(data) ||
+				typeof data.bouncerUuid !== "string" ||
+				typeof data.netId !== "string"
+			) {
+				return;
+			}
+
+			const error = client.attachBouncerNetwork(data.bouncerUuid, data.netId);
+
+			if (error) {
+				socket.emit("bouncer:error", {uuid: data.bouncerUuid, message: error});
+			}
+		});
+
+		socket.on("bouncer:detach-network", (data) => {
+			if (
+				!_.isPlainObject(data) ||
+				typeof data.bouncerUuid !== "string" ||
+				typeof data.netId !== "string"
+			) {
+				return;
+			}
+
+			client.detachBouncerNetwork(data.bouncerUuid, data.netId);
+		});
+	}
 
 	if (!Config.values.public && !Config.values.ldap.enable) {
 		socket.on("change-password", (data) => {
@@ -989,6 +1179,12 @@ function initializeClient(
 	// In public mode only one client can be connected,
 	// so there's no need to handle msg:preview:toggle
 	if (!Config.values.public) {
+		socket.on("msg:preview:fetch", (data) => {
+			if (_.isPlainObject(data)) {
+				void client.fetchLinkPreview(data);
+			}
+		});
+
 		socket.on("msg:preview:toggle", (data) => {
 			if (!_.isPlainObject(data)) {
 				return;
@@ -1156,6 +1352,10 @@ function initializeClient(
 				newSetting.value = clean;
 			}
 
+			if (newSetting.name === previewsPerMessage.name) {
+				newSetting.value = clampPreviewsPerMessage(newSetting.value);
+			}
+
 			// We do not need to do write operations and emit events if nothing changed.
 			if (client.config.clientSettings[newSetting.name] !== newSetting.value) {
 				client.config.clientSettings[newSetting.name] = newSetting.value;
@@ -1213,6 +1413,11 @@ function initializeClient(
 			const answer = (chunk: Omit<SearchResultsChunk, "id">) =>
 				socket.emit("search:results", {id, ...chunk});
 
+			if (client.storageUnavailable) {
+				answer({results: [], done: true, cursor: null, error: "storage-unavailable"});
+				return;
+			}
+
 			try {
 				const cursor = await client.searchStream(
 					{
@@ -1231,7 +1436,12 @@ function initializeClient(
 			} catch (err) {
 				// Always answer, the client waits for it
 				log.error(`Search failed for ${client.name}: ${String(err)}`);
-				answer({results: [], done: true, cursor: null});
+				answer({
+					results: [],
+					done: true,
+					cursor: null,
+					error: client.storageUnavailable ? "storage-unavailable" : "search-failed",
+				});
 			}
 		});
 
@@ -1359,7 +1569,9 @@ function initializeClient(
 			networks: client.networks.map((network) =>
 				network.getFilteredClone(openChannel, lastMessage)
 			),
+			bouncers: client.bouncers.map((bouncer) => bouncer.getFilteredClone(client)),
 			token: tokenToSend,
+			storageUnavailable: client.storageUnavailable,
 		});
 		socket.emit("commands", inputs.getCommands());
 	};
@@ -1394,6 +1606,7 @@ function initializeClient(
 function getClientConfiguration(): SharedConfiguration | LockedSharedConfiguration {
 	const common = {
 		fileUpload: Config.values.fileUpload.enable,
+		gifs: gifProviders(),
 		ldapEnabled: Config.values.ldap.enable,
 		isUpdateAvailable: changelog.isUpdateAvailable,
 		applicationServerKey: manager!.webPush.vapidKeys!.publicKey,
@@ -1412,10 +1625,12 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 				: theme
 		),
 		packageModules: packages.getClientModules(),
+		plugins: packages.getLoadedPlugins(),
 		defaultTheme: Config.values.theme,
 		public: Config.values.public,
 		useHexIp: Config.values.useHexIp,
 		prefetch: Config.values.prefetch,
+		youtubeEmbed: youtube.embedAllowed(),
 		fileUploadMaxFileSize: Uploader ? Uploader.getMaxFileSize() : undefined, // TODO can't be undefined?
 		allowFileUploadBackendSelection: Config.values.allowFileUploadBackendSelection,
 		maskFileHost: Config.values.maskFileHost,

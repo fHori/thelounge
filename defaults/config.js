@@ -129,8 +129,8 @@ export default {
 	// When set to `true`, The Lounge will load thumbnails and site descriptions
 	// from URLs posted in channels and private messages.
 	//
-	// This value is set to `false` by default.
-	prefetch: false,
+	// This value is set to `true` by default.
+	prefetch: true,
 
 	// ### `disableMediaPreview`
 	//
@@ -161,8 +161,8 @@ export default {
 	// (controlled by `maxHistory`), and the folder is cleaned up when The Lounge
 	// restarts.
 	//
-	// This value is set to `false` by default.
-	prefetchStorage: false,
+	// This value is set to `true` by default.
+	prefetchStorage: true,
 
 	// ### `prefetchMaxImageSize`
 	//
@@ -195,6 +195,19 @@ export default {
 	//
 	// This value is set to `5000` milliseconds by default.
 	prefetchTimeout: 5000,
+
+	// ### `youtubeEmbed`
+	//
+	// When set to `true`, users can play YouTube videos inside link previews
+	// (each user can turn this off in their settings). Pressing play loads
+	// YouTube's player from `youtube-nocookie.com` in the user's browser, which
+	// sends their IP address to YouTube.
+	//
+	// This has no effect if `prefetch` is `false` or `disableMediaPreview` is
+	// `true`.
+	//
+	// This value is set to `true` by default.
+	youtubeEmbed: true,
 
 	// ### `fileUpload`
 	//
@@ -260,9 +273,9 @@ export default {
 	// Set users' default `quit` and `part` messages if they are not providing
 	// one.
 	//
-	// This value is set to `"The Lounge - https://thelounge.chat"` by
+	// This value is set to `"Horizon Lounge"` by
 	// default.
-	leaveMessage: "The Lounge - https://thelounge.chat",
+	leaveMessage: "Horizon Lounge",
 
 	// ## Default network
 
@@ -636,6 +649,34 @@ export default {
 	// once allowed: `thelounge packages allow <name>` (you are asked when
 	// installing them).
 	packageConfig: {},
+
+	// ### `gifs`
+	//
+	// GIF search for the message box's GIF picker. The server does the
+	// searching, so browsers never contact the provider; a picked GIF is sent
+	// as a link. The keys below are this project's own; put your own Giphy or
+	// Tenor key here to use yours instead.
+	//
+	// - `enable`: set to `false` to hide the GIF picker.
+	// - `provider`: the default, `"giphy"`, `"tenor"` or `"klipy"`. Users can
+	//   switch to any other provider that has a key (Settings → Input and
+	//   typing).
+	// - `giphyKey`: a Giphy API key (developers.giphy.com).
+	// - `tenorKey`: a Tenor API key. Keys from Google Cloud (starting with
+	//   `AIza`) use Tenor's v2 API, older Tenor keys its v1 API.
+	// - `klipyKey`: a KLIPY API key. The built-in one is a test key, shared by
+	//   every Lounge that uses it and limited to about 100 searches a minute;
+	//   get your own at partner.klipy.com for higher limits.
+	// - `rating`: the most mature content allowed: `"g"`, `"pg"`, `"pg-13"`
+	//   or `"r"`.
+	gifs: {
+		enable: true,
+		provider: "giphy",
+		giphyKey: "Gc7131jiJuvI7IdN0HZ1D7nh0ow5BU6g",
+		tenorKey: "3Z0688EVWYKH",
+		klipyKey: "bA9nOCYnCLJhSswsDyJQcGMiigKFLuh2WaZRjzZF8ZfTDxLIrph5CGcHspLqZo9n",
+		rating: "pg-13",
+	},
 
 	// ## WEBIRC support
 	//

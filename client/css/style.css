@@ -28,7 +28,7 @@
 	--overlay-bg-color: rgb(0 0 0 / 50%);
 
 	/* Links and link-looking buttons */
-	--link-color: #50a656;
+	--link-color: #3f8344;
 
 	/* Background color of the main window */
 	--window-bg-color: #fff;
@@ -40,7 +40,7 @@
 	--window-heading-color: #6c797a;
 
 	/* Color of the date marker, text and separator */
-	--date-marker-color: rgb(0 107 59 / 50%);
+	--date-marker-color: rgb(0 107 59 / 75%);
 
 	/* Color of the unread message marker, text and separator */
 	--unread-marker-color: rgb(231 76 60 / 50%);
@@ -105,18 +105,21 @@
 	/* Hovered buttons in the main window, like the message actions */
 	--hover-bg-color: rgb(0 0 0 / 6%);
 
+	/* The message under the pointer */
+	--msg-hover-bg-color: color-mix(in srgb, var(--body-color) 7%, transparent);
+
 	/* Icon buttons in the chat header and the message form */
 	--icon-color: #607992;
 
 	/* Inline code, and ``` code blocks */
-	--code-color: #e74c3c;
+	--code-color: #c24032;
 	--code-bg-color: #f9f2f4;
 	--code-block-color: #333;
 	--code-block-bg-color: #f5f5f5;
 
 	/* Status: online dots and joins, errors, warnings */
 	--success-color: #2ecc40;
-	--error-color: #e74c3c;
+	--error-color: #c24032;
 	--warning-color: #f39c12;
 
 	/* Base colour of box shadows; each shadow mixes in its own amount of it */
@@ -126,7 +129,7 @@
 	--scrollbar-color: auto;
 
 	/* Input placeholders */
-	--placeholder-color: rgb(0 0 0 / 35%);
+	--placeholder-color: rgb(0 0 0 / 50%);
 
 	/* Disabled inputs */
 	--input-disabled-bg-color: #ddd;
@@ -139,9 +142,9 @@
 	--userlist-header-bg-color: #fafafa;
 
 	/* Message types: /me actions, notices and wallops, notes from The Lounge */
-	--action-color: #f39c12;
+	--action-color: #a3690c;
 	--notice-color: #0074d9;
-	--note-color: #3498db;
+	--note-color: #2a7aaf;
 
 	/* Timestamp on a mention */
 	--highlight-time-color: #696969;
@@ -275,6 +278,7 @@ pre,
 .blend-code-line,
 textarea#user-specified-css-input {
 	font-family: var(--font-family-mono);
+	tab-size: 4;
 }
 
 code,
@@ -397,12 +401,21 @@ pre {
 	margin: 0 0 10px;
 	font-size: 13px;
 	line-height: 1.4286;
-	color: #333;
+	color: var(--code-block-color);
 	word-break: break-all;
 	/* stylelint-disable-next-line property-no-deprecated -- kept as is, the built CSS stays the same */
 	word-wrap: break-word;
-	background-color: #f5f5f5;
+	background-color: var(--code-block-bg-color);
 	border-radius: calc(var(--border-radius) + 1px);
+}
+
+/* code inside a block takes the block's look, not the inline pill */
+pre code {
+	padding: 0;
+	font-size: inherit;
+	color: inherit;
+	background-color: transparent;
+	border-radius: 0;
 }
 
 kbd {
@@ -491,7 +504,7 @@ p {
 
 #js-copy-hack,
 #loading pre,
-#help .container,
+#help .settings-page,
 #changelog .container,
 .header .title,
 .header .topic,
@@ -1489,7 +1502,6 @@ p {
 	flex-direction: column;
 	width: 220px;
 	max-height: 100%;
-	will-change: transform;
 	background-color: var(--sidebar-bg-color);
 	color: var(--sidebar-text-color);
 
@@ -2223,18 +2235,39 @@ textarea.input {
 		html:not(.webkit) #chat .msg {
 			content-visibility: auto;
 			contain-intrinsic-size: auto 24px;
+
+			/* Skipping also clips what's drawn outside the row; this lets
+			   tooltips (reply icon, time) and the hover bar's glow show past
+			   it. Hover doesn't switch skipping off instead: that moved the
+			   row's lines by a pixel or two on scaled displays. */
+			overflow-clip-margin: 12px;
 		}
 
-		/* Skipping also clips what's drawn outside the row, like the reply
-		   toolbar; a row being pointed at is on screen anyway */
-		html:not(.webkit) #chat .msg:is(:hover, :focus-within) {
+		html:not(.webkit) #chat .msg:focus-within {
 			content-visibility: visible;
 		}
 	}
 }
 
+/* Height of the reply preview above a reply's text (its 0.8em x 1.4 line,
+   2px padding, 1px margin), worked out in the row's font size: registered so
+   it's a length there, not re-read in the smaller time column font */
+@property --reply-context-height {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 0;
+}
+
+/* The time and nick go on the reply's first line of text, below the
+   preview. Pushed down rather than bottom-aligned, which put them by the
+   last link preview or wrapped line instead. */
 #chat .msg:has(.reply-context) {
-	align-items: flex-end;
+	--reply-context-height: calc(0.8em * 1.4 + 3px);
+}
+
+#chat .msg:has(.reply-context) > .time,
+#chat .msg:has(.reply-context) > .from {
+	margin-top: var(--reply-context-height);
 }
 
 #chat .unread-marker {
@@ -2768,6 +2801,17 @@ textarea.input {
 	color: var(--action-color);
 }
 
+/* Links in messages are underlined and actions italic, so neither relies on colour alone */
+#chat .msg[data-type="action"] .content {
+	font-style: italic;
+}
+
+#chat .content a:not(.preview a) {
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, currentcolor 45%, transparent);
+	text-underline-offset: 2px;
+}
+
 #chat .msg[data-type="notice"] .time,
 #chat .msg[data-type="wallops"] .time,
 #chat .msg[data-type="notice"] .content,
@@ -2904,28 +2948,70 @@ textarea.input {
 	font-style: italic;
 }
 
-/* Message actions toolbar — floating overlay, top-right of message */
+/* Shadows style switch: every shadow is drawn in --shadow-color, so a clear
+   one takes them all away, core's and the theme's */
+:root.theme-no-shadows {
+	--shadow-color: transparent;
+}
+
+/* The message under the pointer, and the one being replied to: a tint and
+   a glowing accent bar at the left edge, so it's clear which row the reply
+   icon belongs to */
+#chat .msg:hover {
+	background-color: var(--msg-hover-bg-color);
+}
+
+#chat .msg:hover::after,
+#chat .msg.is-reply-target::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 2px;
+	background: var(--button-color);
+	box-shadow: 0 0 8px var(--button-color);
+	pointer-events: none;
+}
+
+/* Over the mention border instead of beside it */
+#chat .chat-view[data-type="channel"] .msg.highlight::after,
+#chat .chat-view[data-type="channel"] .msg.is-focused::after {
+	left: -5px;
+	width: 5px;
+}
+
+:root.theme-no-glow #chat .msg::after {
+	box-shadow: none;
+}
+
+/* Reply icon — right of the message, centred on its first line and inside
+   the text's right padding, so it covers neither the row above nor the text.
+   A bare icon, shown without a fade: there the moment the pointer is. */
 #chat .msg .msg-actions {
 	display: flex;
-	gap: 1px;
+	align-items: center;
 	position: absolute;
-	top: -8px;
-	right: 6px;
-	background: var(--window-bg-color);
-	border: 1px solid #d0d0d0;
-	border-radius: calc(var(--border-radius) + 1px);
-	padding: 1px;
+	top: 0;
+	right: 4px;
+
+	/* One line of text plus the columns' 3px padding above and below */
+	height: calc(1lh + 6px);
 	opacity: 0;
 	pointer-events: none;
 	z-index: 1;
-	box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 8%, transparent);
-	transition: opacity 0.1s;
 }
 
 #chat .msg:hover .msg-actions,
+#chat .msg.is-focused .msg-actions,
 #chat .msg .msg-actions:focus-within {
 	opacity: 1;
 	pointer-events: auto;
+}
+
+/* No inline line box around the button, or it grows taller than a row */
+#chat .msg .msg-actions .tooltipped {
+	display: flex;
 }
 
 #chat .msg .msg-actions button {
@@ -2934,33 +3020,30 @@ textarea.input {
 	border-radius: var(--border-radius);
 	color: var(--body-color-muted);
 	cursor: pointer;
-	font-size: 14px;
-	width: 26px;
-	height: 24px;
+	font-size: 13px;
+	width: 20px;
+	height: 20px;
 	padding: 0;
 	line-height: 1;
 }
 
 #chat .msg .msg-actions button:hover,
 #chat .msg .msg-actions button:focus-visible {
-	background: var(--hover-bg-color);
 	color: var(--body-color);
 }
 
 #chat .msg .msg-actions button:focus-visible {
 	outline: 2px solid var(--link-color);
-	outline-offset: -1px;
+	outline-offset: -2px;
 }
 
 #chat .msg .msg-action-reply::before {
 	content: "\f3e5"; /* fa-reply */
 }
 
-/* When a reply-context is present, anchor the toolbar to the bottom row
-   (the actual message) instead of the reply preview above it. */
+/* On a reply, the icon goes on its first line of text, below the preview */
 #chat .msg:has(.reply-context) .msg-actions {
-	top: auto;
-	bottom: 0;
+	top: var(--reply-context-height);
 }
 
 /* Reply bar above message input */
@@ -2969,7 +3052,10 @@ textarea.input {
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	padding: 1px 6px 1px 10px;
+
+	/* The icon lines up with the input text (its 5px margin) and the close
+	   button's centre with the send button's */
+	padding: 1px 6px 1px 5px;
 
 	/* From the theme's colours, so dark themes get a dark bar */
 	background: color-mix(in srgb, var(--body-color) 6%, var(--window-bg-color));
@@ -2984,6 +3070,163 @@ textarea.input {
 	content: "\f3e5"; /* fa-reply */
 	font: normal normal 900 10px/1 "Font Awesome 7 Pro";
 	margin-right: 6px;
+}
+
+/* Shown above the input while text in it is selected */
+#form .format-toolbar {
+	position: absolute;
+	bottom: calc(100% + 4px);
+	left: 6px;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	background: var(--surface-color);
+	color: var(--surface-text-color);
+	border: 1px solid var(--border-color);
+	border-radius: 6px;
+	box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+}
+
+#form .format-toolbar-divider {
+	width: 1px;
+	height: 20px;
+	margin: 0 3px;
+	background: var(--border-color);
+}
+
+#form .format-button {
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+#form .format-button:hover {
+	opacity: 1;
+	background: var(--surface-hover-color);
+}
+
+#form .format-button[aria-pressed="true"] {
+	color: var(--accent-color);
+	background: color-mix(in srgb, var(--accent-color) 15%, transparent);
+}
+
+#form .format-icon::before {
+	font: normal normal 900 16px/1 "Font Awesome 7 Pro";
+}
+
+#form .format-bold .format-icon::before {
+	content: "\f032"; /* fa-bold */
+}
+
+#form .format-italic .format-icon::before {
+	content: "\f033"; /* fa-italic */
+}
+
+#form .format-underline .format-icon::before {
+	content: "\f0cd"; /* fa-underline */
+}
+
+#form .format-strikethrough .format-icon::before {
+	content: "\f0cc"; /* fa-strikethrough */
+}
+
+#form .format-monospace .format-icon::before {
+	content: "\f121"; /* fa-code */
+}
+
+#form .format-spoiler .format-icon::before {
+	content: "\f070"; /* fa-eye-slash */
+}
+
+#form .format-color .format-icon::before {
+	content: "\f53f"; /* fa-palette */
+}
+
+#form .format-rainbow .format-icon::before {
+	content: "\f75b"; /* fa-rainbow */
+}
+
+#form .format-clear .format-icon::before {
+	content: "\f87d"; /* fa-text-slash */
+}
+
+#form .format-palette {
+	position: absolute;
+	bottom: calc(100% + 4px);
+	right: 0;
+	padding: 6px;
+	background: var(--surface-color);
+	border: 1px solid var(--border-color);
+	border-radius: 6px;
+	box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+}
+
+#form .format-palette-layers {
+	display: flex;
+	gap: 2px;
+	margin-bottom: 6px;
+}
+
+#form .format-palette-layers button {
+	flex: 1;
+	padding: 2px 8px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--body-color-muted);
+	font-size: 12px;
+	cursor: pointer;
+}
+
+#form .format-palette-layers button[aria-pressed="true"] {
+	color: var(--surface-text-color);
+	background: var(--surface-hover-color);
+}
+
+#form .format-palette-swatches {
+	display: grid;
+	grid-template-columns: repeat(8, 20px);
+	gap: 4px;
+}
+
+#form .format-swatch {
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 1px solid color-mix(in srgb, var(--body-color) 25%, transparent);
+	border-radius: 4px;
+	cursor: pointer;
+}
+
+#form .format-swatch:hover {
+	opacity: 1;
+	transform: scale(1.1);
+}
+
+#form .format-swatch[aria-pressed="true"] {
+	outline: 2px solid var(--accent-color);
+	outline-offset: 1px;
+}
+
+/* What the formatted message will look like */
+#form .format-preview {
+	width: 100%;
+	max-height: 60px;
+	overflow-y: auto;
+	padding: 1px 5px 3px;
+	border-bottom: 1px solid color-mix(in srgb, var(--body-color) 10%, var(--window-bg-color));
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 
 #form .reply-bar-snippet {
@@ -3003,14 +3246,17 @@ textarea.input {
 	cursor: pointer;
 	font-size: 15px;
 	line-height: 1;
-	padding: 0 4px;
+
+	/* Fixed width, so its centre doesn't move with the theme font's × */
+	width: 20px;
+	padding: 0;
+	text-align: center;
 	flex-shrink: 0;
 }
 
 /* The message being replied to, while the reply is being written */
 #chat .msg.is-reply-target {
-	background: color-mix(in srgb, var(--link-color) 12%, transparent);
-	box-shadow: inset 2px 0 0 var(--link-color);
+	background: color-mix(in srgb, var(--button-color) 12%, transparent);
 }
 
 #form .reply-bar-close:hover {
@@ -3031,8 +3277,18 @@ textarea.input {
 	transform: rotate(90deg);
 }
 
+/* Previews of one message share a wrapping row: images sit side by side,
+   every other kind takes a row of its own */
+#chat .previews {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 6px;
+}
+
 #chat .preview {
 	display: flex;
+	flex-basis: 100%;
+	min-width: 0;
 
 	/* Fix odd margin added by inline-flex in .toggle-content */
 }
@@ -3077,6 +3333,124 @@ textarea.input {
 #chat .toggle-content .thumb {
 	max-height: 54px;
 	max-width: 96px;
+}
+
+#chat .toggle-thumbnail.playable {
+	position: relative;
+	display: block;
+}
+
+#chat .toggle-thumbnail.playable img {
+	cursor: pointer;
+}
+
+#chat .play-button {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 30px;
+	height: 21px;
+	margin: -10.5px 0 0 -15px;
+	border-radius: 6px;
+	background: rgb(0 0 0 / 70%);
+	pointer-events: none;
+	transition: background-color 0.1s;
+}
+
+#chat .play-button::before {
+	content: "";
+	position: absolute;
+	top: 5.5px;
+	left: 12px;
+	border-style: solid;
+	border-width: 5px 0 5px 8px;
+	border-color: transparent transparent transparent #fff;
+}
+
+#chat .toggle-thumbnail.playable:hover .play-button,
+#chat .toggle-thumbnail.playable:focus-visible .play-button {
+	background: #f00;
+}
+
+/* The inline YouTube player replaces the thumbnail, text goes below it */
+#chat .toggle-content.playing {
+	position: relative;
+	flex-direction: column;
+	align-items: stretch;
+	width: 480px;
+
+	/* Width is set inline from the resize grip; keep the video on screen */
+	max-width: min(100%, calc(85vh * 16 / 9));
+}
+
+#chat .toggle-content.playing.vertical {
+	width: 270px;
+	max-width: min(100%, calc(85vh * 9 / 16));
+}
+
+/* Corner grip under the video, clear of YouTube's own controls */
+#chat .player-resize {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	width: 18px;
+	height: 18px;
+	cursor: nwse-resize;
+	touch-action: none;
+	opacity: 0.5;
+	background:
+		linear-gradient(
+			135deg,
+			transparent 45%,
+			currentcolor 45%,
+			currentcolor 52%,
+			transparent 52%,
+			transparent 65%,
+			currentcolor 65%,
+			currentcolor 72%,
+			transparent 72%
+		);
+}
+
+#chat .player-resize:hover,
+#chat .player-resize:focus-visible,
+#chat .toggle-content.resizing .player-resize {
+	opacity: 1;
+}
+
+@media (pointer: coarse) {
+	#chat .player-resize {
+		width: 28px;
+		height: 28px;
+	}
+}
+
+#chat .toggle-content.playing .toggle-text {
+	padding-right: 22px;
+}
+
+/* The iframe would swallow pointer events mid-drag */
+#chat .toggle-content.resizing {
+	user-select: none;
+}
+
+#chat .toggle-content.resizing iframe {
+	pointer-events: none;
+}
+
+#chat .toggle-player {
+	aspect-ratio: 16 / 9;
+}
+
+#chat .toggle-content.vertical .toggle-player {
+	aspect-ratio: 9 / 16;
+}
+
+#chat .toggle-player iframe {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
 }
 
 #chat .toggle-type-error,
@@ -3157,8 +3531,13 @@ textarea.input {
 
 /* Do not display an empty div when there are no previews. Useful for example in
 part/quit messages where we don't load previews (adds a blank line otherwise) */
-#chat .preview:empty {
+#chat .preview:empty,
+#chat .previews:empty {
 	display: none;
+}
+
+#chat .preview-type-image {
+	flex-basis: auto;
 }
 
 #chat .userlist .count {
@@ -3440,6 +3819,28 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	justify-content: space-between;
 }
 
+#help .help-plugins {
+	padding-left: 0;
+	list-style: none;
+}
+
+#help .help-plugins li {
+	margin-bottom: 8px;
+}
+
+#help .help-plugin-upstream {
+	margin-left: 8px;
+	white-space: nowrap;
+	color: var(--body-color-muted);
+	font-size: 13px;
+}
+
+#help .help-plugin-note {
+	margin: 4px 0 0;
+	color: var(--body-color-muted);
+	font-size: 13px;
+}
+
 #help .help-item {
 	display: table-row;
 	font-size: 14px;
@@ -3607,6 +4008,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	position: relative;
 }
 
+.storage-warning,
 #user-visible-error {
 	font-size: 14px;
 	line-height: 1.5;
@@ -3617,6 +4019,9 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	background: var(--error-color);
 	color: #fff;
 	text-align: center;
+}
+
+#user-visible-error {
 	cursor: pointer;
 }
 
@@ -3628,11 +4033,6 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	line-height: 24px;
 	padding: 0 8px;
 	border-radius: calc(var(--border-radius) - 1px);
-	display: none;
-}
-
-.public #form #nick {
-	display: block;
 }
 
 #form #input {
@@ -3663,17 +4063,418 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 }
 
 #form #upload,
+#form #emoji,
+#form #gif,
 #form #submit {
 	color: var(--icon-color);
 	font-size: 14px;
 	height: 32px;
 	width: 32px;
 	flex: 0 0 auto;
+
+	/* The button's line height sat the icon about 2px high */
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+#form #upload::before,
+#form #emoji::before,
+#form #gif::before,
+#form #submit::before {
+	line-height: 1;
 }
 
 #form #upload[disabled],
 #form #submit[disabled] {
 	opacity: 0.5;
+}
+
+/* GIF and emoji picker: buttons in the message box, the picker opens above them */
+#form .expression-picker-wrap {
+	display: flex;
+}
+
+#form #emoji::before,
+#form #gif::before {
+	font: normal normal 900 14px/1 "Font Awesome 7 Pro";
+}
+
+#form #emoji::before {
+	content: "\f118"; /* https://fontawesome.com/icons/face-smile?style=solid */
+}
+
+/* A solid badge with "GIF" cut out of it, so whatever is behind shows through */
+#form #gif::before {
+	content: "";
+	width: 22px;
+	height: 13px;
+	background-color: currentcolor;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 14'%3E%3Cmask id='m'%3E%3Crect width='24' height='14' rx='3' fill='%23fff'/%3E%3Ctext x='12' y='10.6' text-anchor='middle' font-family='Arial,Helvetica,sans-serif' font-weight='900' font-size='9.6' fill='%23000'%3EGIF%3C/text%3E%3C/mask%3E%3Crect width='24' height='14' rx='3' mask='url(%23m)'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Icon buttons go white on hover instead of fading; GIF/emoji stay white while their picker is open */
+#form #upload,
+#form #emoji,
+#form #gif {
+	transition: color 0.2s;
+}
+
+#form #upload:not([disabled]):hover,
+#form #emoji:hover,
+#form #gif:hover,
+#form #emoji[aria-expanded="true"],
+#form #gif[aria-expanded="true"] {
+	color: var(--body-color);
+	opacity: 1;
+}
+
+.expression-picker {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 8px);
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	width: min(480px, calc(100vw - 20px));
+	height: min(460px, 70vh);
+	border-radius: calc(var(--border-radius) + 5px);
+	background: var(--window-bg-color);
+	color: var(--body-color);
+	box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-color) 30%, transparent);
+	overflow: hidden;
+
+	/* Sideways swipes switch tabs instead of navigating back */
+	touch-action: pan-y;
+	overscroll-behavior: contain;
+}
+
+.expression-picker-tabs {
+	display: flex;
+	flex: none;
+	gap: 4px;
+	padding: 10px 10px 0;
+}
+
+.expression-picker-tab {
+	padding: 4px 10px;
+	border-radius: calc(var(--border-radius) + 1px);
+	color: var(--body-color-muted);
+	font-weight: bold;
+}
+
+.expression-picker-tab[aria-selected="true"] {
+	background: var(--hover-bg-color);
+	color: var(--body-color);
+}
+
+.expression-picker .expression-picker-search {
+	flex: 1;
+	width: auto;
+	margin: 0;
+}
+
+.expression-picker-empty {
+	padding: 20px 0;
+	color: var(--body-color-muted);
+	text-align: center;
+}
+
+.emoji-picker-top,
+.gif-picker-top {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 10px;
+	padding: 10px;
+}
+
+.emoji-picker-big {
+	font-size: 26px;
+	line-height: 1;
+}
+
+.emoji-picker-body {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	border-top: 1px solid var(--border-color);
+}
+
+.emoji-picker-rail {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: 2px;
+	width: 44px;
+	padding: 6px 4px;
+	overflow-y: auto;
+	scrollbar-width: none;
+}
+
+.emoji-picker-rail-item {
+	height: 36px;
+	border-radius: calc(var(--border-radius) + 3px);
+	font-size: 20px;
+	filter: grayscale(1);
+	opacity: 0.7;
+}
+
+.emoji-picker-rail-item:hover {
+	filter: none;
+	opacity: 1;
+}
+
+.emoji-picker-grid {
+	position: relative;
+	flex: 1;
+	overflow-y: auto;
+	padding: 0 8px 8px;
+	scrollbar-width: thin;
+}
+
+.emoji-picker-group {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 8px 2px 4px;
+	background: var(--window-bg-color);
+	color: var(--body-color-muted);
+	font-size: 12px;
+	font-weight: bold;
+	text-align: left;
+}
+
+.emoji-picker-group-icon {
+	font-size: 14px;
+	filter: grayscale(1);
+}
+
+.emoji-picker-caret::before {
+	content: "\f078";
+	font: normal normal 900 9px/1 "Font Awesome 7 Pro";
+}
+
+.emoji-picker-group[aria-expanded="false"] .emoji-picker-caret::before {
+	content: "\f054";
+}
+
+.emoji-picker-items {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+}
+
+.emoji-picker-item {
+	height: 44px;
+	border-radius: calc(var(--border-radius) + 3px);
+	font-size: 30px;
+	line-height: 44px;
+}
+
+.emoji-picker-item:hover {
+	background: var(--hover-bg-color);
+}
+
+.emoji-picker-footer,
+.gif-picker-footer {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+	height: 44px;
+	padding: 0 12px;
+	border-top: 1px solid var(--border-color);
+	color: var(--body-color-muted);
+	font-size: 14px;
+}
+
+.gif-picker-footer {
+	height: 28px;
+	justify-content: flex-end;
+	font-size: 11px;
+}
+
+/* No hover preview or shift-click on a touch screen */
+@media (hover: none) {
+	.emoji-picker-footer {
+		display: none;
+	}
+}
+
+.emoji-picker-preview {
+	font-size: 28px;
+}
+
+.gif-picker-back::before {
+	content: "\f053";
+	font: normal normal 900 14px/1 "Font Awesome 7 Pro";
+}
+
+.gif-picker-back {
+	width: 28px;
+	height: 28px;
+	color: var(--body-color-muted);
+}
+
+.gif-picker-grid {
+	flex: 1;
+	overflow-y: auto;
+	padding: 0 10px 10px;
+	scrollbar-width: thin;
+}
+
+/* Stickers: square cells, transparent images on the picker's background */
+.sticker-picker-grid {
+	flex: 1;
+	overflow-y: auto;
+	padding: 0 10px 10px;
+	scrollbar-width: thin;
+}
+
+/* Beats the chat's own heading styles */
+.expression-picker .sticker-picker-heading {
+	margin: 0;
+	padding: 8px 2px 6px;
+	color: var(--body-color-muted);
+	font-size: 12px;
+	font-weight: bold;
+}
+
+.sticker-picker-items {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+	gap: 6px;
+}
+
+.sticker-picker-item {
+	aspect-ratio: 1;
+	padding: 6px;
+	border-radius: calc(var(--border-radius) + 3px);
+}
+
+.sticker-picker-item:hover,
+.sticker-picker-item:focus-visible {
+	background: var(--hover-bg-color);
+}
+
+.sticker-picker-item img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+.gif-picker-tiles {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+
+.gif-picker-tile {
+	position: relative;
+	height: 110px;
+	overflow: hidden;
+	border-radius: calc(var(--border-radius) + 3px);
+	background: rgb(0 0 0 / 30%) center / cover no-repeat;
+	color: #fff;
+	font-size: 16px;
+	font-weight: bold;
+}
+
+.gif-picker-tile::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: rgb(0 0 0 / 45%);
+	transition: background-color 0.15s;
+}
+
+.gif-picker-tile:hover::before {
+	background: rgb(0 0 0 / 25%);
+}
+
+.gif-picker-tile.favorites {
+	background-color: var(--button-color);
+}
+
+.gif-picker-tile.favorites::before {
+	background: none;
+}
+
+.gif-picker-tile span {
+	position: relative;
+	text-shadow: 0 1px 3px rgb(0 0 0 / 60%);
+}
+
+.gif-picker-tile span.trending::before {
+	content: "\f201 ";
+	font: normal normal 900 14px/1 "Font Awesome 7 Pro";
+	margin-right: 6px;
+}
+
+.gif-picker-results {
+	columns: 2;
+	column-gap: 8px;
+}
+
+.gif-picker-item {
+	position: relative;
+	width: 100%;
+	margin-bottom: 8px;
+	overflow: hidden;
+	border-radius: calc(var(--border-radius) + 3px);
+	background: rgb(0 0 0 / 15%);
+	break-inside: avoid;
+}
+
+.gif-picker-send {
+	display: block;
+	width: 100%;
+	height: 100%;
+	padding: 0;
+}
+
+.gif-picker-send img,
+.gif-picker-send video {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.gif-picker-star {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	width: 30px;
+	height: 30px;
+	border-radius: calc(var(--border-radius) + 3px);
+	background: rgb(0 0 0 / 60%);
+	color: #fff;
+	opacity: 0;
+	transition: opacity 0.1s;
+}
+
+.gif-picker-star::before {
+	content: "\f005";
+	font: normal normal 400 14px/1 "Font Awesome 7 Pro";
+}
+
+.gif-picker-star.starred {
+	color: #f0b232;
+}
+
+.gif-picker-star.starred::before {
+	font-weight: 900;
+}
+
+.gif-picker-item:hover .gif-picker-star,
+.gif-picker-star:focus,
+.gif-picker-star.starred {
+	opacity: 1;
 }
 
 #mentions-popup-container,
@@ -3765,6 +4566,23 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 .textcomplete-item .irc-bg {
 	display: block;
+}
+
+/* Same text and background colour: hidden until hovered or tapped */
+:is(#chat, #form) .irc-spoiler {
+	color: transparent;
+	background-color: color-mix(in srgb, var(--body-color) 30%, var(--window-bg-color));
+	border-radius: 3px;
+	cursor: pointer;
+	transition:
+		color 0.15s,
+		background-color 0.15s;
+}
+
+:is(#chat, #form) .irc-spoiler:is(:hover, :focus) {
+	color: inherit;
+	background-color: color-mix(in srgb, var(--body-color) 10%, var(--window-bg-color));
+	outline: none;
 }
 
 /**
@@ -4637,7 +5455,6 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 		left: -220px;
 		z-index: 10;
 		transition: transform 160ms;
-		transform: translateZ(0);
 	}
 
 	#sidebar-overlay {
@@ -4654,13 +5471,20 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 		opacity: 1;
 	}
 
+	/* A plain 2D transform, and no will-change while the sidebar sits open:
+	   a sidebar kept on its own GPU layer left rows blank while its list
+	   scrolled on iOS, drawn only after the scroll stopped */
 	#viewport.menu-open #sidebar {
-		transform: translate3d(220px, 0, 0);
+		transform: translateX(220px);
 	}
 
 	#viewport.menu-dragging #sidebar-overlay,
 	#viewport.menu-dragging #sidebar {
 		transition: none;
+	}
+
+	#viewport.menu-dragging #sidebar {
+		will-change: transform;
 	}
 
 	#viewport.menu-open #sidebar,
@@ -4744,7 +5568,6 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	}
 
 	.typing-indicator {
-		padding-left: 10px;
 		padding-right: 10px;
 	}
 

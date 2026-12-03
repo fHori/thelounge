@@ -12,6 +12,7 @@ import mergeSearchResults from "./helpers/mergeSearchResults";
 import {markMsgsRaw} from "./chan";
 import {SharedConfiguration, LockedSharedConfiguration} from "../../shared/types/config";
 import {ChanType} from "../../shared/types/chan";
+import {SharedBouncer} from "../../shared/types/bouncer";
 
 const appName = document.title;
 
@@ -49,10 +50,12 @@ export type State = {
 	// The channel shown last, kept while on settings, help and other windows
 	lastActiveChannel?: NetChan;
 	currentUserVisibleError: string | null;
+	storageUnavailable: boolean;
 	desktopNotificationState: DesktopNotificationState;
 	isAutoCompleting: boolean;
 	isConnected: boolean;
 	networks: ClientNetwork[];
+	bouncers: SharedBouncer[];
 	// TODO: type
 	mentions: ClientMention[];
 	hasServiceWorker: boolean;
@@ -93,6 +96,7 @@ export type State = {
 		// Results go on from here: "Show older messages" asks for more
 		cursor: SearchCursor | null;
 		done: boolean;
+		error?: "storage-unavailable" | "search-failed";
 		// Older results than the first page
 		more: boolean;
 	} | null;
@@ -104,10 +108,12 @@ const state = (): State => ({
 	activeChannel: undefined,
 	lastActiveChannel: undefined,
 	currentUserVisibleError: null,
+	storageUnavailable: false,
 	desktopNotificationState: detectDesktopNotificationState(),
 	isAutoCompleting: false,
 	isConnected: false,
 	networks: [],
+	bouncers: [],
 	mentions: [],
 	hasServiceWorker: false,
 	pushNotificationState: "unsupported",
@@ -141,6 +147,7 @@ type Getters = {
 		channel: ClientChan;
 	} | null;
 	findNetwork: (state: State) => (uuid: string) => ClientNetwork | null;
+	findBouncer: (state: State) => (uuid: string) => SharedBouncer | null;
 	highlightCount(state: State): number;
 	title(state: State, getters: Omit<Getters, "title">): string;
 };
@@ -190,6 +197,9 @@ const getters: Getters = {
 
 		return null;
 	},
+	findBouncer: (state) => (uuid: string) => {
+		return state.bouncers.find((b) => b.uuid === uuid) ?? null;
+	},
 	highlightCount(state) {
 		let highlightCount = 0;
 
@@ -219,10 +229,12 @@ type Mutations = {
 	appLoaded(state: State): void;
 	activeChannel(state: State, netChan: State["activeChannel"]): void;
 	currentUserVisibleError(state: State, error: State["currentUserVisibleError"]): void;
+	storageUnavailable(state: State, unavailable: boolean): void;
 	refreshDesktopNotificationState(state: State): void;
 	isAutoCompleting(state: State, isAutoCompleting: State["isAutoCompleting"]): void;
 	isConnected(state: State, payload: State["isConnected"]): void;
 	networks(state: State, networks: State["networks"]): void;
+	bouncers(state: State, bouncers: State["bouncers"]): void;
 	mentions(state: State, mentions: State["mentions"]): void;
 
 	removeNetwork(state: State, networkUuid: string): void;
@@ -268,6 +280,9 @@ const mutations: Mutations = {
 			state.homeOpen = netChan.channel.type === ChanType.QUERY;
 		}
 	},
+	storageUnavailable(state, unavailable) {
+		state.storageUnavailable = unavailable;
+	},
 	currentUserVisibleError(state, error) {
 		state.currentUserVisibleError = error;
 	},
@@ -282,6 +297,9 @@ const mutations: Mutations = {
 	},
 	networks(state, networks) {
 		state.networks = networks;
+	},
+	bouncers(state, bouncers) {
+		state.bouncers = bouncers;
 	},
 	mentions(state, mentions) {
 		state.mentions = mentions;

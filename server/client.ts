@@ -6,6 +6,7 @@ import colors from "./colors.js";
 import log from "./log.js";
 import Chan, {ChanConfig} from "./models/chan.js";
 import Msg from "./models/msg.js";
+import {fetchRequestedPreview} from "./plugins/irc-events/link.js";
 import Config from "./config.js";
 import {carryFormatting} from "../shared/ircFormatting.js";
 import {condensedTypes, replyPreviewText} from "../shared/irc.js";
@@ -24,12 +25,21 @@ import Network, {
 	NetworkFormData,
 	NetworkWithIrcFramework,
 } from "./models/network.js";
+import Bouncer, {BouncerConfig} from "./models/bouncer.js";
+import ClientCertificate from "./plugins/clientCertificate.js";
 import ClientManager from "./clientManager.js";
 import {MessageStorage, MessageProvider} from "./plugins/messageStorage/types.js";
 import {StorageCleaner} from "./storageCleaner.js";
-import {SearchCursor, SearchQuery, SearchRequest, SearchResponse} from "../shared/types/storage.js";
+import {
+	HistoryCursor,
+	SearchCursor,
+	SearchQuery,
+	SearchRequest,
+	SearchResponse,
+} from "../shared/types/storage.js";
 import {SharedChan, ChanType} from "../shared/types/chan.js";
 import {SharedNetwork} from "../shared/types/network.js";
+import {BouncerAddNetworkData, BouncerFormData, BouncerSyncMode} from "../shared/types/bouncer.js";
 import {ServerToClientEvents} from "../shared/types/socket-events.js";
 import MassEventAggregator from "./plugins/massEventAggregator.js";
 import UserIdentLookup from "./plugins/userIdentLookup.js";
@@ -40,9 +50,11 @@ const USERS_NOTICE_MS = 500;
 
 const events = [
 	"away",
+	"bouncer",
 	"cap",
 	"connection",
 	"unhandled",
+	"chathistory",
 	"ctcp",
 	"chghost",
 	"error",
@@ -101,6 +113,8 @@ export type UserConfig = {
 		isSecure?: boolean;
 	};
 	networks?: NetworkConfig[];
+	bouncers?: BouncerConfig[];
+	historyClearedAt?: Record<string, number>;
 };
 
 class Client {
@@ -121,6 +135,7 @@ class Client {
 	idChan!: number;
 	name!: string;
 	networks!: Network[];
+	bouncers!: Bouncer[];
 	mentions!: SharedMention[];
 	manager!: ClientManager;
 	messageStorage!: MessageStorage[];
@@ -153,6 +168,7 @@ class Client {
 			idMsg: 1,
 			name: name,
 			networks: [],
+			bouncers: [],
 			mentions: [],
 			manager: manager,
 			messageStorage: [],
@@ -169,7 +185,14 @@ class Client {
 
 		if (!Config.values.public && this.config.log) {
 			if (Config.values.messageStorage.includes("sqlite")) {
-				this.messageProvider = new ThreadedSqliteMessageStorage(this.name);
+				this.messageProvider = new ThreadedSqliteMessageStorage(this.name, () => {
+					this.config.clientSettings.searchEnabled = false;
+
+					if (this.manager?.sockets) {
+						this.emit("setting:new", {name: "searchEnabled", value: false});
+						this.emit("storage:unavailable");
+					}
+				});
 
 				if (Config.values.storagePolicy.enabled) {
 					log.info(
@@ -231,15 +254,27 @@ class Client {
 	}
 
 	connect() {
-		if (this.networks.length !== 0) {
+		if (this.networks.length !== 0 || this.bouncers.length !== 0) {
 			throw new Error(`${this.name} is already connected`);
 		}
 
 		(this.config.networks || []).forEach((network) => this.connectToNetwork(network, true));
+		(this.config.bouncers || []).forEach((bouncerConfig) => {
+			const bouncer = new Bouncer(bouncerConfig);
+			const validationError = bouncer.validate();
 
-		// Networks are stored directly in the client object
-		// We don't need to keep it in the config object
+			if (validationError) {
+				bouncer.status = "error";
+				bouncer.error = validationError;
+			}
+
+			this.bouncers.push(bouncer);
+		});
+
+		// Networks and bouncers are stored directly in the client object
+		// We don't need to keep them in the config object
 		delete this.config.networks;
+		delete this.config.bouncers;
 
 		if (this.name) {
 			log.info(`User ${colors.bold(this.name)} loaded`);
@@ -257,6 +292,18 @@ class Client {
 					}, delay);
 
 					delay += 1000 + Math.floor(Math.random() * 1000);
+				});
+
+				this.bouncers.forEach((bouncer) => {
+					if (bouncer.status === "error") {
+						return;
+					}
+
+					setTimeout(() => {
+						bouncer.connect(this);
+					}, delay);
+
+					delay += 500;
 				});
 			};
 
@@ -448,6 +495,9 @@ class Client {
 			proxyPort: parseInt(String(args.proxyPort ?? 1080), 10),
 			proxyUsername: args.proxyUsername || "",
 			proxyPassword: args.proxyPassword || "",
+			bouncerUuid: args.bouncerUuid || undefined,
+			bouncerNetId: args.bouncerNetId || undefined,
+			bouncerUpstreamHost: args.bouncerUpstreamHost || undefined,
 		});
 	}
 
@@ -705,6 +755,7 @@ class Client {
 		lastTime?: number;
 		condensed: boolean;
 		beforeTime?: number;
+		storageCursor?: HistoryCursor;
 	}) {
 		const target = this.find(data.target);
 
@@ -716,13 +767,14 @@ class Client {
 		let messages: Msg[] = [];
 		let index = 0;
 		let hasMore = false;
+		let storageCursor: HistoryCursor | undefined;
 
 		const {batchSize, maxBatchSize} = this.historyBatchSizes();
 
 		// If client requests -1, send last batch of messages
-		if (data.lastId < 0) {
+		if (!data.storageCursor && data.lastId < 0) {
 			index = chan.messages.length;
-		} else {
+		} else if (!data.storageCursor) {
 			// Ids repeat across a channel's history, so the time the client
 			// sends along tells which message it means. Clients that don't
 			// send one are matched by id alone, as before.
@@ -770,10 +822,16 @@ class Client {
 		// millisecond, and caching would let scrollback grow without bound.
 		if (!hasMore && this.messageProvider?.canProvideMessages() && chan.isLoggable()) {
 			try {
-				const stored = await this.loadOlderFromStorage(target, messages, data.beforeTime);
+				const stored = await this.loadOlderFromStorage(
+					target,
+					messages,
+					data.beforeTime,
+					data.storageCursor
+				);
 
 				messages = stored.messages.concat(messages);
 				hasMore = stored.hasMore;
+				storageCursor = stored.storageCursor;
 			} catch (err) {
 				log.error(`Failed to load older messages from storage: ${String(err)}`);
 			}
@@ -783,71 +841,68 @@ class Client {
 			chan: chan.id,
 			messages: messages,
 			totalMessages: chan.messages.length,
-			hasMore: hasMore,
+			hasMore,
+			storageCursor,
 		};
 	}
 
 	private async loadOlderFromStorage(
 		target: {network: Network; chan: Chan},
 		inMemoryPage: Msg[],
-		clientOldestTime?: number
-	): Promise<{messages: Msg[]; hasMore: boolean}> {
+		clientOldestTime?: number,
+		cursor?: HistoryCursor
+	): Promise<{messages: Msg[]; hasMore: boolean; storageCursor?: HistoryCursor}> {
 		const {network, chan} = target;
 		const provider = this.messageProvider!;
-		const pageSize = this.historyBatchSizes().batchSize;
-
-		// Continue from the oldest message we know the client has or is
-		// about to get: this response's page, else whatever the client says
-		// its oldest is, else the start of what memory holds.
-		const oldest = inMemoryPage[0] || (clientOldestTime ? undefined : chan.messages[0]);
-		const anchor = oldest ? new Date(oldest.time).getTime() : (clientOldestTime ?? Date.now());
-
-		const wanted = pageSize - inMemoryPage.length;
-
-		if (wanted <= 0) {
-			// The page is already full, only find out whether anything older exists
-			const older = await provider.getMessagesBefore(network.uuid, chan.name, anchor, 1);
-
-			return {messages: [], hasMore: older.length > 0};
-		}
-
+		const oldest =
+			inMemoryPage[0] || (clientOldestTime === undefined ? chan.messages[0] : undefined);
+		const anchor = oldest?.time.getTime() ?? clientOldestTime ?? Date.now();
+		const remaining = this.historyBatchSizes().batchSize - inMemoryPage.length;
+		const wanted = Math.max(1, remaining);
 		const known = new Set(chan.messages.map(messageKey));
 		const covered = this.massEventAggregator.coveredByMassEvent(chan);
-		const isFresh = (m: Msg) => !known.has(messageKey(m)) && !covered(m);
+		const messages: Msg[] = [];
+		const batchSize = 100;
+		let hasMore = false;
 
-		// Rows sharing the anchor's millisecond: the client may hold only
-		// some of them, and drops the ones it has by id and time. They are
-		// read apart from the page itself, as they don't move paging on.
-		const atAnchor = (
-			await provider.getMessagesBefore(network.uuid, chan.name, anchor, 500, true)
-		).filter((m) => new Date(m.time).getTime() === anchor && isFresh(m));
+		// Bound each request, even if every scanned row is already visible.
+		// The cursor still advances over filtered rows.
+		for (let reads = 0; reads < 20 && messages.length < wanted; reads++) {
+			const rows = await provider.getHistoryPage(
+				network.uuid,
+				chan.name,
+				cursor?.time ?? anchor,
+				cursor?.rowId,
+				batchSize + 1
+			);
+			hasMore = rows.length > batchSize;
 
-		// The page: up to `wanted` rows strictly older than the anchor. A read
-		// with nothing in it to send (rows of a mass event that is shown as
-		// its summary) is stepped over, so paging doesn't end there.
-		let before = anchor;
-		let older: Msg[] = [];
-		let full = false;
+			for (let i = 0; i < Math.min(rows.length, batchSize); i++) {
+				const row = rows[i];
+				cursor = row.cursor;
 
-		for (let reads = 0; reads < 20; reads++) {
-			const rows = await provider.getMessagesBefore(network.uuid, chan.name, before, wanted);
+				if (!known.has(messageKey(row.message)) && !covered(row.message)) {
+					messages.push(row.message);
+				}
 
-			full = rows.length >= wanted;
-			older = rows.filter(isFresh);
-
-			if (older.length > 0 || !full) {
-				break;
+				if (messages.length === wanted) {
+					hasMore = i + 1 < rows.length;
+					break;
+				}
 			}
 
-			before = new Date(rows[0].time).getTime();
+			if (!hasMore) {
+				break;
+			}
 		}
 
-		return {
-			messages: older.concat(atAnchor),
-			// A full read means storage may have more. Requiring something
-			// older keeps a client from asking for the same page forever.
-			hasMore: full && older.length > 0,
-		};
+		// For a full memory page this was a lookahead only. The next request
+		// still starts at the boundary, including siblings at that time.
+		if (remaining <= 0) {
+			return {messages: [], hasMore: messages.length > 0 || hasMore};
+		}
+
+		return {messages: messages.reverse(), hasMore, storageCursor: cursor};
 	}
 
 	// A page of history holds this many visible messages. When status
@@ -857,11 +912,24 @@ class Client {
 		return {batchSize: 100, maxBatchSize: 1000};
 	}
 
+	getHistoryClearedAt(network: Network, channel: Chan): number {
+		return this.config.historyClearedAt?.[`${network.uuid}:${channel.name.toLowerCase()}`] ?? 0;
+	}
+
 	clearHistory(data) {
 		const target = this.find(data.target);
 
 		if (!target) {
 			return;
+		}
+
+		if (target.chan.isLoggable()) {
+			const key = `${target.network.uuid}:${target.chan.name.toLowerCase()}`;
+			this.config.historyClearedAt = {...this.config.historyClearedAt, [key]: Date.now()};
+
+			if (!Config.values.public) {
+				this.manager.saveUser(this);
+			}
 		}
 
 		target.chan.clearMessages();
@@ -887,6 +955,13 @@ class Client {
 	 * are found; see ThreadedSqliteMessageStorage.searchStream. Resolves with
 	 * the cursor for older results, null when there are none.
 	 */
+	get storageUnavailable() {
+		return (
+			this.messageProvider instanceof ThreadedSqliteMessageStorage &&
+			this.messageProvider.unavailable
+		);
+	}
+
 	async searchStream(
 		request: Omit<SearchRequest, "id">,
 		onResults: (results: Msg[]) => void,
@@ -950,6 +1025,53 @@ class Client {
 					text: replyPreviewText(parent.text),
 				}
 			: null;
+	}
+
+	/**
+	 * Fetches a link preview for a message that has none, such as one from
+	 * storage. Messages paged from storage aren't kept in memory, so it is
+	 * looked up there by its id and time.
+	 */
+	async fetchLinkPreview(data: {
+		target: number;
+		msgId: number;
+		time: number;
+		link: string;
+		quiet?: boolean;
+	}) {
+		const target = this.find(data.target);
+
+		if (
+			!target ||
+			typeof data.msgId !== "number" ||
+			typeof data.time !== "number" ||
+			typeof data.link !== "string"
+		) {
+			return;
+		}
+
+		const {network, chan} = target;
+		const key = messageKey({id: data.msgId, time: data.time});
+		let msg = chan.messages.find((m) => messageKey(m) === key);
+
+		if (!msg && this.messageProvider?.isEnabled && chan.isLoggable()) {
+			try {
+				const stored = await this.messageProvider.getMessagesBefore(
+					network.uuid,
+					chan.name,
+					data.time,
+					50,
+					true
+				);
+				msg = stored.find((m) => messageKey(m) === key);
+			} catch (err) {
+				log.error(`Failed to find a message for its preview: ${String(err)}`);
+			}
+		}
+
+		if (msg && [MessageType.MESSAGE, MessageType.ACTION].includes(msg.type)) {
+			fetchRequestedPreview(this, chan, msg, data.link, data.quiet === true);
+		}
 	}
 
 	async getMessagesAround(data: {target: number; time: number}) {
@@ -1141,9 +1263,254 @@ class Client {
 			network.destroy(this);
 		});
 
+		this.bouncers.forEach((bouncer) => {
+			bouncer.destroy();
+		});
+
 		for (const messageStorage of this.messageStorage) {
 			messageStorage.close().catch((e) => log.error(e));
 		}
+	}
+
+	/**
+	 * Removes a network from this client. For a bouncer network, a removal the
+	 * user asked for is remembered so syncing does not add it back; pass
+	 * `internal` when the bouncer itself dropped the network.
+	 */
+	removeNetwork(
+		network: Network,
+		quitMessage?: string,
+		opts: {internal?: boolean; silent?: boolean} = {}
+	) {
+		const parentBouncer =
+			network.bouncerUuid && network.bouncerNetId
+				? this.bouncers.find((b) => b.uuid === network.bouncerUuid)
+				: undefined;
+
+		if (parentBouncer && network.bouncerNetId) {
+			parentBouncer.forgetChild(network.bouncerNetId, !opts.internal, {
+				uuid: network.uuid,
+				position: this.networks.indexOf(network),
+			});
+		}
+
+		this.networks = _.without(this.networks, network);
+		network.destroy(this);
+
+		if (!opts.silent) {
+			this.save();
+		}
+
+		this.emit("quit", {
+			network: network.uuid,
+		});
+
+		network.quit(quitMessage);
+		ClientCertificate.remove(network.uuid);
+
+		if (parentBouncer && !opts.silent) {
+			this.emitBouncers();
+		}
+	}
+
+	emitBouncers() {
+		this.emit(
+			"bouncer:list",
+			this.bouncers.map((b) => b.getFilteredClone(this))
+		);
+	}
+
+	addBouncer(data: BouncerFormData): string | null {
+		const bouncer = new Bouncer({
+			name: data.name,
+			host: data.host,
+			port: data.port !== undefined ? parseInt(String(data.port), 10) : undefined,
+			tls: data.tls !== undefined ? Boolean(data.tls) : true,
+			rejectUnauthorized:
+				data.rejectUnauthorized !== undefined ? Boolean(data.rejectUnauthorized) : true,
+			username: data.username,
+			password: data.password,
+			authMethod: data.authMethod === "pass" ? "pass" : "sasl",
+			clientId: data.clientId,
+			syncMode: data.syncMode === "manual" ? "manual" : "auto",
+		});
+
+		const error = bouncer.validate();
+
+		if (error) {
+			return error;
+		}
+
+		this.bouncers.push(bouncer);
+
+		for (const network of this.networks) {
+			if (
+				network.bouncerDetected &&
+				network.host === bouncer.host &&
+				network.port === bouncer.port
+			) {
+				network.bouncerDetected = false;
+				this.emit("network:bouncer-detected", {
+					network: network.uuid,
+					detected: false,
+				});
+			}
+		}
+
+		this.save();
+		this.emitBouncers();
+		bouncer.connect(this);
+
+		return null;
+	}
+
+	addBouncerNetwork(data: BouncerAddNetworkData): string | null {
+		const bouncer = this.bouncers.find((b) => b.uuid === data.bouncerUuid);
+
+		if (!bouncer) {
+			return "Bouncer not found.";
+		}
+
+		return bouncer.addUpstreamNetwork(data);
+	}
+
+	attachBouncerNetwork(bouncerUuid: string, netId: string): string | null {
+		const bouncer = this.bouncers.find((b) => b.uuid === bouncerUuid);
+
+		if (!bouncer) {
+			return "Bouncer not found.";
+		}
+
+		return bouncer.attachDiscoveredNetwork(this, netId);
+	}
+
+	detachBouncerNetwork(bouncerUuid: string, netId: string): boolean {
+		const bouncer = this.bouncers.find((b) => b.uuid === bouncerUuid);
+
+		if (!bouncer) {
+			return false;
+		}
+
+		return bouncer.detachDiscoveredNetwork(this, netId);
+	}
+
+	editBouncer(data: BouncerFormData & {uuid: string}): string | null {
+		const bouncer = this.bouncers.find((b) => b.uuid === data.uuid);
+
+		if (!bouncer) {
+			return "Bouncer not found.";
+		}
+
+		const prev = bouncer.export();
+		const nextTls = data.tls !== undefined ? Boolean(data.tls) : prev.tls;
+		const nextPort =
+			data.port !== undefined && data.port !== ""
+				? parseInt(String(data.port), 10)
+				: prev.port;
+		const nextSyncMode: BouncerSyncMode =
+			data.syncMode === "manual"
+				? "manual"
+				: data.syncMode === "auto"
+					? "auto"
+					: (prev.syncMode ?? "auto");
+
+		const candidate = new Bouncer({
+			uuid: prev.uuid,
+			name: data.name !== undefined ? data.name : prev.name,
+			host: data.host !== undefined ? data.host : prev.host,
+			port: nextPort,
+			tls: nextTls,
+			rejectUnauthorized:
+				data.rejectUnauthorized !== undefined
+					? Boolean(data.rejectUnauthorized)
+					: prev.rejectUnauthorized,
+			username: data.username !== undefined ? data.username : prev.username,
+			password: data.password ? data.password : prev.password,
+			authMethod: data.authMethod !== undefined ? data.authMethod : prev.authMethod,
+			clientId: data.clientId !== undefined ? data.clientId : prev.clientId,
+			syncMode: nextSyncMode,
+		});
+
+		const error = candidate.validate();
+
+		if (error) {
+			return error;
+		}
+
+		const connectionChanged =
+			candidate.host !== prev.host ||
+			candidate.port !== prev.port ||
+			candidate.tls !== prev.tls ||
+			candidate.rejectUnauthorized !== prev.rejectUnauthorized ||
+			candidate.username !== prev.username ||
+			candidate.password !== prev.password ||
+			candidate.authMethod !== prev.authMethod ||
+			candidate.clientId !== prev.clientId;
+		const syncModeChanged = nextSyncMode !== (prev.syncMode ?? "auto");
+
+		bouncer.name = candidate.name;
+		bouncer.host = candidate.host;
+		bouncer.port = candidate.port;
+		bouncer.tls = candidate.tls;
+		bouncer.rejectUnauthorized = candidate.rejectUnauthorized;
+		bouncer.username = candidate.username;
+		bouncer.password = candidate.password;
+		bouncer.authMethod = candidate.authMethod;
+		bouncer.clientId = candidate.clientId;
+		bouncer.syncMode = nextSyncMode;
+
+		// The sync mode only decides what happens to networks the bouncer
+		// lists later; the ones already listed keep whatever state they have.
+		if (syncModeChanged) {
+			const added = new Set(
+				this.networks
+					.filter((n) => n.bouncerUuid === bouncer.uuid && n.bouncerNetId)
+					.map((n) => n.bouncerNetId as string)
+			);
+
+			bouncer.enabledNetIds.clear();
+			bouncer.disabledNetIds.clear();
+
+			for (const netId of nextSyncMode === "manual" ? added : bouncer.discovered.keys()) {
+				if (nextSyncMode === "manual") {
+					bouncer.enabledNetIds.add(netId);
+				} else if (!added.has(netId)) {
+					bouncer.disabledNetIds.add(netId);
+				}
+			}
+		}
+
+		this.save();
+		this.emitBouncers();
+
+		if (connectionChanged) {
+			bouncer.updateChildNetworks(this);
+			bouncer.connect(this);
+		}
+
+		return null;
+	}
+
+	removeBouncer(uuid: string): boolean {
+		const bouncer = this.bouncers.find((b) => b.uuid === uuid);
+
+		if (!bouncer) {
+			return false;
+		}
+
+		bouncer.destroy();
+		this.bouncers = this.bouncers.filter((b) => b.uuid !== uuid);
+
+		const managed = this.networks.filter((n) => n.bouncerUuid === uuid);
+
+		for (const network of managed) {
+			this.removeNetwork(network, undefined, {internal: true, silent: true});
+		}
+
+		this.save();
+		this.emitBouncers();
+
+		return true;
 	}
 
 	clientAttach(socketId: string, token: string, visible?: boolean) {

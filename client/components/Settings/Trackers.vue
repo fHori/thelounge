@@ -7,82 +7,110 @@
 		</p>
 
 		<SettingCard v-if="serverTrackers.length > 0" title="From the server">
-			<div v-for="item in serverTrackers" :key="item.key" class="setting-row">
-				<div class="setting-row-text">
-					<div class="setting-row-label">
-						{{ item.tracker.name }}
-						<span class="tracker-network">{{ item.network.name }}</span>
+			<template v-for="item in serverTrackers" :key="item.key">
+				<TrackerForm
+					v-if="isEditing('override', item.host, item.tracker.id)"
+					:initial="form!"
+					:network-hosts="networkHosts"
+					:error="formError"
+					@save="save"
+					@cancel="cancel"
+				/>
+				<div v-else class="setting-row">
+					<div class="setting-row-text">
+						<div class="setting-row-label">
+							{{ item.tracker.name }}
+							<span class="tracker-network">{{ item.network.name }}</span>
+						</div>
+						<div v-if="item.entry?.hidden" class="setting-row-description">
+							Profile link hidden
+						</div>
+						<div v-else-if="item.entry?.profileUrl" class="setting-row-description">
+							Your link: {{ item.entry.profileUrl }}
+						</div>
+						<div v-else-if="item.tracker.profileUrl" class="setting-row-description">
+							{{ item.tracker.profileUrl }}
+						</div>
+						<div v-else class="setting-row-description">No profile link</div>
 					</div>
-					<div v-if="item.entry?.hidden" class="setting-row-description">
-						Profile link hidden
+					<div class="tracker-row-btns">
+						<button type="button" class="btn btn-small" @click="editOverride(item)">
+							Change link
+						</button>
+						<button
+							v-if="item.entry"
+							type="button"
+							class="btn btn-small"
+							@click="removeEntry(item.entry)"
+						>
+							Reset
+						</button>
+						<button v-else type="button" class="btn btn-small" @click="hide(item)">
+							Hide
+						</button>
 					</div>
-					<div v-else-if="item.entry?.profileUrl" class="setting-row-description">
-						Your link: {{ item.entry.profileUrl }}
-					</div>
-					<div v-else-if="item.tracker.profileUrl" class="setting-row-description">
-						{{ item.tracker.profileUrl }}
-					</div>
-					<div v-else class="setting-row-description">No profile link</div>
 				</div>
-				<div class="tracker-row-btns">
-					<button type="button" class="btn btn-small" @click="editOverride(item)">
-						Change link
-					</button>
-					<button
-						v-if="item.entry"
-						type="button"
-						class="btn btn-small"
-						@click="removeEntry(item.entry)"
-					>
-						Reset
-					</button>
-					<button v-else type="button" class="btn btn-small" @click="hide(item)">
-						Hide
-					</button>
-				</div>
-			</div>
+			</template>
 		</SettingCard>
 
 		<SettingCard title="Your trackers">
 			<div v-if="ownTrackers.length === 0" class="setting-section-intro">
 				You have not added any trackers.
 			</div>
-			<div v-for="entry in ownTrackers" :key="entry.network + entry.id" class="setting-row">
-				<div class="setting-row-text">
-					<div class="setting-row-label">
-						{{ entry.name ?? entry.id }}
-						<span class="tracker-network">
-							{{ networkLabel(entry.network) }}
-							<template v-if="entry.channels">
-								· {{ entry.channels.join(", ") }}</template
-							>
-						</span>
+			<template v-for="entry in ownTrackers" :key="entry.network + entry.id">
+				<TrackerForm
+					v-if="isEditing('edit', entry.network, entry.id)"
+					:initial="form!"
+					:network-hosts="networkHosts"
+					:error="formError"
+					@save="save"
+					@cancel="cancel"
+				/>
+				<div v-else class="setting-row">
+					<div class="setting-row-text">
+						<div class="setting-row-label">
+							{{ entry.name ?? entry.id }}
+							<span class="tracker-network">
+								{{ networkLabel(entry.network) }}
+								<template v-if="entry.channels">
+									· {{ entry.channels.join(", ") }}</template
+								>
+							</span>
+						</div>
+						<div v-if="entry.hidden" class="setting-row-description">
+							Hides the server's profile link
+						</div>
+						<div v-else-if="entry.profileUrl" class="setting-row-description">
+							{{ entry.profileUrl }}
+						</div>
+						<div v-else class="setting-row-description error">
+							No usable profile address
+						</div>
 					</div>
-					<div v-if="entry.hidden" class="setting-row-description">
-						Hides the server's profile link
-					</div>
-					<div v-else-if="entry.profileUrl" class="setting-row-description">
-						{{ entry.profileUrl }}
-					</div>
-					<div v-else class="setting-row-description error">
-						No usable profile address
+					<div class="tracker-row-btns">
+						<button
+							v-if="!entry.hidden"
+							type="button"
+							class="btn btn-small"
+							@click="editOwn(entry)"
+						>
+							Edit
+						</button>
+						<button type="button" class="btn btn-small" @click="removeEntry(entry)">
+							Remove
+						</button>
 					</div>
 				</div>
-				<div class="tracker-row-btns">
-					<button
-						v-if="!entry.hidden"
-						type="button"
-						class="btn btn-small"
-						@click="editOwn(entry)"
-					>
-						Edit
-					</button>
-					<button type="button" class="btn btn-small" @click="removeEntry(entry)">
-						Remove
-					</button>
-				</div>
-			</div>
-			<div v-if="!form" class="setting-action-row">
+			</template>
+			<TrackerForm
+				v-if="form?.mode === 'new'"
+				:initial="form"
+				:network-hosts="networkHosts"
+				:error="formError"
+				@save="save"
+				@cancel="cancel"
+			/>
+			<div v-else class="setting-action-row">
 				<button
 					type="button"
 					class="btn btn-small"
@@ -91,100 +119,6 @@
 				>
 					Add a tracker
 				</button>
-			</div>
-		</SettingCard>
-
-		<SettingCard
-			v-if="form"
-			:title="
-				form.mode === 'override'
-					? 'Profile link for ' + form.name
-					: form.mode === 'edit'
-						? 'Edit tracker'
-						: 'Add a tracker'
-			"
-		>
-			<div class="tracker-form" @keydown.enter.prevent="save">
-				<template v-if="form.mode !== 'override'">
-					<label for="tracker-name" class="setting-row-text">
-						<div class="setting-row-label">Name</div>
-					</label>
-					<input
-						id="tracker-name"
-						v-model="form.name"
-						type="text"
-						class="input"
-						autocomplete="off"
-						:maxlength="limits.text"
-						placeholder="e.g. My Tracker"
-					/>
-
-					<label for="tracker-network" class="setting-row-text">
-						<div class="setting-row-label">Network</div>
-					</label>
-					<select id="tracker-network" v-model="form.network" class="input">
-						<option v-if="!hostIsListed(form.network)" :value="form.network">
-							{{ form.network ? "A network you are not on" : "Choose a network" }}
-						</option>
-						<option v-for="host in networkHosts" :key="host.host" :value="host.host">
-							{{ host.label }}
-						</option>
-					</select>
-
-					<label for="tracker-channels" class="setting-row-text">
-						<div class="setting-row-label">Channels</div>
-						<div class="setting-row-description">Leave empty for the whole network</div>
-					</label>
-					<input
-						id="tracker-channels"
-						v-model="form.channels"
-						type="text"
-						class="input"
-						autocomplete="off"
-						placeholder="Comma-separated, e.g.: #tracker, #tracker-help"
-					/>
-				</template>
-
-				<label for="tracker-profile-url" class="setting-row-text">
-					<div class="setting-row-label">Profile address</div>
-					<div class="setting-row-description">
-						{nick} is replaced with the user's nick. Use {ident} instead where the
-						tracker's IRC server puts the user id in the ident.
-					</div>
-				</label>
-				<input
-					id="tracker-profile-url"
-					v-model="form.profileUrl"
-					type="url"
-					class="input"
-					autocomplete="off"
-					:maxlength="limits.url"
-					placeholder="https://tracker.example/users/{nick}"
-				/>
-
-				<label for="tracker-user-host" class="setting-row-text">
-					<div class="setting-row-label">Users' hostname</div>
-					<div class="setting-row-description">
-						Optional, only used with {ident}: what the hostname of the tracker's users
-						looks like, * for any text
-					</div>
-				</label>
-				<input
-					id="tracker-user-host"
-					v-model="form.userHost"
-					type="text"
-					class="input"
-					autocomplete="off"
-					:maxlength="limits.text"
-					placeholder="e.g. *.users.tracker.example"
-				/>
-
-				<div v-if="formError" class="error">{{ formError }}</div>
-
-				<div class="tracker-row-btns tracker-form-btns">
-					<button type="button" class="btn btn-small" @click="save">Save</button>
-					<button type="button" class="btn btn-small" @click="form = null">Cancel</button>
-				</div>
 			</div>
 		</SettingCard>
 	</div>
@@ -243,6 +177,7 @@
 import {computed, defineComponent, ref} from "vue";
 import {useStore} from "../../js/store";
 import SettingCard from "./SettingCard.vue";
+import TrackerForm, {type TrackerForm as Form} from "./TrackerForm.vue";
 import type {ClientNetwork} from "../../js/types";
 import type {TrackerInfo} from "../../../shared/types/network";
 import {
@@ -263,18 +198,6 @@ type ServerTrackerItem = {
 	entry?: UserTracker;
 };
 
-type Form = {
-	mode: "new" | "edit" | "override";
-	// The entry being edited, by network and id
-	original?: {network: string; id: string};
-	id: string;
-	name: string;
-	network: string;
-	channels: string;
-	profileUrl: string;
-	userHost: string;
-};
-
 const sameId = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const isEntry = (entry: UserTracker, network: string, id: string) =>
 	entry.network === network.toLowerCase() && sameId(entry.id, id);
@@ -283,10 +206,10 @@ export default defineComponent({
 	name: "TrackerSettings",
 	components: {
 		SettingCard,
+		TrackerForm,
 	},
 	setup() {
 		const store = useStore();
-		const limits = userTrackerLimits;
 		const form = ref<Form | null>(null);
 		const formError = ref("");
 
@@ -346,7 +269,16 @@ export default defineComponent({
 			entries.value.filter((e) => !serverTrackers.value.some((item) => item.entry === e))
 		);
 
-		const hostIsListed = (host: string) => networkHosts.value.some((h) => h.host === host);
+		// Whether the form is open for this row, so it shows in the row's place
+		const isEditing = (mode: Form["mode"], network: string, id: string) =>
+			form.value?.mode === mode &&
+			form.value.network === network &&
+			sameId(form.value.id, id);
+
+		const cancel = () => {
+			form.value = null;
+			formError.value = "";
+		};
 
 		const networkLabel = (host: string) =>
 			networkHosts.value.find((h) => h.host === host)?.label ?? "A network you are not on";
@@ -423,13 +355,7 @@ export default defineComponent({
 			};
 		};
 
-		const save = () => {
-			const f = form.value;
-
-			if (!f) {
-				return;
-			}
-
+		const save = (f: Form) => {
 			const profileUrl = f.profileUrl.trim();
 
 			if (f.mode !== "override" && !f.name.trim()) {
@@ -466,33 +392,41 @@ export default defineComponent({
 				return;
 			}
 
-			let list = entries.value;
-
-			if (f.original) {
-				list = list.filter((e) => !isEntry(e, f.original!.network, f.original!.id));
-			}
+			const {original} = f;
+			// An edited entry keeps its place in the list, new ones go last
+			const at = original
+				? entries.value.findIndex((e) => isEntry(e, original.network, original.id))
+				: -1;
 
 			// Moving a tracker to a host where the same id is in use replaces it
-			list = list.filter((e) => !isEntry(e, entry.network, entry.id));
+			const list = entries.value.map((e, i) =>
+				i === at || isEntry(e, entry.network, entry.id) ? null : e
+			);
 
-			if (list.length >= userTrackerLimits.entries) {
+			if (list.filter(Boolean).length >= userTrackerLimits.entries) {
 				formError.value = `You can have at most ${userTrackerLimits.entries} entries.`;
 				return;
 			}
 
-			if (saveEntries([...list, entry])) {
+			if (at === -1) {
+				list.push(entry);
+			} else {
+				list[at] = entry;
+			}
+
+			if (saveEntries(list.filter((e): e is UserTracker => e !== null))) {
 				form.value = null;
 			}
 		};
 
 		return {
-			limits,
 			form,
 			formError,
 			networkHosts,
 			serverTrackers,
 			ownTrackers,
-			hostIsListed,
+			isEditing,
+			cancel,
 			networkLabel,
 			removeEntry,
 			hide,

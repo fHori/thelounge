@@ -8,7 +8,7 @@
  *
  * Colours are unconditional. Each style group can be switched off in
  * Settings → Appearance (core sets html.theme-no-<group>):
- * rounded, effects, layout. The font is a system stack, so it has no switch.
+ * rounded, glow, shadows, layout. The font is a system stack, so it has no switch.
  */
 
 /* ================= Colours (always on) ================= */
@@ -77,7 +77,7 @@
 	--toggle-thumb-color: #f6f0ff;
 
 	/* Message types */
-	--action-color: color-mix(in srgb, var(--highlight-border-color) 45%, var(--body-color));
+	--action-color: color-mix(in srgb, var(--body-color) 60%, var(--body-color-muted));
 	--notice-color: #a5b4fc;
 	--note-color: var(--link-color);
 
@@ -209,52 +209,62 @@ kbd {
 
 /* ================= Effects: glows and gradients ================= */
 
-:root:not(.theme-no-effects) .window {
+.window {
 	box-shadow:
 		0 18px 50px color-mix(in srgb, var(--shadow-color) 70%, transparent),
 		0 0 60px color-mix(in srgb, var(--button-color) 6%, transparent);
 }
 
+:root.theme-no-glow .window {
+	box-shadow: 0 18px 50px color-mix(in srgb, var(--shadow-color) 70%, transparent);
+}
+
 /* Sidebar fades toward the accent at the bottom */
-:root:not(.theme-no-effects) #sidebar {
+:root:not(.theme-no-glow) #sidebar {
 	background-image: linear-gradient(180deg, var(--sidebar-bg-color) 30%, color-mix(in srgb, var(--sidebar-bg-color), var(--button-color) 9%));
 }
 
-:root:not(.theme-no-effects) .channel-list-item.active:not([data-type="lobby"]) {
+:root:not(.theme-no-glow) .channel-list-item.active:not([data-type="lobby"]) {
 	box-shadow: 0 4px 18px color-mix(in srgb, var(--button-color) 18%, transparent);
 }
 
-:root:not(.theme-no-layout, .theme-no-effects) .channel-list-item.active:not([data-type="lobby"]) {
+:root:not(.theme-no-layout, .theme-no-glow) .channel-list-item.active:not([data-type="lobby"]) {
 	box-shadow:
 		inset 0 0 0 1px color-mix(in srgb, var(--button-color) 30%, transparent),
 		0 4px 18px color-mix(in srgb, var(--button-color) 18%, transparent);
 }
 
-:root:not(.theme-no-effects) .channel-list-item .badge.highlight {
+:root:not(.theme-no-glow) .channel-list-item .badge.highlight {
 	box-shadow: 0 0 10px color-mix(in srgb, var(--highlight-border-color) 45%, transparent);
 }
 
-:root:not(.theme-no-effects) .input:not(:disabled):focus {
+:root:not(.theme-no-glow) .input:not(:disabled):focus {
 	box-shadow:
 		0 0 0 3px var(--focus-ring-color),
 		0 0 18px color-mix(in srgb, var(--button-color) 22%, transparent);
 }
 
-:root:not(.theme-no-effects) .btn:hover,
-:root:not(.theme-no-effects) .btn:focus {
+:root:not(.theme-no-glow) .btn:hover,
+:root:not(.theme-no-glow) .btn:focus {
 	box-shadow: 0 0 20px color-mix(in srgb, var(--button-color) 35%, transparent);
 }
 
-:root:not(.theme-no-effects) .mentions-popup,
-:root:not(.theme-no-effects) #context-menu,
-:root:not(.theme-no-effects) .textcomplete-menu {
+.mentions-popup,
+#context-menu,
+.textcomplete-menu {
 	box-shadow:
 		0 16px 40px color-mix(in srgb, var(--shadow-color) 65%, transparent),
 		0 0 30px color-mix(in srgb, var(--button-color) 8%, transparent);
 }
 
+:root.theme-no-glow .mentions-popup,
+:root.theme-no-glow #context-menu,
+:root.theme-no-glow .textcomplete-menu {
+	box-shadow: 0 16px 40px color-mix(in srgb, var(--shadow-color) 65%, transparent);
+}
+
 /* Sign-in: moonrise */
-:root:not(.theme-no-effects) #sign-in {
+:root:not(.theme-no-glow) #sign-in {
 	background:
 		radial-gradient(ellipse 60% 45% at 50% 0%, color-mix(in srgb, var(--button-color) 16%, transparent), transparent 70%),
 		radial-gradient(ellipse 50% 40% at 50% 100%, color-mix(in srgb, var(--highlight-border-color) 8%, transparent), transparent 70%),
@@ -308,7 +318,17 @@ kbd {
 	border-color: color-mix(in srgb, var(--button-color) 55%, var(--input-border-color));
 }
 
-:root:not(.theme-no-layout, .theme-no-effects) #form:focus-within {
+/* Reply bar: a strip of the input's own colour, its corners following the
+   form's (the form's radius less its padding), with the same gap above the
+   input as around it */
+:root:not(.theme-no-layout) #form .reply-bar {
+	background: color-mix(in srgb, var(--body-color) 6%, var(--input-bg-color));
+	border-bottom: 0;
+	border-radius: calc(var(--border-radius) + 4px);
+	margin-bottom: 4px;
+}
+
+:root:not(.theme-no-layout, .theme-no-glow) #form:focus-within {
 	box-shadow:
 		0 0 0 3px color-mix(in srgb, var(--button-color) 14%, transparent),
 		0 0 24px color-mix(in srgb, var(--button-color) 16%, transparent);
@@ -366,35 +386,35 @@ kbd {
 
 /* Nick colours, tuned for #151024 (all >= 6.5:1) */
 .user { color: #b9aed0; }
-.user.color-1 { color: #eb84eb; }
-.user.color-2 { color: #ead6a4; }
-.user.color-3 { color: #84b7eb; }
-.user.color-4 { color: #eaa4e2; }
-.user.color-5 { color: #ebe684; }
-.user.color-6 { color: #a4b8ea; }
-.user.color-7 { color: #eb84d5; }
-.user.color-8 { color: #dbeaa4; }
-.user.color-9 { color: #8d95ec; }
-.user.color-10 { color: #eaa4d3; }
-.user.color-11 { color: #bbeb84; }
-.user.color-12 { color: #aba4ea; }
-.user.color-13 { color: #eb84bc; }
-.user.color-14 { color: #b7eaa4; }
-.user.color-15 { color: #a68dec; }
-.user.color-16 { color: #eaa4c1; }
-.user.color-17 { color: #84eb84; }
-.user.color-18 { color: #c1a4ea; }
-.user.color-19 { color: #eb849f; }
-.user.color-20 { color: #a4eab7; }
-.user.color-21 { color: #bc84eb; }
-.user.color-22 { color: #eaa4ab; }
-.user.color-23 { color: #84ebbb; }
-.user.color-24 { color: #d3a4ea; }
-.user.color-25 { color: #eb8d84; }
-.user.color-26 { color: #a4eadb; }
-.user.color-27 { color: #d584eb; }
-.user.color-28 { color: #eab8a4; }
-.user.color-29 { color: #84e6eb; }
-.user.color-30 { color: #e2a4ea; }
-.user.color-31 { color: #ebb784; }
-.user.color-32 { color: #a4d6ea; }
+.user.color-1 { color: #f490ba; }
+.user.color-2 { color: #dad76c; }
+.user.color-3 { color: #34c6ef; }
+.user.color-4 { color: #fdc39c; }
+.user.color-5 { color: #4acfa6; }
+.user.color-6 { color: #ffbccc; }
+.user.color-7 { color: #b0be57; }
+.user.color-8 { color: #96dcfe; }
+.user.color-9 { color: #eea154; }
+.user.color-10 { color: #5dedd0; }
+.user.color-11 { color: #fb909f; }
+.user.color-12 { color: #bde07f; }
+.user.color-13 { color: #5abffe; }
+.user.color-14 { color: #fdc67d; }
+.user.color-15 { color: #21cec1; }
+.user.color-16 { color: #ffbebd; }
+.user.color-17 { color: #92c66e; }
+.user.color-18 { color: #add6fd; }
+.user.color-19 { color: #deab47; }
+.user.color-20 { color: #4aebeb; }
+.user.color-21 { color: #fc9384; }
+.user.color-22 { color: #9ee798; }
+.user.color-23 { color: #83b7fd; }
+.user.color-24 { color: #f2cd64; }
+.user.color-25 { color: #0dccda; }
+.user.color-26 { color: #fdc1ae; }
+.user.color-27 { color: #70cc89; }
+.user.color-28 { color: #bcd1fd; }
+.user.color-29 { color: #c9b548; }
+.user.color-30 { color: #69e5fd; }
+.user.color-31 { color: #f8996a; }
+.user.color-32 { color: #7cebb4; }

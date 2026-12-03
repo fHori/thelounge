@@ -1,5 +1,6 @@
 import "./connection";
 import "./auth";
+import "./bouncer";
 import "./commands";
 import "./init";
 import "./join";

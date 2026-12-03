@@ -41,6 +41,10 @@ services:
 
 Add a user with `docker compose exec thelounge thelounge add <name>`.
 
+Link previews are on by default: the server fetches links posted in chat and
+keeps copies of their images. Set `prefetch: false` in `config.js` to turn them
+off. Existing installs keep their current setting.
+
 `latest` is the newest release. Versions read year, feature release, fix:
 `2026.12.1` is the 12th feature release of 2026 with one fix on top. Pin
 `2026.12` to get its fixes but no new features, pin `2026.12.1` to upgrade on

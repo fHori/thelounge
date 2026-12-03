@@ -27,6 +27,7 @@ export function settingsPages(): SettingsPage[] {
 	pages.push({name: "Trackers", path: "trackers", group: "Integrations", icon: "trackers"});
 
 	if (!config()?.public) {
+		pages.push({name: "Bouncers", path: "bouncers", group: "Integrations", icon: "bouncers"});
 		pages.push({name: "Account", path: "account", group: "You", icon: "account"});
 	}
 
@@ -85,6 +86,18 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "away presence indicator",
 	},
 	{label: "Status style", page: "", setting: "statusStyle", words: "away zzz dots presence"},
+	{
+		label: "Previews per message",
+		page: "",
+		setting: "previewsPerMessage",
+		words: "link image preview limit",
+	},
+	{
+		label: "Load history previews",
+		page: "",
+		setting: "historyPreviews",
+		words: "link preview history backlog older",
+	},
 	{label: "Custom stylesheet", page: "", setting: "userStyles", words: "css"},
 	{label: "Clock", page: "messages", setting: "use12hClock", words: "12-hour 24-hour time am pm"},
 	{label: "Show seconds", page: "messages", setting: "showSeconds", words: "timestamp time"},
@@ -115,6 +128,12 @@ export const settingsIndex: SettingsEntry[] = [
 	},
 	{label: "Expand images and videos", page: "messages", setting: "media", words: "preview"},
 	{label: "Expand website previews", page: "messages", setting: "links", words: "preview link"},
+	{
+		label: "Play YouTube videos here",
+		page: "messages",
+		setting: "youtubePlayer",
+		words: "youtube video player embed inline preview",
+	},
 	{
 		label: "Show bridged messages as the original sender",
 		page: "messages",
@@ -155,6 +174,17 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "backtick code block monospace other clients",
 	},
 	{label: "Rainbow text with Ctrl+R", page: "input", setting: "enableRainbowHotkey"},
+	{label: "Emoji picker", page: "input", setting: "emojiPicker"},
+	{label: "GIF picker", page: "input", setting: "gifPicker"},
+	{
+		label: "GIF search",
+		page: "input",
+		setting: "gifProvider",
+		words: "giphy tenor klipy provider",
+	},
+	{label: "Sticker picker", page: "input", setting: "stickerPicker"},
+	{label: "Rehost GIFs", page: "input", setting: "gifRehost", words: "upload file host"},
+	{label: "Picker buttons", page: "input", setting: "pickerButtons"},
 	{
 		label: "Browser notifications",
 		page: "notifications",
@@ -174,6 +204,7 @@ export const settingsIndex: SettingsEntry[] = [
 	{label: "Strip image metadata", page: "uploads", setting: "uploadCanvas", words: "exif"},
 	{label: "Upload to", page: "uploads", setting: "uploadTo", words: "backend host"},
 	{label: "Trackers", page: "trackers", setting: "", words: "profile link"},
+	{label: "Bouncers", page: "bouncers", setting: "", words: "soju znc bouncer autodiscovery"},
 	{label: "Change password", page: "account", setting: "password"},
 	{label: "Away message", page: "account", setting: "awayMessage"},
 	{

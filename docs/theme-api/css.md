@@ -60,16 +60,17 @@ A theme can list the style groups it changes beyond colour in its `thelounge` fi
 "thelounge": {
   "type": "theme",
   "css": "theme.css",
-  "styles": ["font", "rounded", "effects", "layout"]
+  "styles": ["font", "rounded", "glow", "shadows", "layout"]
 }
 ```
 
-| Group     | Setting label     |
-| --------- | ----------------- |
-| `font`    | Theme font        |
-| `rounded` | Rounded corners   |
-| `effects` | Glows and shadows |
-| `layout`  | Layout details    |
+| Group     | Setting label   |
+| --------- | --------------- |
+| `font`    | Theme font      |
+| `rounded` | Rounded corners |
+| `glow`    | Glows           |
+| `shadows` | Shadows         |
+| `layout`  | Layout details  |
 
 Each listed group gets a switch under Appearance. When the user turns one off, core adds `theme-no-<group>` to `<html>`. Put the group's rules behind it:
 

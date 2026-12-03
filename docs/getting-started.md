@@ -28,6 +28,8 @@ Create a user once the container is running:
 docker compose exec thelounge thelounge add <name>
 ```
 
+Link previews are on by default: the server fetches links posted in chat and keeps copies of their images. Set `prefetch: false` in `config.js` to turn them off. Existing installs keep their current setting.
+
 ### Image tags
 
 Versions follow `year.feature.fix`: for example, `2026.12.1` is the 12th feature release of 2026 with one fix on top.

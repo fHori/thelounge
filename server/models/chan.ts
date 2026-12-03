@@ -12,7 +12,9 @@ import {MessageType, SharedMsg} from "../../shared/types/msg.js";
 import {ChanType, SpecialChanType, ChanState, UserGroup} from "../../shared/types/chan.js";
 import {SharedNetworkChan} from "../../shared/types/network.js";
 import {messageKey} from "../../shared/messageKey.js";
+import {insertByTime} from "../../shared/insertByTime.js";
 import {sendReadMarkerIfBeingRead} from "../plugins/readMarker.js";
+import {chathistoryEnabled, requestHistory} from "../plugins/chathistory.js";
 
 // The first read of a channel's history takes only its newest rows: a quiet
 // channel or a DM has each row on its own page of the database, so reading
@@ -294,7 +296,7 @@ class Chan {
 	}
 
 	writeUserLog(client: Client, msg: Msg) {
-		this.messages.push(msg);
+		insertByTime(this.messages, msg);
 		this.rememberMsgids([msg]);
 		this.storeMessage(client, msg);
 	}
@@ -362,10 +364,11 @@ class Chan {
 	 * Pulls this channel's stored history into memory, once per session.
 	 *
 	 * `lazy` is the first-open path for a channel that existed at startup. It
-	 * never asks ZNC for playback: live messages have been flowing since
-	 * connect, so a replay would only produce duplicates.
+	 * never asks the bouncer for playback: requestPlayback() already did when
+	 * the connection registered. Neither does `fromPlayback`, for a query that
+	 * a line played back by the bouncer opened.
 	 */
-	loadMessages(client: Client, network: Network, lazy = false) {
+	loadMessages(client: Client, network: Network, lazy = false, fromPlayback = false) {
 		if (this.historyLoaded) {
 			return;
 		}
@@ -385,11 +388,13 @@ class Chan {
 		// Set before the read resolves so a second open() can't start another one
 		this.historyLoaded = true;
 
+		const askBouncer = !lazy && !fromPlayback && supportsPlayback(network);
+
 		if (!client.messageProvider) {
-			if (!lazy && network.irc.network.cap.isEnabled("znc.in/playback")) {
+			if (askBouncer) {
 				// if we do have a message provider we might be able to only fetch partial history,
 				// so delay the cap in this case.
-				requestZncPlayback(this, network, 0);
+				requestBouncerHistory(client, this, network, 0);
 			}
 
 			return;
@@ -408,8 +413,8 @@ class Chan {
 			)
 			.then((stored) => {
 				if (stored.length === 0) {
-					if (!lazy && network.irc!.network.cap.isEnabled("znc.in/playback")) {
-						requestZncPlayback(this, network, 0);
+					if (askBouncer) {
+						requestBouncerHistory(client, this, network, 0);
 					}
 
 					if (lazy) {
@@ -429,9 +434,10 @@ class Chan {
 				// Messages that arrived since startup are already in memory
 				// and, being logged, are part of what was just read back.
 				const inMemory = new Set(this.messages.map(messageKey));
+				const fromBefore = stored.filter((m) => !inMemory.has(messageKey(m)));
 				// So are the messages a mass event summary in memory stands for
 				const covered = client.massEventAggregator.coveredByMassEvent(this);
-				const messages = stored.filter((m) => !inMemory.has(messageKey(m)) && !covered(m));
+				const messages = fromBefore.filter((m) => !covered(m));
 
 				Helper.unshiftMany(this.messages, messages);
 				this.rememberMsgids(messages);
@@ -458,10 +464,11 @@ class Chan {
 					hasMore: messages.length > toSend.length || stored.length >= limit,
 				});
 
-				if (!lazy && network.irc!.network.cap.isEnabled("znc.in/playback")) {
-					const from = Math.floor(stored[stored.length - 1].time.getTime() / 1000);
-
-					requestZncPlayback(this, network, from);
+				if (askBouncer) {
+					// From before the line that opened this query, if one did:
+					// it may already be stored, and the gap is before it
+					const newest = fromBefore[fromBefore.length - 1];
+					requestBouncerHistory(client, this, network, newest?.time.getTime() ?? 0);
 				}
 			})
 			.catch((err: Error) => {
@@ -469,6 +476,55 @@ class Chan {
 				this.historyLoaded = false;
 				log.error(`Failed to load messages for ${client.name}: ${err.toString()}`);
 			});
+	}
+
+	/**
+	 * Asks the bouncer (ZNC playback or IRCv3 chathistory) for what it kept
+	 * since the newest message we hold, to fill the gap while The Lounge was
+	 * stopped or disconnected. Runs on every registration for the channels
+	 * already in the list; channels added after that ask from loadMessages().
+	 * Replayed messages we already have are dropped by msgid and messageKey.
+	 *
+	 * Only messages from before `connectedAt` count: the bouncer's join burst
+	 * for this connection may be stored before storage is read, and would make
+	 * the gap look filled.
+	 *
+	 * Resolves to the time of that newest message, if there is one.
+	 */
+	async requestPlayback(
+		client: Client,
+		network: Network,
+		connectedAt: number
+	): Promise<number | undefined> {
+		if (!this.isLoggable() || !supportsPlayback(network)) {
+			return undefined;
+		}
+
+		let newest: Msg | undefined;
+
+		try {
+			if (client.messageProvider) {
+				[newest] = await client.messageProvider.getMessagesBefore(
+					network.uuid,
+					this.name,
+					connectedAt,
+					1
+				);
+			} else {
+				newest = _.findLast(this.messages, (m) => m.time.getTime() < connectedAt);
+			}
+		} catch (err) {
+			log.error(`Failed to read the newest message of ${this.name}: ${String(err)}`);
+		}
+
+		const from = newest?.time.getTime() ?? 0;
+
+		// The connection may have dropped while storage was read
+		if (network.irc?.connected) {
+			requestBouncerHistory(client, this, network, from);
+		}
+
+		return from || undefined;
 	}
 
 	isLoggable() {
@@ -485,14 +541,31 @@ function historyLimit() {
 	return Config.values.maxHistory < 0 ? 100000 : Config.values.maxHistory;
 }
 
-function requestZncPlayback(channel: Chan, network: Network, from: number) {
+function supportsPlayback(network: Network) {
+	return (
+		network.irc?.network.cap.isEnabled("znc.in/playback") === true ||
+		chathistoryEnabled(network.irc)
+	);
+}
+
+// `from` is in ms, 0 for everything the bouncer has
+function requestBouncerHistory(client: Client, channel: Chan, network: Network, from: number) {
 	if (!network.irc) {
 		throw new Error(
-			`requestZncPlayback: no irc field on network "${network.name}", this is a bug`
+			`requestBouncerHistory: no irc field on network "${network.name}", this is a bug`
 		);
 	}
 
-	network.irc.raw("ZNC", "*playback", "PLAY", channel.name, from.toString());
+	from = Math.max(from, client.getHistoryClearedAt(network, channel));
+
+	if (network.irc.network.cap.isEnabled("znc.in/playback")) {
+		// ZNC takes whole seconds
+		const seconds = Math.floor(from / 1000).toString();
+		network.irc.raw("ZNC", "*playback", "PLAY", channel.name, seconds);
+		return;
+	}
+
+	requestHistory(network, channel.name, from);
 }
 
 export default Chan;

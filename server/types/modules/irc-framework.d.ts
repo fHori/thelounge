@@ -21,7 +21,7 @@ declare module "irc-framework" {
 		registered: boolean;
 
 		transport: any;
-		write: (data: string) => void;
+		write: (data: string, callback?: () => void) => void;
 		end: () => void;
 	};
 
@@ -122,6 +122,8 @@ declare module "irc-framework" {
 				isEnabled: (cap: string) => boolean;
 				enabled: string[];
 				available: Map<string, string>;
+				negotiating?: boolean;
+				requested?: string[];
 			};
 			multilineLimits: () => {maxBytes: number; maxLines: number | null} | null;
 			extractTargetGroup: (target: string) => {
@@ -136,6 +138,8 @@ declare module "irc-framework" {
 		// End of added by Max
 
 		static setDefaultTransport(transport: any): void;
+
+		raw_middleware?: any;
 
 		// get Message(): ClassDecorator;//TODO
 		/** Applies the default options to the options object given as impot, and returns it. */

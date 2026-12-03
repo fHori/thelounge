@@ -37,11 +37,19 @@ window.addEventListener("storage", (e) => {
 	}
 });
 
+socket.on("storage:unavailable", () => store.commit("storageUnavailable", true));
+
 socket.on("init", async function (data) {
+	store.commit("storageUnavailable", !!data.storageUnavailable);
 	socket.emit("window:visible", isWindowVisible());
 	forgetParents();
 
 	store.commit("networks", mergeNetworkData(data.networks));
+
+	if (Array.isArray(data.bouncers)) {
+		store.commit("bouncers", data.bouncers);
+	}
+
 	drafts.prune(store.state.networks);
 	store.commit("isConnected", true);
 	store.commit("currentUserVisibleError", null);

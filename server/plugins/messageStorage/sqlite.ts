@@ -833,37 +833,53 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			return;
 		}
 
+		const errors: unknown[] = [];
+
+		// The handles and timers are released even if the last batch fails
 		try {
 			await this.flushBatch();
-		} finally {
-			// Clear batch timer
-			if (this.batchTimer) {
-				clearTimeout(this.batchTimer);
-				this.batchTimer = null;
-			}
+		} catch (err: unknown) {
+			errors.push(err);
+		}
 
-			// The search index build continues from here on the next start
-			if (this.backfill?.timer) {
-				clearTimeout(this.backfill.timer);
-			}
+		// Clear batch timer
+		if (this.batchTimer) {
+			clearTimeout(this.batchTimer);
+			this.batchTimer = null;
+		}
 
-			this.backfill = null;
+		// The search index build continues from here on the next start
+		if (this.backfill?.timer) {
+			clearTimeout(this.backfill.timer);
+		}
 
-			// So do cleared channels still being deleted
-			if (this.clearTimer) {
-				clearTimeout(this.clearTimer);
-				this.clearTimer = null;
-			}
+		this.backfill = null;
 
-			this.isEnabled = false;
+		// So do cleared channels still being deleted
+		if (this.clearTimer) {
+			clearTimeout(this.clearTimer);
+			this.clearTimer = null;
+		}
 
-			try {
-				this.database.close();
-			} catch (err: unknown) {
-				throw new Error(
+		this.isEnabled = false;
+
+		try {
+			this.database.close();
+		} catch (err: unknown) {
+			errors.push(
+				new Error(
 					`Failed to close sqlite database: ${err instanceof Error ? err.message : String(err)}`
-				);
-			}
+				)
+			);
+		}
+
+		if (errors.length === 1) {
+			throw errors[0];
+		}
+
+		// Report both, a failed close must not hide the messages that were lost
+		if (errors.length) {
+			throw new AggregateError(errors, errors.map(String).join("; "));
 		}
 	}
 

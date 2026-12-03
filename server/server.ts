@@ -353,8 +353,17 @@ export default async function (
 							});
 					}
 
+					// server.close() alone waits for every open connection, so a
+					// tab still on the sign-in page would hold it until the timeout.
+					// Socket.IO closes its connections first, then the HTTP server.
 					const httpClosing = new Promise<void>((resolveClose, rejectClose) => {
-						server.close((err) => (err ? rejectClose(err) : resolveClose()));
+						const closed = (err?: Error) => (err ? rejectClose(err) : resolveClose());
+
+						if (sockets) {
+							void sockets.close(closed);
+						} else {
+							server.close(closed);
+						}
 					});
 
 					void Promise.allSettled([...clientsClosing, httpClosing]).then(

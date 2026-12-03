@@ -13,19 +13,18 @@ Fork of the popular self-hosted web IRC client with tracker focused tweaks, bett
 
 ## What's different
 
-- Fast full-history SQLite search with `from:`, `has:link`, and date filter chips (nick suggestions and a calendar picker), and jump straight to any result or mention
-- Long histories load quickly, scroll back without limit, and run SQLite on a dedicated worker thread
-- Five new built-in themes (`Horizon`, `xseek`, `Midnight`, `Graphite`, `Daylight`) alongside `Default` and `Morning`, with per-theme accent colour, custom colours, and style switches (font, rounded corners, glows, shadows, layout)
-- Soju and ZNC bouncer network sync in **Settings → Bouncers** (toggle networks while keeping history and place, automatic reconnect catch-up via soju `CHATHISTORY` and ZNC playback, and server trackers behind soju)
-- Rich link previews (on by default for new installs) with configurable previews per message (1–10), side-by-side image rows, automatic history previews, direct GIF/media previews, and a resizable inline YouTube player
-- Desktop formatting toolbar for selected text (bold, italic, underline, strikethrough, code, spoiler, colours, rainbow, and a live preview), `` `backtick` `` and syntax-highlighted ` ``` ` code blocks, plus optional emoji, GIF (with rehosting) and sticker pickers
-- Security hardening: uploads require a logged-in session, login throttling, malformed IRC or browser payloads cannot crash the server, and the Docker image supports rootless `user:` setups
-- Shoutbox messages relayed by tracker bots show the real sender, and right-clicking a user opens their tracker profile
-- Netsplits and mass reconnects collapse into one line, and direct messages get their own sidebar section with pinning and filtering
-- Uploads to Catbox, Zipline, rustypaste and others, or local hosting with 1–7 day auto-delete
-- Clickable threaded or quoted replies (with selectable reply style), plus `/rainbow` and `/cleartopic`
-- Searchable Settings (`/` to jump to any setting), matching Help menu, sectioned network forms with per-network custom highlights, and compatibility with The Lounge 4.x plugins and themes
-- Receive-only typing indicators by default, live online/away status dots, and `draft/read-marker` sync across clients
+- **Full-history search**: Search all saved messages with `from:`, `has:link`, and date filter chips, a calendar picker, and instant jump to any result or mention
+- **Fast & smooth on big histories**: Unlimited scrollback with SQLite running on a background thread so slow disks never freeze chat
+- **Seven built-in themes**: `Horizon`, `xseek`, `Midnight`, `Graphite`, and `Daylight` alongside `Default` and `Morning`, with per-theme accent colours, custom colours, and style switches
+- **Soju & ZNC bouncer sync**: Discover and toggle bouncer networks in **Settings → Bouncers** without losing history or scroll position, plus automatic reconnect catch-up and tracker matching behind soju
+- **Rich link previews & inline YouTube**: On by default for new installs, with 1–10 previews per message, side-by-side image rows, automatic history previews, direct GIF/media previews, and a resizable inline YouTube player
+- **Formatting toolbar, code blocks & pickers**: Select text on desktop for colours, spoilers, formatting, and a live preview; syntax-highlighted ` ``` ` code blocks; plus optional emoji, GIF (with rehosting), and sticker pickers
+- **Tracker & shoutbox support**: Right-click users to open their tracker profile, and rewrite bridged shoutbox bots to show the real sender
+- **Cleaner chat & sidebar**: Collapsible netsplits, a dedicated DM section with pinning and filtering, clickable threaded or quoted replies, plus `/rainbow` and `/cleartopic`
+- **Flexible uploads**: Authenticated local hosting with 1–7 day auto-expiry, or direct uploads to Catbox, Zipline, rustypaste, and more
+- **Modern Settings, Help & 4.x plugins**: Searchable Settings (`/`), matching Help menu, sectioned network forms with per-network highlights, and compatibility with The Lounge 4.x plugins and themes
+- **Hardened defaults**: Login throttling, authenticated uploads, safer input handling, and a rootless-friendly Docker image
+- **Presence & sync**: Receive-only typing indicators by default, live online/away dots, and read-state sync across IRC clients
 
 ## Docker
 

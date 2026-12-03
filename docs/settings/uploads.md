@@ -34,10 +34,10 @@ Unlike older builds where upload URLs could be probed unauthenticated, Horizon L
 
 Open **Settings → Uploads** to configure how your browser uploads files:
 
-1. **Strip image metadata** (`uploadCanvas`): Re-renders images onto a `<canvas>` before upload to strip EXIF metadata (may affect orientation on some browsers).
-2. **Upload Backend**: Choose local storage or an external provider.
-3. **API URL & API Key**: Shown when the selected provider requires a custom endpoint or token.
-4. **Upload TTL**: Controls expiration when supported by the provider.
+1. **Strip image metadata**: Removes camera/EXIF metadata from images before uploading (may affect orientation on some browsers).
+2. **Upload to**: Choose local hosting on your Horizon Lounge server or an external provider.
+3. **API URL & API Key**: Shown when the chosen provider needs a custom address or token.
+4. **Keep files for**: Sets how long uploaded files are kept before expiring, when supported by the provider.
 
 ### Supported upload providers
 

@@ -6,10 +6,10 @@ A quick overview of what Horizon Lounge adds on top of The Lounge. Follow the li
 
 ## Search & storage
 
-- **Full-history FTS search**: Search your entire SQLite history with `from:`, `has:link`, and date filter chips, a calendar picker, and instant jump to context. See [Search & chat features](/settings/chat-features#full-history-search-jump-to-message).
-- **Worker-thread SQLite & unlimited scrollback**: Database work runs off the main thread so large histories load quickly, scroll back without limit, and report storage outages cleanly.
-- **Bouncer catch-up**: Missed messages and DMs return in time order after reconnects (`CHATHISTORY` on soju, playback on ZNC).
-- **Reversible upgrades & retention**: Roll back with `thelounge storage downgrade` (`stock`, `stock-4.6`, or `tetra`), or prune old rows automatically with [`storagePolicy`](/settings/server#message-storage-retention).
+- **Full-history search**: Search across all saved messages with `from:`, `has:link`, and date filter chips, a calendar picker, and one-click jump to context ([Search & chat features](/settings/chat-features#full-history-search-jump-to-message)).
+- **Fast loads & unlimited scrollback**: Database work runs on its own background thread so large histories load smoothly, scroll back without limit, and surface storage errors cleanly.
+- **Bouncer catch-up**: Missed channel messages and DMs come back in time order after reconnects (on both Soju and ZNC).
+- **Reversible upgrades & cleanup**: Move back to stock The Lounge anytime with `thelounge storage downgrade` (`stock`, `stock-4.6`, or `tetra`), or automatically prune old history with [`storagePolicy`](/settings/server#message-storage-retention).
 
 ## Themes, previews & compose
 
@@ -24,7 +24,7 @@ A quick overview of what Horizon Lounge adds on top of The Lounge. Follow the li
 
 - **Soju & ZNC bouncer sync**: Discover and toggle bouncer networks in **Settings → Bouncers** without losing history or scroll position ([Bouncers](/settings/client#bouncers)).
 - **Tracker profiles & shoutbox bridges**: Right-click nicks to open tracker profiles (including behind soju and ZNC) and rewrite bridged shoutbox bots to the real sender ([Trackers & shoutbox](/settings/trackers)).
-- **Replies, typing & presence**: Choose **Threaded** or **Quote** replies, receive-only typing indicators by default, live `away-notify` status dots, and `draft/read-marker` sync across clients.
+- **Replies, typing & presence**: Choose **Threaded** or **Quote** replies, receive-only typing indicators by default, live away status dots, and read-state sync across IRC clients (on servers that support `draft/read-marker`).
 - **Noise control & navigation**: Collapsible netsplits ([`massEventDetection`](/settings/server#netsplit-collapsing-masseventdetection)), a pinnable DM sidebar section, `/rainbow`, and `/cleartopic`.
 - **Settings, Help & 4.x plugins**: Searchable Settings (`/`), matching grouped Help menu, sectioned network forms, and compatibility with The Lounge 4.x plugins and themes.
 

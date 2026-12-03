@@ -65,7 +65,7 @@ On trackers whose IRC hosts use `<user id>@<name>.<class>.<tracker>`, Horizon Lo
 
 ## Shoutbox bridge display options
 
-Under **Settings → Messages** (under **Bridged shoutbox messages**):
+Under **Settings → Messages → Bridged shoutbox messages**:
 
-- **Show as the original sender** (`beautifyBridgedMessages`): Rewrites bot-relayed lines so the original author stands out cleanly.
-- **Nickname style** (`bridgedMessageNicksStyle`): Display bridged authors in parentheses `(nick)` (default) or like a standard IRC nick (`nick`).
+- **Show as the original sender**: Rewrites bot-relayed messages so the real author stands out cleanly.
+- **Nickname style**: Show bridged authors in parentheses `(nick)` (default) or like a regular IRC nick (`nick`).

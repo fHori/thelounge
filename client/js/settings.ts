@@ -117,6 +117,10 @@ const defaultConfig = {
 		default: previewsPerMessage.default,
 		sync: "always",
 	},
+	// Fetch previews for links in history that have none
+	historyPreviews: {
+		default: true,
+	},
 	// Play YouTube links in the preview instead of opening YouTube
 	youtubePlayer: {
 		default: true,

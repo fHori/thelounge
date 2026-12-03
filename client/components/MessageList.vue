@@ -70,6 +70,7 @@ import {MessageType} from "../../shared/types/msg";
 import eventbus from "../js/eventbus";
 import clipboard from "../js/clipboard";
 import socket from "../js/socket";
+import {requestHistoryPreviews} from "../js/linkPreviewRequest";
 import {cancelPendingJump, leaveHistorySlice, startPendingJump} from "../js/chan";
 import {startsNewDay, unreadMarkerIndex} from "../js/helpers/messageMarkers";
 import {blendLines} from "../js/helpers/blendLines";
@@ -869,6 +870,25 @@ export default defineComponent({
 			await nextTick();
 			followNewest();
 		};
+
+		// Fetch previews for loaded links that have none, as history from
+		// before a restart, when the channel opens or messages arrive
+		watch(
+			() => [
+				props.channel.id,
+				props.channel.messages.length,
+				store.state.settings.historyPreviews,
+			],
+			() => {
+				if (
+					store.state.settings.historyPreviews &&
+					store.state.serverConfiguration?.prefetch
+				) {
+					requestHistoryPreviews(props.channel, store.state.settings.previewsPerMessage);
+				}
+			},
+			{immediate: true}
+		);
 
 		// Lets a link without a preview ask for one in this channel
 		provide(

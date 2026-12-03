@@ -115,6 +115,8 @@ export type UserConfig = {
 	networks?: NetworkConfig[];
 	bouncers?: BouncerConfig[];
 	historyClearedAt?: Record<string, number>;
+	// Packages' client module storage, by package name (shared/packageStorage.ts)
+	packageStorage?: Record<string, Record<string, unknown>>;
 };
 
 class Client {

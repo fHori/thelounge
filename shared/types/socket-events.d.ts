@@ -53,6 +53,9 @@ interface ServerToClientEvents {
 
 	"setting:new": EventHandler<{name: string; value: unknown}>;
 	"setting:all": EventHandler<{[key: string]: unknown}>;
+	"package:storage:all": EventHandler<Record<string, Record<string, unknown>>>;
+	"package:storage:changed": EventHandler<{pkg: string; key: string; value: unknown}>;
+	"network:favicon": EventHandler<{uuid: string; dataUrl: string | null}>;
 
 	"history:clear": EventHandler<{target: number}>;
 
@@ -280,6 +283,9 @@ interface ClientToServerEvents {
 
 	"setting:get": NoPayloadEventHandler;
 	"setting:set": EventHandler<{name: string; value: unknown}>;
+	"package:storage:get": NoPayloadEventHandler;
+	"package:storage:set": EventHandler<{pkg: string; key: string; value: unknown}>;
+	"network:favicon": EventHandler<{uuid: string}>;
 
 	"sessions:get": NoPayloadEventHandler;
 

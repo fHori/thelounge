@@ -29,22 +29,37 @@ export default function setup(api) {
 
 ### `api`
 
-| Member                                    | What it is                                                                                                                                                                                                                                          |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `version`                                 | `1`                                                                                                                                                                                                                                                 |
-| `vue`                                     | `h`, `computed`, `ref`, `reactive`, `watch`, `defineComponent`, `onMounted`, `onBeforeUnmount`. Components use `setup()` and render functions: there is no template compiler, and the options API is off                                            |
-| `store`                                   | The app's store (`store.state.networks`, `activeChannel`, `settings`, `serverConfiguration`…). Read it; change things through `actions`                                                                                                             |
-| `feature(name)`                           | Whether an optional feature is on (see `shared/features.ts`)                                                                                                                                                                                        |
-| `actions`                                 | `switchToChannel(channel)`, `navigate(name, params?)`, `browseChannels(network)`, `backToConversation()`, `toggleUserlist()`, `toggleProfilePanel()`, `openQuickSwitcher()`, `openConversation(network, nick, text?)`, `sendMessage(channel, text)` |
-| `slots.register(name, component)`         | Adds a component to a slot, below                                                                                                                                                                                                                   |
-| `hooks.register(name, fn)`                | Takes over a core decision, below                                                                                                                                                                                                                   |
-| `profiles.get(channelId, nick, refresh?)` | Who someone is, from a WHOIS core sends quietly: a reactive `{loading, profile}`, asked again after five minutes or with `refresh`                                                                                                                  |
-| `components.ProfileCard`                  | Core's profile card (props `network`, `channel`, `nick`), as in the profile panel. Its default slot goes at the bottom. It sets `--profile-color` from the avatar (see the [CSS contract](./css.md))                                                |
-| `rpc(method, args?)`, `onPush(event, fn)` | Calls to the package's server methods and messages from them, for packages with the [server API](./server.md)                                                                                                                                       |
-| `onInit(fn)`                              | Runs on every (re)connection                                                                                                                                                                                                                        |
-| `socketConnected()`                       | Whether the browser is connected                                                                                                                                                                                                                    |
+| Member                                                         | What it is                                                                                                                                                                                                                                          |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`                                                      | `1`                                                                                                                                                                                                                                                 |
+| `vue`                                                          | `h`, `computed`, `ref`, `reactive`, `watch`, `defineComponent`, `onMounted`, `onBeforeUnmount`. Components use `setup()` and render functions: there is no template compiler, and the options API is off                                            |
+| `store`                                                        | The app's store (`store.state.networks`, `activeChannel`, `settings`, `serverConfiguration`…). Read it; change things through `actions`                                                                                                             |
+| `feature(name)`                                                | Whether an optional feature is on (see `shared/features.ts`)                                                                                                                                                                                        |
+| `actions`                                                      | `switchToChannel(channel)`, `navigate(name, params?)`, `browseChannels(network)`, `backToConversation()`, `toggleUserlist()`, `toggleProfilePanel()`, `openQuickSwitcher()`, `openConversation(network, nick, text?)`, `sendMessage(channel, text)` |
+| `slots.register(name, component)`                              | Adds a component to a slot, below                                                                                                                                                                                                                   |
+| `hooks.register(name, fn)`                                     | Takes over a core decision, below                                                                                                                                                                                                                   |
+| `profiles.get(channelId, nick, refresh?)`                      | Who someone is, from a WHOIS core sends quietly: a reactive `{loading, profile}`, asked again after five minutes or with `refresh`                                                                                                                  |
+| `components.ProfileCard`                                       | Core's profile card (props `network`, `channel`, `nick`), as in the profile panel. Its default slot goes at the bottom. It sets `--profile-color` from the avatar (see the [CSS contract](./css.md))                                                |
+| `storage.get(key)`, `storage.set(key, value)`, `storage.all()` | The package's own per-user store, below                                                                                                                                                                                                             |
+| `networks.favicon(network)`                                    | A promise of the network's site icon as a `data:` URL, or `null`, below                                                                                                                                                                             |
+| `networkPages.register(id, label, component)`                  | Adds a page under **Extensions** in a network's settings, below                                                                                                                                                                                     |
+| `rpc(method, args?)`, `onPush(event, fn)`                      | Calls to the package's server methods and messages from them, for packages with the [server API](./server.md)                                                                                                                                       |
+| `onInit(fn)`                                                   | Runs on every (re)connection                                                                                                                                                                                                                        |
+| `socketConnected()`                                            | Whether the browser is connected                                                                                                                                                                                                                    |
 
 `openConversation` opens the conversation with `nick`, starting it if needed, and sends `text` if given. `sendMessage` sends as if typed into the channel's input.
+
+### Storage
+
+`api.storage` keeps small JSON values for the user, saved on the server and sent to each of their browsers; `get` and `all` are reactive. `set(key, null)` removes a key. Keys are up to 100 letters, digits or `. : _ -`; a package gets 200 keys, 256 KB per value and 1 MB in all, and a `set` over that is dropped. Values go through JSON, so only plain data is kept.
+
+### Network icons
+
+`api.networks.favicon(network)` asks the server for the icon of the network's website: the parent domain first (`irc.libera.chat` → `libera.chat`), then the host. The server only fetches public addresses, follows up to three redirects, caps sizes and keeps results for a day. Hosts that are IPs or single names give `null`. Save what you get with `api.storage` rather than asking on every load.
+
+### Network pages
+
+`api.networkPages.register(id, label, component)` adds `label` under **Extensions** when editing a network (not when connecting a new one). `id` is lowercase letters, digits and `-`. The component gets the `network` prop and saves on its own: the form's Save button is hidden on these pages.
 
 ### Slots
 
@@ -151,7 +166,7 @@ Hooks let a module customize specific core decisions synchronously:
 ### Store, RPC, settings & CSS
 
 - **Read-only store (`api.store`)**: Exposes read-only reactive state (`networks`, `activeChannel`, `isConnected`, `serverConfiguration`, `settings`), helpers (`findNetwork`, `findChannel`, `watch`), and `openChannel(id)` for navigation.
-- **Client RPC & storage (`api.rpc`, `api.storage`, `api.assets`)**: Scoped automatically to the module's package. `api.rpc` rejects immediately with `code: "offline"` when disconnected; `api.storage` syncs per-user keys across tabs via `$storage.*` RPC.
+- **Client RPC & assets (`api.rpc`, `api.assets`)**: Scoped automatically to the module's package. `api.rpc` rejects immediately with `code: "offline"` when disconnected. (`api.storage` is available now, above.)
 - **Settings (`api.settings`)**: Register `boolean`, `select`, or `text` options stored under `m:<pkg>:<key>` that render automatically under **Settings → Appearance** and sync across devices.
 - **CSS helpers (`api.css`)**: Toggle package-prefixed body classes (`setBodyClass`) and `:root` custom properties (`setRootVar`), automatically reverted on deactivation.
 

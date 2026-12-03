@@ -6,6 +6,13 @@ export type ConfigTheme = {
 	styles?: ThemeStyleGroup[];
 };
 export type ThemeStyleGroup = "font" | "rounded" | "glow" | "shadows" | "layout";
+// A server plugin, shown on the Help page. upstream: made for The Lounge 4.x, not this fork
+export type LoadedPlugin = {
+	name: string;
+	displayName: string;
+	version: string;
+	upstream: boolean;
+};
 type SharedConfigurationBase = {
 	public: boolean;
 	useHexIp: boolean;
@@ -19,6 +26,7 @@ type SharedConfigurationBase = {
 	version: string;
 	gitCommit: string | null;
 	themes: ConfigTheme[];
+	plugins: LoadedPlugin[];
 	defaultTheme: string;
 	fileUploadMaxFileSize?: number;
 	allowFileUploadBackendSelection?: boolean;

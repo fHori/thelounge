@@ -1341,6 +1341,7 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 		version: Helper.getVersionNumber(),
 		gitCommit: Helper.getGitCommit(),
 		themes: themes.getAll(),
+		plugins: packages.getLoadedPlugins(),
 		defaultTheme: Config.values.theme,
 		public: Config.values.public,
 		useHexIp: Config.values.useHexIp,

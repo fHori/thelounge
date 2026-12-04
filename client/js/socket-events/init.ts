@@ -158,6 +158,7 @@ const serverOwnedFields = Object.keys({
 	type: true,
 	state: true,
 	pinned: true,
+	lastActivity: true,
 	isOnline: true,
 	userAway: true,
 	special: true,

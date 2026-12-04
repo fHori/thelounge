@@ -1,8 +1,21 @@
 import storage from "../localStorage";
+import type {ClientNetwork} from "../types";
 
-export default (network, isCollapsed) => {
-	const stored = storage.get("thelounge.networks.collapsed");
-	const networks = stored ? new Set(JSON.parse(stored)) : new Set();
+const storageKey = "thelounge.networks.collapsed";
+
+export function loadCollapsedNetworks(): Set<string> {
+	try {
+		const saved: unknown = JSON.parse(storage.get(storageKey) ?? "[]");
+		return new Set(
+			Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : []
+		);
+	} catch {
+		return new Set();
+	}
+}
+
+export default (network: Pick<ClientNetwork, "uuid" | "isCollapsed">, isCollapsed: boolean) => {
+	const networks = loadCollapsedNetworks();
 
 	network.isCollapsed = isCollapsed;
 
@@ -12,5 +25,5 @@ export default (network, isCollapsed) => {
 		networks.delete(network.uuid);
 	}
 
-	storage.set("thelounge.networks.collapsed", JSON.stringify([...networks]));
+	storage.set(storageKey, JSON.stringify([...networks]));
 };

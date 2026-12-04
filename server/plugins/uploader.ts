@@ -2,6 +2,7 @@ import Config from "../config.js";
 import busboy, {BusboyHeaders} from "@fastify/busboy";
 import path from "node:path";
 import fs from "node:fs";
+import {finished} from "node:stream/promises";
 import {fileTypeFromBuffer} from "file-type";
 import crypto from "node:crypto";
 import log from "../log.js";
@@ -222,9 +223,10 @@ class Uploader {
 		let uploadUrl: string | URL;
 		let randomName: string;
 		let originalFilename: string;
-		let destDir: fs.PathLike;
-		let destPath: fs.PathLike | null;
-		let streamWriter: fs.WriteStream | null;
+		let destDir: string;
+		let destPath: string | undefined;
+		let streamWriter: fs.WriteStream | null = null;
+		let completed = false;
 
 		const uploadProvider = UploadProviders.find((b) => b.id === req.params.service);
 		const ttl = <string>req.params.ttl ?? "";
@@ -235,39 +237,49 @@ class Uploader {
 		const fields: Record<string, string> = {};
 		let providerToken: string | undefined;
 
-		const doneCallback = () => {
-			// detach the stream and drain any remaining data
-			if (busboyInstance) {
-				req.unpipe(busboyInstance);
-				req.on("readable", req.read.bind(req));
-
-				busboyInstance.removeAllListeners();
-				busboyInstance = null;
+		const removeTemporaryFile = () => {
+			if (!destPath) {
+				return;
 			}
 
-			// close the output file stream
-			if (streamWriter) {
-				streamWriter.end();
-				streamWriter = null;
+			const file = destPath;
+			destPath = undefined;
+
+			const remove = () => {
+				void fs.promises.rm(file, {force: true}).catch((error: unknown) => {
+					log.error(`Could not remove temporary upload: ${String(error)}`);
+				});
+			};
+
+			// The file may still be opening when the parser or request fails.
+			if (streamWriter && !streamWriter.closed) {
+				streamWriter.once("close", remove);
+				streamWriter.destroy();
+			} else {
+				remove();
 			}
 		};
 
 		const abortWithError = (err: unknown, status = 400) => {
-			doneCallback();
-
-			// if we ended up erroring out, delete the output file from disk
-			if (destPath && fs.existsSync(destPath)) {
-				fs.unlinkSync(destPath);
-				destPath = null;
-			}
-
-			if (res.headersSent) {
+			if (completed) {
 				return;
 			}
 
-			return res
-				.status(status)
-				.json({error: err instanceof Error ? err.message : String(err)});
+			completed = true;
+
+			if (busboyInstance) {
+				req.unpipe(busboyInstance);
+				busboyInstance.destroy();
+			}
+
+			req.resume();
+			removeTemporaryFile();
+
+			if (!res.headersSent && !res.destroyed && !req.aborted) {
+				return res
+					.status(status)
+					.json({error: err instanceof Error ? err.message : String(err)});
+			}
 		};
 
 		if (!uploadProvider) {
@@ -352,8 +364,16 @@ class Uploader {
 		}
 
 		// Open a file stream for writing
-		streamWriter = fs.createWriteStream(destPath);
-		streamWriter.on("error", abortWithError);
+		const writer = fs.createWriteStream(destPath);
+		streamWriter = writer;
+		const writerDone = finished(writer, {cleanup: true});
+		void writerDone.catch(() => abortWithError(Error("Could not write upload")));
+		req.once("aborted", () => abortWithError(Error("Upload interrupted")));
+		res.once("close", () => {
+			if (!res.writableFinished) {
+				abortWithError(Error("Upload interrupted"));
+			}
+		});
 
 		busboyInstance.on(
 			"field",
@@ -402,97 +422,82 @@ class Uploader {
 				// if the busboy data stream errors out or goes over the file size limit
 				// abort the processing with an error
 				fileStream.on("error", abortWithError);
-				fileStream.on("limit", () => {
-					fileStream.unpipe(streamWriter!);
-					fileStream.on("readable", fileStream.read.bind(fileStream));
-
-					return abortWithError(Error("File size limit reached"));
-				});
+				fileStream.on("limit", () => abortWithError(Error("File size limit reached")));
 
 				// Attempt to write the stream to file
-				fileStream.pipe(streamWriter!);
+				fileStream.pipe(writer);
 			}
 		);
 
-		if (uploadProvider.id === "new") {
-			// local upload
-			busboyInstance.on("finish", () => {
-				if (!uploadUrl) {
-					// also removes the empty file opened for the upload
-					return abortWithError(Error("Missing file"));
+		busboyInstance.once("finish", () => {
+			const file = destPath;
+
+			if (completed) {
+				return;
+			}
+
+			if (!originalFilename || !file) {
+				abortWithError(Error("Missing file"));
+				return;
+			}
+
+			void (async () => {
+				await writerDone;
+
+				if (completed) {
+					return;
 				}
 
-				doneCallback();
+				if (uploadProvider.id === "new") {
+					Uploader.writeExpiry(file, uploadProvider, ttl);
+					completed = true;
+					res.status(200).json({url: uploadUrl});
+					return;
+				}
 
-				Uploader.writeExpiry(<string>destPath, uploadProvider, ttl);
+				const data = await fs.promises.readFile(file);
 
-				// upload was done, send the generated file url to the client
-				res.status(200).json({
-					url: uploadUrl,
+				if (completed) {
+					return;
+				}
+
+				const uploadFile = new File([data], originalFilename, {
+					type: mime.getType(originalFilename) ?? undefined,
 				});
-			});
-		} else {
-			// service upload
-			busboyInstance.on("finish", () => {
-				if (!originalFilename) {
-					return abortWithError(Error("Missing file"));
+				let url = await uploadProvider.upload(uploadFile, ttl, providerToken);
+
+				if (completed) {
+					return;
 				}
 
-				const upload = () => {
-					const file = new File(
-						[new Blob([fs.readFileSync(<string>destPath)])],
-						originalFilename,
-						{
-							type: mime.getType(originalFilename) ?? undefined,
-						}
+				if (!url) {
+					abortWithError(Error("Missing file"));
+					return;
+				}
+
+				// Apply the configured vanity host for external files.
+				if (Config.values.maskFileHost && Config.values.fileUpload.baseUrl) {
+					url = url.replace(
+						new URL(url).host,
+						new URL(Config.values.fileUpload.baseUrl).host
 					);
-
-					uploadProvider
-						.upload(file, ttl, providerToken)
-						.then((url) => {
-							fs.unlink(<string>destPath, () => undefined);
-
-							uploadUrl = url;
-
-							// Allow host masking to allow vanity url for external hosted images
-							if (
-								Config.values.maskFileHost &&
-								// eslint-disable-next-line eqeqeq
-								Config.values.fileUpload.baseUrl != null
-							) {
-								const oldHost = new URL(url).host;
-								const newHost = new URL(Config.values.fileUpload.baseUrl).host;
-
-								uploadUrl = url.replace(oldHost, newHost);
-							}
-
-							if (!uploadUrl) {
-								return res.status(400).json({error: "Missing file"});
-							}
-
-							// upload was done, send the generated file url to the client
-							return res.status(200).json({
-								url: uploadUrl,
-							});
-						})
-						.catch((err: unknown) => {
-							const message = err instanceof Error ? err.message : String(err);
-							log.debug(`Upload to ${uploadProvider.id} failed: ${message}`);
-							abortWithError(
-								Error(Uploader.sanitizeProviderError(uploadProvider, message))
-							);
-						});
-				};
-
-				if (!streamWriter || streamWriter.closed === true) {
-					upload();
-				} else {
-					streamWriter?.once("finish", upload);
 				}
 
-				doneCallback();
+				completed = true;
+				removeTemporaryFile();
+				res.status(200).json({url});
+			})().catch((err: unknown) => {
+				const message = err instanceof Error ? err.message : String(err);
+				log.debug(`Upload to ${uploadProvider.id} failed: ${message}`);
+				abortWithError(
+					Error(
+						uploadProvider.id === "new"
+							? "Could not save upload"
+							: Uploader.sanitizeProviderError(uploadProvider, message)
+					)
+				);
 			});
-		}
+		});
 
 		// pipe request body to busboy for processing
 		return req.pipe(busboyInstance);

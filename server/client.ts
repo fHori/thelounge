@@ -142,6 +142,7 @@ class Client {
 	highlightRegex!: RegExp | null;
 	highlightExceptionRegex!: RegExp | null;
 	messageProvider?: MessageProvider;
+	private storageCleaner?: StorageCleaner;
 	// Settles once message ids are past the stored ones, see connect()
 	private storedIdsKnown?: Promise<void>;
 	massEventAggregator!: MassEventAggregator;
@@ -188,6 +189,7 @@ class Client {
 				this.messageProvider = new ThreadedSqliteMessageStorage(
 					this.name,
 					() => {
+						this.storageCleaner?.stop();
 						this.config.clientSettings.searchEnabled = false;
 
 						if (this.manager?.sockets) {
@@ -206,8 +208,8 @@ class Client {
 					log.info(
 						`Activating storage cleaner. Policy: ${Config.values.storagePolicy.deletionPolicy}. MaxAge: ${Config.values.storagePolicy.maxAgeDays} days`
 					);
-					const cleaner = new StorageCleaner(this.messageProvider);
-					cleaner.start();
+					this.storageCleaner = new StorageCleaner(this.messageProvider);
+					this.storageCleaner.start();
 				}
 
 				this.messageStorage.push(this.messageProvider);
@@ -1251,6 +1253,8 @@ class Client {
 	}
 
 	async quit(signOut?: boolean) {
+		this.storageCleaner?.stop();
+
 		const sockets = this.manager.sockets.sockets;
 		const room = sockets.adapter.rooms.get(this.id);
 

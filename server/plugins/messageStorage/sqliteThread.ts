@@ -31,7 +31,11 @@ import {
 } from "./sqlite.js";
 import type {StorageReply, StorageRequest, StorageWriteNotice} from "./sqliteWorker.js";
 
-const handoffLimit = {rows: 1024, bytes: 8 * 1024 * 1024};
+// History rows sent to the worker and not yet handled there. Only a stalled
+// worker should reach these: bursts such as a netsplit's quits or a replayed
+// history batch are sent in one go, before any of them can be acknowledged.
+// One user can't use up what the others need. Changed by the tests only.
+export const handoffLimit = {bytes: 64 * 1024 * 1024, bytesPerStore: 16 * 1024 * 1024};
 
 type Pending = {resolve: (value: unknown) => void; reject: (err: Error) => void};
 
@@ -42,8 +46,8 @@ class StorageThread {
 	private pending = new Map<number, Pending>();
 	private nextId = 1;
 	private stopping = false;
-	private rowsInFlight = 0;
 	private bytesInFlight = 0;
+	private storeBytesInFlight = new Map<number, number>();
 
 	constructor(private onExit: (thread: StorageThread, unexpected: boolean) => void) {
 		// Run from source (the tests), the worker needs a TypeScript loader of its own
@@ -114,20 +118,27 @@ class StorageThread {
 	// Acknowledgements mean the worker handled the row, not that it committed it.
 	tryIndex(store: number, row: StoredRow): Promise<void> | null {
 		const bytes = storedRowBytes(row);
+		const storeBytes = this.storeBytesInFlight.get(store) ?? 0;
 
 		if (
-			this.rowsInFlight >= handoffLimit.rows ||
-			this.bytesInFlight + bytes > handoffLimit.bytes
+			this.bytesInFlight + bytes > handoffLimit.bytes ||
+			storeBytes + bytes > handoffLimit.bytesPerStore
 		) {
 			return null;
 		}
 
-		this.rowsInFlight++;
 		this.bytesInFlight += bytes;
+		this.storeBytesInFlight.set(store, storeBytes + bytes);
 
 		return this.call<void>(store, "indexRow", row).finally(() => {
-			this.rowsInFlight--;
 			this.bytesInFlight -= bytes;
+			const left = (this.storeBytesInFlight.get(store) ?? bytes) - bytes;
+
+			if (left > 0) {
+				this.storeBytesInFlight.set(store, left);
+			} else {
+				this.storeBytesInFlight.delete(store);
+			}
 		});
 	}
 

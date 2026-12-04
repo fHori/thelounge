@@ -410,4 +410,61 @@ describe("SQLite message storage thread", function () {
 			}
 		}
 	});
+	it("caps writes while the worker is stalled and accepts new rows after acknowledgements", async function () {
+		const name = "threadHandoff";
+		const handoffPath = path.join(Config.getUserLogsPath(), name + ".sqlite3");
+		const status = vi.fn();
+		const writing = new ThreadedSqliteMessageStorage(name, undefined, status);
+		await writing.enable();
+		const {worker} = (writing as unknown as {thread: {worker: Worker}}).thread;
+		const sent: number[] = [];
+		const post = vi.spyOn(worker, "postMessage").mockImplementation((request: {id: number}) => {
+			sent.push(request.id);
+		});
+
+		try {
+			const writes = Array.from({length: 1100}, (_, index) =>
+				writing.index(net, chan, message(index + 1, 1000 + index, "queued"))
+			);
+			expect(sent).to.have.lengthOf(1024);
+			expect(status.mock.calls).to.deep.equal([["dropped"]]);
+
+			for (const id of sent) {
+				worker.emit("message", {id, ok: true, value: undefined});
+			}
+
+			await Promise.all(writes);
+
+			// The byte limit also applies even when only a few rows are in flight.
+			sent.length = 0;
+			const large = message(1101, 3000, "a".repeat(1024 * 1024));
+			const largeWrites = Array.from({length: 6}, () => writing.index(net, chan, large));
+			expect(sent).to.have.lengthOf(3);
+
+			for (const id of sent) {
+				worker.emit("message", {id, ok: true, value: undefined});
+			}
+
+			await Promise.all(largeWrites);
+
+			post.mockRestore();
+			writing.updateWriteStatus(null);
+			expect(writing.writeStatus).to.equal("dropped");
+			await writing.index(net, chan, message(1102, 4000, "after acknowledgements"));
+			expect(
+				(await writing.getMessages(net, chan, () => 0)).map(({text}) => text)
+			).to.deep.equal(["after acknowledgements"]);
+		} finally {
+			for (const id of sent) {
+				worker.emit("message", {id, ok: true, value: undefined});
+			}
+
+			post.mockRestore();
+			await writing.close();
+
+			for (const suffix of ["", "-wal", "-shm"]) {
+				fs.rmSync(handoffPath + suffix, {force: true});
+			}
+		}
+	});
 });

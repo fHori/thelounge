@@ -22,12 +22,16 @@ import type {
 } from "../../../shared/types/storage.js";
 import {
 	toStoredRow,
+	storedRowBytes,
+	type StoredRow,
 	historyLimit,
 	maxMessageId,
 	searchPageSize,
 	sortNewestFirst,
 } from "./sqlite.js";
 import type {StorageReply, StorageRequest, StorageWriteNotice} from "./sqliteWorker.js";
+
+const handoffLimit = {rows: 1024, bytes: 8 * 1024 * 1024};
 
 type Pending = {resolve: (value: unknown) => void; reject: (err: Error) => void};
 
@@ -38,6 +42,8 @@ class StorageThread {
 	private pending = new Map<number, Pending>();
 	private nextId = 1;
 	private stopping = false;
+	private rowsInFlight = 0;
+	private bytesInFlight = 0;
 
 	constructor(private onExit: (thread: StorageThread, unexpected: boolean) => void) {
 		// Run from source (the tests), the worker needs a TypeScript loader of its own
@@ -90,13 +96,39 @@ class StorageThread {
 			}
 
 			this.pending.set(id, {resolve: (value) => resolve(value as T), reject});
-			this.post({id, store, method, args});
+
+			try {
+				this.post({id, store, method, args});
+			} catch (error) {
+				this.pending.delete(id);
+
+				if (this.pending.size === 0) {
+					this.worker.unref();
+				}
+
+				reject(error instanceof Error ? error : new Error(String(error)));
+			}
 		});
 	}
 
-	// For calls nobody waits on. Errors are logged by the storage thread.
-	send(store: number, method: StorageRequest["method"], ...args: unknown[]) {
-		this.post({store, method, args});
+	// Acknowledgements mean the worker handled the row, not that it committed it.
+	tryIndex(store: number, row: StoredRow): Promise<void> | null {
+		const bytes = storedRowBytes(row);
+
+		if (
+			this.rowsInFlight >= handoffLimit.rows ||
+			this.bytesInFlight + bytes > handoffLimit.bytes
+		) {
+			return null;
+		}
+
+		this.rowsInFlight++;
+		this.bytesInFlight += bytes;
+
+		return this.call<void>(store, "indexRow", row).finally(() => {
+			this.rowsInFlight--;
+			this.bytesInFlight -= bytes;
+		});
 	}
 
 	async stop() {
@@ -213,8 +245,10 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 	) {}
 
 	updateWriteStatus(status: StorageWriteStatus) {
-		this.writeStatus = status;
-		this.onWriteStatus?.(status);
+		if (this.writeStatus !== "dropped" && this.writeStatus !== status) {
+			this.writeStatus = status;
+			this.onWriteStatus?.(status);
+		}
 	}
 
 	reportUnavailable() {
@@ -270,12 +304,25 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 	// and has nothing to show
 
 	index(network: Network, channel: Channel, msg: Msg) {
-		// Turned into its row here, while the message is as it was sent
-		this.openThread()?.send(
-			this.store,
-			"indexRow",
-			toStoredRow(network.uuid, channel.name, msg)
-		);
+		const running = this.openThread();
+
+		if (!running) {
+			return Promise.resolve();
+		}
+
+		const indexed = running.tryIndex(this.store, toStoredRow(network.uuid, channel.name, msg));
+
+		if (indexed) {
+			return indexed;
+		}
+
+		if (this.writeStatus !== "dropped") {
+			log.error(
+				`SQLite worker handoff full for ${this.userName}; some messages will not be saved`
+			);
+			this.updateWriteStatus("dropped");
+		}
+
 		return Promise.resolve();
 	}
 

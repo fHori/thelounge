@@ -532,70 +532,91 @@ class Uploader {
 	}
 
 	// Scans the upload folder for expired local uploads and removes them
-	static pruneExpiredUploads(this: void) {
+	static async pruneExpiredUploads(this: void) {
 		const uploadPath = Config.getFileUploadPath();
-		let subDirs: string[];
+		let subDirs: fs.Dirent[];
 
 		try {
-			subDirs = fs.readdirSync(uploadPath);
-		} catch {
+			subDirs = await fs.promises.readdir(uploadPath, {withFileTypes: true});
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+				log.error(`Could not scan upload directory: ${String(error)}`);
+			}
+
 			return;
 		}
 
 		const now = Date.now();
 
 		for (const subDir of subDirs) {
-			const dirPath = path.join(uploadPath, subDir);
-			let entries: string[];
+			if (!subDir.isDirectory()) {
+				continue;
+			}
+
+			const dirPath = path.join(uploadPath, subDir.name);
+			let entries: fs.Dirent[];
 
 			try {
-				entries = fs.readdirSync(dirPath);
-			} catch {
+				entries = await fs.promises.readdir(dirPath, {withFileTypes: true});
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+					log.error(`Could not scan uploads in ${dirPath}: ${String(error)}`);
+				}
+
 				continue;
 			}
 
 			for (const entry of entries) {
-				if (!entry.endsWith(EXPIRY_SUFFIX)) {
+				if (!entry.isFile() || !entry.name.endsWith(EXPIRY_SUFFIX)) {
 					continue;
 				}
 
-				const expiryPath = path.join(dirPath, entry);
+				const expiryPath = path.join(dirPath, entry.name);
 				const filePath = expiryPath.slice(0, -EXPIRY_SUFFIX.length);
 
-				let expiresAt: number;
-
 				try {
-					expiresAt = parseInt(fs.readFileSync(expiryPath, "utf8"), 10);
-				} catch {
-					continue;
+					const expiresAt = parseInt(await fs.promises.readFile(expiryPath, "utf8"), 10);
+
+					if (Number.isNaN(expiresAt) || expiresAt > now) {
+						continue;
+					}
+
+					await fs.promises.rm(filePath, {force: true});
+					await fs.promises.rm(expiryPath, {force: true});
+					log.info(`Removed expired upload: ${filePath}`);
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+						log.error(`Could not remove expired upload ${filePath}: ${String(error)}`);
+					}
 				}
-
-				if (Number.isNaN(expiresAt) || expiresAt > now) {
-					continue;
-				}
-
-				fs.rmSync(filePath, {force: true});
-				fs.rmSync(expiryPath, {force: true});
-
-				log.info(`Removed expired upload: ${filePath}`);
 			}
 
-			// Remove the containing folder if it's now empty (also cleans up
-			// any other empty upload folders found along the way)
-			try {
-				if (fs.readdirSync(dirPath).length === 0) {
-					fs.rmdirSync(dirPath);
-				}
-			} catch {
-				// not empty, or already removed - ignore
-			}
+			// Keep the shard directory. An upload may have created it and not opened its file yet.
 		}
 	}
 
-	// Starts the periodic sweep that removes local uploads past their TTL
 	static startExpiryCleanup(this: void) {
-		Uploader.pruneExpiredUploads();
-		setInterval(Uploader.pruneExpiredUploads, CLEANUP_INTERVAL).unref();
+		let stopped = false;
+		let timer: NodeJS.Timeout | undefined;
+
+		const sweep = async () => {
+			try {
+				await Uploader.pruneExpiredUploads();
+			} catch (error) {
+				log.error(`Upload expiry sweep failed: ${String(error)}`);
+			} finally {
+				if (!stopped) {
+					timer = setTimeout(() => void sweep(), CLEANUP_INTERVAL).unref();
+				}
+			}
+		};
+
+		void sweep();
+
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
 	}
 
 	static getMaxFileSize() {

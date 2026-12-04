@@ -1,5 +1,6 @@
 import socket from "../socket";
 import storage from "../localStorage";
+import {loadCollapsedNetworks} from "../helpers/collapseNetwork";
 import drafts, {DRAFT_PREFIX, draftKey} from "../drafts";
 import {toClientChan, markMsgsRaw} from "../chan";
 import {router, switchToChannel, navigate} from "../router";
@@ -99,8 +100,7 @@ socket.on("init", async function (data) {
 });
 
 function mergeNetworkData(newNetworks: SharedNetwork[]): ClientNetwork[] {
-	const stored = storage.get("thelounge.networks.collapsed");
-	const collapsedNetworks = stored ? new Set(JSON.parse(stored)) : new Set();
+	const collapsedNetworks = loadCollapsedNetworks();
 	const result: ReturnType<typeof mergeNetworkData> = [];
 
 	for (const sharedNet of newNetworks) {

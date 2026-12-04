@@ -1,5 +1,9 @@
 import {expect} from "chai";
 import sinon from "sinon";
+import {Server} from "socket.io";
+import Client from "../server/client.js";
+import ClientManager from "../server/clientManager.js";
+import ThreadedSqliteMessageStorage from "../server/plugins/messageStorage/sqliteThread.js";
 import Config from "../server/config.js";
 import {StorageCleaner} from "../server/storageCleaner.js";
 import type {DeletionRequest} from "../server/plugins/messageStorage/types.js";
@@ -18,6 +22,43 @@ describe("Storage cleaner", function () {
 		clock.restore();
 		Config.values.storagePolicy = originalPolicy;
 	});
+
+	for (const stop of ["quit", "unavailable"] as const) {
+		it(`stops polling when client storage becomes ${stop === "quit" ? "closed" : "unavailable"}`, async function () {
+			const stubs = sinon.createSandbox();
+			const manager = new ClientManager();
+			manager.sockets = new Server();
+			stubs.stub(Config.values, "public").value(false);
+			stubs.stub(Config.values, "messageStorage").value(["sqlite"]);
+			stubs.stub(ThreadedSqliteMessageStorage.prototype, "enable").resolves();
+			stubs.stub(ThreadedSqliteMessageStorage.prototype, "getMaxMessageId").resolves(0);
+			stubs.stub(ThreadedSqliteMessageStorage.prototype, "close").resolves();
+
+			try {
+				const client = new Client(manager, "cleaner-test", {
+					log: true,
+					password: "test",
+					sessions: {},
+					clientSettings: {},
+					networks: [],
+				});
+
+				await clock.tickAsync(1);
+				expect(clock.countTimers()).to.equal(1);
+
+				if (stop === "quit") {
+					await client.quit(true);
+				} else if (client.messageProvider instanceof ThreadedSqliteMessageStorage) {
+					client.messageProvider.reportUnavailable();
+				}
+
+				await clock.tickAsync(60_000);
+				expect(clock.countTimers()).to.equal(0);
+			} finally {
+				stubs.restore();
+			}
+		});
+	}
 
 	// A database with `backlog` old rows, each row taking `msPerRow` to delete
 	function fakeDb(backlog: number, msPerRow: number) {

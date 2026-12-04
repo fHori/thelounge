@@ -398,4 +398,53 @@ describe("Uploader.getFileType", function () {
 	it("returns null for a missing file", async function () {
 		expect(await Uploader.getFileType(path.join(dir, "missing"))).to.equal(null);
 	});
+
+	it("removes expired uploads and retains live uploads and their shard", async function () {
+		const directory = fs.mkdtempSync(path.join(os.tmpdir(), "lounge-expiry-"));
+		const getPath = sinon.stub(Config, "getFileUploadPath").returns(directory);
+		const shard = path.join(directory, "aa");
+		fs.mkdirSync(shard);
+
+		try {
+			for (const [name, expiry] of [
+				["expired", 1],
+				["live", Date.now() + 60_000],
+			] as const) {
+				fs.writeFileSync(path.join(shard, name), "upload");
+				fs.writeFileSync(path.join(shard, name + ".expires"), String(expiry));
+			}
+
+			await Uploader.pruneExpiredUploads();
+			expect(fs.readdirSync(shard).sort()).to.deep.equal(["live", "live.expires"]);
+		} finally {
+			getPath.restore();
+			fs.rmSync(directory, {recursive: true, force: true});
+		}
+	});
+
+	it("does not overlap expiry sweeps or schedule a new sweep after stop", async function () {
+		const clock = sinon.useFakeTimers();
+
+		let finish: () => void = () => {};
+
+		const duringSweep = new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		const prune = sinon.stub(Uploader, "pruneExpiredUploads").returns(duringSweep);
+		const stop = Uploader.startExpiryCleanup();
+
+		try {
+			await clock.tickAsync(3 * 60 * 60 * 1000);
+			sinon.assert.calledOnce(prune);
+			stop();
+			finish();
+			await clock.tickAsync(3 * 60 * 60 * 1000);
+			sinon.assert.calledOnce(prune);
+		} finally {
+			stop();
+			finish();
+			prune.restore();
+			clock.restore();
+		}
+	});
 });

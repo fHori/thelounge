@@ -6,7 +6,7 @@ import {SharedMsg, LinkPreview, ReplyParent} from "./msg";
 import {SharedUser} from "./user";
 import {SharedChangelogData} from "./changelog";
 import {SharedConfiguration, LockedSharedConfiguration} from "./config";
-import {HistoryCursor, SearchRequest, SearchResultsChunk} from "./storage";
+import {HistoryCursor, SearchRequest, SearchResultsChunk, StorageWriteStatus} from "./storage";
 import {BouncerAddNetworkData, BouncerFormData, SharedBouncer} from "./bouncer";
 
 type Session = {
@@ -173,6 +173,7 @@ interface ServerToClientEvents {
 		storageUnavailable?: boolean;
 	}>;
 	"storage:unavailable": NoPayloadEventHandler;
+	"storage:write-status": EventHandler<StorageWriteStatus>;
 
 	"search:results": EventHandler<SearchResultsChunk>;
 

@@ -51,3 +51,6 @@ export type SearchBatchQuery = {
 	// Index hits (lookup) or messages (scan) to look at
 	rows: number;
 };
+
+/** Write health for an otherwise open history database. */
+export type StorageWriteStatus = "retrying" | "dropped" | null;

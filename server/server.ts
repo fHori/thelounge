@@ -1407,6 +1407,7 @@ function initializeClient(
 			token: tokenToSend,
 			storageUnavailable: client.storageUnavailable,
 		});
+		socket.emit("storage:write-status", client.storageWriteStatus);
 		socket.emit("commands", inputs.getCommands());
 	};
 

@@ -1,7 +1,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import {expect} from "vitest";
+import {expect, vi} from "vitest";
 import Msg, {type Message} from "../../server/models/msg.js";
 import {MessageType} from "../../shared/types/msg.js";
 import Config from "../../server/config.js";
@@ -63,6 +63,157 @@ const v1_dummy_messages = [
 		msg: '{"from":{"mode":"@","nick":"rinpatch"},"text":"it\'s complicated","self":false,"highlight":false,"users":[]}',
 	},
 ];
+
+describe("SQLite write recovery", function () {
+	const net = testNet("write-recovery");
+	const chan = testChan("#recovery");
+
+	function message(id: number) {
+		return new Msg({id, time: new Date(id), type: MessageType.MESSAGE, text: String(id)});
+	}
+
+	it("retries without new messages and clears the warning after writing the batch", async function () {
+		const status = vi.fn();
+		const store = new MessageStorage("retry-test", status);
+		await store._enable(":memory:");
+		store.initDone.resolve();
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+
+		try {
+			store.database.pragma("query_only = ON");
+			await store.index(net, chan, message(1));
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(status).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(status).toHaveBeenLastCalledWith("retrying");
+
+			store.database.pragma("query_only = OFF");
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(status).toHaveBeenLastCalledWith(null);
+			expect(store.database.prepare("SELECT COUNT(*) FROM messages").pluck().get()).to.equal(
+				1
+			);
+		} finally {
+			store.database.pragma("query_only = OFF");
+			await store.close();
+			vi.useRealTimers();
+		}
+	});
+
+	it("bounds queued rows and keeps the data loss warning after recovery", async function () {
+		const status = vi.fn();
+		const store = new MessageStorage("overflow-test", status);
+		await store._enable(":memory:");
+		store.initDone.resolve();
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+
+		try {
+			store.database.pragma("query_only = ON");
+			await store.index(net, chan, message(1));
+			await vi.advanceTimersByTimeAsync(1000);
+
+			for (let id = 2; id <= 1026; id++) {
+				await store.index(net, chan, message(id));
+			}
+
+			expect(status.mock.calls).to.deep.equal([["dropped"]]);
+			store.database.pragma("query_only = OFF");
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(status.mock.calls).to.deep.equal([["dropped"]]);
+			expect(store.database.prepare("SELECT COUNT(*) FROM messages").pluck().get()).to.equal(
+				1024
+			);
+		} finally {
+			store.database.pragma("query_only = OFF");
+			await store.close();
+			vi.useRealTimers();
+		}
+	});
+
+	it("reads stored history while writes fail and shows queued rows after the retry", async function () {
+		const store = new MessageStorage("read-during-outage");
+		await store._enable(":memory:");
+		store.initDone.resolve();
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+
+		try {
+			await store.index(net, chan, message(1));
+			await vi.advanceTimersByTimeAsync(1000);
+
+			store.database.pragma("query_only = ON");
+			await store.index(net, chan, message(2));
+			await vi.advanceTimersByTimeAsync(1000);
+
+			const during = await store.getMessages(net, chan, () => 0);
+			expect(during.map(({text}) => text)).to.deep.equal(["1"]);
+
+			store.database.pragma("query_only = OFF");
+			await vi.advanceTimersByTimeAsync(2000);
+			const after = await store.getMessages(net, chan, () => 0);
+			expect(after.map(({text}) => text)).to.deep.equal(["1", "2"]);
+		} finally {
+			store.database.pragma("query_only = OFF");
+			await store.close();
+			vi.useRealTimers();
+		}
+	});
+
+	it("keeps retrying after a forced flush fails", async function () {
+		const store = new MessageStorage("forced-retry");
+		await store._enable(":memory:");
+		store.initDone.resolve();
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+
+		try {
+			store.database.pragma("query_only = ON");
+			await store.index(net, chan, message(1));
+			await vi.advanceTimersByTimeAsync(1000);
+
+			// Clearing a channel needs its queued rows written first
+			await expect(store.deleteChannel(net, chan)).rejects.toThrow();
+
+			store.database.pragma("query_only = OFF");
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(store.database.prepare("SELECT COUNT(*) FROM messages").pluck().get()).to.equal(
+				1
+			);
+		} finally {
+			store.database.pragma("query_only = OFF");
+			await store.close();
+			vi.useRealTimers();
+		}
+	});
+
+	it("tries a final write on close instead of dropping queued rows", async function () {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lounge-close-flush-"));
+		const file = path.join(dir, "close.sqlite3");
+		const store = new MessageStorage("close-flush");
+		await store._enable(file);
+		store.initDone.resolve();
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+
+		try {
+			store.database.pragma("query_only = ON");
+			await store.index(net, chan, message(1));
+			await vi.advanceTimersByTimeAsync(1000);
+
+			// Recovered before the scheduled retry
+			store.database.pragma("query_only = OFF");
+			await store.close();
+
+			const db = new Database(file, {readonly: true});
+
+			try {
+				expect(db.prepare("SELECT COUNT(*) FROM messages").pluck().get()).to.equal(1);
+			} finally {
+				db.close();
+			}
+		} finally {
+			vi.useRealTimers();
+			fs.rmSync(dir, {recursive: true, force: true});
+		}
+	});
+});
 
 describe("SQLite migrations", function () {
 	let db: Database.Database;

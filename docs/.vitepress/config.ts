@@ -49,6 +49,7 @@ export default defineConfig({
 				items: [
 					{text: "Getting started", link: "/getting-started"},
 					{text: "What's different", link: "/features"},
+					{text: "Performance", link: "/performance"},
 					{text: "Docker", link: "/DOCKER"},
 					{text: "Migrating", link: "/migrating"},
 				],

@@ -1,12 +1,14 @@
 # Getting started
 
-Horizon Lounge is a self-hosted web IRC client focused on tracker tweaks, search speed, storage reliability, and expandability.
+Horizon Lounge is a self-hosted web IRC client built on The Lounge, with faster search and history, built-in themes, bouncer sync, and tracker-friendly extras.
 
-::: warning Coming from another image or version?
-Back up your data directory first. On first start, Horizon Lounge upgrades your SQLite message history to add full-text and history indexes. Other versions of The Lounge cannot read an upgraded database directly afterwards (run `thelounge storage downgrade` first if you ever switch back). See [Migrating](/migrating) before switching an existing instance.
+::: warning Moving from another version of The Lounge?
+Back up your data folder first. On first start, Horizon Lounge upgrades your message database so full-history search works. Older builds can't open it directly unless you run `thelounge storage downgrade` first. See [Migrating](/migrating) before switching an existing setup.
 :::
 
-## Docker
+## Run with Docker (recommended)
+
+Save this as `compose.yaml` and run `docker compose up -d`:
 
 ```yaml
 services:
@@ -22,31 +24,35 @@ services:
     restart: unless-stopped
 ```
 
-Create a user once the container is running:
+Once it's running, create your first user account:
 
 ```sh
 docker compose exec thelounge thelounge add <name>
 ```
 
-Link previews are on by default: the server fetches links posted in chat and keeps copies of their images. Set `prefetch: false` in `config.js` to turn them off. Existing installs keep their current setting.
+Then open `http://localhost:9000` in your browser and sign in.
 
-### Image tags
+::: tip Link previews are on by default
+New installs automatically fetch link previews and cache preview images on your server. If you'd rather turn that off, set `prefetch: false` in `config.js`. Existing installs keep whatever they already had.
+:::
 
-Versions follow `year.feature.fix`: for example, `2026.12.1` is the 12th feature release of 2026 with one fix on top.
+### Picking an image tag
 
-| Tag              | When to use it                                                            |
-| ---------------- | ------------------------------------------------------------------------- |
-| `latest`         | Follow every release                                                      |
-| `2026.12`        | Receive fixes and security rebuilds for that release without new features |
-| `2026.12.1`      | Pin an exact release and upgrade on your own schedule                     |
-| `edge`           | Track the newest unreleased changes from `master`                         |
-| `preview-<name>` | Try a change before it's merged, when asked to                            |
+Version numbers follow `year.feature.fix`. For example, `2026.13.1` is the 13th feature release of 2026 with one fix release on top.
 
-For non-root hardened containers, Unraid permissions, `THELOUNGE_HOME=/config`, and CLI commands, see [Docker](/DOCKER).
+| Tag              | Best for                                                    |
+| ---------------- | ----------------------------------------------------------- |
+| `latest`         | Always staying on the newest release                        |
+| `2026.13`        | Getting bug fixes and security updates without new features |
+| `2026.13.1`      | Locking to an exact version and upgrading on your own terms |
+| `edge`           | Trying unreleased changes straight from `master`            |
+| `preview-<name>` | Testing a specific feature branch when asked                |
 
-## From source
+For locked-down non-root containers, Unraid, `/config` mounts, and CLI tips, see [Docker](/DOCKER).
 
-Requires Node.js 22.
+## Run from source
+
+Requires **Node.js 22**.
 
 ```sh
 git clone https://github.com/fHori/thelounge.git
@@ -57,6 +63,8 @@ NODE_ENV=production yarn build
 yarn start
 ```
 
-## Configuration
+## Next steps
 
-Most [upstream The Lounge options](https://thelounge.chat/docs) apply as usual. Horizon Lounge additions (including `trackers`, `massEventDetection`, `storagePolicy`, `allowFileUploadBackendSelection`, and `maskFileHost`) are documented in [What's different](/features) and [`defaults/config.js`](https://github.com/fHori/thelounge/blob/master/defaults/config.js).
+- Browse [What's different](/features) for a tour of everything added in Horizon Lounge.
+- Tweak your look, bouncers, pickers, and replies in [Client settings](/settings/client).
+- Configure reverse proxies, uploads, or cleanup rules in [Server configuration](/settings/server).

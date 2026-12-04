@@ -24,12 +24,16 @@ const firstLoadRows = 200;
 
 const UNREAD_LOG_LIMIT = 10000;
 
+// The messages that count as activity for sorting DMs, unlike joins and quits
+const ACTIVITY_TYPES = new Set([MessageType.MESSAGE, MessageType.ACTION, MessageType.NOTICE]);
+
 export type ChanConfig = {
 	name: string;
 	key?: string;
 	muted?: boolean;
 	pinned?: boolean;
 	type?: string;
+	lastActivity?: number;
 };
 
 class Chan {
@@ -55,6 +59,9 @@ class Chan {
 	// during this session. History is loaded on first open, not at startup.
 	historyLoaded!: boolean;
 	pinned!: boolean;
+	// Time in milliseconds of the newest message, action or notice, which
+	// the DM list sorts by. 0 when none has been seen.
+	lastActivity!: number;
 
 	isOnline?: boolean | null;
 	userAway!: string | null;
@@ -87,6 +94,7 @@ class Chan {
 			users: new Map(),
 			muted: false,
 			pinned: false,
+			lastActivity: 0,
 			historyLoaded: false,
 			userAway: null,
 		});
@@ -94,6 +102,22 @@ class Chan {
 		if (this.type === ChanType.QUERY) {
 			this.isOnline = this.isOnline ?? null;
 		}
+	}
+
+	/** Moves `lastActivity` up to `msg`, returns whether it moved */
+	noteActivity(msg: Msg): boolean {
+		if (!ACTIVITY_TYPES.has(msg.type)) {
+			return false;
+		}
+
+		const time = msg.time.getTime();
+
+		if (!(time > this.lastActivity)) {
+			return false;
+		}
+
+		this.lastActivity = time;
+		return true;
 	}
 
 	destroy() {
@@ -132,6 +156,10 @@ class Chan {
 			if (msg.highlight) {
 				this.highlight++;
 			}
+		}
+
+		if (this.noteActivity(msg) && this.type === ChanType.QUERY) {
+			client.save();
 		}
 
 		client.emit("msg", {chan: chanId, msg, unread: this.unread, highlight: this.highlight});
@@ -252,7 +280,17 @@ class Chan {
 		if (lastMessage && lastMessage > -1) {
 			// When reconnecting, always send up to 100 messages to prevent message gaps on the client
 			// See https://github.com/thelounge/thelounge/issues/1883
-			msgs = this.messages.filter((m) => m.id > lastMessage).slice(-100);
+			msgs = [];
+
+			for (let i = this.messages.length - 1; i >= 0 && msgs.length < 100; i--) {
+				const message = this.messages[i];
+
+				if (message.id > lastMessage) {
+					msgs.push(message);
+				}
+			}
+
+			msgs.reverse();
 		} else {
 			// If channel is active, send up to 100 last messages, for all others send just 1
 			// Client will automatically load more messages whenever needed based on last seen messages
@@ -276,6 +314,7 @@ class Chan {
 			type: this.type,
 			state: this.state,
 			pinned: this.pinned,
+			lastActivity: this.lastActivity,
 
 			isOnline: this.isOnline,
 			userAway: this.userAway,
@@ -304,6 +343,42 @@ class Chan {
 	/** The message in memory with this IRCv3 msgid, if there is one */
 	findByMsgid(msgid: string): Msg | undefined {
 		return this.byMsgid.get(msgid);
+	}
+
+	/**
+	 * The message in memory that a line played back without a msgid repeats:
+	 * same type, sender and text in the same second. soju's file store keeps
+	 * neither msgids nor milliseconds. `skip` leaves out candidates that can't
+	 * be the original, such as lines of the same playback.
+	 */
+	findSameLine(
+		line: {type: MessageType; nick: string; text: string; time: number},
+		skip?: (msg: Msg) => boolean
+	): Msg | undefined {
+		const second = Math.floor(line.time / 1000);
+		const nick = line.nick.toLowerCase();
+
+		// Sorted by time: walk back from the newest until before that second
+		for (let i = this.messages.length - 1; i >= 0; i--) {
+			const msg = this.messages[i];
+			const msgSecond = Math.floor(msg.time.getTime() / 1000);
+
+			if (msgSecond < second) {
+				break;
+			}
+
+			if (
+				msgSecond === second &&
+				msg.type === line.type &&
+				msg.text === line.text &&
+				msg.from?.nick?.toLowerCase() === nick &&
+				!skip?.(msg)
+			) {
+				return msg;
+			}
+		}
+
+		return undefined;
 	}
 
 	clearMessages() {
@@ -441,6 +516,14 @@ class Chan {
 
 				Helper.unshiftMany(this.messages, messages);
 				this.rememberMsgids(messages);
+
+				// Seeds it for a DM saved before it was tracked
+				const before = this.lastActivity;
+				messages.forEach((m) => this.noteActivity(m));
+
+				if (this.lastActivity !== before && this.type === ChanType.QUERY) {
+					client.save();
+				}
 
 				if (!this.firstUnread) {
 					this.firstUnread = this.messages[this.messages.length - 1].id;

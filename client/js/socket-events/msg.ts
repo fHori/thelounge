@@ -8,6 +8,8 @@ import {SharedMsg, MessageType} from "../../../shared/types/msg";
 import {ChanType} from "../../../shared/types/chan";
 import popSrc from "../../audio/pop.wav?url";
 
+const ACTIVITY_TYPES = new Set([MessageType.MESSAGE, MessageType.ACTION, MessageType.NOTICE]);
+
 let pop;
 
 try {
@@ -27,6 +29,16 @@ socket.on("msg", function (data) {
 	}
 
 	let channel = receivingChannel.channel;
+
+	// Sorts the DM list, mirrors Chan.noteActivity on the server
+	if (!data.msg.showInActive && data.msg.type && ACTIVITY_TYPES.has(data.msg.type)) {
+		const time = new Date(data.msg.time).getTime();
+
+		if (time > (channel.lastActivity || 0)) {
+			channel.lastActivity = time;
+		}
+	}
+
 	let isActiveChannel =
 		store.state.activeChannel && store.state.activeChannel.channel === channel;
 

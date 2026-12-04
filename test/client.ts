@@ -9,6 +9,8 @@ import log from "../server/log.js";
 import Config from "../server/config.js";
 
 import fs from "fs";
+import os from "node:os";
+import path from "node:path";
 import sinon from "sinon";
 
 describe("Client", function () {
@@ -46,6 +48,49 @@ describe("Client", function () {
 
 	afterAll(function () {
 		logWarnStub.restore();
+	});
+
+	it("skips repeated saves and persists a revert to the original settings", function () {
+		const manager = new ClientManager();
+		const client = new Client(manager, "save-test", {
+			log: false,
+			password: "foo",
+			sessions: {},
+			clientSettings: {},
+			networks: [],
+		});
+		const directory = fs.mkdtempSync(path.join(os.tmpdir(), "lounge-save-"));
+		const userPath = path.join(directory, "user.json");
+		const getUserPath = sinon.stub(Config, "getUserConfigPath").returns(userPath);
+
+		try {
+			expect(manager.saveUser(client)).to.equal(true);
+			const initial = fs.readFileSync(userPath, "utf8");
+			client.config.clientSettings.theme = "morning";
+			expect(manager.saveUser(client)).to.equal(true);
+			const callback = sinon.spy();
+			manager.saveUser(client, callback);
+			sinon.assert.calledOnceWithExactly(callback);
+			expect(manager.saveUser(client)).to.equal(undefined);
+
+			delete client.config.clientSettings.theme;
+			expect(manager.saveUser(client)).to.equal(true);
+			expect(fs.readFileSync(userPath, "utf8")).to.equal(initial);
+
+			// An external password reset also changes what is on disk.
+			manager.clients.push(client);
+			client.config.password = "external password";
+			fs.writeFileSync(userPath, manager.getDataToSave(client).newUser);
+			client.config.password = "foo";
+			manager.loadUser(client.name);
+			expect(client.config.password).to.equal("external password");
+			client.config.password = "foo";
+			expect(manager.saveUser(client)).to.equal(true);
+			expect(fs.readFileSync(userPath, "utf8")).to.equal(initial);
+		} finally {
+			getUserPath.restore();
+			fs.rmSync(directory, {recursive: true, force: true});
+		}
 	});
 
 	it("should parse channel configuration", function () {

@@ -224,14 +224,37 @@ describe("SQLite message storage thread", function () {
 		expect(batches[0].map((m) => m.text)).to.include("stream line 249");
 	});
 
-	it("stops a search that is cancelled", async function () {
+	it("does not dispatch a batch for an already cancelled search", async function () {
+		const {worker} = (store as unknown as {thread: {worker: Worker}}).thread;
+		const post = vi.spyOn(worker, "postMessage");
+
+		try {
+			const emit = vi.fn();
+			const cursor = await store.searchStream(streamRequest(), emit, () => true);
+			expect(cursor).to.equal(null);
+			expect(emit.mock.calls).to.have.lengthOf(0);
+			expect(post.mock.calls).to.have.lengthOf(0);
+		} finally {
+			post.mockRestore();
+		}
+	});
+
+	it("discards a batch returned after cancellation", async function () {
+		const emit = vi.fn();
+		let checks = 0;
+		const cursor = await store.searchStream(streamRequest(), emit, () => ++checks > 1);
+		expect(checks).to.equal(2);
+		expect(cursor).to.equal(null);
+		expect(emit.mock.calls).to.have.lengthOf(0);
+	});
+
+	it("retains the cursor when cancellation happens after delivering a batch", async function () {
 		let batches = 0;
 		const cursor = await store.searchStream(
 			streamRequest(),
 			() => batches++,
-			() => true
+			() => batches > 0
 		);
-
 		expect(batches).to.equal(1);
 		expect(cursor).to.not.equal(null);
 	});
@@ -309,6 +332,40 @@ describe("SQLite message storage thread", function () {
 
 			for (const suffix of ["", "-wal", "-shm"]) {
 				fs.rmSync(secondPath + suffix, {force: true});
+			}
+		}
+	});
+	it("reports a shutdown flush failure and releases the database", async function () {
+		const name = "threadShutdownFailure";
+		const failurePath = path.join(Config.getUserLogsPath(), name + ".sqlite3");
+		const failing = new ThreadedSqliteMessageStorage(name);
+		await failing.enable();
+
+		try {
+			await failing.index(net, chan, message(10, 10000, "pending"));
+			const database = new Database(failurePath);
+
+			try {
+				database.exec("DROP TABLE messages");
+			} finally {
+				database.close();
+			}
+
+			const error = await stopStorageThread().catch((err: unknown) => err);
+			expect(String(error)).to.include("Could not close message storage");
+			const reopened = new Database(failurePath);
+
+			try {
+				reopened.pragma("journal_mode = DELETE");
+			} finally {
+				reopened.close();
+			}
+		} finally {
+			await failing.close();
+			await stopStorageThread();
+
+			for (const suffix of ["", "-wal", "-shm"]) {
+				fs.rmSync(failurePath + suffix, {force: true});
 			}
 		}
 	});

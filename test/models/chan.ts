@@ -145,6 +145,23 @@ describe("Chan", function () {
 
 			expect(chan.messages.map((m) => m.text)).toEqual(["future", "local"]);
 		});
+
+		it("tracks the newest message of a query as its last activity", function () {
+			let saves = 0;
+			const saving = {...client, save: () => saves++} as unknown as Client;
+			const chan = new Chan({type: ChanType.QUERY});
+			const push = (type: MessageType, time: number) =>
+				chan.pushMessage(saving, new Msg({type, text: "x", time: new Date(time)}));
+
+			push(MessageType.MESSAGE, 2000);
+			push(MessageType.ACTION, 3000);
+			push(MessageType.QUIT, 9000);
+			push(MessageType.MESSAGE, 1000);
+
+			expect(chan.lastActivity).toBe(3000);
+			expect(saves).toBe(2);
+			expect(chan.getFilteredClone().lastActivity).toBe(3000);
+		});
 	});
 
 	describe("#setUser(user)", function () {
@@ -313,6 +330,7 @@ describe("Chan", function () {
 				"unread",
 				"historyLoaded",
 				"pinned",
+				"lastActivity",
 				// the following are there in special cases, need to fix the types
 				"isOnline",
 				"userAway",
@@ -385,6 +403,18 @@ describe("Chan", function () {
 			expect(messages).to.have.lengthOf(3);
 			expect(messages[0].id).to.equal(13);
 			expect(messages[2].id).to.equal(15);
+		});
+		it("caps reconnect history and preserves stored order when ids are out of order", function () {
+			const messages = Array.from({length: 130}, (_, i) => new Msg({id: 1000 + i}));
+			messages.splice(25, 0, new Msg({id: 1}));
+			messages.splice(100, 0, new Msg({id: 2000}));
+			messages.push(new Msg({id: 2}));
+			const chan = new Chan({messages});
+
+			expect(chan.getFilteredClone(0, 999).messages).to.deep.equal(
+				messages.filter((message) => message.id > 999).slice(-100)
+			);
+			expect(chan.getFilteredClone(0, 2000).messages).to.deep.equal([]);
 		});
 	});
 

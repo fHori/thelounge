@@ -48,6 +48,7 @@ function setup({cap = true, registered = true} = {}) {
 		emit(event: string, data: any) {
 			emitted.push({event, data});
 		},
+		save() {},
 	};
 
 	markread.apply(client as any, [irc as any, network as any]);

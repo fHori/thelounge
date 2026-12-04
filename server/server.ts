@@ -324,10 +324,22 @@ export default async function (
 
 					log.info("Exiting...");
 
-					// Close all client and IRC connections
-					if (manager) {
-						manager.clients.forEach((client) => client.quit());
-					}
+					// Bound the drain even if an HTTP connection or storage worker stalls.
+					suicideTimeout = setTimeout(() => {
+						log.error("Timed out while shutting down");
+						process.exit(1);
+					}, 3000);
+
+					packages.stopWatching();
+					manager?.stopAutoloadUsers();
+
+					const clientsClosing = (manager?.clients ?? []).map(async (client) => {
+						try {
+							client.save.flush();
+						} finally {
+							await client.quit();
+						}
+					});
 
 					if (Config.values.prefetchStorage) {
 						log.info("Clearing prefetch storage folder, this might take a while...");
@@ -341,24 +353,37 @@ export default async function (
 							});
 					}
 
-					// Forcefully exit after 3 seconds
-					suicideTimeout = setTimeout(() => process.exit(1), 3000);
+					// server.close() alone waits for every open connection, so a
+					// tab still on the sign-in page would hold it until the timeout.
+					// Socket.IO closes its connections first, then the HTTP server.
+					const httpClosing = new Promise<void>((resolveClose, rejectClose) => {
+						const closed = (err?: Error) => (err ? rejectClose(err) : resolveClose());
 
-					// Close http server, then the databases, which stores the
-					// messages they still have queued
-					server?.close(() => {
-						stopStorageThread()
-							.catch((err: Error) => {
-								log.error(`Could not close message storage: ${err.message}`);
-							})
-							.finally(() => {
-								if (suicideTimeout !== null) {
-									clearTimeout(suicideTimeout);
-								}
-
-								process.exit(0);
-							});
+						if (sockets) {
+							void sockets.close(closed);
+						} else {
+							server.close(closed);
+						}
 					});
+
+					void Promise.allSettled([...clientsClosing, httpClosing]).then(
+						async (results) => {
+							const storage = await Promise.allSettled([stopStorageThread()]);
+							const failures = [...results, ...storage].filter(
+								(result) => result.status === "rejected"
+							);
+
+							for (const {reason} of failures) {
+								log.error(`Could not finish shutdown: ${String(reason)}`);
+							}
+
+							if (suicideTimeout !== null) {
+								clearTimeout(suicideTimeout);
+							}
+
+							process.exit(failures.length ? 1 : 0);
+						}
+					);
 				};
 
 				process.on("SIGINT", exitGracefully);
@@ -1193,7 +1218,7 @@ function initializeClient(
 
 		// The search this connection waits for; an older one still running
 		// stops at its next batch
-		let currentSearch: number | null = null;
+		let currentSearch: {id: number} | null = null;
 
 		socket.on("search", async (request) => {
 			// The storage search calls string methods on these; a bad value
@@ -1210,11 +1235,14 @@ function initializeClient(
 			}
 
 			const {id} = request;
-			currentSearch = id;
+			const activeSearch = {id};
+			currentSearch = activeSearch;
+			const cancelled = () => currentSearch !== activeSearch || socket.disconnected;
 			const answer = (chunk: Omit<SearchResultsChunk, "id">) =>
 				socket.emit("search:results", {id, ...chunk});
 
 			if (client.storageUnavailable) {
+				currentSearch = null;
 				answer({results: [], done: true, cursor: null, error: "storage-unavailable"});
 				return;
 			}
@@ -1228,26 +1256,31 @@ function initializeClient(
 						cursor: request.cursor,
 					},
 					(results) => answer({results, done: false, cursor: null}),
-					() => currentSearch !== id || socket.disconnected
+					cancelled
 				);
 
-				if (currentSearch === id) {
+				if (!cancelled()) {
 					answer({results: [], done: true, cursor});
 				}
 			} catch (err) {
-				// Always answer, the client waits for it
-				log.error(`Search failed for ${client.name}: ${String(err)}`);
-				answer({
-					results: [],
-					done: true,
-					cursor: null,
-					error: client.storageUnavailable ? "storage-unavailable" : "search-failed",
-				});
+				if (!cancelled()) {
+					log.error(`Search failed for ${client.name}: ${String(err)}`);
+					answer({
+						results: [],
+						done: true,
+						cursor: null,
+						error: client.storageUnavailable ? "storage-unavailable" : "search-failed",
+					});
+				}
+			} finally {
+				if (currentSearch === activeSearch) {
+					currentSearch = null;
+				}
 			}
 		});
 
 		socket.on("search:cancel", (id) => {
-			if (currentSearch === id) {
+			if (currentSearch?.id === id) {
 				currentSearch = null;
 			}
 		});
@@ -1580,7 +1613,7 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 		const cb_client = client; // ensure TS can see we never have a nil client
 		this.on("disconnect", () => {
 			manager!.clients = _.without(manager!.clients, cb_client);
-			cb_client.quit();
+			void cb_client.quit().catch((err: unknown) => log.error(String(err)));
 		});
 
 		initClient();

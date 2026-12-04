@@ -35,7 +35,7 @@ class Uploader {
 	batchFiles = 0;
 	batchFilesDone = 0;
 	// Keeps the traced outline on the chat box's edge as the input grows
-	progressResize = new ResizeObserver(() => this.layoutProgress());
+	progressResize: ResizeObserver | null = null;
 
 	onDragEnter = (e: DragEvent) => this.dragEnter(e);
 	onDragOver = (e: DragEvent) => this.dragOver(e);
@@ -52,7 +52,12 @@ class Uploader {
 		this.uploadProgressbar = document.querySelector<SVGSVGElement>("#upload-progressbar");
 
 		if (this.uploadProgressbar?.parentElement) {
-			this.progressResize.observe(this.uploadProgressbar.parentElement);
+			// Created here rather than at import, so environments without it (tests) can load this
+			this.progressResize ??=
+				typeof ResizeObserver === "undefined"
+					? null
+					: new ResizeObserver(() => this.layoutProgress());
+			this.progressResize?.observe(this.uploadProgressbar.parentElement);
 		}
 
 		document.addEventListener("dragenter", this.onDragEnter);
@@ -63,7 +68,7 @@ class Uploader {
 	}
 
 	unmounted() {
-		this.progressResize.disconnect();
+		this.progressResize?.disconnect();
 		document.removeEventListener("dragenter", this.onDragEnter);
 		document.removeEventListener("dragover", this.onDragOver);
 		document.removeEventListener("dragleave", this.onDragLeave);

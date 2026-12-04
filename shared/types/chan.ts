@@ -40,6 +40,8 @@ export type SharedChan = {
 	type: ChanType;
 	state: ChanState;
 	pinned: boolean;
+	// Time in milliseconds of the newest message, action or notice
+	lastActivity?: number;
 
 	isOnline?: boolean | null;
 	userAway?: string | null;

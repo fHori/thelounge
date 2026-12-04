@@ -28,12 +28,16 @@ const reconnectPageSize = 100;
 
 const UNREAD_LOG_LIMIT = 10000;
 
+// The messages that count as activity for sorting DMs, unlike joins and quits
+const ACTIVITY_TYPES = new Set([MessageType.MESSAGE, MessageType.ACTION, MessageType.NOTICE]);
+
 export type ChanConfig = {
 	name: string;
 	key?: string;
 	muted?: boolean;
 	pinned?: boolean;
 	type?: string;
+	lastActivity?: number;
 };
 
 class Chan {
@@ -59,6 +63,9 @@ class Chan {
 	// during this session. History is loaded on first open, not at startup.
 	historyLoaded!: boolean;
 	pinned!: boolean;
+	// Time in milliseconds of the newest message, action or notice, which
+	// the DM list sorts by. 0 when none has been seen.
+	lastActivity!: number;
 
 	isOnline?: boolean | null;
 	userAway!: string | null;
@@ -91,6 +98,7 @@ class Chan {
 			users: new Map(),
 			muted: false,
 			pinned: false,
+			lastActivity: 0,
 			historyLoaded: false,
 			userAway: null,
 		});
@@ -98,6 +106,22 @@ class Chan {
 		if (this.type === ChanType.QUERY) {
 			this.isOnline = this.isOnline ?? null;
 		}
+	}
+
+	/** Moves `lastActivity` up to `msg`, returns whether it moved */
+	noteActivity(msg: Msg): boolean {
+		if (!ACTIVITY_TYPES.has(msg.type)) {
+			return false;
+		}
+
+		const time = msg.time.getTime();
+
+		if (!(time > this.lastActivity)) {
+			return false;
+		}
+
+		this.lastActivity = time;
+		return true;
 	}
 
 	destroy() {
@@ -136,6 +160,10 @@ class Chan {
 			if (msg.highlight) {
 				this.highlight++;
 			}
+		}
+
+		if (this.noteActivity(msg) && this.type === ChanType.QUERY) {
+			client.save();
 		}
 
 		client.emit("msg", {chan: chanId, msg, unread: this.unread, highlight: this.highlight});
@@ -315,6 +343,7 @@ class Chan {
 			type: this.type,
 			state: this.state,
 			pinned: this.pinned,
+			lastActivity: this.lastActivity,
 
 			isOnline: this.isOnline,
 			userAway: this.userAway,
@@ -516,6 +545,14 @@ class Chan {
 
 				Helper.unshiftMany(this.messages, messages);
 				this.rememberMsgids(messages);
+
+				// Seeds it for a DM saved before it was tracked
+				const before = this.lastActivity;
+				messages.forEach((m) => this.noteActivity(m));
+
+				if (this.lastActivity !== before && this.type === ChanType.QUERY) {
+					client.save();
+				}
 
 				if (!this.firstUnread) {
 					this.firstUnread = this.messages[this.messages.length - 1].id;

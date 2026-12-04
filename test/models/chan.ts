@@ -145,6 +145,23 @@ describe("Chan", function () {
 
 			expect(chan.messages.map((m) => m.text)).toEqual(["future", "local"]);
 		});
+
+		it("tracks the newest message of a query as its last activity", function () {
+			let saves = 0;
+			const saving = {...client, save: () => saves++} as unknown as Client;
+			const chan = new Chan({type: ChanType.QUERY});
+			const push = (type: MessageType, time: number) =>
+				chan.pushMessage(saving, new Msg({type, text: "x", time: new Date(time)}));
+
+			push(MessageType.MESSAGE, 2000);
+			push(MessageType.ACTION, 3000);
+			push(MessageType.QUIT, 9000);
+			push(MessageType.MESSAGE, 1000);
+
+			expect(chan.lastActivity).toBe(3000);
+			expect(saves).toBe(2);
+			expect(chan.getFilteredClone().lastActivity).toBe(3000);
+		});
 	});
 
 	describe("#setUser(user)", function () {
@@ -314,6 +331,7 @@ describe("Chan", function () {
 				"historyLoaded",
 				"historySync",
 				"pinned",
+				"lastActivity",
 				// the following are there in special cases, need to fix the types
 				"isOnline",
 				"userAway",

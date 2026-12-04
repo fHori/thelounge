@@ -24,7 +24,7 @@ describe("themes", function () {
 			displayName: "xseek",
 			name: "xseek",
 			themeColor: "#020202",
-			styles: ["font", "rounded", "glow", "shadows", "layout"],
+			styles: ["font", "rounded", "glow", "shadows", "layout", "ripples"],
 		});
 	});
 });

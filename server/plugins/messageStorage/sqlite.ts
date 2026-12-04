@@ -845,7 +845,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		// The handles and timers are released even if the last batch fails
 		try {
-			await this.flushBatch();
+			await this.flushBatch(true);
 		} catch (err: unknown) {
 			errors.push(err);
 		}
@@ -892,7 +892,8 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	}
 
 	/**
-	 * Flush batched messages to database using a transaction
+	 * Flush batched messages to database using a transaction. While a retry
+	 * is scheduled only a forced flush tries again; others throw its error.
 	 */
 	private async flushBatch(force = false): Promise<void> {
 		if (this.batchQueue.length === 0) {
@@ -904,7 +905,6 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			return Promise.resolve();
 		}
 
-		// Reads and incoming messages must not bypass a scheduled retry.
 		if (!force && this.batchError && this.batchTimer) {
 			throw this.batchError;
 		}
@@ -952,11 +952,10 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 				this.setWriteStatus("retrying");
 			}
 
-			if (!force) {
-				this.scheduleBatchFlush(
-					Math.min(this.batchTimeout * 2 ** (this.failedFlushes - 1), 30_000)
-				);
-			}
+			// Also after a forced attempt, which cleared the pending retry
+			this.scheduleBatchFlush(
+				Math.min(this.batchTimeout * 2 ** (this.failedFlushes - 1), 30_000)
+			);
 
 			throw this.batchError;
 		}
@@ -968,6 +967,18 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		if (this.writeStatus === "retrying") {
 			this.setWriteStatus(null);
+		}
+	}
+
+	/**
+	 * Before a read. While writes fail, reads what is already stored instead
+	 * of failing; the queued rows show up once the retry writes them.
+	 */
+	private async flushBeforeRead(): Promise<void> {
+		try {
+			await this.flushBatch();
+		} catch {
+			// flushBatch logged the failure and scheduled a retry
 		}
 	}
 
@@ -1109,7 +1120,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		// Store what's waiting under the schema it was written for
-		await this.flushBatch();
+		await this.flushBatch(true);
 
 		// A background search index build would carry on into tables that
 		// are about to go away
@@ -1236,7 +1247,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		// Queued rows are part of the history being cleared
-		await this.flushBatch();
+		await this.flushBatch(true);
 
 		const upto = this.database.prepare("SELECT max(id) FROM messages").pluck().get() as
 			number | null;
@@ -1472,7 +1483,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		// Flush any pending batched writes before reading
-		await this.flushBatch();
+		await this.flushBeforeRead();
 
 		const hidden = this.hideCleared(networkUuid, channelName);
 
@@ -1503,7 +1514,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			return null;
 		}
 
-		await this.flushBatch();
+		await this.flushBeforeRead();
 
 		// Through msgidIndex. A cleared channel hides its rows up to the clear,
 		// checked on the one row found rather than with hideCleared's table.
@@ -1571,7 +1582,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		// Flush any pending batched writes before searching
 		if (!query.cursor) {
-			await this.flushBatch();
+			await this.flushBeforeRead();
 		}
 
 		const filter = this.searchFilter(query);
@@ -1849,7 +1860,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		await this.initDone.promise;
 
 		// Flush any pending batched writes before deleting
-		await this.flushBatch();
+		await this.flushBatch(true);
 
 		const {sql, params} = deletionQuery(req);
 		const deleted = await this.serialize_run(sql, ...params);
@@ -1888,7 +1899,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			return 0;
 		}
 
-		await this.flushBatch();
+		await this.flushBeforeRead();
 
 		// Ids only grow over time, so the newest rows carry the highest ones
 		const rows = await this.serialize_fetchall(
@@ -1927,7 +1938,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		// Flush any pending batched writes before reading
-		await this.flushBatch();
+		await this.flushBeforeRead();
 
 		const hidden = this.hideCleared(networkUuid, channelName);
 		const rows = await this.serialize_fetchall(
@@ -1957,7 +1968,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			return [];
 		}
 
-		await this.flushBatch();
+		await this.flushBeforeRead();
 
 		const hidden = this.hideCleared(networkUuid, channelName);
 		const predicate = rowId === undefined ? "time <= ?" : "(time, id) < (?, ?)";
@@ -1995,7 +2006,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		// Flush any pending batched writes before reading
-		await this.flushBatch();
+		await this.flushBeforeRead();
 
 		const halfLimit = Math.floor(limit / 2);
 		const hidden = this.hideCleared(networkUuid, channelName);
@@ -2049,7 +2060,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		// Flush any pending batched writes before reading
-		await this.flushBatch();
+		await this.flushBeforeRead();
 
 		const hidden = this.hideCleared(networkUuid, channelName);
 		const rows = await this.serialize_fetchall(

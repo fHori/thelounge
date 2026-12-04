@@ -3859,7 +3859,18 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	transition: 0.3s width ease-in-out;
 }
 
+/* The whole box is a click target for the input (see focusFromBox in ChatInput) */
+#form button,
+#form .tooltipped,
+#form .reply-bar,
+#form .format-toolbar,
+#form .format-preview,
+#form .expression-picker-wrap {
+	cursor: default;
+}
+
 #form {
+	cursor: text;
 	flex: 0 0 auto;
 	border: 0;
 	border-top: 1px solid var(--border-color);

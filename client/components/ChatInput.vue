@@ -1,5 +1,5 @@
 <template>
-	<form id="form" method="post" action="" @submit.prevent="onSubmit">
+	<form id="form" method="post" action="" @submit.prevent="onSubmit" @mousedown="focusFromBox">
 		<div v-if="channel.replyingTo" class="reply-bar">
 			<span class="reply-bar-text">
 				Replying to <strong>{{ channel.replyingTo.nick }}</strong><span
@@ -667,9 +667,29 @@ export default defineComponent({
 			upload.abort();
 		});
 
+		// Like Discord, a click anywhere in the chat box that isn't a control puts you in the
+		// input. mousedown, so focus never leaves it and the caret stays where it was
+		const focusFromBox = (event: MouseEvent) => {
+			const target = event.target as Element | null;
+
+			if (
+				event.button !== 0 ||
+				!input.value ||
+				target?.closest(
+					"textarea, button, input, a, label, .tooltipped, .reply-bar, .format-toolbar, .format-preview, .expression-picker-wrap"
+				)
+			) {
+				return;
+			}
+
+			event.preventDefault();
+			input.value.focus();
+		};
+
 		return {
 			store,
 			input,
+			focusFromBox,
 			uploadInput,
 			onUploadInputChange,
 			openFileUpload,

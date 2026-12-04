@@ -134,7 +134,6 @@ export default async function (
 
 	if (Config.values.fileUpload.enable) {
 		Uploader.router(app);
-		Uploader.startExpiryCleanup();
 	}
 
 	// This route serves *installed themes only*. Local themes are served directly
@@ -314,6 +313,14 @@ export default async function (
 					void manager.init(identHandler, sockets!);
 				});
 
+				const stopUploadExpiry = Config.values.fileUpload.enable
+					? Uploader.startExpiryCleanup()
+					: undefined;
+
+				if (stopUploadExpiry) {
+					server.once("close", stopUploadExpiry);
+				}
+
 				// Handle ctrl+c and kill gracefully
 				let suicideTimeout: NodeJS.Timeout | null = null;
 
@@ -323,6 +330,7 @@ export default async function (
 					}
 
 					log.info("Exiting...");
+					stopUploadExpiry?.();
 
 					// Bound the drain even if an HTTP connection or storage worker stalls.
 					suicideTimeout = setTimeout(() => {

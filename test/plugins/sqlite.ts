@@ -9,6 +9,7 @@ import MessageStorage, {
 	applyMigrationStep,
 	currentSchemaVersion,
 	deletionQuery,
+	estimateMigrationSpace,
 	migrations,
 	necessaryMigrations,
 	rollbacks,
@@ -820,6 +821,135 @@ describe("SQLite databases from other builds", function () {
 			}
 		});
 	}
+
+	it("should report a full disk instead of a failed rollback, and leave the database as it was", async function () {
+		const file = path.join(dir, "user.sqlite3");
+		createOtherBuildDb(file, otherBuilds[0]);
+
+		// Enough history that the new indexes don't fit in the pages left
+		const fill = new Database(file);
+		const insert = fill.prepare(
+			"INSERT INTO messages (network, channel, time, type, msg) VALUES ('net', ?, ?, 'message', ?)"
+		);
+		fill.transaction(() => {
+			for (let i = 0; i < 5000; i++) {
+				insert.run(`#chan${i % 50}`, 1700000000000 + i, `{"text":"filler ${i}"}`);
+			}
+		})();
+		const pages = fill.pragma("page_count", {simple: true}) as number;
+		fill.close();
+
+		// The disk fills up a few pages into the migration
+		class FullDisk extends MessageStorage {
+			async run_pragmas() {
+				await super.run_pragmas();
+				this.database.pragma(`max_page_count = ${pages + 5}`);
+			}
+		}
+
+		const store = new FullDisk("fulldisk");
+		let error: Error | undefined;
+
+		try {
+			await store._enable(file);
+		} catch (e) {
+			error = e as Error;
+		} finally {
+			store.database?.close();
+		}
+
+		expect(error?.message).to.match(/^Migration failed for fulldisk: migration \d+: /);
+		expect(error?.message).to.contain("database or disk is full");
+		expect(error?.message).to.match(/the migration needs about [\d.]+ \w?B in /);
+		expect(error?.message).to.contain("SQLITE_TMPDIR");
+		expect(error?.message).not.to.contain("cannot rollback");
+
+		const db = new Database(file, {readonly: true});
+
+		try {
+			expect(
+				db.prepare("SELECT value FROM options WHERE name = 'schema_version'").pluck().get()
+			).to.equal(String(otherBuilds[0].version));
+			expect(db.prepare("SELECT count(*) FROM messages").pluck().get()).to.equal(5020);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("should estimate the disk space a migration needs", async function () {
+		const file = path.join(dir, "user.sqlite3");
+		createOtherBuildDb(file, otherBuilds[0]);
+
+		const fill = new Database(file);
+		const insert = fill.prepare(
+			"INSERT INTO messages (network, channel, time, type, msg) VALUES (?, ?, ?, ?, ?)"
+		);
+		const types = ["message", "message", "message", "join", "part", "quit", "notice"];
+		fill.transaction(() => {
+			for (let i = 0; i < 30000; i++) {
+				insert.run(
+					`8f650427-79a2-4950-b8af-94088b61b3${i % 5}c`,
+					`#channel${i % 40}`,
+					1700000000000 + i * 1000,
+					types[i % types.length],
+					JSON.stringify({from: {mode: "", nick: `nick${i % 300}`}, text: `message ${i}`})
+				);
+			}
+		})();
+		const estimate = estimateMigrationSpace(fill, necessaryMigrations(otherBuilds[0].version));
+		fill.close();
+
+		const size = () =>
+			[file, `${file}-wal`]
+				.filter((f) => fs.existsSync(f))
+				.reduce((sum, f) => sum + fs.statSync(f).size, 0);
+		const before = size();
+		const store = new MessageStorage("estimate");
+		let used: number;
+
+		try {
+			await store._enable(file);
+			// What the migration wrote, before closing folds the WAL in
+			used = size() - before;
+		} finally {
+			await store.close();
+		}
+
+		// The estimate errs on the high side: about 2x on a history this
+		// small, about 1.3x at 300,000 messages
+		expect(estimate.dataBytes).to.be.within(used, used * 2.5);
+		expect(estimate.tempBytes).to.be.greaterThan(0);
+	});
+
+	it("should keep the cause when SQLite already rolled the migration back", async function () {
+		const file = path.join(dir, "user.sqlite3");
+		createOtherBuildDb(file, otherBuilds[0]);
+
+		// What SQLite does on some errors, such as I/O errors: the whole
+		// transaction is gone before the error reaches us
+		class IoError extends MessageStorage {
+			_run_migrations() {
+				this.database.exec("ROLLBACK");
+				return Promise.reject(
+					Object.assign(new Error("disk I/O error"), {code: "SQLITE_IOERR_WRITE"})
+				);
+			}
+		}
+
+		const store = new IoError("ioerror");
+		let error: Error | undefined;
+
+		try {
+			await store._enable(file);
+		} catch (e) {
+			error = e as Error;
+		} finally {
+			store.database?.close();
+		}
+
+		expect(error?.message).to.match(/^Migration failed for ioerror: disk I\/O error\. /);
+		expect(error?.message).to.contain("Nothing was changed");
+	});
 });
 
 // This fork's last schema before the msgid column. DO NOT CHANGE, it has to

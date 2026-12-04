@@ -24,6 +24,200 @@ import {MessageType} from "../../../shared/types/msg.js";
 export type MigrationStep = string | ((db: Database.Database) => void);
 type Migration = {version: number; stmts: MigrationStep[]};
 
+// The disk space a migration needs, roughly. Its new indexes are written to
+// the WAL file first and copied into the database after the commit, so the
+// database's folder needs room for them twice. Each one is sorted in SQLite's
+// temp directory as it is built, one at a time.
+export type MigrationSpace = {
+	dataBytes: number;
+	tempBytes: number;
+	dataDir?: string;
+	dataFree?: number;
+	tempDir?: string;
+	tempFree?: number;
+};
+
+// Rows sampled per index, spread over the table in this many places
+const spaceSampleSpots = 20;
+const spaceSampleRows = 50;
+
+// "CREATE INDEX name ON messages (a, f(b, c)) WHERE x" -> name, columns, where
+function parseMessagesIndex(stmt: string) {
+	const head =
+		/^CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)\s+ON\s+messages\s*\(/i.exec(
+			stmt.trim()
+		);
+
+	if (!head) {
+		return null;
+	}
+
+	const columns: string[] = [];
+	let depth = 0;
+	let start = head[0].length;
+	let i = start;
+
+	for (; i < stmt.trim().length; i++) {
+		const c = stmt.trim()[i];
+
+		if (c === "(") {
+			depth++;
+		} else if (c === ")" && depth > 0) {
+			depth--;
+		} else if ((c === "," || c === ")") && depth === 0) {
+			columns.push(stmt.trim().slice(start, i).trim());
+			start = i + 1;
+
+			if (c === ")") {
+				break;
+			}
+		}
+	}
+
+	const where = /^\s*WHERE\s+(.+)$/is.exec(stmt.trim().slice(i + 1))?.[1];
+	return {name: head[1], columns, where};
+}
+
+export function estimateMigrationSpace(
+	db: Database.Database,
+	pending: Migration[]
+): {dataBytes: number; tempBytes: number} {
+	const existing = new Set(
+		db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").pluck().all() as string[]
+	);
+	const rows = db.prepare("SELECT count(*) FROM messages").pluck().get() as number;
+	const range = db.prepare("SELECT min(rowid) AS lo, max(rowid) AS hi FROM messages").get() as {
+		lo: number | null;
+		hi: number | null;
+	};
+	let indexBytes = 0;
+	let tempBytes = 0;
+
+	if (!rows || range.lo === null || range.hi === null) {
+		return {dataBytes: 0, tempBytes: 0};
+	}
+
+	const spots = Array.from(
+		{length: spaceSampleSpots},
+		(_, i) => range.lo! + Math.floor(((range.hi! - range.lo!) * i) / spaceSampleSpots)
+	);
+
+	for (const step of pending.flatMap((m) => m.stmts)) {
+		const index = typeof step === "string" ? parseMessagesIndex(step) : null;
+
+		if (!index || existing.has(index.name)) {
+			continue;
+		}
+
+		existing.add(index.name);
+
+		// Bytes of one entry: the key, the rowid and a few bytes of record
+		// header and cell overhead. Times and other integers take 6 bytes.
+		const key = index.columns
+			.map(
+				(c) => `coalesce(CASE typeof(${c}) WHEN 'integer' THEN 6 ELSE length(${c}) END, 0)`
+			)
+			.join(" + ");
+		const entry = `${key} + 10`;
+		const sql = `SELECT ${index.where ? `CASE WHEN ${index.where} THEN ${entry} END` : entry} FROM messages WHERE rowid >= ? ORDER BY rowid LIMIT ${spaceSampleRows}`;
+		let sampled = 0;
+		let bytes = 0;
+
+		try {
+			const query = db.prepare(sql).pluck();
+
+			for (const spot of spots) {
+				for (const value of query.all(spot) as (number | null)[]) {
+					sampled++;
+					bytes += value ?? 0;
+				}
+			}
+		} catch {
+			// A column an earlier migration adds, so empty so far
+			continue;
+		}
+
+		// Sorted builds fill index pages almost completely
+		const size = sampled ? Math.ceil((bytes / sampled) * rows * 1.1) : 0;
+		indexBytes += size;
+		tempBytes = Math.max(tempBytes, size);
+	}
+
+	return {dataBytes: indexBytes * 2, tempBytes};
+}
+
+// Where SQLite puts its temp files, the first of these that exists
+async function sqliteTempDir() {
+	for (const dir of [
+		process.env.SQLITE_TMPDIR,
+		process.env.TMPDIR,
+		"/var/tmp",
+		"/usr/tmp",
+		"/tmp",
+	]) {
+		if (dir && (await fs.stat(dir).catch(() => null))?.isDirectory()) {
+			return dir;
+		}
+	}
+
+	return undefined;
+}
+
+async function freeBytes(dir: string | undefined) {
+	if (!dir) {
+		return undefined;
+	}
+
+	try {
+		const stats = await fs.statfs(dir);
+		return stats.bavail * stats.bsize;
+	} catch {
+		return undefined;
+	}
+}
+
+function formatBytes(bytes: number) {
+	const units = ["B", "KB", "MB", "GB", "TB"];
+	let i = 0;
+
+	while (bytes >= 1024 && i < units.length - 1) {
+		bytes /= 1024;
+		i++;
+	}
+
+	return `${bytes.toFixed(i > 1 ? 1 : 0)} ${units[i]}`;
+}
+
+export function describeMigrationSpace(space: MigrationSpace) {
+	const part = (need: number, dir: string | undefined, free: number | undefined) =>
+		`${formatBytes(need)} in ${dir ?? "?"}${free === undefined ? "" : ` (${formatBytes(free)} free)`}`;
+
+	return `about ${part(space.dataBytes, space.dataDir, space.dataFree)} and ${part(space.tempBytes, space.tempDir, space.tempFree)} for sorting`;
+}
+
+// What to do about the errors a migration on a large history runs into.
+// The migration runs in one transaction, so a failed one changes nothing.
+function migrationErrorHint(err: unknown, space?: MigrationSpace): string {
+	const code = (err as {code?: unknown})?.code;
+
+	if (typeof code !== "string") {
+		return "";
+	}
+
+	if (code === "SQLITE_FULL" || code.startsWith("SQLITE_IOERR")) {
+		const need = space
+			? `the migration needs ${describeMigrationSpace(space)}`
+			: "building indexes needs room next to the database (for the WAL file) and in SQLite's temp directory";
+		return `. Check free disk space: ${need}. Set SQLITE_TMPDIR to sort somewhere else. Nothing was changed, restart once there is space.`;
+	}
+
+	if (code === "SQLITE_NOMEM") {
+		return ". Out of memory. Nothing was changed, restart with a higher memory limit.";
+	}
+
+	return "";
+}
+
 export function applyMigrationStep(db: Database.Database, step: MigrationStep) {
 	if (typeof step === "function") {
 		step(db);
@@ -477,6 +671,9 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	// The storage cleaner has a backlog of old rows to delete. Like clearing
 	// a channel, its deletes leave the index's merging to tidying up after.
 	private cleanerBehind = false;
+	// Where the database file is, and what a pending migration needs
+	private dbPath = "";
+	private migrationSpace?: MigrationSpace;
 
 	constructor(
 		userName: string,
@@ -488,6 +685,8 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	}
 
 	async _enable(connection_string: string) {
+		this.dbPath = connection_string;
+
 		try {
 			this.database = new Database(connection_string);
 			await this.run_pragmas(); // must be done outside of a transaction
@@ -503,7 +702,9 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			);
 		} catch (e) {
 			this.isEnabled = false;
-			throw Helper.catch_to_error("Migration failed", e);
+			const error = Helper.catch_to_error(`Migration failed for ${this.userName}`, e);
+			error.message += migrationErrorHint(e, this.migrationSpace);
+			throw error;
 		}
 
 		this.isEnabled = true;
@@ -772,12 +973,74 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		);
 
 		const to_execute = necessaryMigrations(dbVersion);
+		// Only informational, it must not stop the migration
+		await this.logMigrationSpace(to_execute).catch((e) =>
+			log.debug(`could not check migration space for ${this.userName}: ${String(e)}`)
+		);
 
-		for (const stmt of to_execute.map((m) => m.stmts).flat()) {
-			applyMigrationStep(this.database, stmt);
+		for (const migration of to_execute) {
+			try {
+				for (const stmt of migration.stmts) {
+					applyMigrationStep(this.database, stmt);
+				}
+			} catch (err) {
+				// Says which migration it was, keeping SQLite's error code
+				if (err instanceof Error) {
+					err.message = `migration ${migration.version}: ${err.message}`;
+				}
+
+				throw err;
+			}
 		}
 
 		await this.update_version_in_db();
+	}
+
+	// Logs how much disk space the migrations need, and warns when that is
+	// more than there is. Sampling takes a moment, counting the rows a few
+	// seconds on a very large history.
+	async logMigrationSpace(pending: Migration[]) {
+		const space: MigrationSpace = estimateMigrationSpace(this.database, pending);
+
+		if (!space.dataBytes) {
+			return;
+		}
+
+		if (this.dbPath && this.dbPath !== ":memory:") {
+			space.dataDir = path.dirname(this.dbPath);
+			space.dataFree = await freeBytes(space.dataDir);
+		}
+
+		space.tempDir = await sqliteTempDir();
+		space.tempFree = await freeBytes(space.tempDir);
+		this.migrationSpace = space;
+
+		// Both on one filesystem need room for both
+		const sameDisk =
+			space.dataDir &&
+			space.tempDir &&
+			(await fs.stat(space.dataDir)).dev === (await fs.stat(space.tempDir)).dev;
+		const short = sameDisk
+			? space.dataFree !== undefined && space.dataFree < space.dataBytes + space.tempBytes
+			: (space.dataFree !== undefined && space.dataFree < space.dataBytes) ||
+				(space.tempFree !== undefined && space.tempFree < space.tempBytes);
+
+		const message = `Migrating ${this.userName} needs ${describeMigrationSpace(space)}`;
+
+		if (short) {
+			log.warn(`${message}. That is more than there is, it will likely fail.`);
+		} else {
+			log.info(message);
+		}
+	}
+
+	// On some errors (out of memory, I/O errors, sometimes a full disk)
+	// SQLite has already rolled the transaction back. ROLLBACK would then fail with "no
+	// transaction is active" and hide the error that caused it.
+	async rollbackIfActive() {
+		if (this.database.inTransaction) {
+			await this.serialize_run("ROLLBACK");
+		}
 	}
 
 	async run_pragmas() {
@@ -815,7 +1078,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 			await this.insert_rollback_since(version);
 		} catch (err) {
-			await this.serialize_run("ROLLBACK");
+			await this.rollbackIfActive();
 			throw err;
 		}
 
@@ -1148,7 +1411,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		try {
 			new_version = await this._downgrade_to(version);
 		} catch (err) {
-			await this.serialize_run("ROLLBACK");
+			await this.rollbackIfActive();
 			throw err;
 		}
 

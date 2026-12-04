@@ -2,7 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import {AddressInfo} from "net";
-import {Server} from "http";
+import {Server, request} from "http";
+import {vi} from "vitest";
 import {expect} from "chai";
 import sinon from "sinon";
 import type {Socket} from "socket.io";
@@ -63,6 +64,104 @@ describe("Uploader", function () {
 			{method: "POST", body: formData}
 		);
 	};
+
+	async function localWriterFixture(
+		run: (
+			writerPath: Promise<string>,
+			wrap: (patch: (writer: fs.WriteStream) => void) => void
+		) => Promise<void>
+	) {
+		const directory = fs.mkdtempSync(path.join(os.tmpdir(), "lounge-upload-completion-"));
+		const getUploadPath = sinon.stub(Config, "getFileUploadPath").returns(directory);
+		const createWriter = fs.createWriteStream.bind(fs);
+
+		let patchWriter: (writer: fs.WriteStream) => void = () => {};
+
+		let writerOpened: (file: string) => void = () => {};
+
+		const writerPath = new Promise<string>((resolve) => {
+			writerOpened = resolve;
+		});
+		const stub = sinon.stub(fs, "createWriteStream").callsFake((...args) => {
+			const writer = createWriter(...args);
+			writer.once("open", () => writerOpened(String(writer.path)));
+			patchWriter(writer);
+			return writer;
+		});
+
+		try {
+			await run(writerPath, (install) => {
+				patchWriter = install;
+			});
+		} finally {
+			stub.restore();
+			getUploadPath.restore();
+			fs.rmSync(directory, {recursive: true, force: true});
+		}
+	}
+
+	it("does not announce a local upload until its writer finishes", async function () {
+		await localWriterFixture(async (file, wrap) => {
+			let finish: () => void = () => {};
+
+			let enteredFinal: () => void = () => {};
+
+			const final = new Promise<void>((resolve) => {
+				enteredFinal = resolve;
+			});
+			wrap((writer) => {
+				writer._final = (callback) => {
+					finish = callback;
+					enteredFinal();
+				};
+			});
+			const response = upload("new", getUploadToken());
+			await final;
+
+			try {
+				const result = await Promise.race([
+					response.then(() => "responded"),
+					new Promise((resolve) => setTimeout(() => resolve("waiting"), 30)),
+				]);
+				expect(result).to.equal("waiting");
+			} finally {
+				finish();
+			}
+
+			expect((await response).status).to.equal(200);
+			expect(fs.readFileSync(await file, "utf8")).to.equal("hello");
+		});
+	});
+
+	it("rejects a writer failure and removes the incomplete file", async function () {
+		await localWriterFixture(async (file, wrap) => {
+			wrap((writer) => {
+				writer._final = (callback) => {
+					callback(new Error("injected write failure"));
+				};
+			});
+			const response = await upload("new", getUploadToken());
+			expect(response.status).to.equal(400);
+			const filename = await file;
+			await vi.waitFor(() => expect(fs.existsSync(filename)).to.equal(false));
+		});
+	});
+
+	it("removes an incomplete file when the uploader disconnects", async function () {
+		await localWriterFixture(async (file) => {
+			const req = request(`${baseURL}/uploads/new/${getUploadToken()}`, {
+				method: "POST",
+				headers: {"Content-Type": "multipart/form-data; boundary=upload-test"},
+			});
+			req.on("error", () => {});
+			req.write(
+				'--upload-test\r\nContent-Disposition: form-data; name="file"; filename="test.txt"\r\n\r\npartial'
+			);
+			const filename = await file;
+			req.destroy();
+			await vi.waitFor(() => expect(fs.existsSync(filename)).to.equal(false));
+		});
+	});
 
 	beforeAll(async function () {
 		uploadPathExisted = fs.existsSync(Config.getFileUploadPath());

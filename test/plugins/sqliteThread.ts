@@ -10,9 +10,11 @@ import Msg from "../../server/models/msg.js";
 import {MessageType} from "../../shared/types/msg.js";
 import Config from "../../server/config.js";
 import ThreadedSqliteMessageStorage, {
+	handoffLimit,
 	searchBatchRows,
 	stopStorageThread,
 } from "../../server/plugins/messageStorage/sqliteThread.js";
+import {storedRowBytes, toStoredRow} from "../../server/plugins/messageStorage/sqlite.js";
 import type Network from "../../server/models/network.js";
 import type {SearchCursor} from "../../shared/types/storage.js";
 
@@ -407,6 +409,111 @@ describe("SQLite message storage thread", function () {
 
 			for (const suffix of ["", "-wal", "-shm"]) {
 				fs.rmSync(recoveryPath + suffix, {force: true});
+			}
+		}
+	});
+	it("saves a burst of rows sent before the worker can acknowledge any", async function () {
+		const name = "threadBurst";
+		const burstPath = path.join(Config.getUserLogsPath(), name + ".sqlite3");
+		const status = vi.fn();
+		const writing = new ThreadedSqliteMessageStorage(name, undefined, status);
+		await writing.enable();
+
+		try {
+			// Like a netsplit's quits, all handled in one go
+			const writes = Array.from({length: 1100}, (_, index) =>
+				writing.index(net, chan, message(index + 1, 1000 + index, "burst"))
+			);
+			await Promise.all(writes);
+
+			const database = new Database(burstPath, {readonly: true});
+
+			try {
+				expect(database.prepare("SELECT COUNT(*) FROM messages").pluck().get()).to.equal(
+					1100
+				);
+			} finally {
+				database.close();
+			}
+
+			expect(status.mock.calls).to.deep.equal([]);
+		} finally {
+			await writing.close();
+
+			for (const suffix of ["", "-wal", "-shm"]) {
+				fs.rmSync(burstPath + suffix, {force: true});
+			}
+		}
+	});
+
+	it("caps writes per user and in total while the worker is stalled", async function () {
+		const names = ["threadHandoffA", "threadHandoffB"];
+		const statusA = vi.fn();
+		const statusB = vi.fn();
+		const a = new ThreadedSqliteMessageStorage(names[0], undefined, statusA);
+		const b = new ThreadedSqliteMessageStorage(names[1], undefined, statusB);
+		await a.enable();
+		await b.enable();
+
+		const row = (id: number) => message(id, 1000 + id, "x".repeat(1000));
+		const rowBytes = storedRowBytes(toStoredRow(net.uuid, chan.name, row(1)));
+		const limits = {...handoffLimit};
+		handoffLimit.bytesPerStore = 3.5 * rowBytes;
+		handoffLimit.bytes = 5.5 * rowBytes;
+
+		const {worker} = (a as unknown as {thread: {worker: Worker}}).thread;
+		const sent: number[] = [];
+		const post = vi.spyOn(worker, "postMessage").mockImplementation((request: {id: number}) => {
+			sent.push(request.id);
+		});
+
+		const acknowledge = async () => {
+			for (const id of sent.splice(0)) {
+				worker.emit("message", {id, ok: true, value: undefined});
+			}
+
+			await new Promise((resolve) => setImmediate(resolve));
+		};
+
+		try {
+			// One user's share runs out first, without touching the other's
+			const writesA = Array.from({length: 5}, (_, i) => a.index(net, chan, row(i + 1)));
+			expect(sent).to.have.lengthOf(3);
+			expect(statusA.mock.calls).to.deep.equal([["dropped"]]);
+
+			// The total limit stops the second user
+			const writesB = Array.from({length: 3}, (_, i) => b.index(net, chan, row(i + 10)));
+			expect(sent).to.have.lengthOf(5);
+			expect(statusB.mock.calls).to.deep.equal([["dropped"]]);
+
+			// Acknowledgements give the room back
+			await acknowledge();
+			await Promise.all([...writesA, ...writesB]);
+			void a.index(net, chan, row(20));
+			expect(sent).to.have.lengthOf(1);
+			await acknowledge();
+
+			post.mockRestore();
+			Object.assign(handoffLimit, limits);
+			a.updateWriteStatus(null);
+			expect(a.writeStatus).to.equal("dropped");
+			await a.index(net, chan, message(30, 4000, "after acknowledgements"));
+			expect((await a.getMessages(net, chan, () => 0)).map(({text}) => text)).to.deep.equal([
+				"after acknowledgements",
+			]);
+		} finally {
+			await acknowledge();
+			post.mockRestore();
+			Object.assign(handoffLimit, limits);
+			await a.close();
+			await b.close();
+
+			for (const name of names) {
+				for (const suffix of ["", "-wal", "-shm"]) {
+					fs.rmSync(path.join(Config.getUserLogsPath(), name + ".sqlite3") + suffix, {
+						force: true,
+					});
+				}
 			}
 		}
 	});

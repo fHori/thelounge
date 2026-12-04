@@ -388,6 +388,17 @@ export type StoredRow = {
 	searchText: string | null;
 };
 
+export function storedRowBytes(row: StoredRow) {
+	return (
+		Buffer.byteLength(row.msg) +
+		Buffer.byteLength(row.searchText ?? "") +
+		Buffer.byteLength(row.network) +
+		Buffer.byteLength(row.channel) +
+		Buffer.byteLength(row.type) +
+		Buffer.byteLength(row.msgid ?? "")
+	);
+}
+
 /**
  * The row a message is stored as. Kept apart from storing it so the server
  * can do this while it still holds the message, and hand the storage thread
@@ -1203,13 +1214,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			return;
 		}
 
-		const bytes =
-			Buffer.byteLength(row.msg) +
-			Buffer.byteLength(row.searchText ?? "") +
-			Buffer.byteLength(row.network) +
-			Buffer.byteLength(row.channel) +
-			Buffer.byteLength(row.type) +
-			Buffer.byteLength(row.msgid ?? "");
+		const bytes = storedRowBytes(row);
 
 		// Keep the oldest pending messages when an outage outlasts the buffer.
 		if (this.batchQueue.length >= 1_024 || this.batchBytes + bytes > 8 * 1024 * 1024) {

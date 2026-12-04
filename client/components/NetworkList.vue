@@ -480,15 +480,42 @@ export default defineComponent({
 			});
 		};
 
+		// Navigation is async, so wait for the target to become active
+		// and the full list to render before scrolling it into view
+		const scrollToChannel = (target: ClientChan) => {
+			const stop = watch(
+				() => store.state.activeChannel?.channel,
+				(channel) => {
+					if (channel !== target) {
+						return;
+					}
+
+					stop();
+
+					void nextTick(() => {
+						networklist.value
+							?.querySelector(
+								`.channel-list-item[aria-controls="#chan-${target.id}"]`
+							)
+							?.scrollIntoView({block: "center", inline: "nearest"});
+					});
+				}
+			);
+
+			// Give up if navigation never lands on the target
+			setTimeout(stop, 2000);
+		};
+
 		const selectResult = () => {
 			if (!searchText.value || !results.value.length) {
 				return;
 			}
 
 			if (activeSearchItem.value) {
-				switchToChannel(activeSearchItem.value);
+				const target = activeSearchItem.value;
+				switchToChannel(target);
 				deactivateSearch();
-				scrollToActive();
+				scrollToChannel(target);
 			}
 		};
 

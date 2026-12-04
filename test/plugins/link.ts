@@ -15,6 +15,7 @@ import {LinkPreview} from "../../shared/types/msg.js";
 const youtubeRedirect = vi.hoisted(() => ({
 	to: null as ((url: string) => string | null) | null,
 	requests: [] as {url: string; maxHeaderSize?: number}[],
+	response: null as Response | null,
 }));
 
 vi.mock("../../server/plugins/outgoingFetch.js", async (importActual) => {
@@ -22,6 +23,10 @@ vi.mock("../../server/plugins/outgoingFetch.js", async (importActual) => {
 
 	return {
 		default(...[url, init, options]: Parameters<typeof actual.default>) {
+			if (youtubeRedirect.response) {
+				return Promise.resolve(youtubeRedirect.response);
+			}
+
 			const redirected = youtubeRedirect.to?.(url);
 
 			if (redirected) {
@@ -86,6 +91,61 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 		return new Promise<void>((resolve) => {
 			connection.close(() => resolve());
 		});
+	});
+
+	it("cancels media bodies after reading the headers", async function () {
+		const cancel = vi.fn();
+		youtubeRedirect.response = new Response(new ReadableStream({cancel}), {
+			headers: {"content-type": "video/mp4", "content-length": "4096"},
+		});
+
+		try {
+			const url = "https://example.test/stream.mp4";
+			const message = irc.createMessage({text: url});
+			link(irc, network.channels[0], message, message.text);
+			await vi.waitFor(() =>
+				expect(message.previews[0]).toMatchObject({type: "video", size: 4096})
+			);
+			expect(cancel).toHaveBeenCalledOnce();
+		} finally {
+			youtubeRedirect.response = null;
+		}
+	});
+
+	it("rejects chunked images whose body exceeds an exact size boundary", async function () {
+		const cancel = vi.fn();
+		const storage = Config.values.prefetchStorage;
+		const limit = Config.values.prefetchMaxImageSize;
+		Config.values.prefetchStorage = true;
+		Config.values.prefetchMaxImageSize = 1;
+		youtubeRedirect.response = new Response(
+			new ReadableStream({
+				start(controller) {
+					controller.enqueue(new Uint8Array(1024));
+					controller.enqueue(new Uint8Array(19));
+				},
+				cancel,
+			}),
+			{headers: {"content-type": "image/png"}}
+		);
+
+		try {
+			const url = _makeUrl("oversized.png");
+			const message = irc.createMessage({text: url});
+			link(irc, network.channels[0], message, message.text);
+			await vi.waitFor(() =>
+				expect(message.previews[0]).toMatchObject({
+					type: "error",
+					error: "image-too-big",
+					size: 1043,
+				})
+			);
+			expect(cancel).toHaveBeenCalledOnce();
+		} finally {
+			youtubeRedirect.response = null;
+			Config.values.prefetchStorage = storage;
+			Config.values.prefetchMaxImageSize = limit;
+		}
 	});
 
 	it("should be able to fetch basic information about URLs", function () {

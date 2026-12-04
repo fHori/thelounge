@@ -695,7 +695,9 @@ function fetch(uri: string, headers: Record<string, string>, options: OutgoingFe
 	}
 
 	promise = new Promise<FetchRequest>((resolve, reject) => {
-		let buffer = Buffer.from("");
+		const chunks: Buffer[] = [];
+		let buffered = 0;
+		let received = 0;
 		let contentLength = 0;
 		let contentType: string | undefined;
 		let limit = Config.values.prefetchMaxImageSize * 1024;
@@ -715,6 +717,7 @@ function fetch(uri: string, headers: Record<string, string>, options: OutgoingFe
 					if (contentType && imageTypeRegex.test(contentType)) {
 						// response is an image
 						if (contentLength > limit || !Config.values.prefetchStorage) {
+							void response.body?.cancel().catch(() => undefined);
 							resolve({
 								data: Buffer.alloc(0),
 								type: contentType,
@@ -724,6 +727,7 @@ function fetch(uri: string, headers: Record<string, string>, options: OutgoingFe
 						}
 					} else if (contentType && mediaTypeRegex.test(contentType)) {
 						// We don't need to download the file any further
+						void response.body?.cancel().catch(() => undefined);
 						resolve({data: Buffer.alloc(0), type: contentType, size: contentLength});
 						return;
 					} else {
@@ -747,23 +751,28 @@ function fetch(uri: string, headers: Record<string, string>, options: OutgoingFe
 							break;
 						}
 
-						const chunkBuffer = Buffer.from(value);
-						buffer = Buffer.concat([buffer, chunkBuffer]);
+						received += value.byteLength;
+						const keep = Math.max(0, Math.min(limit - buffered, value.byteLength));
 
-						if (buffer.length >= limit) {
+						if (keep) {
+							chunks.push(Buffer.from(value.subarray(0, keep)));
+							buffered += keep;
+						}
+
+						if (received > limit) {
 							await reader.cancel();
 							break;
 						}
 					}
 
 					let type = "";
-					const size = contentLength > buffer.length ? contentLength : buffer.length;
+					const size = Math.max(contentLength || 0, received);
 
 					if (contentType) {
 						type = contentType.split(/ *; */).shift() || "";
 					}
 
-					resolve({data: buffer, type, size});
+					resolve({data: Buffer.concat(chunks, buffered), type, size});
 				})
 				.catch((e) => reject(e instanceof Error ? e : new Error(String(e))));
 		} catch (e) {

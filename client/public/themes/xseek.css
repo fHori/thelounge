@@ -668,11 +668,6 @@ kbd {
 	padding: 3px 7px 3px 8px;
 }
 
-:root:not(.theme-no-layout) #upload-progressbar {
-	left: 14px;
-	border-radius: 2px;
-}
-
 /* Popups */
 :root:not(.theme-no-layout) .mentions-popup,
 :root:not(.theme-no-layout) #context-menu,

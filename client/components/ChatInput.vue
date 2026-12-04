@@ -21,7 +21,13 @@
 		<div v-if="showPreview" class="format-preview" aria-hidden="true">
 			<ParsedMessage :text="channel.pendingMessage" :network="network" />
 		</div>
-		<span id="upload-progressbar" />
+		<svg id="upload-progressbar" aria-hidden="true">
+			<rect class="upload-progress-ring" pathLength="100" />
+			<g class="upload-progress-tail">
+				<rect v-for="i in 24" :key="i" pathLength="100" :style="{'--fade': (i - 1) / 24}" />
+			</g>
+			<rect class="upload-progress-head" pathLength="100" />
+		</svg>
 		<span v-if="store.state.settings.showInputNick" id="nick">{{ network.nick }}</span>
 		<label for="input" class="sr-only">Message input</label>
 		<textarea

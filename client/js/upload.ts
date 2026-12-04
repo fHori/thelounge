@@ -13,7 +13,29 @@ class Uploader {
 	tokenKeepAlive: ReturnType<typeof setTimeout> | null = null;
 
 	overlay: HTMLDivElement | null = null;
-	uploadProgressbar: HTMLSpanElement | null = null;
+	uploadProgressbar: SVGSVGElement | null = null;
+	progressDoneTimer: ReturnType<typeof setTimeout> | null = null;
+	progressValue = 0;
+	// Comet state: where the loop starts (bottom-left corner, as a % of the outline) and the tail
+	// length drawn last frame, eased toward the real progress
+	progressStart = 0;
+	progressTail = 0;
+	// How far the head has gone since the batch started (% of the outline), plus the corner
+	// positions and outline length it eases around
+	progressTravelled = 0;
+	progressCorners: number[] = [];
+	progressPerimeter = 0;
+	progressCornerEase = 0;
+	progressFrame = 0;
+	progressLastFrame = 0;
+	// Progress covers every file queued until the queue drains, so it doesn't restart per file
+	batchActive = false;
+	batchTotal = 0;
+	batchDone = 0;
+	batchFiles = 0;
+	batchFilesDone = 0;
+	// Keeps the traced outline on the chat box's edge as the input grows
+	progressResize = new ResizeObserver(() => this.layoutProgress());
 
 	onDragEnter = (e: DragEvent) => this.dragEnter(e);
 	onDragOver = (e: DragEvent) => this.dragOver(e);
@@ -27,7 +49,11 @@ class Uploader {
 
 	mounted() {
 		this.overlay = document.getElementById("upload-overlay") as HTMLDivElement;
-		this.uploadProgressbar = document.getElementById("upload-progressbar");
+		this.uploadProgressbar = document.querySelector<SVGSVGElement>("#upload-progressbar");
+
+		if (this.uploadProgressbar?.parentElement) {
+			this.progressResize.observe(this.uploadProgressbar.parentElement);
+		}
 
 		document.addEventListener("dragenter", this.onDragEnter);
 		document.addEventListener("dragover", this.onDragOver);
@@ -37,6 +63,7 @@ class Uploader {
 	}
 
 	unmounted() {
+		this.progressResize.disconnect();
 		document.removeEventListener("dragenter", this.onDragEnter);
 		document.removeEventListener("dragover", this.onDragOver);
 		document.removeEventListener("dragleave", this.onDragLeave);
@@ -143,6 +170,7 @@ class Uploader {
 			}
 
 			this.fileQueue.push(file);
+			this.addToBatch(file);
 		}
 
 		// if the queue was empty and we added some files to it, and there currently
@@ -156,13 +184,237 @@ class Uploader {
 		socket.emit("upload:auth");
 	}
 
-	setProgress(value: number) {
-		if (!this.uploadProgressbar) {
+	// Upload progress traces the chat box's border; the outline is sized from the form each time
+	addToBatch(file: File) {
+		if (!this.batchActive) {
+			this.batchActive = true;
+			this.batchTotal = 0;
+			this.batchDone = 0;
+			this.batchFiles = 0;
+			this.batchFilesDone = 0;
+			this.progressValue = 0;
+			this.showProgress();
+		}
+
+		this.batchTotal += file.size;
+		this.batchFiles++;
+		this.updateFileCount();
+	}
+
+	// "1/3" on the upload button while more than one file is in the batch
+	updateFileCount() {
+		const button = document.getElementById("upload");
+
+		if (!button) {
 			return;
 		}
 
-		this.uploadProgressbar.classList.toggle("upload-progressbar-visible", value > 0);
-		this.uploadProgressbar.style.width = `${value}%`;
+		// Counts finished files, so 3/3 shows as the batch completes; cleared when the ring fades
+		if (this.batchFiles > 1) {
+			button.dataset.uploadCount = `${this.batchFilesDone}/${this.batchFiles}`;
+		} else {
+			delete button.dataset.uploadCount;
+		}
+	}
+
+	// A faint flash of the whole ring as each file in a batch lands
+	pulseProgress() {
+		const bar = this.uploadProgressbar;
+
+		if (!bar) {
+			return;
+		}
+
+		bar.classList.remove("upload-progressbar-pulse");
+		// Restart the animation if the last pulse is still running
+		void bar.getBoundingClientRect();
+		bar.classList.add("upload-progressbar-pulse");
+	}
+
+	showProgress() {
+		const bar = this.uploadProgressbar;
+
+		if (!bar) {
+			return;
+		}
+
+		if (this.progressDoneTimer) {
+			clearTimeout(this.progressDoneTimer);
+			this.progressDoneTimer = null;
+		}
+
+		const wasVisible = bar.classList.contains("upload-progressbar-visible");
+		bar.classList.remove("upload-progressbar-done");
+		bar.classList.add("upload-progressbar-visible");
+		this.layoutProgress();
+
+		if (!wasVisible) {
+			this.progressTail = 0;
+			this.progressTravelled = 0;
+		}
+
+		if (!this.progressFrame) {
+			this.progressLastFrame = performance.now();
+			this.progressFrame = requestAnimationFrame((t) => this.drawProgress(t));
+		}
+	}
+
+	hideProgress() {
+		if (this.progressDoneTimer) {
+			clearTimeout(this.progressDoneTimer);
+			this.progressDoneTimer = null;
+		}
+
+		if (this.progressFrame) {
+			cancelAnimationFrame(this.progressFrame);
+			this.progressFrame = 0;
+		}
+
+		this.uploadProgressbar?.classList.remove(
+			"upload-progressbar-visible",
+			"upload-progressbar-done",
+			"upload-progressbar-pulse"
+		);
+		this.progressValue = 0;
+		this.batchFiles = 0;
+		this.updateFileCount();
+	}
+
+	setProgress(value: number) {
+		this.progressValue = Math.min(100, Math.max(0, value));
+	}
+
+	// Sizes the outline to the form and finds the bottom-left corner the comet starts from
+	layoutProgress() {
+		const bar = this.uploadProgressbar;
+		const form = bar?.parentElement;
+
+		if (!bar || !form || !bar.classList.contains("upload-progressbar-visible")) {
+			return;
+		}
+
+		const style = getComputedStyle(form);
+		const inset = 1;
+		const width = Math.max(0, form.offsetWidth - inset * 2);
+		const height = Math.max(0, form.offsetHeight - inset * 2);
+		const radius = Math.min(
+			Math.max(0, parseFloat(style.borderTopLeftRadius) - inset),
+			width / 2,
+			height / 2
+		);
+
+		bar.style.left = `-${style.borderLeftWidth}`;
+		bar.style.top = `-${style.borderTopWidth}`;
+		bar.setAttribute("width", `${form.offsetWidth}`);
+		bar.setAttribute("height", `${form.offsetHeight}`);
+		bar.querySelectorAll("rect").forEach((r) => {
+			r.setAttribute("x", `${inset}`);
+			r.setAttribute("y", `${inset}`);
+			r.setAttribute("width", `${width}`);
+			r.setAttribute("height", `${height}`);
+			r.setAttribute("rx", `${radius}`);
+		});
+
+		// A rect's stroke starts at its top-left and runs clockwise; the comet starts from the
+		// middle of the bottom-left corner instead, going up the left side, then across the top
+		const straightW = width - radius * 2;
+		const straightH = height - radius * 2;
+		const arc = (Math.PI * radius) / 2;
+		const perimeter = straightW * 2 + straightH * 2 + arc * 4;
+		const pct = (length: number) => (perimeter ? (length / perimeter) * 100 : 0);
+		this.progressStart = pct(straightW * 2 + straightH + arc * 2.5);
+		this.progressPerimeter = perimeter;
+		// Middle of each corner arc: top-right, bottom-right, bottom-left, top-left
+		this.progressCorners = [
+			pct(straightW + arc / 2),
+			pct(straightW + straightH + arc * 1.5),
+			this.progressStart,
+			pct(perimeter - arc / 2),
+		];
+		// How far before and after a corner the comet slows, in pixels
+		this.progressCornerEase = Math.max(24, radius * 2);
+	}
+
+	// Speed along the outline in %/ms: a smooth (Gaussian) dip around each corner, so the comet
+	// eases into the turn and picks up again along the straights instead of moving like a metronome
+	progressSpeed(position: number) {
+		const lapMs = 2000;
+		const base = 100 / lapMs;
+
+		if (!this.progressPerimeter) {
+			return base;
+		}
+
+		let nearest = 100;
+
+		for (const corner of this.progressCorners) {
+			const d = Math.abs(((((position - corner) % 100) + 150) % 100) - 50);
+			nearest = Math.min(nearest, d);
+		}
+
+		const px = (nearest / 100) * this.progressPerimeter;
+		const dip = Math.exp(-((px / this.progressCornerEase) ** 2));
+
+		return base * (1 - 0.6 * dip);
+	}
+
+	// One comet circles the box while anything uploads. Its tail, light at the head and fading
+	// down to the accent, grows with progress until it wraps the whole box at 100%
+	drawProgress(now: number) {
+		const bar = this.uploadProgressbar;
+
+		if (!bar || !bar.classList.contains("upload-progressbar-visible")) {
+			this.progressFrame = 0;
+			return;
+		}
+
+		const dt = now - this.progressLastFrame;
+		this.progressLastFrame = now;
+
+		// Clamped so a backgrounded tab doesn't jump the comet when it comes back
+		const step = Math.min(dt, 50);
+		this.progressTravelled +=
+			this.progressSpeed(this.progressStart + this.progressTravelled) * step;
+		const travelled = this.progressTravelled;
+		const target = Math.max(6, this.progressValue);
+		this.progressTail += (target - this.progressTail) * Math.min(1, dt / 250);
+
+		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		// The tail draws out from the start corner on the first lap
+		const tail = reduceMotion ? this.progressTail : Math.min(this.progressTail, travelled);
+		const head = this.progressStart + (reduceMotion ? tail : travelled);
+
+		// Every segment runs back from the head, each a step longer, so their faint strokes
+		// stack into a fade: brightest at the head, thinning out down the tail
+		const segments = bar.querySelectorAll<SVGRectElement>(".upload-progress-tail rect");
+		const segment = tail / segments.length;
+
+		segments.forEach((r, i) => {
+			const length = Math.min(100, segment * (i + 1));
+			r.style.strokeDasharray = `${length} ${100 - length}`;
+			r.style.strokeDashoffset = `${-(head - length)}`;
+		});
+
+		const headDot = bar.querySelector<SVGRectElement>(".upload-progress-head");
+
+		if (headDot) {
+			headDot.style.strokeDashoffset = `${-(head - 0.6)}`;
+		}
+
+		this.progressFrame = requestAnimationFrame((t) => this.drawProgress(t));
+	}
+
+	// Close the loop, flare, then fade out
+	completeProgress() {
+		const bar = this.uploadProgressbar;
+
+		if (!bar) {
+			return;
+		}
+
+		this.setProgress(100);
+		bar.classList.add("upload-progressbar-done");
+		this.progressDoneTimer = setTimeout(() => this.hideProgress(), 900);
 	}
 
 	uploadNextFileInQueue(token: string) {
@@ -249,8 +501,8 @@ class Uploader {
 		this.xhr.upload.addEventListener(
 			"progress",
 			(e) => {
-				const percent = Math.floor((e.loaded / e.total) * 1000) / 10;
-				this.setProgress(percent);
+				const sent = this.batchDone + (e.loaded / e.total) * (this.current?.size ?? 0);
+				this.setProgress(this.batchTotal ? (sent / this.batchTotal) * 100 : 0);
 			},
 			false
 		);
@@ -307,7 +559,31 @@ class Uploader {
 	}
 
 	handleResponse(response: {error?: string; url?: string}) {
-		this.setProgress(0);
+		const file = this.current;
+		this.current = null;
+
+		if (file && this.batchActive) {
+			this.batchDone += file.size;
+			this.batchFilesDone++;
+
+			if (this.fileQueue.length > 0) {
+				this.setProgress((this.batchDone / this.batchTotal) * 100);
+				this.updateFileCount();
+
+				if (!response.error) {
+					this.pulseProgress();
+				}
+			} else {
+				this.batchActive = false;
+				this.updateFileCount();
+
+				if (response.error) {
+					this.hideProgress();
+				} else {
+					this.completeProgress();
+				}
+			}
+		}
 
 		if (this.tokenKeepAlive) {
 			clearInterval(this.tokenKeepAlive);
@@ -319,8 +595,6 @@ class Uploader {
 			return;
 		}
 
-		const file = this.current;
-		this.current = null;
 		const then = file && this.onUploaded.get(file);
 
 		if (response.url && then) {
@@ -365,6 +639,9 @@ class Uploader {
 	abort() {
 		this.fileQueue = [];
 		this.current = null;
+		this.batchActive = false;
+		this.updateFileCount();
+		this.hideProgress();
 
 		if (this.xhr) {
 			this.xhr.abort();

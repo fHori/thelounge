@@ -1,7 +1,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import {expect} from "vitest";
+import {expect, vi} from "vitest";
 import Msg, {type Message} from "../../server/models/msg.js";
 import {MessageType} from "../../shared/types/msg.js";
 import Config from "../../server/config.js";
@@ -63,6 +63,73 @@ const v1_dummy_messages = [
 		msg: '{"from":{"mode":"@","nick":"rinpatch"},"text":"it\'s complicated","self":false,"highlight":false,"users":[]}',
 	},
 ];
+
+describe("SQLite write recovery", function () {
+	const net = testNet("write-recovery");
+	const chan = testChan("#recovery");
+
+	function message(id: number) {
+		return new Msg({id, time: new Date(id), type: MessageType.MESSAGE, text: String(id)});
+	}
+
+	it("retries without new messages and clears the warning after writing the batch", async function () {
+		const status = vi.fn();
+		const store = new MessageStorage("retry-test", status);
+		await store._enable(":memory:");
+		store.initDone.resolve();
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+
+		try {
+			store.database.pragma("query_only = ON");
+			await store.index(net, chan, message(1));
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(status).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(status).toHaveBeenLastCalledWith("retrying");
+
+			store.database.pragma("query_only = OFF");
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(status).toHaveBeenLastCalledWith(null);
+			expect(store.database.prepare("SELECT COUNT(*) FROM messages").pluck().get()).to.equal(
+				1
+			);
+		} finally {
+			store.database.pragma("query_only = OFF");
+			await store.close();
+			vi.useRealTimers();
+		}
+	});
+
+	it("bounds queued rows and keeps the data loss warning after recovery", async function () {
+		const status = vi.fn();
+		const store = new MessageStorage("overflow-test", status);
+		await store._enable(":memory:");
+		store.initDone.resolve();
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+
+		try {
+			store.database.pragma("query_only = ON");
+			await store.index(net, chan, message(1));
+			await vi.advanceTimersByTimeAsync(1000);
+
+			for (let id = 2; id <= 1026; id++) {
+				await store.index(net, chan, message(id));
+			}
+
+			expect(status.mock.calls).to.deep.equal([["dropped"]]);
+			store.database.pragma("query_only = OFF");
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(status.mock.calls).to.deep.equal([["dropped"]]);
+			expect(store.database.prepare("SELECT COUNT(*) FROM messages").pluck().get()).to.equal(
+				1024
+			);
+		} finally {
+			store.database.pragma("query_only = OFF");
+			await store.close();
+			vi.useRealTimers();
+		}
+	});
+});
 
 describe("SQLite migrations", function () {
 	let db: Database.Database;

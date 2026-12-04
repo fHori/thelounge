@@ -369,4 +369,45 @@ describe("SQLite message storage thread", function () {
 			}
 		}
 	});
+	it("reports retry and recovery status from the storage worker", async function () {
+		const name = "threadWriteRecovery";
+		const recoveryPath = path.join(Config.getUserLogsPath(), name + ".sqlite3");
+		const status = vi.fn();
+		const recovering = new ThreadedSqliteMessageStorage(name, undefined, status);
+		await recovering.enable();
+		const database = new Database(recoveryPath);
+		let renamed = false;
+
+		try {
+			database.exec("ALTER TABLE messages RENAME TO held_messages");
+			renamed = true;
+			await recovering.index(net, chan, message(42, 10000, "retried in the worker"));
+			await vi.waitFor(() => expect(recovering.writeStatus).to.equal("retrying"), {
+				timeout: 5000,
+			});
+
+			database.exec("ALTER TABLE held_messages RENAME TO messages");
+			renamed = false;
+			await vi.waitFor(
+				() => expect(status.mock.calls).to.deep.equal([["retrying"], [null]]),
+				{
+					timeout: 5000,
+				}
+			);
+			expect(
+				(await recovering.getMessages(net, chan, () => 0)).map(({text}) => text)
+			).to.deep.equal(["retried in the worker"]);
+		} finally {
+			if (renamed) {
+				database.exec("ALTER TABLE held_messages RENAME TO messages");
+			}
+
+			database.close();
+			await recovering.close();
+
+			for (const suffix of ["", "-wal", "-shm"]) {
+				fs.rmSync(recoveryPath + suffix, {force: true});
+			}
+		}
+	});
 });

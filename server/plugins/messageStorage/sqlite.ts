@@ -15,6 +15,7 @@ import type {
 	SearchCursor,
 	SearchQuery,
 	SearchResponse,
+	StorageWriteStatus,
 } from "../../../shared/types/storage.js";
 import {MessageType} from "../../../shared/types/msg.js";
 
@@ -424,6 +425,10 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 	// Message batching for improved write performance
 	private batchQueue: StoredRow[] = [];
+	private batchBytes = 0;
+	private failedFlushes = 0;
+	private batchError: Error | null = null;
+	private writeStatus: StorageWriteStatus = null;
 	private batchSize = 50; // Flush after 50 messages
 	private batchTimeout = 1000; // Flush after 1 second
 	private batchTimer: NodeJS.Timeout | null = null;
@@ -462,7 +467,10 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	// a channel, its deletes leave the index's merging to tidying up after.
 	private cleanerBehind = false;
 
-	constructor(userName: string) {
+	constructor(
+		userName: string,
+		private onWriteStatus?: (status: StorageWriteStatus) => void
+	) {
 		this.userName = userName;
 		this.isEnabled = false;
 		this.initDone = new Deferred();
@@ -886,7 +894,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	/**
 	 * Flush batched messages to database using a transaction
 	 */
-	private async flushBatch(): Promise<void> {
+	private async flushBatch(force = false): Promise<void> {
 		if (this.batchQueue.length === 0) {
 			return Promise.resolve();
 		}
@@ -896,7 +904,15 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			return Promise.resolve();
 		}
 
-		const messages = this.batchQueue.splice(0); // Take all messages and clear queue
+		// Reads and incoming messages must not bypass a scheduled retry.
+		if (!force && this.batchError && this.batchTimer) {
+			throw this.batchError;
+		}
+
+		if (this.batchTimer) {
+			clearTimeout(this.batchTimer);
+			this.batchTimer = null;
+		}
 
 		try {
 			// Use transaction for batch insert (much faster than individual inserts)
@@ -924,29 +940,57 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 				}
 			});
 
-			transaction(messages);
+			transaction(this.batchQueue);
 		} catch (err) {
+			this.batchError = err instanceof Error ? err : new Error(String(err));
 			log.error(
-				`Failed to flush message batch: ${err instanceof Error ? err.message : String(err)}`
+				`Failed to flush message batch for ${this.userName}: ${this.batchError.message}`
 			);
-			// Re-add messages to queue on failure
-			this.batchQueue.unshift(...messages);
-			throw err;
+			this.failedFlushes = Math.min(this.failedFlushes + 1, 6);
+
+			if (this.failedFlushes >= 2 && this.writeStatus !== "dropped") {
+				this.setWriteStatus("retrying");
+			}
+
+			if (!force) {
+				this.scheduleBatchFlush(
+					Math.min(this.batchTimeout * 2 ** (this.failedFlushes - 1), 30_000)
+				);
+			}
+
+			throw this.batchError;
+		}
+
+		this.batchQueue.length = 0;
+		this.batchBytes = 0;
+		this.failedFlushes = 0;
+		this.batchError = null;
+
+		if (this.writeStatus === "retrying") {
+			this.setWriteStatus(null);
+		}
+	}
+
+	private setWriteStatus(status: StorageWriteStatus) {
+		if (this.writeStatus !== status) {
+			this.writeStatus = status;
+			this.onWriteStatus?.(status);
 		}
 	}
 
 	/**
 	 * Schedule a batch flush
 	 */
-	private scheduleBatchFlush(): void {
+	private scheduleBatchFlush(delay = this.batchTimeout): void {
 		if (this.batchTimer) {
 			return; // Timer already scheduled
 		}
 
 		this.batchTimer = setTimeout(() => {
 			this.batchTimer = null;
-			this.flushBatch().catch((err) => log.error(`Batch flush error: ${err}`));
-		}, this.batchTimeout);
+			// flushBatch logs the failure and schedules another attempt.
+			void this.flushBatch().catch(() => undefined);
+		}, delay);
 	}
 
 	async fetch_rollbacks(since_version: number) {
@@ -1148,8 +1192,32 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			return;
 		}
 
-		// Add to batch queue instead of immediate insert
+		const bytes =
+			Buffer.byteLength(row.msg) +
+			Buffer.byteLength(row.searchText ?? "") +
+			Buffer.byteLength(row.network) +
+			Buffer.byteLength(row.channel) +
+			Buffer.byteLength(row.type) +
+			Buffer.byteLength(row.msgid ?? "");
+
+		// Keep the oldest pending messages when an outage outlasts the buffer.
+		if (this.batchQueue.length >= 1_024 || this.batchBytes + bytes > 8 * 1024 * 1024) {
+			if (this.writeStatus !== "dropped") {
+				log.error(
+					`Message storage buffer full for ${this.userName}; some messages will not be saved`
+				);
+				this.setWriteStatus("dropped");
+			}
+
+			return;
+		}
+
 		this.batchQueue.push(row);
+		this.batchBytes += bytes;
+
+		if (this.batchError) {
+			return;
+		}
 
 		// Flush batch if it reaches the size limit
 		if (this.batchQueue.length >= this.batchSize) {

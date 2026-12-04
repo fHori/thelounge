@@ -7,7 +7,7 @@ import type {ClientChan, ClientNetwork, NetChan, ClientMention, ClientMessage} f
 import {markRaw, type InjectionKey} from "vue";
 
 import {SettingsState} from "./settings";
-import type {SearchCursor} from "../../shared/types/storage";
+import type {SearchCursor, StorageWriteStatus} from "../../shared/types/storage";
 import mergeSearchResults from "./helpers/mergeSearchResults";
 import {markMsgsRaw} from "./chan";
 import {SharedConfiguration, LockedSharedConfiguration} from "../../shared/types/config";
@@ -48,6 +48,7 @@ export type State = {
 	activeChannel?: NetChan;
 	currentUserVisibleError: string | null;
 	storageUnavailable: boolean;
+	storageWriteStatus: StorageWriteStatus;
 	desktopNotificationState: DesktopNotificationState;
 	isAutoCompleting: boolean;
 	isConnected: boolean;
@@ -102,6 +103,7 @@ const state = (): State => ({
 	activeChannel: undefined,
 	currentUserVisibleError: null,
 	storageUnavailable: false,
+	storageWriteStatus: null,
 	desktopNotificationState: detectDesktopNotificationState(),
 	isAutoCompleting: false,
 	isConnected: false,
@@ -221,6 +223,7 @@ type Mutations = {
 	activeChannel(state: State, netChan: State["activeChannel"]): void;
 	currentUserVisibleError(state: State, error: State["currentUserVisibleError"]): void;
 	storageUnavailable(state: State, unavailable: boolean): void;
+	storageWriteStatus(state: State, status: StorageWriteStatus): void;
 	refreshDesktopNotificationState(state: State): void;
 	isAutoCompleting(state: State, isAutoCompleting: State["isAutoCompleting"]): void;
 	isConnected(state: State, payload: State["isConnected"]): void;
@@ -260,6 +263,9 @@ const mutations: Mutations = {
 	},
 	activeChannel(state, netChan) {
 		state.activeChannel = netChan;
+	},
+	storageWriteStatus(state, status) {
+		state.storageWriteStatus = status;
 	},
 	storageUnavailable(state, unavailable) {
 		state.storageUnavailable = unavailable;

@@ -18,6 +18,7 @@ import type {
 	SearchQuery,
 	SearchRequest,
 	SearchResponse,
+	StorageWriteStatus,
 } from "../../../shared/types/storage.js";
 import {
 	toStoredRow,
@@ -26,9 +27,11 @@ import {
 	searchPageSize,
 	sortNewestFirst,
 } from "./sqlite.js";
-import type {StorageReply, StorageRequest} from "./sqliteWorker.js";
+import type {StorageReply, StorageRequest, StorageWriteNotice} from "./sqliteWorker.js";
 
 type Pending = {resolve: (value: unknown) => void; reject: (err: Error) => void};
+
+const open = new Map<number, ThreadedSqliteMessageStorage>();
 
 class StorageThread {
 	private worker: Worker;
@@ -48,7 +51,13 @@ class StorageThread {
 		// Only kept running by calls waiting for an answer, see call()
 		this.worker.unref();
 
-		this.worker.on("message", (reply: StorageReply) => this.settle(reply));
+		this.worker.on("message", (reply: StorageReply | StorageWriteNotice) => {
+			if ("writeStatus" in reply) {
+				open.get(reply.store)?.updateWriteStatus(reply.writeStatus);
+			} else {
+				this.settle(reply);
+			}
+		});
 
 		this.worker.on("error", (err) => {
 			log.error(`The message storage thread failed: ${err.stack ?? String(err)}`);
@@ -136,7 +145,6 @@ class StorageThread {
 
 let thread: StorageThread | null = null;
 let nextStore = 1;
-const open = new Set<ThreadedSqliteMessageStorage>();
 
 function getThread(): StorageThread {
 	if (!thread) {
@@ -146,7 +154,7 @@ function getThread(): StorageThread {
 			}
 
 			// Their databases are gone with the thread
-			const affected = [...open];
+			const affected = [...open.values()];
 			open.clear();
 
 			for (const storage of affected) {
@@ -196,11 +204,18 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 	private thread: StorageThread | null = null;
 
 	unavailable = false;
+	writeStatus: StorageWriteStatus = null;
 
 	constructor(
 		private userName: string,
-		private onUnavailable?: () => void
+		private onUnavailable?: () => void,
+		private onWriteStatus?: (status: StorageWriteStatus) => void
 	) {}
+
+	updateWriteStatus(status: StorageWriteStatus) {
+		this.writeStatus = status;
+		this.onWriteStatus?.(status);
+	}
 
 	reportUnavailable() {
 		if (!this.unavailable) {
@@ -210,7 +225,7 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 	}
 
 	async enable() {
-		open.add(this);
+		open.set(this.store, this);
 
 		try {
 			this.thread = getThread();
@@ -222,15 +237,15 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 			);
 
 			// Unless it was closed while opening
-			this.isEnabled = enabled && open.has(this);
+			this.isEnabled = enabled && open.has(this.store);
 
-			if (!enabled && open.delete(this)) {
+			if (!enabled && open.delete(this.store)) {
 				this.reportUnavailable();
 			}
 		} catch (err) {
 			this.isEnabled = false;
 
-			if (open.delete(this)) {
+			if (open.delete(this.store)) {
 				this.reportUnavailable();
 			}
 
@@ -239,7 +254,7 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 	}
 
 	async close() {
-		const wasOpen = open.delete(this);
+		const wasOpen = open.delete(this.store);
 		this.isEnabled = false;
 
 		if (wasOpen && this.thread) {
@@ -492,6 +507,6 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 
 	// The thread this storage was opened on, while it is open there
 	private openThread(): StorageThread | null {
-		return open.has(this) ? this.thread : null;
+		return open.has(this.store) ? this.thread : null;
 	}
 }

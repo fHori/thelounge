@@ -202,22 +202,38 @@
 										<path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
 									</svg>
 								</span>
-								<span class="step-label">{{ stepLabel(step.id) }}</span>
-								<span v-if="step.detail" class="step-detail">{{
-									step.detail
-								}}</span>
+								<div class="step-body">
+									<div class="step-label">{{ stepLabel(step.id) }}</div>
+									<div v-if="step.detail" class="step-detail">
+										{{ step.detail }}
+									</div>
+									<ul
+										v-if="step.id === 'networks' && testResult.networks?.length"
+										class="bouncer-test-networks"
+									>
+										<li v-for="net in testResult.networks" :key="net.name">
+											<div class="net-text">
+												<span class="net-name">{{ net.name }}</span>
+												<span
+													v-if="
+														net.host &&
+														net.host.toLowerCase() !==
+															net.name.toLowerCase()
+													"
+													class="net-host"
+													>{{ net.host }}</span
+												>
+											</div>
+											<span
+												v-if="net.state"
+												:class="['net-state', 'net-' + net.state]"
+												>{{ stateLabel(net.state) }}</span
+											>
+										</li>
+									</ul>
+								</div>
 							</li>
 						</ol>
-						<ul v-if="testResult.networks?.length" class="bouncer-test-networks">
-							<li
-								v-for="net in testResult.networks"
-								:key="net.name"
-								:title="net.host"
-								:class="'net-' + (net.state || 'unknown')"
-							>
-								{{ net.name }}
-							</li>
-						</ul>
 					</div>
 
 					<div
@@ -299,15 +315,14 @@
 	list-style: none;
 }
 #connect .bouncer-test-steps li {
-	display: flex;
-	align-items: center;
+	display: grid;
+	grid-template-columns: 18px minmax(0, 1fr);
 	gap: 10px;
-	min-height: 20px;
+	align-items: start;
 }
 #connect .bouncer-test-steps .step-mark {
 	display: inline-grid;
 	place-items: center;
-	flex: none;
 	width: 18px;
 	height: 18px;
 	border: 1.5px solid currentcolor;
@@ -345,11 +360,11 @@
 	opacity: 0.6;
 }
 #connect .bouncer-test-steps .step-label {
-	flex: none;
 	font-weight: 500;
+	line-height: 18px;
 }
 #connect .bouncer-test-steps .step-detail {
-	min-width: 0;
+	margin-top: 2px;
 	color: var(--body-color-muted);
 	overflow-wrap: anywhere;
 }
@@ -357,30 +372,53 @@
 	color: var(--error-color, #e05252);
 }
 #connect .bouncer-test-networks {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin: 12px 0 0 28px;
+	margin: 10px 0 0;
 	padding: 0;
+	border: 1px solid var(--settings-line);
+	border-radius: 6px;
 	list-style: none;
 }
 #connect .bouncer-test-networks li {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 8px 12px;
+}
+#connect .bouncer-test-networks li + li {
+	border-top: 1px solid var(--settings-line);
+}
+#connect .bouncer-test-networks .net-text {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: 8px;
+	min-width: 0;
+}
+#connect .bouncer-test-networks .net-name {
+	font-weight: 500;
+	color: var(--body-color);
+}
+#connect .bouncer-test-networks .net-host {
+	color: var(--body-color-muted);
+	overflow-wrap: anywhere;
+}
+#connect .bouncer-test-networks .net-state {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 3px 10px;
-	border-radius: 999px;
-	background: var(--highlight-bg-color, rgb(0 0 0 / 5%));
+	flex: none;
+	margin-left: auto;
 	font-size: 12px;
+	color: var(--body-color-muted);
 }
-#connect .bouncer-test-networks li::before {
+#connect .bouncer-test-networks .net-state::before {
 	content: "";
-	width: 6px;
-	height: 6px;
+	width: 7px;
+	height: 7px;
 	border-radius: 50%;
-	background: var(--body-color-muted);
+	background: currentcolor;
 }
-#connect .bouncer-test-networks li.net-connected::before {
+#connect .bouncer-test-networks .net-connected::before {
 	background: #46a046;
 }
 @keyframes bouncer-test-spin {
@@ -646,6 +684,15 @@ export default defineComponent({
 		};
 
 		const testTarget = ref("");
+		const testName = ref("");
+		const stateLabel = (state: string) =>
+			state === "connected"
+				? "Connected"
+				: state === "connecting"
+					? "Connecting"
+					: state === "disconnected"
+						? "Disconnected"
+						: state;
 		const stepLabel = (id: BouncerTestStep["id"]) =>
 			id === "connect"
 				? `Reach ${testTarget.value}`
@@ -669,7 +716,7 @@ export default defineComponent({
 			}
 
 			if (result.ok) {
-				return "Works";
+				return `Signed in to ${testName.value}`;
 			}
 
 			switch (result.steps.find((step) => step.status === "fail")?.id) {
@@ -737,6 +784,7 @@ export default defineComponent({
 			testResult.value = null;
 			testing.value = true;
 			testTarget.value = `${form.host}:${form.port}`;
+			testName.value = form.name || form.host;
 			testId++;
 			socket.emit("bouncer:test", {
 				id: testId,
@@ -777,6 +825,7 @@ export default defineComponent({
 			testState,
 			testHeadline,
 			stepLabel,
+			stateLabel,
 			onTest,
 		};
 	},

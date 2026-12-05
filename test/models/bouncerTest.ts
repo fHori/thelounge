@@ -1235,7 +1235,7 @@ describe("Bouncer model and reconciliation", function () {
 				"signin:fail",
 				"networks:skipped",
 			]);
-			expect(final.steps[1].detail).to.equal(final.message);
+			expect(final.steps[1].detail).to.equal("Invalid credentials (SASL)");
 		});
 
 		it("reports a server without bouncer-networks, even when the nick is taken", async function () {

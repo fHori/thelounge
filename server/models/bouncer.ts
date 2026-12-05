@@ -415,7 +415,9 @@ export class Bouncer {
 			let timer: ReturnType<typeof setTimeout> | undefined;
 
 			const finish = (
-				outcome: {ok: true; networks: BouncerTestNetwork[]} | {ok: false; message: string}
+				outcome:
+					| {ok: true; networks: BouncerTestNetwork[]}
+					| {ok: false; message: string; detail?: string}
 			) => {
 				if (done) {
 					return;
@@ -436,7 +438,7 @@ export class Bouncer {
 					for (const step of steps) {
 						if (step.status === "running") {
 							step.status = "fail";
-							step.detail = message;
+							step.detail = outcome.detail ?? message;
 						} else if (step.status === "pending") {
 							step.status = "skipped";
 						}
@@ -474,13 +476,20 @@ export class Bouncer {
 			});
 
 			irc.on("sasl failed", (event: {reason?: string; message?: string}) => {
+				const reason = event?.message?.replace(/^SASL authentication failed:?\s*/i, "");
+
 				finish({
 					ok: false,
-					message: event?.message
-						? `SASL sign-in failed: ${event.message.replace(/^SASL authentication failed:?\s*/i, "")}`
+					message: reason
+						? `SASL sign-in failed: ${reason}`
 						: event?.reason === "capability_missing"
 							? "The server does not offer SASL. Try PASS."
 							: "SASL sign-in failed.",
+					detail: reason
+						? `${reason} (SASL)`
+						: event?.reason === "capability_missing"
+							? "The server does not offer SASL. Try PASS."
+							: "Rejected (SASL)",
 				});
 			});
 

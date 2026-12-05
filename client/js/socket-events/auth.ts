@@ -2,6 +2,7 @@ import socket from "../socket";
 import storage from "../localStorage";
 import {router, navigate} from "../router";
 import {store} from "../store";
+import {newestMessageId} from "../chan";
 import location from "../location";
 let lastServerHash: number | null = null;
 
@@ -49,19 +50,8 @@ socket.on("auth:start", async function (serverHash) {
 		store.commit("currentUserVisibleError", "Authorizing…");
 		updateLoadingMessage();
 
-		let lastMessage = -1;
-
-		for (const network of store.state.networks) {
-			for (const chan of network.channels) {
-				if (chan.messages.length > 0) {
-					const id = chan.messages[chan.messages.length - 1].id;
-
-					if (lastMessage < id) {
-						lastMessage = id;
-					}
-				}
-			}
-		}
+		// Lets the server send only what came after it
+		const lastMessage = newestMessageId(store.state.networks);
 
 		const openChannel =
 			(store.state.activeChannel && store.state.activeChannel.channel.id) || null;

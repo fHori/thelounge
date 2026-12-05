@@ -10,6 +10,11 @@ export type SharedNetworkChan = SharedChan & {
 	// False until the server has read this channel's stored history, which
 	// happens the first time the channel is opened.
 	historyLoaded: boolean;
+	// How `messages` relate to what a reconnecting client already holds.
+	// "delta": exactly the messages it hasn't seen, to be added to the rest.
+	// "reset": the channel's newest messages, which replace what it holds
+	// (a first load, or too much was missed to send it all).
+	historySync: "delta" | "reset";
 };
 
 export type SharedPrefix = {

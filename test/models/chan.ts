@@ -329,6 +329,7 @@ describe("Chan", function () {
 				"type",
 				"unread",
 				"historyLoaded",
+				"historySync",
 				"pinned",
 				"lastActivity",
 				// the following are there in special cases, need to fix the types
@@ -398,22 +399,63 @@ describe("Chan", function () {
 
 			expect(chan.id).to.equal(1337);
 
-			const messages = chan.getFilteredClone(1337, 12).messages;
+			const clone = chan.getFilteredClone(1337, 12);
 
-			expect(messages).to.have.lengthOf(3);
-			expect(messages[0].id).to.equal(13);
-			expect(messages[2].id).to.equal(15);
+			expect(clone.historySync).to.equal("delta");
+			expect(clone.messages.map((m) => m.id)).to.deep.equal([13, 14, 15]);
 		});
-		it("caps reconnect history and preserves stored order when ids are out of order", function () {
+
+		it("marks a first load as a reset", function () {
+			const chan = new Chan({messages: [new Msg({id: 10})]});
+
+			expect(chan.getFilteredClone(true).historySync).to.equal("reset");
+			expect(chan.getFilteredClone(0, -1).historySync).to.equal("reset");
+		});
+
+		it("sends an empty delta when nothing was missed", function () {
+			const chan = new Chan({messages: [new Msg({id: 10}), new Msg({id: 11})]});
+			const clone = chan.getFilteredClone(0, 11);
+
+			expect(clone.historySync).to.equal("delta");
+			expect(clone.messages).to.deep.equal([]);
+		});
+
+		it("finds missed messages played back among older ones", function () {
+			// A bouncer's playback is put where its time belongs, with new ids
+			const messages = [
+				new Msg({id: 10}),
+				new Msg({id: 21}),
+				new Msg({id: 11}),
+				new Msg({id: 22}),
+				new Msg({id: 12}),
+			];
+			const clone = new Chan({messages}).getFilteredClone(0, 20);
+
+			expect(clone.historySync).to.equal("delta");
+			expect(clone.messages.map((m) => m.id)).to.deep.equal([21, 22]);
+		});
+
+		it("sends exactly a page of missed messages as a delta", function () {
+			const messages = Array.from({length: 150}, (_, i) => new Msg({id: i + 1}));
+			const clone = new Chan({messages}).getFilteredClone(0, 50);
+
+			expect(clone.historySync).to.equal("delta");
+			expect(clone.messages).to.deep.equal(messages.slice(50));
+		});
+
+		it("resets to the newest page, whole, when more than a page was missed", function () {
 			const messages = Array.from({length: 130}, (_, i) => new Msg({id: 1000 + i}));
 			messages.splice(25, 0, new Msg({id: 1}));
-			messages.splice(100, 0, new Msg({id: 2000}));
-			messages.push(new Msg({id: 2}));
+			// Held by the client already, but inside the newest page: it must
+			// not be left out, or replacing would lose it
+			messages.splice(100, 0, new Msg({id: 2}));
+			messages.push(new Msg({id: 2000}));
 			const chan = new Chan({messages});
+			const clone = chan.getFilteredClone(0, 999);
 
-			expect(chan.getFilteredClone(0, 999).messages).to.deep.equal(
-				messages.filter((message) => message.id > 999).slice(-100)
-			);
+			expect(clone.historySync).to.equal("reset");
+			expect(clone.messages).to.deep.equal(messages.slice(-100));
+			expect(clone.messages.map((m) => m.id)).to.include(2);
 			expect(chan.getFilteredClone(0, 2000).messages).to.deep.equal([]);
 		});
 	});

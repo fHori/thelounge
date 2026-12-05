@@ -126,6 +126,7 @@ export type ConfigType = {
 	lockNetwork: boolean;
 	messageStorage: string[];
 	storagePolicy: StoragePolicy;
+	searchIndex: boolean;
 	massEventDetection: MassEventDetection;
 	useHexIp: boolean;
 	webirc?: WebIRC;

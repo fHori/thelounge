@@ -278,7 +278,8 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 				this.store,
 				"open",
 				this.userName,
-				Config.getUserLogsPath()
+				Config.getUserLogsPath(),
+				Config.values.searchIndex
 			);
 
 			// Unless it was closed while opening

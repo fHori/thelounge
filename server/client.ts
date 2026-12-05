@@ -39,7 +39,12 @@ import {
 } from "../shared/types/storage.js";
 import {SharedChan, ChanType} from "../shared/types/chan.js";
 import {SharedNetwork} from "../shared/types/network.js";
-import {BouncerAddNetworkData, BouncerFormData, BouncerSyncMode} from "../shared/types/bouncer.js";
+import {
+	BouncerAddNetworkData,
+	BouncerChangeNetworkData,
+	BouncerFormData,
+	BouncerSyncMode,
+} from "../shared/types/bouncer.js";
 import {ServerToClientEvents} from "../shared/types/socket-events.js";
 import MassEventAggregator from "./plugins/massEventAggregator.js";
 import UserIdentLookup from "./plugins/userIdentLookup.js";
@@ -1409,6 +1414,16 @@ class Client {
 		}
 
 		return bouncer.attachDiscoveredNetwork(this, netId);
+	}
+
+	changeBouncerNetwork(data: BouncerChangeNetworkData): string | null {
+		const bouncer = this.bouncers.find((b) => b.uuid === data.bouncerUuid);
+
+		if (!bouncer) {
+			return "Bouncer not found.";
+		}
+
+		return bouncer.changeUpstreamNetwork(this, data);
 	}
 
 	detachBouncerNetwork(bouncerUuid: string, netId: string): boolean {

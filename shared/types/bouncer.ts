@@ -9,6 +9,10 @@ export type BouncerDiscoveredNetwork = {
 	name: string;
 	host?: string;
 	port?: number;
+	tls?: boolean;
+	nick?: string;
+	username?: string;
+	realname?: string;
 	state?: string;
 	added: boolean;
 };
@@ -48,6 +52,20 @@ export type BouncerAddNetworkData = {
 	bouncerUuid: string;
 	name?: string;
 	host: string;
+	port?: string | number;
+	tls?: boolean;
+	nick?: string;
+	username?: string;
+	realname?: string;
+	password?: string;
+};
+
+/** Fields left out stay as they are; an empty nick, username or realname clears it */
+export type BouncerChangeNetworkData = {
+	bouncerUuid: string;
+	netId: string;
+	name?: string;
+	host?: string;
 	port?: string | number;
 	tls?: boolean;
 	nick?: string;

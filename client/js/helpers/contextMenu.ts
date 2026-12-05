@@ -7,6 +7,7 @@ import useCloseChannel from "../hooks/use-close-channel";
 import {ChanType} from "../../../shared/types/chan";
 import {hasTrackerProfile, openTrackerProfile} from "./openTrackerProfile";
 import groupSlug from "./groupSlug";
+import {bouncerNetworkEditLink} from "./bouncerNetworkLink";
 
 type BaseContextMenuItem = {
 	label: string;
@@ -63,6 +64,10 @@ export function generateChannelContextMenu(
 
 	// Add menu items for lobbies
 	if (channel.type === ChanType.LOBBY) {
+		const bouncerEditLink = network.bouncerManaged
+			? bouncerNetworkEditLink(network.bouncerUuid, network.bouncerNetId)
+			: null;
+
 		items = [
 			...items,
 			{
@@ -71,15 +76,23 @@ export function generateChannelContextMenu(
 				class: "edit",
 				link: `/edit-network/${network.uuid}`,
 			},
+			...(bouncerEditLink
+				? [
+						{
+							label: "Edit on bouncer…",
+							type: "item",
+							class: "edit",
+							link: bouncerEditLink,
+						},
+					]
+				: []),
 			...(network.bouncerManaged && network.bouncerUuid
 				? [
 						{
 							label: "Manage bouncer…",
 							type: "item",
 							class: "edit",
-							link: `/settings/bouncers?edit=${encodeURIComponent(
-								network.bouncerUuid
-							)}`,
+							link: `/bouncer/${encodeURIComponent(network.bouncerUuid)}`,
 						},
 					]
 				: []),

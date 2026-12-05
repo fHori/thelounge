@@ -207,6 +207,7 @@ type AuthPerformData =
 			lastMessage: number;
 			openChannel: number | null;
 			hasConfig: boolean;
+			configGeneration?: number;
 			visible?: boolean;
 	  };
 

@@ -14,7 +14,8 @@ import ClientManager from "./clientManager.js";
 import {stopStorageThread} from "./plugins/messageStorage/sqliteThread.js";
 import Uploader from "./plugins/uploader.js";
 import Helper from "./helper.js";
-import Config from "./config.js";
+import Config, {type ReloadResult} from "./config.js";
+import {watchConfig} from "./configWatcher.js";
 import Identification from "./identification.js";
 import changelog from "./plugins/changelog.js";
 import inputs from "./plugins/inputs/index.js";
@@ -313,6 +314,9 @@ export default async function (
 					void manager.init(identHandler, sockets!);
 				});
 
+				Config.setThemeCheck((name) => themes.getByName(name) !== undefined);
+				const stopConfigWatch = watchConfig(applyConfigReload);
+
 				const stopUploadExpiry = Config.values.fileUpload.enable
 					? Uploader.startExpiryCleanup()
 					: undefined;
@@ -340,6 +344,7 @@ export default async function (
 
 					packages.stopWatching();
 					manager?.stopAutoloadUsers();
+					stopConfigWatch();
 
 					const clientsClosing = (manager?.clients ?? []).map(async (client) => {
 						try {
@@ -417,6 +422,7 @@ export default async function (
 
 					// Stop file watchers
 					packages.stopWatching();
+					stopConfigWatch();
 
 					if (manager) {
 						manager.stopAutoloadUsers();
@@ -1446,6 +1452,40 @@ function initializeClient(
 	}
 }
 
+/**
+ * Applies the side effects of a config reload: settings that are read once
+ * and kept need their new value handed over, and open sessions get the new
+ * client configuration.
+ */
+function applyConfigReload(result: ReloadResult) {
+	if (!result.ok || result.changed.length === 0) {
+		return;
+	}
+
+	if (result.changed.includes("theme")) {
+		const theme = themes.getByName(Config.values.theme);
+		Config.values.themeColor = theme?.themeColor || Config.getManifestThemeColor();
+	}
+
+	if (result.changed.includes("loginThrottle") && loginThrottle) {
+		loginThrottle.options = Config.values.loginThrottle;
+	}
+
+	if (!manager) {
+		return;
+	}
+
+	for (const client of manager.clients) {
+		if (result.changed.includes("storagePolicy")) {
+			client.applyStoragePolicy();
+		}
+
+		if (Object.keys(client.attachedClients).length > 0) {
+			client.emit("configuration", getClientConfiguration());
+		}
+	}
+}
+
 function getClientConfiguration(): SharedConfiguration | LockedSharedConfiguration {
 	const common = {
 		fileUpload: Config.values.fileUpload.enable,
@@ -1465,6 +1505,7 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 		fileUploadMaxFileSize: Uploader ? Uploader.getMaxFileSize() : undefined, // TODO can't be undefined?
 		allowFileUploadBackendSelection: Config.values.allowFileUploadBackendSelection,
 		maskFileHost: Config.values.maskFileHost,
+		generation: Config.generation,
 	};
 
 	const defaultsOverride = {
@@ -1582,9 +1623,14 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 			throw new Error("initClient called with undefined client");
 		}
 
-		// Configuration does not change during runtime of TL,
-		// and the client listens to this event only once
-		if (data && (!("hasConfig" in data) || !data.hasConfig)) {
+		// A client that reconnects keeps the configuration it has. One that
+		// missed a config reload while away gets it from the reload's count.
+		if (
+			data &&
+			(!("hasConfig" in data) ||
+				!data.hasConfig ||
+				data.configGeneration !== Config.generation)
+		) {
 			this.emit("configuration", getClientConfiguration());
 
 			this.emit(

@@ -1,10 +1,18 @@
 # Server configuration (`config.js`)
 
-Server-wide settings live in `${THELOUNGE_HOME}/config.js`, created automatically on first start. The defaults work out of the box for most setups. Edit the file and restart Horizon Lounge whenever you change something.
+Server-wide settings live in `${THELOUNGE_HOME}/config.js`, created automatically on first start. The defaults work out of the box for most setups. Most changes apply while the server runs, see [Reloading](#reloading).
 
 ::: tip Most common changes
 Running behind nginx, Caddy, or Traefik? Set `reverseProxy: true`. Want to change the default look for new users? Set `theme: "horizon"`. Want file uploads? See [File uploads](/settings/uploads).
 :::
+
+## Reloading
+
+Horizon Lounge reloads `config.js` when the file is saved, or when the process gets `SIGHUP` (`kill -HUP <pid>`). The new values apply to open sessions without a restart. If the file has an error, the running config stays in place and the error is logged. Options given on the command line with `-c` still take precedence over the file.
+
+These settings only change on restart. A reload that changes one logs a warning and keeps the running value: `public`, `host`, `port`, `bind`, `reverseProxy`, `https`, `transports`, `lockNetwork`, `messageStorage`, `fileUpload.enable`, `identd`, `oidentd`, `ldap`.
+
+Some live settings apply to what happens next rather than what already exists: `defaults`, `useHexIp`, `webirc` and `debug.ircFramework`/`debug.raw` apply to new IRC connections, and `maxHistory` to new messages.
 
 ## Server & network
 

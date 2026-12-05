@@ -204,13 +204,7 @@ class Client {
 					}
 				);
 
-				if (Config.values.storagePolicy.enabled) {
-					log.info(
-						`Activating storage cleaner. Policy: ${Config.values.storagePolicy.deletionPolicy}. MaxAge: ${Config.values.storagePolicy.maxAgeDays} days`
-					);
-					this.storageCleaner = new StorageCleaner(this.messageProvider);
-					this.storageCleaner.start();
-				}
+				this.applyStoragePolicy();
 
 				this.messageStorage.push(this.messageProvider);
 			}
@@ -360,6 +354,35 @@ class Client {
 		return chan;
 	}
 
+	/** Starts or stops the storage cleaner to match `storagePolicy` */
+	applyStoragePolicy() {
+		const policy = Config.values.storagePolicy;
+
+		if (!this.messageProvider || this.storageUnavailable) {
+			return;
+		}
+
+		if (!policy.enabled) {
+			if (this.storageCleaner && !this.storageCleaner.isStopped) {
+				log.info(`Storage cleaner stopped for ${colors.bold(this.name)}`);
+			}
+
+			this.storageCleaner?.stop();
+			this.storageCleaner = undefined;
+			return;
+		}
+
+		if (this.storageCleaner && !this.storageCleaner.isStopped) {
+			// A running cleaner reads the policy on its next pass
+			return;
+		}
+
+		log.info(
+			`Activating storage cleaner. Policy: ${policy.deletionPolicy}. MaxAge: ${policy.maxAgeDays} days`
+		);
+		this.storageCleaner = new StorageCleaner(this.messageProvider);
+		this.storageCleaner.start();
+	}
 	emit<Ev extends keyof ServerToClientEvents>(
 		event: Ev,
 		...args: Parameters<ServerToClientEvents[Ev]>

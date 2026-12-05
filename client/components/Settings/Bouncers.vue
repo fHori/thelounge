@@ -37,34 +37,50 @@
 				</div>
 				<div class="bouncer-subtitle" role="heading" aria-level="3">Networks</div>
 				<div class="setting-section-body">
-					<div
-						v-for="net in bouncer.discoveredNetworks"
-						:key="net.netId"
-						class="setting-row"
-					>
-						<div class="setting-row-text">
-							<label
-								:for="`bouncer-net-${bouncer.uuid}-${net.netId}`"
-								class="setting-row-label"
-								>{{ net.name }}</label
+					<template v-for="net in bouncer.discoveredNetworks" :key="net.netId">
+						<BouncerNetworkForm
+							v-if="editingNet === netKey(bouncer, net.netId)"
+							:bouncer="bouncer"
+							:network="net"
+							@close="editingNet = ''"
+						/>
+						<div v-else class="setting-row">
+							<div class="setting-row-text">
+								<label
+									:for="`bouncer-net-${bouncer.uuid}-${net.netId}`"
+									class="setting-row-label"
+									>{{ net.name }}</label
+								>
+								<div
+									v-if="
+										net.host &&
+										net.host.toLowerCase() !== net.name.toLowerCase()
+									"
+									class="setting-row-description"
+								>
+									{{ net.host }}
+								</div>
+							</div>
+							<button
+								v-if="bouncer.status === 'connected'"
+								type="button"
+								class="btn btn-small bouncer-net-edit"
+								:aria-label="`Edit ${net.name}`"
+								@click="editingNet = netKey(bouncer, net.netId)"
 							>
-							<div
-								v-if="net.host && net.host.toLowerCase() !== net.name.toLowerCase()"
-								class="setting-row-description"
-							>
-								{{ net.host }}
+								Edit
+							</button>
+							<div class="setting-toggle">
+								<input
+									:id="`bouncer-net-${bouncer.uuid}-${net.netId}`"
+									:checked="net.added"
+									type="checkbox"
+									@change="setNetworkAdded(bouncer, net.netId, $event)"
+								/>
+								<div class="toggle-track"><div class="toggle-thumb" /></div>
 							</div>
 						</div>
-						<div class="setting-toggle">
-							<input
-								:id="`bouncer-net-${bouncer.uuid}-${net.netId}`"
-								:checked="net.added"
-								type="checkbox"
-								@change="setNetworkAdded(bouncer, net.netId, $event)"
-							/>
-							<div class="toggle-track"><div class="toggle-thumb" /></div>
-						</div>
-					</div>
+					</template>
 					<div
 						v-if="bouncer.discoveredNetworks.length === 0"
 						class="setting-section-intro"
@@ -546,6 +562,10 @@
 	margin: 0;
 }
 
+#bouncer-settings .bouncer-net-edit {
+	margin: 0 -12px 0 0;
+}
+
 #bouncer-settings .bouncer-remove {
 	appearance: none;
 	border: 0;
@@ -562,6 +582,7 @@
 import {computed, defineComponent, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import SettingHelp from "./SettingHelp.vue";
+import BouncerNetworkForm from "./BouncerNetworkForm.vue";
 import RevealPassword from "../RevealPassword.vue";
 import eventbus from "../../js/eventbus";
 import socket from "../../js/socket";
@@ -578,6 +599,7 @@ export default defineComponent({
 	components: {
 		SettingHelp,
 		RevealPassword,
+		BouncerNetworkForm,
 	},
 	setup() {
 		const route = useRoute();
@@ -592,6 +614,9 @@ export default defineComponent({
 		const errorMessage = ref("");
 		const clientIdHelp = ref(false);
 		const showMore = ref(false);
+		// "<bouncer uuid>/<netid>" of the network whose form is open
+		const editingNet = ref("");
+		const netKey = (bouncer: SharedBouncer, netId: string) => `${bouncer.uuid}/${netId}`;
 		const editingBouncer = computed(
 			() => bouncers.value.find((b) => b.uuid === editingUuid.value) ?? null
 		);
@@ -743,7 +768,12 @@ export default defineComponent({
 			}
 		};
 
-		const onBouncerError = (data: {uuid?: string; message: string}) => {
+		const onBouncerError = (data: {uuid?: string; netId?: string; message: string}) => {
+			// A network's own form shows its errors
+			if (data.netId) {
+				return;
+			}
+
 			submitting.value = false;
 			errorMessage.value = data.message;
 		};
@@ -872,6 +902,8 @@ export default defineComponent({
 			errorMessage,
 			clientIdHelp,
 			showMore,
+			editingNet,
+			netKey,
 			editingBouncer,
 			form,
 			statusLabel,

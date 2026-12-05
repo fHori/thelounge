@@ -7,7 +7,12 @@ import {SharedUser} from "./user";
 import {SharedChangelogData} from "./changelog";
 import {SharedConfiguration, LockedSharedConfiguration} from "./config";
 import {HistoryCursor, SearchRequest, SearchResultsChunk, StorageWriteStatus} from "./storage";
-import {BouncerAddNetworkData, BouncerFormData, SharedBouncer} from "./bouncer";
+import {
+	BouncerAddNetworkData,
+	BouncerChangeNetworkData,
+	BouncerFormData,
+	SharedBouncer,
+} from "./bouncer";
 
 type Session = {
 	current: boolean;
@@ -27,7 +32,8 @@ interface ServerToClientEvents {
 	"auth:success": NoPayloadEventHandler;
 
 	"bouncer:list": EventHandler<SharedBouncer[]>;
-	"bouncer:error": EventHandler<{uuid?: string; message: string}>;
+	"bouncer:error": EventHandler<{uuid?: string; netId?: string; message: string}>;
+	"bouncer:network-changed": EventHandler<{uuid: string; netId: string}>;
 
 	"upload:auth": (token: string) => void;
 
@@ -220,6 +226,7 @@ interface ClientToServerEvents {
 	"bouncer:add-network": EventHandler<BouncerAddNetworkData>;
 	"bouncer:attach-network": EventHandler<{bouncerUuid: string; netId: string}>;
 	"bouncer:detach-network": EventHandler<{bouncerUuid: string; netId: string}>;
+	"bouncer:change-network": EventHandler<BouncerChangeNetworkData>;
 
 	changelog: NoPayloadEventHandler;
 

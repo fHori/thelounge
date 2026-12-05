@@ -109,6 +109,7 @@ export type ConfigType = {
 	loginThrottle: LoginThrottleOptions;
 	passwordSignIn: boolean;
 	passkeys: PasskeyConfig;
+	oidc: OidcConfig;
 	maxHistory: number;
 	https: Https;
 	theme: string;
@@ -143,6 +144,7 @@ export type ConfigType = {
 import defaultConfig from "../defaults/config.js";
 import type {LoginThrottleOptions} from "./login-throttle.js";
 import type {PasskeyConfig} from "./passkeys.js";
+import type {OidcConfig} from "./oidc.js";
 
 class Config {
 	values = {..._.cloneDeep(defaultConfig), themeColor: ""} as unknown as ConfigType;

@@ -42,6 +42,8 @@ import {LoginThrottle, ipKey, userKey} from "./login-throttle.js";
 import * as passkeys from "./passkeys.js";
 import {UAParser} from "ua-parser-js";
 import type {SignInOptions} from "../shared/types/passkey.js";
+import * as oidc from "./oidc.js";
+import {requestOrigin} from "./requestOrigin.js";
 import {precompressed, setStaticHeaders} from "./staticAssets.js";
 import {setBrowserVisible} from "./plugins/readMarker.js";
 import * as youtube from "./plugins/irc-events/youtube.js";
@@ -94,6 +96,12 @@ let manager: ClientManager | null = null;
 let isDev = false;
 let loginThrottle: LoginThrottle | null = null;
 const passkeyChallenges = new passkeys.ChallengeStore();
+const oidcState = new oidc.OidcState();
+const OIDC_COOKIE = "thelounge_oidc";
+
+function oidcEnabled() {
+	return !Config.values.public && Config.values.oidc.enable;
+}
 
 function getLoginThrottle() {
 	loginThrottle ??= new LoginThrottle(Config.values.loginThrottle);
@@ -114,14 +122,15 @@ function passkeyRequired() {
 }
 
 // Whether the user can still get in after removing their last passkey
-function hasOtherSignIn() {
-	return passwordSignInEnabled();
+function hasOtherSignIn(client: Client) {
+	return passwordSignInEnabled() || (oidcEnabled() && !!client.config.oidcSubject);
 }
 
 function signInOptions(): SignInOptions {
 	return {
 		passkeys: passkeysEnabled(),
 		password: passwordSignInEnabled(),
+		oidc: oidcEnabled() ? {name: Config.values.oidc.name || "SSO"} : undefined,
 	};
 }
 
@@ -217,7 +226,17 @@ export default async function (
 		}
 	}
 
-	if (!Config.values.public && !passwordSignInEnabled() && !passkeysEnabled()) {
+	if (oidcEnabled()) {
+		for (const problem of oidc.validateOidcConfig(Config.values.oidc)) {
+			log.warn(`${problem}. OIDC sign-in is turned off.`);
+			Config.values.oidc.enable = false;
+		}
+	}
+
+	app.get("/auth/oidc/start", oidcStart);
+	app.get("/auth/oidc/callback", oidcCallback);
+
+	if (!Config.values.public && !passwordSignInEnabled() && !passkeysEnabled() && !oidcEnabled()) {
 		log.warn(
 			"passwordSignIn is false, but there is no other way to sign in. Password sign-in stays on."
 		);
@@ -1708,6 +1727,17 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 		return;
 	}
 
+	if ("oidc" in data) {
+		const signedIn = oidcAuthentication(this, data.oidc);
+
+		if (signedIn) {
+			client = signedIn;
+			initClient();
+		}
+
+		return;
+	}
+
 	if ("passkey" in data) {
 		void passkeyAuthentication(this, data.passkey).then((signedIn) => {
 			if (!signedIn) {
@@ -2210,7 +2240,7 @@ function bindPasskeyAccountEvents(socket: Socket, client: Client) {
 	socket.on("passkey:remove", (data) => {
 		const owned = client.config.passkeys || [];
 
-		if (owned.length === 1 && owned[0].id === data?.id && !hasOtherSignIn()) {
+		if (owned.length === 1 && owned[0].id === data?.id && !hasOtherSignIn(client)) {
 			socket.emit("passkey:remove", {error: "last"});
 			sendList();
 			return;
@@ -2223,4 +2253,178 @@ function bindPasskeyAccountEvents(socket: Socket, client: Client) {
 
 		sendList();
 	});
+}
+
+function requestIsSecure(req: Request) {
+	return (
+		req.secure || (Config.values.reverseProxy && req.headers["x-forwarded-proto"] === "https")
+	);
+}
+
+function readCookie(req: Request, name: string) {
+	for (const part of (req.headers.cookie || "").split(";")) {
+		const [key, ...value] = part.trim().split("=");
+
+		if (key === name) {
+			return value.join("=");
+		}
+	}
+
+	return undefined;
+}
+
+// Errors go back to the sign-in page in the URL fragment, which never
+// reaches the server or proxy logs
+function oidcFail(res: Response, reason: string) {
+	res.redirect(302, `../../#oidc-error=${encodeURIComponent(reason)}`);
+}
+
+async function oidcStart(req: Request, res: Response) {
+	if (!oidcEnabled()) {
+		return res.status(404).send("Not found");
+	}
+
+	const config = Config.values.oidc;
+	const redirectUri = oidc.redirectUriFor(
+		config,
+		requestOrigin(req.headers, requestIsSecure(req), Config.values.reverseProxy)
+	);
+
+	if (!redirectUri) {
+		return oidcFail(res, "unavailable");
+	}
+
+	try {
+		const start = await oidcState.begin(redirectUri);
+		const url = await oidc.authorizationUrl(config, start);
+		const secure = new URL(redirectUri).protocol === "https:" ? "; Secure" : "";
+		res.setHeader(
+			"Set-Cookie",
+			`${OIDC_COOKIE}=${start.browser}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax${secure}`
+		);
+		res.setHeader("Cache-Control", "no-store");
+		res.redirect(302, url.href);
+	} catch (err: unknown) {
+		log.error(`OIDC: could not reach ${config.issuer}: ${oidc.describeError(err)}`);
+		oidcFail(res, "unavailable");
+	}
+}
+
+async function oidcCallback(req: Request, res: Response) {
+	if (!oidcEnabled() || !manager) {
+		return res.status(404).send("Not found");
+	}
+
+	res.setHeader("Cache-Control", "no-store");
+	res.setHeader("Set-Cookie", `${OIDC_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
+
+	const config = Config.values.oidc;
+	const ip = req.ip || "";
+	const params = new URLSearchParams(req.originalUrl.split("?")[1] || "");
+	const state = params.get("state");
+	const pending = oidcState.finish(state, readCookie(req, OIDC_COOKIE));
+
+	if (!state || !pending) {
+		log.warn(`OIDC: callback from ${ip} with an unknown or expired state`);
+		return oidcFail(res, "expired");
+	}
+
+	if (params.has("error")) {
+		log.warn(`OIDC: provider returned ${params.get("error")} for ${ip}`);
+		return oidcFail(res, "denied");
+	}
+
+	let claims: oidc.Claims;
+
+	try {
+		// The redirect URI as the provider saw it, not as the proxy forwarded it
+		const currentUrl = new URL(pending.redirectUri);
+		currentUrl.search = params.toString();
+		claims = await oidc.callbackClaims(config, currentUrl, state, pending);
+	} catch (err: unknown) {
+		log.warn(`OIDC: sign-in from ${ip} rejected: ${oidc.describeError(err)}`);
+		return oidcFail(res, "failed");
+	}
+
+	const mapped = oidc.mapClaims(config, claims);
+
+	if (!mapped.ok) {
+		log.warn(
+			`OIDC: ${String(claims.sub)} from ${ip} refused (${
+				mapped.reason === "group" ? "not in an allowed group" : "no usable username"
+			})`
+		);
+		return oidcFail(res, mapped.reason);
+	}
+
+	let client = findOrLoadUser(mapped.name);
+
+	if (!client && config.createUsers) {
+		if (manager.addUser(mapped.name, null)) {
+			log.info(`OIDC: created user ${colors.bold(mapped.name)}`);
+			client = manager.loadUser(mapped.name);
+		}
+	}
+
+	if (!client) {
+		log.warn(`OIDC: ${colors.bold(mapped.name)} has no account here`);
+		return oidcFail(res, "unknown");
+	}
+
+	const subject = oidc.subjectKey(claims);
+
+	if (client.config.oidcSubject && client.config.oidcSubject !== subject) {
+		log.warn(
+			`OIDC: ${colors.bold(client.name)} is linked to another provider account, refused ${subject}`
+		);
+		return oidcFail(res, "unknown");
+	}
+
+	if (!client.config.oidcSubject) {
+		client.config.oidcSubject = subject;
+		manager.saveUser(client);
+	}
+
+	res.redirect(302, `../../#oidc=${oidcState.issueCode(client.name)}`);
+}
+
+function findOrLoadUser(name: string) {
+	const loaded = manager!.findClient(name);
+
+	if (loaded) {
+		return loaded;
+	}
+
+	// LDAP may leave users unloaded until they first sign in
+	if (fs.existsSync(Config.getUserConfigPath(name))) {
+		return manager!.loadUser(name);
+	}
+
+	return undefined;
+}
+
+// The browser trades the one-time code from the callback for a session
+function oidcAuthentication(socket: Socket, code: unknown): Client | null {
+	const clientIp = getClientIp(socket);
+	const throttleIp = ipKey(clientIp);
+	const throttle = getLoginThrottle();
+	const retryAfter = throttle.retryAfter([throttleIp]);
+
+	if (retryAfter > 0) {
+		socket.emit("auth:failed", {retryAfter});
+		return null;
+	}
+
+	const name = oidcEnabled() ? oidcState.redeemCode(code) : null;
+	const client = name ? manager?.findClient(name) : undefined;
+
+	if (!client) {
+		throttle.attempt([throttleIp]);
+		log.warn(`OIDC: invalid or expired sign-in code from ${colors.bold(clientIp)}`);
+		socket.emit("auth:failed");
+		return null;
+	}
+
+	log.info(`User ${colors.bold(client.name)} signed in with OIDC from ${clientIp}`);
+	return client;
 }

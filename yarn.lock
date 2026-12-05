@@ -4552,6 +4552,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"jose@npm:^6.2.18":
+  version: 6.2.19
+  resolution: "jose@npm:6.2.19"
+  checksum: 10c0/7ec2af9b20395ab6a8ab0ebfd0d0bbea3c9032f944f4a4bab75892eb9b3ba3425bd0e14a92d21f9cbfc724891b368426bda97565447f806c07baf6448ad0c99c
+  languageName: node
+  linkType: hard
+
 "jose@npm:^6.2.2":
   version: 6.2.18
   resolution: "jose@npm:6.2.18"
@@ -5230,6 +5237,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"oauth4webapi@npm:^3.8.9":
+  version: 3.8.9
+  resolution: "oauth4webapi@npm:3.8.9"
+  checksum: 10c0/04567cc375142acfc25fafbbf78b4cb1e5145185cb603d5694c5085f9fabb18474438fedd93531b04d5561ab1153a7a582b3f2767329724a09c5f10fc9c846a1
+  languageName: node
+  linkType: hard
+
 "object-assign@npm:^4":
   version: 4.1.1
   resolution: "object-assign@npm:4.1.1"
@@ -5266,6 +5280,16 @@ __metadata:
   dependencies:
     wrappy: "npm:1"
   checksum: 10c0/5d48aca287dfefabd756621c5dfce5c91a549a93e9fdb7b8246bc4c4790aa2ec17b34a260530474635147aeb631a2dcc8b32c613df0675f96041cbb8244517d0
+  languageName: node
+  linkType: hard
+
+"openid-client@npm:6.9.1":
+  version: 6.9.1
+  resolution: "openid-client@npm:6.9.1"
+  dependencies:
+    jose: "npm:^6.2.18"
+    oauth4webapi: "npm:^3.8.9"
+  checksum: 10c0/9a3c90e9368420b345b06572432090267decae11b8253b07c4e4364b57f1165f49ea97040e5e498e0a1f90ab3b1173ea924b51e8d67fbc4083039f049ae7a3f0
   languageName: node
   linkType: hard
 
@@ -6771,6 +6795,7 @@ __metadata:
     node-forge: "npm:1.4.4"
     normalize.css: "npm:8.0.1"
     npm-run-all2: "npm:8.0.4"
+    openid-client: "npm:6.9.1"
     package-json: "npm:10.0.1"
     postcss: "npm:8.5.34"
     postcss-import: "npm:17.0.1"

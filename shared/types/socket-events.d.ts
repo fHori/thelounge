@@ -223,6 +223,7 @@ type AuthPerformData =
 	| Record<string, never> // funny way of saying an empty object
 	| {user: string; password: string}
 	| {passkey: unknown; visible?: boolean}
+	| {oidc: string; visible?: boolean}
 	| {
 			user: string;
 			token: string;

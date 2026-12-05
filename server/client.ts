@@ -98,6 +98,8 @@ export type UserConfig = {
 	password: string;
 	passkeys?: StoredPasskey[];
 	passkeyUserId?: string;
+	// "<issuer> <subject>" of the OIDC account this user is linked to
+	oidcSubject?: string;
 	sessions: {
 		[token: string]: {
 			lastUse: number;

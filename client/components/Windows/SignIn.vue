@@ -38,10 +38,21 @@
 				<template v-if="retryAfter"
 					>Too many attempts. Try again in {{ retryAfter }}s.</template
 				>
+				<template v-else-if="passkeyError">{{ passkeyError }}</template>
 				<template v-else>Authentication failed.</template>
 			</div>
 
 			<button :disabled="inFlight" type="submit" class="btn">Sign in</button>
+
+			<button
+				v-if="passkeysShown"
+				:disabled="inFlight"
+				type="button"
+				class="btn sign-in-passkey"
+				@click="onPasskey"
+			>
+				Sign in with passkey
+			</button>
 		</form>
 	</div>
 </template>
@@ -51,7 +62,9 @@ import storage from "../../js/localStorage";
 import socket from "../../js/socket";
 import RevealPassword from "../RevealPassword.vue";
 import ThemedLogo from "../ThemedLogo.vue";
-import {defineComponent, onBeforeUnmount, onMounted, ref} from "vue";
+import {browserSupportsWebAuthn, startAuthentication} from "@simplewebauthn/browser";
+import {computed, defineComponent, onBeforeUnmount, onMounted, ref} from "vue";
+import {useStore} from "../../js/store";
 
 export default defineComponent({
 	name: "SignIn",
@@ -60,7 +73,15 @@ export default defineComponent({
 		RevealPassword,
 	},
 	setup() {
+		const store = useStore();
 		const inFlight = ref(false);
+		const passkeyError = ref("");
+		const passkeysShown = computed(
+			() =>
+				!!store.state.signInOptions?.passkeys &&
+				window.isSecureContext &&
+				browserSupportsWebAuthn()
+		);
 		const errorShown = ref(false);
 		const retryAfter = ref(0);
 
@@ -73,6 +94,40 @@ export default defineComponent({
 			retryAfter.value = data?.retryAfter ?? 0;
 		};
 
+		const passkeyFailed = (message: string) => {
+			inFlight.value = false;
+			errorShown.value = true;
+			retryAfter.value = 0;
+			passkeyError.value = message;
+		};
+
+		const onPasskey = () => {
+			inFlight.value = true;
+			errorShown.value = false;
+			passkeyError.value = "";
+
+			socket.once("auth:passkey:options", async (data) => {
+				if (!data.options) {
+					return passkeyFailed("Passkeys aren't available.");
+				}
+
+				let response: unknown;
+
+				try {
+					response = await startAuthentication({optionsJSON: data.options});
+				} catch {
+					return passkeyFailed("Passkey sign-in cancelled.");
+				}
+
+				socket.emit("auth:perform", {
+					passkey: response,
+					visible: document.visibilityState === "visible",
+				});
+			});
+
+			socket.emit("auth:passkey:options");
+		};
+
 		const onSubmit = (event: Event) => {
 			event.preventDefault();
 
@@ -82,6 +137,7 @@ export default defineComponent({
 
 			inFlight.value = true;
 			errorShown.value = false;
+			passkeyError.value = "";
 
 			const values = {
 				user: username.value,
@@ -105,6 +161,9 @@ export default defineComponent({
 			inFlight,
 			errorShown,
 			retryAfter,
+			passkeyError,
+			passkeysShown,
+			onPasskey,
 			username,
 			password,
 			onSubmit,

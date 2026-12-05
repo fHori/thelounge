@@ -12,6 +12,7 @@ import mergeSearchResults from "./helpers/mergeSearchResults";
 import {markMsgsRaw} from "./chan";
 import {SharedConfiguration, LockedSharedConfiguration} from "../../shared/types/config";
 import {SharedBouncer} from "../../shared/types/bouncer";
+import type {SignInOptions} from "../../shared/types/passkey";
 
 const appName = document.title;
 
@@ -59,6 +60,7 @@ export type State = {
 	hasServiceWorker: boolean;
 	pushNotificationState: string;
 	serverConfiguration: SharedConfiguration | LockedSharedConfiguration | null;
+	signInOptions: SignInOptions | null;
 	sessions: ClientSession[];
 	sidebarOpen: boolean;
 	sidebarDragging: boolean;
@@ -113,6 +115,7 @@ const state = (): State => ({
 	hasServiceWorker: false,
 	pushNotificationState: "unsupported",
 	serverConfiguration: null,
+	signInOptions: null,
 	sessions: [],
 	sidebarOpen: false,
 	sidebarDragging: false,
@@ -242,6 +245,7 @@ type Mutations = {
 		pushNotificationState: State["pushNotificationState"]
 	): void;
 	serverConfiguration(state: State, serverConfiguration: State["serverConfiguration"]): void;
+	signInOptions(state: State, payload: State["signInOptions"]): void;
 	sessions(state: State, payload: State["sessions"]): void;
 	sidebarOpen(state: State, payload: State["sidebarOpen"]): void;
 	sidebarDragging(state: State, payload: State["sidebarDragging"]): void;
@@ -308,6 +312,9 @@ const mutations: Mutations = {
 	},
 	serverConfiguration(state, serverConfiguration) {
 		state.serverConfiguration = serverConfiguration;
+	},
+	signInOptions(state, payload) {
+		state.signInOptions = payload;
 	},
 	sessions(state, payload) {
 		state.sessions = payload;

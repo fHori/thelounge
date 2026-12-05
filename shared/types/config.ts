@@ -21,6 +21,7 @@ type SharedConfigurationBase = {
 	youtubeEmbed: boolean;
 	fileUpload: boolean;
 	ldapEnabled: boolean;
+	passkeys: boolean;
 	isUpdateAvailable: boolean;
 	applicationServerKey: string;
 	version: string;

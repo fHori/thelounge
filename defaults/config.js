@@ -73,6 +73,31 @@ export default {
 		maxDelay: 900,
 	},
 
+	// ### `passkeys`
+	//
+	// Lets users add passkeys under Settings → Account and sign in with them
+	// instead of a password. Browsers only offer passkeys on HTTPS (or
+	// `http://localhost`).
+	//
+	// The available keys for the `passkeys` object are:
+	//
+	// - `enable`: Set to `false` to turn passkeys off. Passkeys that users
+	//   already added stay in their user files but can't be used.
+	// - `origin`: The address users open in the browser, like
+	//   `"https://irc.example.com"`. Leave empty to take it from each request
+	//   (the `Host` header, or `X-Forwarded-Host` and `X-Forwarded-Proto` when
+	//   `reverseProxy` is on).
+	// - `rpId`: The domain passkeys are bound to. Leave empty to use the
+	//   host name of the origin. Changing it later makes existing passkeys
+	//   stop working.
+	//
+	// This value is set to `{enable: true, origin: "", rpId: ""}` by default.
+	passkeys: {
+		enable: true,
+		origin: "",
+		rpId: "",
+	},
+
 	// ### `maxHistory`
 	//
 	// Defines the maximum number of history lines that will be kept in memory per

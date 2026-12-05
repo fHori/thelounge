@@ -29,6 +29,20 @@ Slows down repeated wrong passwords per IP address and per username so accounts 
 | `userAttempts` | `10`    | Free failed tries per username before delays kick in. |
 | `maxDelay`     | `900`   | Longest wait between tries, in seconds (15 minutes).  |
 
+### Passkeys (`passkeys`)
+
+Users can add passkeys under **Settings → Account** and then sign in with **Sign in with passkey** instead of typing a name and password. Password sign-in keeps working. Passkeys are not available in public mode.
+
+| Key      | Default | What it does                                                                                                     |
+| -------- | ------- | ---------------------------------------------------------------------------------------------------------------- |
+| `enable` | `true`  | Set to `false` to turn passkeys off. Saved passkeys stay in the user files but can't be used.                    |
+| `origin` | `""`    | The address users open, like `"https://irc.example.com"`. Empty takes it from each request.                      |
+| `rpId`   | `""`    | The domain passkeys belong to. Empty uses the host name of the origin. Changing it breaks the existing passkeys. |
+
+Browsers only offer passkeys on HTTPS, or on `http://localhost`. Behind a reverse proxy, set `reverseProxy: true` and make the proxy pass `Host` (or `X-Forwarded-Host`) and `X-Forwarded-Proto`, or set `origin` to the public address. If Horizon Lounge is reachable under more than one address, set `origin`: a passkey only works on the address it was added on.
+
+Passkeys are kept in each user's file in `${THELOUNGE_HOME}/users/` next to the password hash. Only the public key is stored. Adding a passkey asks for the current password, and a passkey must be unlocked with the device's PIN, fingerprint or face (user verification), so it counts as a full sign-in on its own. Failed passkey sign-ins count towards the per-IP limit in `loginThrottle`.
+
 ## Message history & cleanup
 
 | Key                            | Default              | What it does                                                                                                           |

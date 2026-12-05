@@ -1535,6 +1535,10 @@ p {
 	-webkit-overflow-scrolling: touch;
 }
 
+#sidebar .scrollable-area:has(.jump-to-input) {
+	scroll-padding-top: 51px;
+}
+
 #sidebar .logo-container {
 	text-align: center;
 }

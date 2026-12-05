@@ -14,7 +14,7 @@
 				id="channel-search-input"
 				ref="searchInput"
 				:value="searchText"
-				placeholder="Jump to..."
+				:placeholder="jumpToPlaceholder"
 				type="search"
 				class="search input mousetrap"
 				tabindex="-1"
@@ -150,8 +150,11 @@
 
 <style>
 .jump-to-input {
-	margin: 8px;
-	position: relative;
+	padding: 8px;
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	background-color: var(--sidebar-bg-color);
 }
 
 .jump-to-input .input {
@@ -173,9 +176,9 @@
 	color: color-mix(in srgb, var(--sidebar-text-strong-color) 35%, transparent);
 
 	position: absolute;
-	right: 8px;
-	top: 0;
-	bottom: 0;
+	right: 16px;
+	top: 8px;
+	bottom: 8px;
 	pointer-events: none;
 	line-height: 35px !important;
 }
@@ -252,6 +255,8 @@ export default defineComponent({
 		const networklist = ref<HTMLDivElement | null>(null);
 
 		const sidebarWasClosed = ref(false);
+		const isApple = /Mac|iPhone|iPod|iPad/i.test(navigator.platform);
+		const jumpToPlaceholder = isApple ? "Jump to... (⌥J)" : "Jump to... (Alt+J)";
 
 		const moveItemInArray = <T,>(array: T[], from: number, to: number) => {
 			const item = array.splice(from, 1)[0];
@@ -440,13 +445,17 @@ export default defineComponent({
 		};
 
 		const toggleSearch = (event: Mousetrap.ExtendedKeyboardEvent) => {
-			if (isIgnoredKeybind(event)) {
+			if (!store.state.settings.jumpToEnabled) {
 				return true;
 			}
 
 			if (searchInput.value === document.activeElement) {
 				deactivateSearch();
 				return false;
+			}
+
+			if (isIgnoredKeybind(event)) {
+				return true;
 			}
 
 			activateSearch();
@@ -566,6 +575,10 @@ export default defineComponent({
 
 		watch(searchText, () => {
 			setActiveSearchItem();
+
+			if (searchText.value) {
+				scrollToActive();
+			}
 		});
 
 		onMounted(() => {
@@ -585,6 +598,7 @@ export default defineComponent({
 			networklist,
 			searchInput,
 			searchText,
+			jumpToPlaceholder,
 			results,
 			activeSearchItem,
 			LONG_TOUCH_DURATION,

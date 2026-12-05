@@ -33,6 +33,8 @@ type SharedConfigurationBase = {
 	gifs?: ("giphy" | "tenor" | "klipy")[];
 	allowFileUploadBackendSelection?: boolean;
 	maskFileHost?: boolean;
+	// Changes when the server starts or reloads its config
+	generation: number;
 };
 
 export type ConfigNetDefaults = {

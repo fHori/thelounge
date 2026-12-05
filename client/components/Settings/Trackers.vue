@@ -33,7 +33,7 @@
 						</div>
 						<div v-else class="setting-row-description">No profile link</div>
 					</div>
-					<div class="tracker-row-btns">
+					<div class="ui-row-actions tracker-row-btns">
 						<button type="button" class="btn btn-small" @click="editOverride(item)">
 							Change link
 						</button>
@@ -87,7 +87,7 @@
 							No usable profile address
 						</div>
 					</div>
-					<div class="tracker-row-btns">
+					<div class="ui-row-actions tracker-row-btns">
 						<button
 							v-if="!entry.hidden"
 							type="button"
@@ -127,7 +127,7 @@
 <style>
 #tracker-settings .tracker-network {
 	font-weight: 400;
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	margin-left: 6px;
 }
 
@@ -137,18 +137,11 @@
 }
 
 #tracker-settings .tracker-row-btns {
-	display: flex;
-	flex-wrap: wrap;
 	gap: 6px;
-	flex-shrink: 0;
-}
-
-#tracker-settings .tracker-row-btns .btn {
-	margin: 0;
 }
 
 #tracker-settings .tracker-form {
-	padding: 4px 0 14px;
+	padding: var(--space-1) 0 14px;
 }
 
 #tracker-settings .tracker-form .setting-row-text {
@@ -168,7 +161,7 @@
 @media screen and (width <= 480px) {
 	#tracker-settings .setting-row {
 		flex-direction: column;
-		gap: 8px;
+		gap: var(--space-2);
 	}
 }
 </style>

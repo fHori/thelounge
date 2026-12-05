@@ -81,7 +81,7 @@
 
 		<div v-if="error" class="error">{{ error }}</div>
 
-		<div class="tracker-row-btns tracker-form-btns">
+		<div class="ui-row-actions tracker-row-btns tracker-form-btns">
 			<button type="button" class="btn btn-small" @click="$emit('save', form)">Save</button>
 			<button type="button" class="btn btn-small" @click="$emit('cancel')">Cancel</button>
 		</div>

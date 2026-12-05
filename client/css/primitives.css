@@ -1,0 +1,264 @@
+/* Shared UI primitives: tokens, sections, cards, form rows and buttons. */
+
+:root {
+	/* Spacing scale */
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 24px;
+	--space-6: 32px;
+
+	/* Corner radius scale */
+	--radius-sm: 4px;
+	--radius-md: 6px;
+	--radius-lg: 8px;
+	--radius-pill: 999px;
+
+	/* Semantic colours derived from the active theme */
+	--ui-text-muted: var(--body-color-muted);
+	--ui-accent: var(--accent-color);
+	--ui-danger: var(--error-color);
+	--ui-border: color-mix(in srgb, var(--body-color) 10%, var(--window-bg-color));
+	--ui-surface-soft: color-mix(in srgb, var(--body-color) 4%, var(--window-bg-color));
+	--ui-surface-active: color-mix(in srgb, var(--button-color) 18%, var(--window-bg-color));
+	--ui-surface-active-text: color-mix(in srgb, var(--button-color) 45%, var(--body-color));
+
+	/* Legacy aliases kept for themes */
+	--settings-line: var(--ui-border);
+	--settings-soft: var(--ui-surface-soft);
+	--settings-active: var(--ui-surface-active);
+	--settings-active-text: var(--ui-surface-active-text);
+}
+
+/* Sections and cards */
+
+.ui-section,
+.setting-section,
+#connect .network-form > section {
+	margin-bottom: 30px;
+}
+
+.ui-section-title,
+#settings .setting-section-title,
+#help .settings-page h2,
+#connect .setting-section-title,
+#connect .network-form section > h2,
+#connect .network-form section > h3 {
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--body-color);
+	border: 0;
+	margin: 0 0 10px;
+	padding: 0;
+	line-height: 1.4;
+}
+
+.ui-card,
+.setting-section-body {
+	border: 1px solid var(--settings-line);
+	border-radius: var(--radius-lg);
+	padding: 0 var(--space-4);
+	background: var(--window-bg-color);
+}
+
+.ui-card > * + *,
+.setting-section-body > * + * {
+	border-top: 1px solid var(--settings-line);
+}
+
+/* Form rows */
+
+.ui-row,
+.setting-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-5);
+	padding: var(--space-3) 0;
+}
+
+.ui-row-text,
+.setting-row-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.ui-row-label,
+.setting-row-label {
+	font-size: 14px;
+	font-weight: 500;
+	color: var(--body-color);
+	line-height: 1.4;
+}
+
+.ui-row-description,
+.setting-row-description {
+	font-size: 13px;
+	color: var(--ui-text-muted);
+	line-height: 1.4;
+	margin-top: 2px;
+}
+
+.ui-row-value,
+#connect .network-form .connect-row-value {
+	flex: 1;
+	min-width: 0;
+	color: var(--ui-text-muted);
+	text-align: right;
+}
+
+.ui-row-meta,
+#connect .network-form .connect-row-meta {
+	margin-left: var(--space-2);
+	font-weight: 400;
+	font-size: 13px;
+	color: var(--ui-text-muted);
+}
+
+.ui-row-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	flex-shrink: 0;
+}
+
+.ui-row-actions .btn {
+	margin: 0;
+}
+
+/* Stacked card rows (Connect / Edit network) */
+
+#connect .network-form section > h3,
+#connect .network-form section > .connect-row + h2 {
+	margin-top: 26px;
+}
+
+#connect .network-form .connect-row {
+	align-items: center;
+	gap: var(--space-4);
+	margin: 0;
+	padding: 10px var(--space-4);
+	border: 1px solid var(--settings-line);
+	border-top-width: 0;
+	background: var(--window-bg-color);
+}
+
+#connect .network-form :is(h2, h3) + .connect-row {
+	border-top-width: 1px;
+	border-top-left-radius: var(--radius-lg);
+	border-top-right-radius: var(--radius-lg);
+}
+
+#connect .network-form .connect-row:not(:has(+ .connect-row)) {
+	border-bottom-left-radius: var(--radius-lg);
+	border-bottom-right-radius: var(--radius-lg);
+}
+
+#connect .network-form .connect-row > label,
+#connect .network-form .connect-row-label {
+	width: 150px;
+	flex: none;
+	margin: 0;
+	font-weight: 500;
+}
+
+#connect .network-form .connect-row-label {
+	font-size: 14px;
+}
+
+@media screen and (width <= 768px) {
+	#connect .network-form .connect-row {
+		align-items: stretch;
+		gap: 6px;
+	}
+
+	#connect .network-form .connect-row > label {
+		width: auto;
+	}
+
+	#connect .network-form .connect-row-label {
+		font-size: 15px;
+	}
+}
+
+/* Buttons */
+
+.btn {
+	border: 2px solid var(--button-color);
+	border-radius: var(--border-radius);
+	color: var(--button-color);
+	display: inline-block;
+	font-size: 12px;
+	font-weight: bold;
+	letter-spacing: 1px;
+	margin-bottom: 10px;
+	padding: 9px 17px;
+	text-transform: uppercase;
+	transition: background 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s;
+	word-spacing: 3px;
+	cursor: pointer;
+}
+
+.btn-small {
+	padding: 5px 13px;
+}
+
+.btn:disabled,
+.btn:hover,
+.btn:focus {
+	background: var(--button-color);
+	color: var(--button-text-color-hover);
+	opacity: 1;
+}
+
+.btn:active,
+.btn:focus {
+	outline: 0;
+	box-shadow: 0 0 0 3px var(--focus-ring-color);
+}
+
+.btn:active {
+	opacity: 0.8;
+}
+
+.btn:disabled {
+	opacity: 0.6;
+}
+
+.btn-sm {
+	padding: var(--space-1) var(--space-2);
+	border-width: 1px;
+	letter-spacing: 0;
+	word-spacing: 0;
+	text-transform: none;
+}
+
+/* Opens another screen */
+.btn-go::after {
+	content: "\f054"; /* chevron right */
+	margin-left: 7px;
+	font: normal normal 900 0.8em/1 "Font Awesome 7 Pro";
+}
+
+.btn-go:hover,
+.btn-go:focus {
+	text-decoration: none;
+}
+
+.btn-danger {
+	border-color: var(--ui-danger);
+	color: var(--ui-danger);
+}
+
+.btn-danger:disabled,
+.btn-danger:hover,
+.btn-danger:focus {
+	background: var(--ui-danger);
+	color: var(--button-text-color-hover);
+}
+
+.btn-danger:active,
+.btn-danger:focus {
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-danger) 45%, transparent);
+}

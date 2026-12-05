@@ -2,11 +2,6 @@
    Colours come from the theme variables, mixed so dark themes work too. */
 
 :root {
-	--settings-line: color-mix(in srgb, var(--body-color) 10%, var(--window-bg-color));
-	--settings-soft: color-mix(in srgb, var(--body-color) 4%, var(--window-bg-color));
-	--settings-active: color-mix(in srgb, var(--button-color) 18%, var(--window-bg-color));
-	--settings-active-text: color-mix(in srgb, var(--button-color) 45%, var(--body-color));
-
 	/* Inputs on settings and network form pages follow the window, unlike .input elsewhere */
 	--settings-input-bg-color: var(--window-bg-color);
 	--settings-input-text-color: var(--body-color);
@@ -25,7 +20,7 @@
 	width: 220px;
 	flex: none;
 	border-right: 1px solid var(--settings-line);
-	padding: 16px 10px 24px;
+	padding: var(--space-4) 10px var(--space-5);
 	overflow-y: auto;
 }
 
@@ -49,7 +44,7 @@
 #help .help-version-title small {
 	font-size: 14px;
 	font-weight: 400;
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 }
 
 #settings .settings-page-title,
@@ -68,7 +63,7 @@
 
 .settings-header {
 	border-bottom: 1px solid var(--settings-line);
-	gap: 8px;
+	gap: var(--space-2);
 	padding-right: 14px;
 }
 
@@ -96,12 +91,12 @@
 
 .settings-search input {
 	width: 100%;
-	height: 32px;
+	height: var(--space-6);
 	line-height: normal;
 	margin: 0;
 	padding: 0 34px 0 30px;
 	border: 1px solid var(--settings-line);
-	border-radius: 6px;
+	border-radius: var(--radius-md);
 	background: var(--settings-soft);
 	color: var(--body-color);
 	font-size: 13px;
@@ -114,12 +109,12 @@
 	left: 11px;
 	top: 50%;
 	transform: translateY(-50%);
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	pointer-events: none;
 }
 
 .settings-search input::placeholder {
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	opacity: 1;
 }
 
@@ -130,14 +125,14 @@
 	text-shadow: none;
 	box-shadow: none;
 	position: absolute;
-	right: 8px;
+	right: var(--space-2);
 	top: 50%;
 	transform: translateY(-50%);
 	font: 11px/16px monospace;
 	padding: 0 5px;
 	border: 1px solid var(--settings-line);
-	border-radius: 4px;
-	color: var(--body-color-muted);
+	border-radius: var(--radius-sm);
+	color: var(--ui-text-muted);
 	background: var(--window-bg-color);
 	pointer-events: none;
 }
@@ -155,7 +150,7 @@
 	font-weight: 600;
 	text-transform: uppercase;
 	letter-spacing: 0.06em;
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	padding: 14px 10px 6px;
 }
 
@@ -169,7 +164,7 @@
 	gap: 10px;
 	width: 100%;
 	padding: 7px 10px;
-	border-radius: 6px;
+	border-radius: var(--radius-md);
 	color: var(--body-color);
 	font-size: 14px;
 	text-align: left;
@@ -189,9 +184,9 @@
 .settings-nav button::before {
 	font: normal normal 900 13px/1 "Font Awesome 7 Pro";
 	-webkit-font-smoothing: antialiased;
-	width: 16px;
+	width: var(--space-4);
 	text-align: center;
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	flex: none;
 }
 
@@ -205,80 +200,29 @@
 
 /* Sections and rows */
 
-.setting-section {
-	margin-bottom: 30px;
-}
-
-#settings .setting-section-title,
-#help .settings-page h2,
-#connect .setting-section-title {
-	font-size: 15px;
-	font-weight: 600;
-	color: var(--body-color);
-	border: 0;
-	margin: 0 0 10px;
-	padding: 0;
-	line-height: 1.4;
-}
-
-.setting-section-body {
-	border: 1px solid var(--settings-line);
-	border-radius: 8px;
-	padding: 0 16px;
-	background: var(--window-bg-color);
-}
-
-.setting-section-body > * + * {
-	border-top: 1px solid var(--settings-line);
-}
-
 .setting-section-body > .setting-flush {
 	border-top: 0;
 	padding-top: 0;
-	margin-top: -4px;
+	margin-top: calc(-1 * var(--space-1));
 }
 
-.setting-row,
 .setting-block,
 .setting-action-row {
-	padding: 12px 0;
+	padding: var(--space-3) 0;
 }
 
-.setting-row {
-	display: flex;
-	align-items: center;
-	gap: 24px;
-}
-
-.setting-row-text {
-	flex: 1;
-	min-width: 0;
-}
-
-.setting-row-label {
-	font-size: 14px;
-	font-weight: 500;
-	color: var(--body-color);
-	line-height: 1.4;
-}
-
-.setting-row-description,
 .setting-section-intro {
 	font-size: 13px;
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	line-height: 1.4;
-	margin-top: 2px;
-}
-
-.setting-section-intro {
-	padding: 12px 0;
+	padding: var(--space-3) 0;
 	margin: 0;
 }
 
 .setting-example code {
 	font-size: 12px;
 	padding: 1px 5px;
-	border-radius: 4px;
+	border-radius: var(--radius-sm);
 	background: var(--settings-soft);
 	color: var(--body-color);
 }
@@ -289,12 +233,12 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 16px;
-	height: 16px;
+	width: var(--space-4);
+	height: var(--space-4);
 	margin-left: 6px;
 	border-radius: 50%;
 	border: 1px solid color-mix(in srgb, var(--body-color) 30%, var(--window-bg-color));
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	font-size: 10px;
 	font-weight: 600;
 	line-height: 1;
@@ -305,7 +249,7 @@
 .setting-help:hover,
 .setting-help[aria-expanded="true"] {
 	color: var(--body-color);
-	border-color: var(--body-color-muted);
+	border-color: var(--ui-text-muted);
 }
 
 /* Inputs inside rows */
@@ -321,7 +265,7 @@
 .setting-block .input,
 .setting-block textarea.input {
 	width: 100%;
-	margin: 8px 0 0;
+	margin: var(--space-2) 0 0;
 }
 
 .setting-section .input {
@@ -339,7 +283,7 @@
 
 .setting-section .input::placeholder,
 #connect .network-form .input::placeholder {
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	opacity: 1;
 }
 
@@ -418,7 +362,7 @@
 /* Why a setting can't be used here: an expected limit, not an error */
 .setting-note {
 	font-size: 13px;
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	line-height: 1.4;
 	margin-top: 2px;
 }
@@ -456,10 +400,10 @@
 
 .setting-choice span {
 	display: block;
-	padding: 4px 12px;
+	padding: var(--space-1) var(--space-3);
 	border-radius: 5px;
 	font-size: 13px;
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	white-space: nowrap;
 	cursor: pointer;
 }
@@ -607,16 +551,16 @@
 .theme-tiles {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-	gap: 12px;
+	gap: var(--space-3);
 	padding: 14px 0;
 }
 
 .theme-tile {
 	position: relative;
 	margin: 0;
-	padding: 8px;
+	padding: var(--space-2);
 	border: 1px solid var(--settings-line);
-	border-radius: 8px;
+	border-radius: var(--radius-lg);
 	cursor: pointer;
 	font-size: 13px;
 	color: var(--body-color);
@@ -676,7 +620,7 @@
 	display: block;
 	width: 100%;
 	text-align: left;
-	padding: 12px 0;
+	padding: var(--space-3) 0;
 }
 
 .settings-results button:hover .setting-row-label {
@@ -703,7 +647,7 @@
 .setting-action-row {
 	display: flex;
 	align-items: center;
-	gap: 24px;
+	gap: var(--space-5);
 }
 
 .setting-action-row .btn,
@@ -714,7 +658,7 @@
 
 #settings .error,
 #settings .feedback.error {
-	color: var(--error-color);
+	color: var(--ui-danger);
 	margin: 0;
 }
 
@@ -723,15 +667,15 @@
 }
 
 #settings .setting-section .password-container + .password-container {
-	margin-top: 8px;
+	margin-top: var(--space-2);
 }
 
 #settings .setting-section h3 {
 	font-size: 13px;
 	font-weight: 600;
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	margin: 0;
-	padding: 12px 0 4px;
+	padding: var(--space-3) 0 var(--space-1);
 }
 
 #settings .setting-section h3 + * {
@@ -739,7 +683,7 @@
 }
 
 p.upload-note {
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	font-style: italic;
 	margin: 6px 0 0;
 }
@@ -750,7 +694,7 @@ p.upload-note {
 	.settings-shell > .settings-nav {
 		width: 100%;
 		border-right: 0;
-		padding: 8px 14px 24px;
+		padding: var(--space-2) 14px var(--space-5);
 	}
 
 	.settings-shell > .settings-page {
@@ -763,7 +707,7 @@ p.upload-note {
 	}
 
 	.settings-nav button {
-		padding: 12px 6px;
+		padding: var(--space-3) 6px;
 		border-radius: 0;
 		border-bottom: 1px solid var(--settings-line);
 		font-size: 15px;
@@ -778,7 +722,7 @@ p.upload-note {
 	.settings-nav .chevron {
 		display: inline;
 		margin-left: auto;
-		color: var(--body-color-muted);
+		color: var(--ui-text-muted);
 	}
 
 	.settings-header.on-page .settings-back {
@@ -788,7 +732,7 @@ p.upload-note {
 		width: 36px;
 		height: 36px;
 		font-size: 22px;
-		color: var(--body-color-muted);
+		color: var(--ui-text-muted);
 	}
 
 	.settings-header.on-page .settings-search,
@@ -828,13 +772,13 @@ p.upload-note {
 	}
 
 	.setting-section-body {
-		padding: 0 12px;
+		padding: 0 var(--space-3);
 	}
 }
 
 .settings-page-intro {
-	color: var(--body-color-muted);
-	margin: -12px 0 24px;
+	color: var(--ui-text-muted);
+	margin: calc(-1 * var(--space-3)) 0 var(--space-5);
 }
 
 /* A small secondary action next to a row's control, such as testing the sound */
@@ -843,9 +787,9 @@ p.upload-note {
 	height: 28px;
 	padding: 0 10px;
 	border: 1px solid var(--settings-line);
-	border-radius: 6px;
+	border-radius: var(--radius-md);
 	background: var(--window-bg-color);
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	font-size: 13px;
 	line-height: 26px;
 }
@@ -862,7 +806,7 @@ p.upload-note {
 }
 
 .setting-row:has(> .setting-quiet-button) {
-	gap: 12px;
+	gap: var(--space-3);
 }
 
 .settings-nav .icon-appearance::before {

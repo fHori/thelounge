@@ -7,6 +7,7 @@ import useCloseChannel from "../hooks/use-close-channel";
 import {ChanType} from "../../../shared/types/chan";
 import {hasTrackerProfile, openTrackerProfile} from "./openTrackerProfile";
 import groupSlug from "./groupSlug";
+import {bouncerNetworkEditLink} from "./bouncerNetworkLink";
 
 type BaseContextMenuItem = {
 	label: string;
@@ -28,20 +29,6 @@ type ContextMenuDividerItem = {
 
 export type ContextMenuItem =
 	ContextMenuItemWithAction | ContextMenuItemWithLink | ContextMenuDividerItem;
-
-/** A soju network whose details can be changed on the bouncer right now */
-function canEditOnBouncer(network: ClientNetwork): boolean {
-	if (!network.bouncerManaged || !network.bouncerUuid || !network.bouncerNetId) {
-		return false;
-	}
-
-	const bouncer = globalStore.getters.findBouncer(network.bouncerUuid);
-
-	return (
-		bouncer?.status === "connected" &&
-		bouncer.discoveredNetworks.some((n) => n.netId === network.bouncerNetId)
-	);
-}
 
 export function generateChannelContextMenu(
 	channel: ClientChan,
@@ -77,6 +64,10 @@ export function generateChannelContextMenu(
 
 	// Add menu items for lobbies
 	if (channel.type === ChanType.LOBBY) {
+		const bouncerEditLink = network.bouncerManaged
+			? bouncerNetworkEditLink(network.bouncerUuid, network.bouncerNetId)
+			: null;
+
 		items = [
 			...items,
 			{
@@ -85,15 +76,13 @@ export function generateChannelContextMenu(
 				class: "edit",
 				link: `/edit-network/${network.uuid}`,
 			},
-			...(canEditOnBouncer(network)
+			...(bouncerEditLink
 				? [
 						{
 							label: "Edit on bouncer…",
 							type: "item",
 							class: "edit",
-							link: `/settings/bouncers?bouncer=${encodeURIComponent(
-								network.bouncerUuid!
-							)}&network=${encodeURIComponent(network.bouncerNetId!)}`,
+							link: bouncerEditLink,
 						},
 					]
 				: []),

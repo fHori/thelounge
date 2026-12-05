@@ -4,6 +4,8 @@ import {router, navigate} from "../router";
 import {store} from "../store";
 import {newestMessageId} from "../chan";
 import location from "../location";
+import {oidcCode} from "../oidcFragment";
+let oidcCodeUsed = false;
 let lastServerHash: number | null = null;
 
 declare global {
@@ -37,6 +39,18 @@ socket.on("auth:start", async function (serverHash, options) {
 	}
 
 	lastServerHash = serverHash;
+
+	// Back from the OIDC provider: trade the one-time code for a session
+	if (oidcCode && !oidcCodeUsed && !store.state.appLoaded) {
+		oidcCodeUsed = true;
+		store.commit("currentUserVisibleError", "Signing in…");
+		updateLoadingMessage();
+		socket.emit("auth:perform", {
+			oidc: oidcCode,
+			visible: document.visibilityState === "visible",
+		});
+		return;
+	}
 
 	const user = storage.get("user");
 	const token = storage.get("token");

@@ -18,4 +18,6 @@ export type SignInOptions = {
 	passkeys: boolean;
 	// false hides the name and password form
 	password: boolean;
+	// Set when "Sign in with <name>" (OIDC) is on
+	oidc?: {name: string};
 };

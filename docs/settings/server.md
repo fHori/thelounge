@@ -45,9 +45,79 @@ Browsers only offer passkeys on HTTPS, or on `http://localhost`. Behind a revers
 ### Passkeys only, or password and passkey
 
 - **Password and passkey**: set `passkeys.require: true`. After a correct password, the sign-in page asks for one of the user's passkeys. Users who don't have one yet are asked to add one before they get in. **Sign in with passkey** still works on its own, since a passkey already needs the device's PIN, fingerprint or face. Sessions that were signed in before you turned this on stay signed in; revoke them under **Settings → Account → Sessions** if needed.
-- **Passkeys only**: set `passwordSignIn: false` (a top-level key). The username and password form is hidden and password sign-ins are refused. Make sure users have added a passkey first. With passwords off, adding another passkey asks the user to confirm with one they already have, and the last passkey can't be removed. If passkeys are off as well, Horizon Lounge logs a warning and keeps password sign-in on.
+- **Passkeys only**: set `passwordSignIn: false` (a top-level key). The username and password form is hidden and password sign-ins are refused. Make sure users have added a passkey first. With passwords off, adding another passkey asks the user to confirm with one they already have, and the last passkey can't be removed. With [single sign-on](#single-sign-on-oidc) on as well, users can sign in with either, and users linked to the provider may remove all their passkeys. If neither passkeys nor single sign-on are on, Horizon Lounge logs a warning and keeps password sign-in on.
 
 Passkeys are kept in each user's file in `${THELOUNGE_HOME}/users/` next to the password hash. Only the public key is stored. Adding a passkey asks for the current password, and a passkey must be unlocked with the device's PIN, fingerprint or face (user verification), so it counts as a full sign-in on its own. Failed passkey sign-ins count towards the per-IP limit in `loginThrottle`.
+
+### Single sign-on (`oidc`)
+
+Adds a **Sign in with …** button that signs users in through an OpenID Connect provider such as Authentik, Authelia or Keycloak. It uses the authorization code flow with PKCE. Local and LDAP users keep signing in as before. Not available in public mode.
+
+| Key             | Default                  | What it does                                                                                        |
+| --------------- | ------------------------ | --------------------------------------------------------------------------------------------------- |
+| `enable`        | `false`                  | Set to `true` to turn OIDC sign-in on.                                                              |
+| `name`          | `"SSO"`                  | Shown on the button.                                                                                |
+| `issuer`        | `""`                     | The provider's issuer URL (see below).                                                              |
+| `clientId`      | `""`                     | Client ID from the provider.                                                                        |
+| `clientSecret`  | `""`                     | Client secret from the provider. Leave empty for a public client.                                   |
+| `scopes`        | `"openid profile email"` | Requested scopes. Must include `openid`.                                                            |
+| `usernameClaim` | `"preferred_username"`   | Claim used as the username. Letters, digits, `.`, `_` and `-` only.                                 |
+| `createUsers`   | `false`                  | `true` creates an account for anyone the provider lets in. `false` needs the user to exist already. |
+| `groupsClaim`   | `"groups"`               | Claim that lists the user's groups.                                                                 |
+| `allowedGroups` | `[]`                     | When not empty, only members of one of these groups may sign in.                                    |
+| `redirectUri`   | `""`                     | Empty builds it from each request. Set it when running under a sub-path.                            |
+
+Register Horizon Lounge at the provider as a confidential web application with the redirect URI `https://<your address>/auth/oidc/callback`. Behind a reverse proxy, set `reverseProxy: true` so the redirect URI uses the public address, or set `redirectUri`.
+
+How it works:
+
+- The first time someone signs in, their user file is linked to their provider account (issuer and subject). After that, only that provider account can sign in to it, even if a username is renamed or reused at the provider.
+- An existing local or LDAP user with the same username is linked on their first OIDC sign-in, and can still use their password.
+- Users created by OIDC have no password. They can still add passkeys, without being asked for a password.
+- `passkeys.require` doesn't apply to OIDC sign-ins: the provider handles its own factors. To allow only single sign-on, set `passwordSignIn: false` and `passkeys.enable: false`.
+- The provider's tokens are not stored. Horizon Lounge only reads the claims at sign-in and then uses its own session, which you can revoke under **Settings → Account → Sessions**.
+
+#### Pocket ID
+
+1. Under **OIDC Clients**, add a client. Set the callback URL to `https://irc.example.com/auth/oidc/callback` and leave **Public client** off. **PKCE** can be on or off: Horizon Lounge always uses it.
+2. Copy the client ID and secret.
+3. Set `issuer` to your Pocket ID address (for example `https://id.example.com`), `name` to `"Pocket ID"`, and `scopes` to `"openid profile email groups"`.
+4. To limit access, create a user group (its **name**, not the friendly name, goes in `allowedGroups`), add the users, and optionally restrict the client to that group in Pocket ID too.
+
+Pocket ID only signs people in with passkeys, so `passwordSignIn: false` with `passkeys.enable: false` makes Pocket ID the only way in.
+
+#### Authentik
+
+1. Create an **OAuth2/OpenID Provider**: client type **Confidential**, redirect URI `https://irc.example.com/auth/oidc/callback`, scopes `openid`, `profile`, `email`.
+2. Create an **Application** that uses it, with slug `lounge`.
+3. Set `issuer` to `https://auth.example.com/application/o/lounge/` and copy the client ID and secret.
+4. To limit access by group, add the scope mapping that returns `groups` (included by default as `profile`), and set `allowedGroups`.
+
+#### Authelia
+
+Add a client under `identity_providers.oidc.clients`:
+
+```yaml
+- client_id: lounge
+  client_name: Horizon Lounge
+  client_secret: "$pbkdf2-sha512$..." # hash of the secret you put in config.js
+  authorization_policy: two_factor
+  require_pkce: true
+  pkce_challenge_method: S256
+  redirect_uris:
+    - https://irc.example.com/auth/oidc/callback
+  scopes: [openid, profile, email, groups]
+  token_endpoint_auth_method: client_secret_basic
+```
+
+Set `issuer` to your Authelia address (for example `https://auth.example.com`) and add `groups` to `scopes` if you use `allowedGroups`. Authelia puts `preferred_username` and `groups` in the userinfo response; Horizon Lounge reads them from there when the ID token leaves them out.
+
+#### Keycloak
+
+1. In your realm, create a client with **Client authentication** on and **Standard flow** on. Set **Valid redirect URIs** to `https://irc.example.com/auth/oidc/callback`, and under **Advanced** set **PKCE method** to `S256`.
+2. Copy the secret from the **Credentials** tab.
+3. Set `issuer` to `https://auth.example.com/realms/<realm>`.
+4. For `allowedGroups`, add a **Group Membership** mapper to the client's dedicated scope with token claim name `groups`. Group names work with or without the leading `/` of full paths.
 
 ## Message history & cleanup
 

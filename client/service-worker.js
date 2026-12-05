@@ -4,7 +4,8 @@
 "use strict";
 
 const cacheName = "__HASH__";
-const excludedPathsFromCache = /^(?:socket\.io|storage|uploads|cdn-cgi)\//;
+// auth/ redirects to the OIDC provider and back, which must not be cached or proxied
+const excludedPathsFromCache = /^(?:socket\.io|storage|uploads|cdn-cgi|auth)\//;
 
 self.addEventListener("install", function () {
 	self.skipWaiting();

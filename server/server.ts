@@ -950,15 +950,7 @@ function initializeClient(
 								if (success) {
 									// Whoever knew the old password may still be signed in
 									// elsewhere: keep only the session that changed it
-									const others = Object.keys(client.config.sessions).filter(
-										(sessionToken) => sessionToken !== token
-									);
-
-									if (others.length > 0) {
-										others.forEach(signOutSession);
-										client.save();
-										sendSessionList();
-									}
+									signOutOtherSessions();
 								}
 
 								socket.emit("change-password", {
@@ -1382,6 +1374,23 @@ function initializeClient(
 			socketToRemove?.disconnect();
 		});
 	}
+
+	// Keeps only the session this socket belongs to
+	function signOutOtherSessions() {
+		const others = Object.keys(client.config.sessions).filter(
+			(sessionToken) => sessionToken !== token
+		);
+
+		if (others.length === 0) {
+			return;
+		}
+
+		others.forEach(signOutSession);
+		client.save();
+		sendSessionList();
+	}
+
+	socket.on("sessions:sign-out-others", signOutOtherSessions);
 
 	socket.on("sign-out", (tokenToSignOut) => {
 		// If no token provided, sign same client out

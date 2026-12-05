@@ -29,6 +29,20 @@ type ContextMenuDividerItem = {
 export type ContextMenuItem =
 	ContextMenuItemWithAction | ContextMenuItemWithLink | ContextMenuDividerItem;
 
+/** A soju network whose details can be changed on the bouncer right now */
+function canEditOnBouncer(network: ClientNetwork): boolean {
+	if (!network.bouncerManaged || !network.bouncerUuid || !network.bouncerNetId) {
+		return false;
+	}
+
+	const bouncer = globalStore.getters.findBouncer(network.bouncerUuid);
+
+	return (
+		bouncer?.status === "connected" &&
+		bouncer.discoveredNetworks.some((n) => n.netId === network.bouncerNetId)
+	);
+}
+
 export function generateChannelContextMenu(
 	channel: ClientChan,
 	network: ClientNetwork
@@ -71,6 +85,18 @@ export function generateChannelContextMenu(
 				class: "edit",
 				link: `/edit-network/${network.uuid}`,
 			},
+			...(canEditOnBouncer(network)
+				? [
+						{
+							label: "Edit on bouncer…",
+							type: "item",
+							class: "edit",
+							link: `/settings/bouncers?bouncer=${encodeURIComponent(
+								network.bouncerUuid!
+							)}&network=${encodeURIComponent(network.bouncerNetId!)}`,
+						},
+					]
+				: []),
 			...(network.bouncerManaged && network.bouncerUuid
 				? [
 						{

@@ -42,7 +42,7 @@
 							v-if="editingNet === netKey(bouncer, net.netId)"
 							:bouncer="bouncer"
 							:network="net"
-							@close="editingNet = ''"
+							@close="closeNetForm"
 						/>
 						<div v-else class="setting-row">
 							<div class="setting-row-text">
@@ -579,7 +579,16 @@
 </style>
 
 <script lang="ts">
-import {computed, defineComponent, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
+import {
+	computed,
+	defineComponent,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	reactive,
+	ref,
+	watch,
+} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import SettingHelp from "./SettingHelp.vue";
 import BouncerNetworkForm from "./BouncerNetworkForm.vue";
@@ -691,7 +700,34 @@ export default defineComponent({
 			showForm.value = true;
 		};
 
+		const closeNetForm = () => {
+			editingNet.value = "";
+
+			if (route.query.network) {
+				void router.replace({name: "Bouncers"});
+			}
+		};
+
 		const applyQuery = () => {
+			// From a network's right-click menu: open its form on the bouncer
+			const network = typeof route.query.network === "string" ? route.query.network : "";
+			const bouncerUuid = typeof route.query.bouncer === "string" ? route.query.bouncer : "";
+
+			if (network && bouncerUuid) {
+				const match = store.getters.findBouncer(bouncerUuid);
+
+				if (match?.discoveredNetworks.some((n) => n.netId === network)) {
+					editingNet.value = netKey(match, network);
+					void nextTick(() =>
+						document
+							.querySelector("#bouncer-settings .bouncer-network-form")
+							?.scrollIntoView({block: "center"})
+					);
+				}
+
+				return;
+			}
+
 			const edit = typeof route.query.edit === "string" ? route.query.edit : "";
 
 			if (edit) {
@@ -904,6 +940,7 @@ export default defineComponent({
 			showMore,
 			editingNet,
 			netKey,
+			closeNetForm,
 			editingBouncer,
 			form,
 			statusLabel,

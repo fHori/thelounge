@@ -99,14 +99,22 @@
 </style>
 
 <script lang="ts">
-import {browserSupportsWebAuthn, startRegistration} from "@simplewebauthn/browser";
-import {defineComponent, onBeforeUnmount, onMounted, ref} from "vue";
+import {
+	browserSupportsWebAuthn,
+	startAuthentication,
+	startRegistration,
+} from "@simplewebauthn/browser";
+import {computed, defineComponent, onBeforeUnmount, onMounted, ref} from "vue";
 import socket from "../../js/socket";
 import eventbus from "../../js/eventbus";
 import localetime from "../../js/helpers/localetime";
 import RevealPassword from "../RevealPassword.vue";
 import SettingCard from "./SettingCard.vue";
-import type {PasskeyInfo} from "../../../shared/types/passkey";
+import type {
+	PasskeyCreationOptions,
+	PasskeyInfo,
+	PasskeyRequestOptions,
+} from "../../../shared/types/passkey";
 
 export default defineComponent({
 	name: "Passkeys",
@@ -117,15 +125,23 @@ export default defineComponent({
 	setup() {
 		const supported = window.isSecureContext && browserSupportsWebAuthn();
 		const list = ref<PasskeyInfo[] | null>(null);
-		const needsPassword = ref(false);
+		const confirmMode = ref<"password" | "passkey" | "none">("none");
+		const needsPassword = computed(() => confirmMode.value === "password");
 		const name = ref("");
 		const password = ref("");
 		const inFlight = ref(false);
 		const status = ref<{ok: boolean; text: string} | null>(null);
 
-		const onList = (data: {passkeys: PasskeyInfo[]; needsPassword: boolean}) => {
+		const onList = (data: {
+			passkeys: PasskeyInfo[];
+			confirm: "password" | "passkey" | "none";
+		}) => {
 			list.value = data.passkeys;
-			needsPassword.value = data.needsPassword;
+			confirmMode.value = data.confirm;
+		};
+
+		const onRemoveRefused = () => {
+			status.value = {ok: false, text: "You need at least one passkey to sign in"};
 		};
 
 		const formatTime = (time: number) => localetime(time);
@@ -144,10 +160,34 @@ export default defineComponent({
 			inFlight.value = true;
 			status.value = null;
 
-			socket.once("passkey:register:options", async (data) => {
+			const onOptions = async (data: {
+				options?: PasskeyCreationOptions;
+				confirm?: PasskeyRequestOptions;
+				error?: string;
+				retryAfter?: number;
+			}) => {
+				// Passwords are off: prove it's you with a passkey you already have
+				if (data.confirm) {
+					let assertion: unknown;
+
+					try {
+						assertion = await startAuthentication({optionsJSON: data.confirm});
+					} catch {
+						return fail("Cancelled");
+					}
+
+					socket.once("passkey:register:options", onOptions);
+					socket.emit("passkey:register:options", {assertion});
+					return;
+				}
+
 				if (!data.options) {
 					if (data.error === "password_incorrect") {
 						return fail("That's not your current password");
+					}
+
+					if (data.error === "passkey_incorrect") {
+						return fail("That passkey didn't work");
 					}
 
 					if (data.error === "throttled") {
@@ -184,8 +224,9 @@ export default defineComponent({
 				});
 
 				socket.emit("passkey:register", {response, name: name.value});
-			});
+			};
 
+			socket.once("passkey:register:options", onOptions);
 			socket.emit("passkey:register:options", {password: password.value});
 		};
 
@@ -207,11 +248,13 @@ export default defineComponent({
 
 		onMounted(() => {
 			socket.on("passkey:list", onList);
+			socket.on("passkey:remove", onRemoveRefused);
 			socket.emit("passkey:list");
 		});
 
 		onBeforeUnmount(() => {
 			socket.off("passkey:list", onList);
+			socket.off("passkey:remove", onRemoveRefused);
 		});
 
 		return {

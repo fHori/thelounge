@@ -107,6 +107,7 @@ export type ConfigType = {
 	bind: string | undefined;
 	reverseProxy: boolean;
 	loginThrottle: LoginThrottleOptions;
+	passwordSignIn: boolean;
 	passkeys: PasskeyConfig;
 	maxHistory: number;
 	https: Https;

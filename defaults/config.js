@@ -73,6 +73,15 @@ export default {
 		maxDelay: 900,
 	},
 
+	// ### `passwordSignIn`
+	//
+	// Set to `false` to hide the username and password form, so users sign
+	// in with passkeys only. Users need a passkey before you turn this off.
+	// Ignored (with a warning) when passkeys are off, since nobody could sign in.
+	//
+	// This value is set to `true` by default.
+	passwordSignIn: true,
+
 	// ### `passkeys`
 	//
 	// Lets users add passkeys under Settings → Account and sign in with them
@@ -83,6 +92,9 @@ export default {
 	//
 	// - `enable`: Set to `false` to turn passkeys off. Passkeys that users
 	//   already added stay in their user files but can't be used.
+	// - `require`: Set to `true` to ask for a passkey after the password.
+	//   Users without one add one right after their password. Signing in
+	//   with a passkey alone still works, and existing sessions stay signed in.
 	// - `origin`: The address users open in the browser, like
 	//   `"https://irc.example.com"`. Leave empty to take it from each request
 	//   (the `Host` header, or `X-Forwarded-Host` and `X-Forwarded-Proto` when
@@ -91,9 +103,11 @@ export default {
 	//   host name of the origin. Changing it later makes existing passkeys
 	//   stop working.
 	//
-	// This value is set to `{enable: true, origin: "", rpId: ""}` by default.
+	// This value is set to `{enable: true, require: false, origin: "", rpId: ""}`
+	// by default.
 	passkeys: {
 		enable: true,
+		require: false,
 		origin: "",
 		rpId: "",
 	},

@@ -16,4 +16,6 @@ export type PasskeyInfo = {
 // Sent with auth:start, before anyone is signed in
 export type SignInOptions = {
 	passkeys: boolean;
+	// false hides the name and password form
+	password: boolean;
 };

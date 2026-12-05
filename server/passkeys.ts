@@ -16,6 +16,8 @@ import type {PasskeyInfo} from "../shared/types/passkey.js";
 
 export type PasskeyConfig = {
 	enable: boolean;
+	// Password sign-in must be followed by a passkey
+	require: boolean;
 	// Empty means "work it out from the request"
 	rpId: string;
 	origin: string;
@@ -219,14 +221,17 @@ export async function verifyRegistration(
 	return stored;
 }
 
+// Without `only`, the browser offers whichever passkeys it has for this
+// site, so the user doesn't type a name first. With it (a known user), only
+// their passkeys.
 export function authenticationOptions(
-	rp: RelyingParty
+	rp: RelyingParty,
+	only?: StoredPasskey[]
 ): Promise<PublicKeyCredentialRequestOptionsJSON> {
-	// No allowCredentials: the browser offers whichever passkeys it has for
-	// this site, so the user doesn't type a name first
 	return generateAuthenticationOptions({
 		rpID: rp.rpID,
 		userVerification: "required",
+		allowCredentials: only?.map((p) => ({id: p.id, transports: p.transports})),
 	});
 }
 

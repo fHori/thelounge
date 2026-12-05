@@ -3,7 +3,10 @@
 		<h1 class="settings-page-title">Account</h1>
 
 		<SettingCard
-			v-if="!store.state.serverConfiguration?.ldapEnabled"
+			v-if="
+				!store.state.serverConfiguration?.ldapEnabled &&
+				store.state.serverConfiguration?.passwordSignIn !== false
+			"
 			title="Password"
 			title-id="label-change-password"
 			role="group"

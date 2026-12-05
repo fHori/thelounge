@@ -41,10 +41,20 @@ interface ServerToClientEvents {
 	"channel:rename": EventHandler<{chan: number; name: string}>;
 
 	"change-password": EventHandler<{success: boolean; error?: unknown}>;
-	"passkey:list": EventHandler<{passkeys: PasskeyInfo[]; needsPassword: boolean}>;
+	"passkey:list": EventHandler<{
+		passkeys: PasskeyInfo[];
+		confirm: "password" | "passkey" | "none";
+	}>;
+	"passkey:remove": EventHandler<{error: "last"}>;
+	"auth:passkey:required": EventHandler<{
+		verify?: PasskeyRequestOptions;
+		enroll?: PasskeyCreationOptions;
+	}>;
 	"passkey:register:options": EventHandler<{
 		options?: PasskeyCreationOptions;
-		error?: "password_incorrect" | "throttled" | "unavailable";
+		// Confirm with one of your passkeys first
+		confirm?: PasskeyRequestOptions;
+		error?: "password_incorrect" | "passkey_incorrect" | "throttled" | "unavailable";
 		retryAfter?: number;
 	}>;
 	"passkey:register": EventHandler<{success: boolean; error?: string}>;
@@ -225,9 +235,10 @@ type AuthPerformData =
 interface ClientToServerEvents {
 	"auth:perform": EventHandler<AuthPerformData>;
 	"auth:passkey:options": NoPayloadEventHandler;
+	"auth:passkey:second": EventHandler<unknown>;
 
 	"passkey:list": NoPayloadEventHandler;
-	"passkey:register:options": EventHandler<{password?: string}>;
+	"passkey:register:options": EventHandler<{password?: string; assertion?: unknown}>;
 	"passkey:register": EventHandler<{response: unknown; name?: string}>;
 	"passkey:remove": EventHandler<{id: string}>;
 

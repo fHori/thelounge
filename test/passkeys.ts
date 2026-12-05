@@ -164,13 +164,16 @@ async function registered(client: Client, name = "Laptop") {
 describe("Passkeys", function () {
 	describe("config", function () {
 		it("accepts the defaults", function () {
-			expect(validatePasskeyConfig({enable: true, origin: "", rpId: ""})).to.deep.equal([]);
+			expect(
+				validatePasskeyConfig({enable: true, require: false, origin: "", rpId: ""})
+			).to.deep.equal([]);
 		});
 
 		it("accepts an origin with a parent-domain RP ID", function () {
 			expect(
 				validatePasskeyConfig({
 					enable: true,
+					require: false,
 					origin: "https://irc.example.com",
 					rpId: "example.com",
 				})
@@ -179,7 +182,9 @@ describe("Passkeys", function () {
 
 		it("rejects bad origins", function () {
 			for (const origin of ["irc.example.com", "ftp://example.com", "https://x.com/lounge"]) {
-				expect(validatePasskeyConfig({enable: true, origin, rpId: ""})).to.have.length(1);
+				expect(
+					validatePasskeyConfig({enable: true, require: false, origin, rpId: ""})
+				).to.have.length(1);
 			}
 		});
 
@@ -187,6 +192,7 @@ describe("Passkeys", function () {
 			expect(
 				validatePasskeyConfig({
 					enable: true,
+					require: false,
 					origin: "https://irc.example.com",
 					rpId: "example.org",
 				})
@@ -194,6 +200,7 @@ describe("Passkeys", function () {
 			expect(
 				validatePasskeyConfig({
 					enable: true,
+					require: false,
 					origin: "https://badexample.com",
 					rpId: "example.com",
 				})
@@ -202,16 +209,26 @@ describe("Passkeys", function () {
 
 		it("rejects an RP ID with a scheme or port", function () {
 			expect(
-				validatePasskeyConfig({enable: true, origin: "", rpId: "https://example.com"})
+				validatePasskeyConfig({
+					enable: true,
+					require: false,
+					origin: "",
+					rpId: "https://example.com",
+				})
 			).to.have.length(1);
 			expect(
-				validatePasskeyConfig({enable: true, origin: "", rpId: "example.com:9000"})
+				validatePasskeyConfig({
+					enable: true,
+					require: false,
+					origin: "",
+					rpId: "example.com:9000",
+				})
 			).to.have.length(1);
 		});
 	});
 
 	describe("relying party", function () {
-		const empty = {enable: true, origin: "", rpId: ""};
+		const empty = {enable: true, require: false, origin: "", rpId: ""};
 
 		it("uses the Host header", function () {
 			expect(
@@ -232,7 +249,12 @@ describe("Passkeys", function () {
 		it("prefers the config", function () {
 			expect(
 				resolveRelyingParty(
-					{enable: true, origin: "https://irc.example.com/", rpId: "example.com"},
+					{
+						enable: true,
+						require: false,
+						origin: "https://irc.example.com/",
+						rpId: "example.com",
+					},
 					{host: "evil.test"},
 					false,
 					false
@@ -345,6 +367,27 @@ describe("Passkeys", function () {
 			expect(signedIn).to.equal(bob);
 			expect(bob.config.passkeys![0].counter).to.equal(1);
 			expect(bob.config.passkeys![0].lastUsed).to.equal(1234);
+		});
+
+		it("limits a known user's options to their passkeys", async function () {
+			const alice = makeClient("alice");
+			const key = await registered(alice);
+			const options = await authenticationOptions(rp, alice.config.passkeys);
+
+			expect(options.allowCredentials?.map((c) => c.id)).to.deep.equal([key.id]);
+			expect(options.userVerification).to.equal("required");
+		});
+
+		it("only accepts the expected user's passkey", async function () {
+			const alice = makeClient("alice");
+			const bob = makeClient("bob");
+			await registered(alice);
+			const bobKey = await registered(bob);
+
+			// Second step for alice: bob's passkey must not pass
+			expect(await verifyAuthentication([alice], bobKey.authenticate("c"), "c", rp)).to.equal(
+				null
+			);
 		});
 
 		it("rejects an unknown passkey", async function () {

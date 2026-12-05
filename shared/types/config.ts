@@ -22,6 +22,7 @@ type SharedConfigurationBase = {
 	fileUpload: boolean;
 	ldapEnabled: boolean;
 	passkeys: boolean;
+	passwordSignIn: boolean;
 	isUpdateAvailable: boolean;
 	applicationServerKey: string;
 	version: string;

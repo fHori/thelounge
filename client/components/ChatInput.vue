@@ -105,6 +105,7 @@ import type {ClientNetwork, ClientChan} from "../js/types";
 import {useStore} from "../js/store";
 import ExpressionPicker from "./ExpressionPicker.vue";
 import {ChanType} from "../../shared/types/chan";
+import {feature} from "../js/features";
 import {replyPreviewText} from "../../shared/irc";
 import {startsWithNick} from "../js/helpers/quoteReply";
 import type {TypingStatus} from "../../shared/types/typing";
@@ -548,6 +549,12 @@ export default defineComponent({
 			}
 
 			inputTrap.bind(enabledHotkeys, function (e, key) {
+				// With the quick switcher on, Ctrl+K opens it (like Discord)
+				if (key === "mod+k" && feature("quickSwitcher")) {
+					store.commit("quickSwitcherOpen", true);
+					return false;
+				}
+
 				const modifier = formattingHotkeys[key];
 
 				if (!e.target) {

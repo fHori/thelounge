@@ -28,7 +28,10 @@
 				</label>
 			</div>
 			<ThemeColors />
+			<ThemeOptions />
 		</SettingCard>
+
+		<ThemeOptionGroups />
 
 		<SettingCard title="Layout">
 			<SettingToggle
@@ -92,6 +95,8 @@
 				:checked="store.state.settings.historyPreviews"
 			/>
 		</SettingCard>
+
+		<FeatureSettings />
 
 		<SettingCard title="Names and status">
 			<SettingToggle
@@ -168,15 +173,23 @@ import SettingChoice from "./SettingChoice.vue";
 import SettingRange from "./SettingRange.vue";
 import SettingToggle from "./SettingToggle.vue";
 import ThemeColors from "./ThemeColors.vue";
-import {parseThemeCustom} from "../../js/themeColors";
+import {parseThemeCustom, supportedThemeColors} from "../../js/themeColors";
+import ThemeOptions from "./ThemeOptions.vue";
+import ThemeOptionGroups from "./ThemeOptionGroups.vue";
+import FeatureSettings from "./Features.vue";
 import {previewsPerMessage} from "../../../shared/settings";
 
-type ThemeInfo = {name: string; themeColor: string | null};
+type ThemeInfo = {
+	name: string;
+	themeColor: string | null;
+	preview?: Palette;
+	customColors?: string[];
+};
 type Palette = {side: string; window: string; line: string; accent: string};
 
-// Colours for the preview tiles. Themes only say what colour they give the
-// browser's toolbar, so the built-in ones are spelled out and the rest
-// show that colour on a light window.
+// Colours for the preview tiles. The built-in ones are spelled out, package
+// themes can give theirs ("preview"), and the rest show their toolbar colour
+// on a light window.
 const builtInPalettes: Record<string, Palette> = {
 	default: {side: "#415364", window: "#ffffff", line: "#dde2e6", accent: "#84ce88"},
 	morning: {side: "#415364", window: "#303e4a", line: "#52616e", accent: "#84ce88"},
@@ -209,6 +222,9 @@ export default defineComponent({
 		SettingRange,
 		SettingToggle,
 		ThemeColors,
+		ThemeOptions,
+		ThemeOptionGroups,
+		FeatureSettings,
 	},
 	setup() {
 		const store = useStore();
@@ -223,13 +239,17 @@ export default defineComponent({
 
 		// The user's own colours show on their theme's tile
 		const palette = (theme: ThemeInfo): Palette => {
-			const base = builtInPalettes[theme.name] ?? {
-				side: theme.themeColor || "#415364",
-				window: "#ffffff",
-				line: "#dde2e6",
-				accent: "#84ce88",
-			};
-			const custom = parseThemeCustom(store.state.settings.themeCustom)[theme.name] ?? {};
+			const base = builtInPalettes[theme.name] ??
+				theme.preview ?? {
+					side: theme.themeColor || "#415364",
+					window: "#ffffff",
+					line: "#dde2e6",
+					accent: "#84ce88",
+				};
+			const custom = supportedThemeColors(
+				parseThemeCustom(store.state.settings.themeCustom)[theme.name],
+				theme.customColors
+			);
 			return {
 				side: custom.sidebar ?? base.side,
 				window: custom.window ?? base.window,

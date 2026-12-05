@@ -1,3 +1,8 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import Config from "../../../server/config.js";
+import themes from "../../../server/plugins/packages/themes.js";
 import log from "../../../server/log.js";
 import {expect, assert} from "vitest";
 import TestUtil from "../../util.js";
@@ -61,6 +66,49 @@ describe("packages", function () {
 	});
 
 	describe(".loadPackages", function () {
+		it("loads an appearance-only theme without evaluating its Node entry point", async function () {
+			const root = fs.mkdtempSync(path.join(os.tmpdir(), "lounge-theme-test-"));
+			const packagesPath = sinon.stub(Config, "getPackagesPath").returns(root);
+			const name = "thelounge-theme-manifest-only";
+			const dir = Config.getPackageModulePath(name);
+
+			try {
+				fs.mkdirSync(dir, {recursive: true});
+				fs.writeFileSync(
+					path.join(root, "package.json"),
+					JSON.stringify({dependencies: {[name]: "1.0.0"}})
+				);
+				fs.writeFileSync(
+					path.join(dir, "package.json"),
+					JSON.stringify({
+						name,
+						version: "1.0.0",
+						main: "unexpected.cjs",
+						thelounge: {
+							type: "theme",
+							css: "theme.css",
+							client: "client.js",
+							files: ["client.js"],
+						},
+					})
+				);
+				fs.writeFileSync(
+					path.join(dir, "unexpected.cjs"),
+					'throw new Error("must not run");'
+				);
+
+				await packages.loadPackages();
+
+				expect(themes.getByName(name)?.filename).to.equal(path.join(dir, "theme.css"));
+				expect(themes.getByName(name)?.client).to.equal("client.js");
+				expect(packages.getFiles()).to.include(`${name}/client.js`);
+			} finally {
+				packages.stopWatching();
+				packagesPath.restore();
+				fs.rmSync(root, {recursive: true, force: true});
+			}
+		});
+
 		it("should display report about loading packages", async function () {
 			// Mock `log.info` to extract its effect into a string
 			logInfoStub.restore();

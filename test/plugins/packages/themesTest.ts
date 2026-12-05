@@ -1,5 +1,5 @@
 import {expect} from "vitest";
-import themes from "../../../server/plugins/packages/themes";
+import themes, {parsePreview, parseStyles} from "../../../server/plugins/packages/themes";
 
 describe("themes", function () {
 	it("lists the built-in themes first, in order, with their names, colours and styles", function () {
@@ -26,5 +26,34 @@ describe("themes", function () {
 			themeColor: "#020202",
 			styles: ["font", "rounded", "glow", "shadows", "layout"],
 		});
+	});
+
+	it("passes a package theme's style groups through, in a fixed order and without unknowns", function () {
+		expect(parseStyles(["layout", "font", "bold", 3, "font"])).toEqual(["font", "layout"]);
+		expect(parseStyles(["effects"])).toEqual(["glow", "shadows"]);
+		expect(parseStyles("font")).toEqual([]);
+
+		themes.addTheme("thelounge-theme-styled", {
+			type: "theme",
+			name: "Styled",
+			themeColor: "#000000",
+			css: "theme.css",
+			styles: ["rounded", "shadows"],
+		});
+		expect(themes.getAll().find((theme) => theme.name === "thelounge-theme-styled")).toEqual({
+			displayName: "Styled",
+			name: "thelounge-theme-styled",
+			themeColor: "#000000",
+			styles: ["rounded", "shadows"],
+		});
+	});
+
+	it("takes a package theme's tile colours only when all four are #rrggbb", function () {
+		const preview = {side: "#121214", window: "#1A1A1E", line: "#2a2a2f", accent: "#5966f3"};
+		expect(parsePreview(preview)).toEqual(preview);
+		expect(parsePreview({...preview, accent: "blue"})).toBeUndefined();
+		expect(parsePreview({side: "#121214"})).toBeUndefined();
+		expect(parsePreview([preview])).toBeUndefined();
+		expect(parsePreview({...preview, extra: "#000000"})).toEqual(preview);
 	});
 });

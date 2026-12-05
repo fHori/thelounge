@@ -1,7 +1,7 @@
 # Theme Module API
 
 ::: warning Open draft — not yet implemented
-The Theme Module API is an open design draft and is not yet implemented in Horizon Lounge. Interfaces, capabilities, and slot names may change before v1 ships.
+The Theme Module API is a draft with working theme options and module APIs. Interfaces, capabilities, and slot names may change before v1 ships.
 :::
 
 Traditional themes can only ship CSS, and legacy server plugins have no versioned contract. The **Theme Module API** adds an optional, versioned module layer so packages can extend both the server and the browser client while keeping Horizon Lounge core generic.
@@ -22,10 +22,38 @@ When no module theme is selected, Horizon Lounge renders the standard UI with ze
 
 - **Untrusted sandboxing**: Packages are installed by the server admin and run with normal process/page trust. Capabilities act as explicit declarations and guardrails rather than a security sandbox.
 - **Arbitrary component replacement**: v1 provides named slots and hooks only.
-- **Direct store or IRC mutation from the browser**: Client modules read state through read-only proxies and cannot emit raw IRC lines.
+- **Stable access to the internal store**: The current client module receives the app store. Its internal shape may change. Use documented actions for writes.
 - **DOM/CSS stability guarantees**: Core DOM markup and CSS classes remain best-effort for CSS themes.
 
 ## Package manifest
+
+### Theme fields available now
+
+| Field          | What it does                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| `css`          | The theme's stylesheet                                                                   |
+| `themeColor`   | Browser toolbar colour                                                                   |
+| `files`        | Other files the theme serves (fonts, extra stylesheets, its client module)               |
+| `client`       | Its client module, see [Client API](./client.md)                                         |
+| `options`      | Settings under Appearance, in sections by `group` (see [CSS contract](./css.md#options)) |
+| `styles`       | Style switches (see [CSS contract](./css.md#style-switches))                             |
+| `preview`      | Colours of its tile under Appearance                                                     |
+| `customColors` | Which of the user's Accent and Custom colours it supports                                |
+| `coreSettings` | Core settings it sets while selected, see below                                          |
+| `features`     | Optional features it turns on by default for its users                                   |
+| `recommends`   | Packages that go well with it, shown under Appearance                                    |
+
+### Core settings
+
+A theme whose layout doesn't work with a core setting can set it with `coreSettings`. While the theme is selected the setting has the theme's value and its row is hidden in Settings (and in its search). The user's own value is kept, saved and synced as usual, and comes back with any theme that doesn't set it.
+
+```json
+"coreSettings": {"compactSidebar": false, "showInputNick": false}
+```
+
+Themes can set: `compactSidebar`, `showInputNick`, `jumpToEnabled`, `filterDmsEnabled`, `showAllDMs`, `disableMutedUnread`, `enhancedUserListEnabled`, `enhancedContextMenuEnabled`, `coloredNicks`, `statusStyle` (`"dots"` or `"away"`). Values must have the setting's type; others are ignored.
+
+### Planned
 
 A module package declares its API range, entry points, and requested capabilities inside the `"thelounge"` field of `package.json`:
 
@@ -53,9 +81,11 @@ A module package declares its API range, entry points, and requested capabilitie
 | `capabilities` | `string[]`    | Allowed values: `storage`, `assets`, `fetch`, `rpc`, `events`, `irc.whois`. Unknown values fail load.  |
 | `publicMode`   | `boolean`     | Opt in to run when `public: true`. Storage becomes memory-only; `assets` and `fetch` are disabled.     |
 
+CSS themes without a module can still declare `styles` and `options`. The colour variables, style switch classes and logo variables they rely on are listed in the [CSS contract](./css.md).
+
 ## Install & backwards compatibility
 
-- During `thelounge install` (and `thelounge upgrade`), the CLI displays requested capabilities and requires confirmation (`--yes` for non-interactive setups).
+- `thelounge install` prompts for packages requesting the advanced server API. Use `--allow-server-code` to approve during a non-interactive install. Upgrades keep the approval.
 - Legacy themes without `api` continue loading `/themes/<name>.css` as before.
 - Legacy plugins without `api` continue calling `onServerStart(PackageAPI)` unchanged.
-- Packages exporting both `onServerStart` and `activate` run `onServerStart` first, then `activate(ctx)`.
+- Themes that need a Node entry point must declare `thelounge.api: ["server"]` and receive approval.

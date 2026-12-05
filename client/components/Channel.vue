@@ -14,6 +14,7 @@
 				(store.state.settings.disableMutedUnread !== true || !channel.muted)
 			"
 			:class="{highlight: channel.highlight && !channel.muted}"
+			:data-highlight="mentionCount"
 			class="badge"
 			>{{ unreadCount }}</span
 		>
@@ -68,6 +69,12 @@ export default defineComponent({
 	setup(props) {
 		const store = useStore();
 		const unreadCount = computed(() => roundBadgeNumber(props.channel.unread));
+		// The mention count, for themes that show it instead of the unread count
+		const mentionCount = computed(() =>
+			props.channel.highlight && !props.channel.muted
+				? roundBadgeNumber(props.channel.highlight)
+				: null
+		);
 		const showStatusIcon = computed(
 			() =>
 				store.state.settings.statusIndicators &&
@@ -80,6 +87,7 @@ export default defineComponent({
 		return {
 			store,
 			unreadCount,
+			mentionCount,
 			showStatusIcon,
 			close,
 		};

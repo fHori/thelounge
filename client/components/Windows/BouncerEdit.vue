@@ -171,8 +171,73 @@
 					<p v-if="errorMessage" class="error network-form-error" role="alert">
 						{{ errorMessage }}
 					</p>
+					<section
+						v-else-if="testResult"
+						id="section-test"
+						:class="['bouncer-test', 'is-' + testState]"
+						role="status"
+						aria-live="polite"
+					>
+						<h2>
+							{{ testHeadline }}
+							<span v-if="testResult.ms !== undefined" class="connect-row-meta">{{
+								testResult.ms < 1000
+									? `${testResult.ms} ms`
+									: `${(testResult.ms / 1000).toFixed(1)} s`
+							}}</span>
+						</h2>
+						<div v-if="testResult.steps.length === 0" class="connect-row step-fail">
+							<span class="connect-row-value">{{ testResult.message }}</span>
+						</div>
+						<div
+							v-for="step in testResult.steps"
+							:key="step.id"
+							:class="['connect-row', 'connect-toggle', 'step-' + step.status]"
+						>
+							<span class="connect-row-label">
+								<span class="step-mark" aria-hidden="true">
+									<svg v-if="step.status === 'ok'" viewBox="0 0 16 16">
+										<path d="M3.5 8.5l3 3 6-7" />
+									</svg>
+									<svg v-else-if="step.status === 'fail'" viewBox="0 0 16 16">
+										<path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+									</svg>
+								</span>
+								{{ stepLabel(step.id) }}
+							</span>
+							<span class="connect-row-value">{{ stepValue(step) }}</span>
+						</div>
+						<template v-if="testResult.networks?.length">
+							<h3>Networks on {{ testName }}</h3>
+							<div
+								v-for="net in testResult.networks"
+								:key="net.name"
+								class="connect-row connect-toggle net-row"
+							>
+								<span class="connect-row-label">{{ net.name }}</span>
+								<span class="connect-row-value">
+									<span
+										v-if="
+											net.host &&
+											net.host.toLowerCase() !== net.name.toLowerCase()
+										"
+										class="net-host"
+										>{{ net.host }}</span
+									>
+									<span
+										v-if="net.state"
+										:class="['net-state', 'net-' + net.state]"
+										>{{ stateLabel(net.state) }}</span
+									>
+								</span>
+							</div>
+						</template>
+					</section>
 
-					<div class="network-form-actions" :class="{'with-remove': bouncer}">
+					<div
+						class="network-form-actions bouncer-form-actions"
+						:class="{'with-remove': bouncer}"
+					>
 						<button
 							v-if="bouncer"
 							type="button"
@@ -180,6 +245,9 @@
 							@click="confirmRemove"
 						>
 							Remove bouncer
+						</button>
+						<button type="button" class="btn" :disabled="testing" @click="onTest">
+							{{ testing ? "Testing…" : "Test" }}
 						</button>
 						<button type="submit" class="btn" :disabled="submitting">
 							{{ isNew ? "Add" : "Save" }}
@@ -200,6 +268,117 @@
 	content: "\f084"; /* key */
 }
 
+#connect .bouncer-test {
+	margin-bottom: 26px;
+}
+#connect .bouncer-test h2 .connect-row-meta {
+	margin-left: 8px;
+}
+#connect .bouncer-test .connect-row-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	width: auto;
+	flex: none;
+}
+#connect .bouncer-test .connect-row .connect-row-value {
+	font-size: 14px;
+	overflow-wrap: break-word;
+}
+/* Phones: the value goes under its label, like the form's other rows */
+@media screen and (width <= 768px) {
+	#connect .network-form .bouncer-test .connect-row.connect-toggle {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+	}
+	#connect .bouncer-test .connect-row .connect-row-value {
+		padding-left: 28px;
+		font-size: 15px;
+		text-align: left;
+	}
+	#connect .bouncer-test .net-row .connect-row-value {
+		padding-left: 0;
+	}
+	#connect .bouncer-test .connect-row .connect-row-value:empty {
+		display: none;
+	}
+}
+#connect .bouncer-test .step-fail .connect-row-value {
+	color: var(--error-color, #e05252);
+}
+#connect .bouncer-test :is(.step-pending, .step-skipped) .connect-row-label {
+	color: var(--body-color-muted);
+}
+#connect .bouncer-test .step-mark {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 18px;
+	height: 18px;
+	box-sizing: border-box;
+	border: 1.5px solid var(--body-color-muted);
+	border-radius: 50%;
+}
+#connect .bouncer-test .step-mark svg {
+	width: 12px;
+	height: 12px;
+	fill: none;
+	stroke: #fff;
+	stroke-width: 2.2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+#connect .bouncer-test .step-ok .step-mark {
+	border-color: #46a046;
+	background: #46a046;
+}
+#connect .bouncer-test .step-fail .step-mark {
+	border-color: var(--error-color, #e05252);
+	background: var(--error-color, #e05252);
+}
+#connect .bouncer-test .step-running .step-mark {
+	border-color: var(--link-color);
+	border-right-color: transparent;
+	animation: bouncer-test-spin 0.8s linear infinite;
+}
+#connect .bouncer-test .step-skipped .step-mark {
+	border-style: dashed;
+	opacity: 0.6;
+}
+#connect .bouncer-test .net-state {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+#connect .bouncer-test .net-host + .net-state {
+	margin-left: 12px;
+}
+#connect .bouncer-test .net-state::before {
+	content: "";
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: currentcolor;
+}
+#connect .bouncer-test .net-connected::before {
+	background: #46a046;
+}
+@keyframes bouncer-test-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#connect .bouncer-test .step-running .step-mark {
+		animation: none;
+		border-right-color: var(--link-color);
+		opacity: 0.6;
+	}
+}
+#connect .bouncer-form-actions {
+	gap: 10px;
+}
 #connect .network-form-actions .bouncer-remove {
 	appearance: none;
 	margin-right: auto;
@@ -239,7 +418,12 @@ import SettingsCrumbs, {type Crumb} from "../SettingsCrumbs.vue";
 import eventbus from "../../js/eventbus";
 import socket from "../../js/socket";
 import {useStore} from "../../js/store";
-import type {BouncerAuthMethod, BouncerSyncMode} from "../../../shared/types/bouncer";
+import type {
+	BouncerAuthMethod,
+	BouncerSyncMode,
+	BouncerTestResult,
+	BouncerTestStep,
+} from "../../../shared/types/bouncer";
 
 const sections = [
 	{id: "server", name: "Server", icon: "connection"},
@@ -295,6 +479,9 @@ export default defineComponent({
 		const submitting = ref(false);
 		const errorMessage = ref("");
 		const activeSection = ref("server");
+		const testing = ref(false);
+		const testResult = ref<BouncerTestResult | null>(null);
+		let testId = 0;
 		const windowEl = ref<HTMLElement | null>(null);
 
 		const fillFromBouncer = () => {
@@ -411,14 +598,100 @@ export default defineComponent({
 			errorMessage.value = data.message;
 		};
 
+		// A result only describes the settings it was run with
+		watch(
+			() => [
+				form.host,
+				form.port,
+				form.tls,
+				form.rejectUnauthorized,
+				form.username,
+				form.password,
+				form.authMethod,
+				form.clientId,
+			],
+			() => {
+				testId++;
+				testing.value = false;
+				testResult.value = null;
+			}
+		);
+
+		const onBouncerTest = ({id, ...result}: BouncerTestResult & {id: number}) => {
+			if (id !== testId) {
+				return;
+			}
+
+			testing.value = !result.done;
+			testResult.value = result;
+		};
+
+		const testTarget = ref("");
+		const testName = ref("");
+		const stateLabel = (state: string) =>
+			state === "connected"
+				? "Connected"
+				: state === "connecting"
+					? "Connecting"
+					: state === "disconnected"
+						? "Disconnected"
+						: state;
+		const stepLabel = (id: BouncerTestStep["id"]) =>
+			id === "connect" ? "Server" : id === "signin" ? "Sign in" : "Networks";
+
+		const stepValue = (step: BouncerTestStep) => {
+			if (step.status === "pending" || step.status === "skipped") {
+				return "";
+			}
+
+			if (step.id === "connect" && step.status === "running") {
+				return testTarget.value;
+			}
+
+			return step.detail ?? "";
+		};
+
+		const testState = computed(() =>
+			!testResult.value || !testResult.value.done
+				? "running"
+				: testResult.value.ok
+					? "ok"
+					: "fail"
+		);
+
+		const testHeadline = computed(() => {
+			const result = testResult.value;
+
+			if (!result || !result.done) {
+				return "Testing…";
+			}
+
+			if (result.ok) {
+				return `Signed in to ${testName.value}`;
+			}
+
+			switch (result.steps.find((step) => step.status === "fail")?.id) {
+				case "connect":
+					return "Can't reach the bouncer";
+				case "signin":
+					return "Sign-in failed";
+				case "networks":
+					return "Can't list networks";
+				default:
+					return "Check the settings";
+			}
+		});
+
 		onMounted(() => {
 			socket.on("bouncer:list", onBouncerList);
 			socket.on("bouncer:error", onBouncerError);
+			socket.on("bouncer:test", onBouncerTest);
 		});
 
 		onBeforeUnmount(() => {
 			socket.off("bouncer:list", onBouncerList);
 			socket.off("bouncer:error", onBouncerError);
+			socket.off("bouncer:test", onBouncerTest);
 		});
 
 		const confirmRemove = () => {
@@ -444,22 +717,38 @@ export default defineComponent({
 			);
 		};
 
+		const connectionPayload = () => ({
+			name: form.name,
+			host: form.host,
+			port: form.port,
+			tls: form.tls,
+			rejectUnauthorized: form.rejectUnauthorized,
+			username: form.username,
+			password: form.password,
+			authMethod: form.authMethod,
+			clientId: form.clientId || "thelounge",
+		});
+
+		// Signs in with what's on the form without saving it
+		const onTest = () => {
+			errorMessage.value = "";
+			testResult.value = null;
+			testing.value = true;
+			testTarget.value = `${form.host}:${form.port}`;
+			testName.value = form.name || form.host;
+			testId++;
+			socket.emit("bouncer:test", {
+				id: testId,
+				...connectionPayload(),
+				...(bouncer.value ? {uuid: bouncer.value.uuid} : {}),
+			});
+		};
+
 		const onSubmit = () => {
 			errorMessage.value = "";
 			submitting.value = true;
 
-			const payload = {
-				name: form.name,
-				host: form.host,
-				port: form.port,
-				tls: form.tls,
-				rejectUnauthorized: form.rejectUnauthorized,
-				username: form.username,
-				password: form.password,
-				authMethod: form.authMethod,
-				clientId: form.clientId || "thelounge",
-				syncMode: form.syncMode,
-			};
+			const payload = {...connectionPayload(), syncMode: form.syncMode};
 
 			if (bouncer.value) {
 				socket.emit("bouncer:edit", {uuid: bouncer.value.uuid, ...payload});
@@ -482,6 +771,15 @@ export default defineComponent({
 			jumpTo,
 			confirmRemove,
 			onSubmit,
+			testing,
+			testResult,
+			testState,
+			testHeadline,
+			stepLabel,
+			stepValue,
+			stateLabel,
+			testName,
+			onTest,
 		};
 	},
 });

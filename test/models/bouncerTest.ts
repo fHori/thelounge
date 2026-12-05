@@ -8,6 +8,7 @@ import Config from "../../server/config.js";
 import Bouncer, {describeChangeNetworkFailure} from "../../server/models/bouncer.js";
 import Network from "../../server/models/network.js";
 import {BOUNCER_NETWORKS_CAP} from "../../server/plugins/bouncerAttrs.js";
+import type {BouncerTestResult} from "../../shared/types/bouncer.js";
 
 function createTestClient(userConfig: Partial<UserConfig> = {}) {
 	const manager = new ClientManager();
@@ -45,6 +46,12 @@ function createFakeControlIrc(caps: string[]) {
 		},
 		requestCap() {},
 		connect() {},
+		quit() {
+			ended = true;
+		},
+		changeNick(nick: string) {
+			raw.push(["NICK", nick]);
+		},
 		raw(...args: string[]) {
 			raw.push(args);
 		},
@@ -1153,6 +1160,157 @@ describe("Bouncer model and reconciliation", function () {
 				"Bouncer is not connected."
 			);
 			bouncer.destroy();
+		});
+	});
+
+	describe("connection test", function () {
+		const probe = () =>
+			new Bouncer({host: "soju.example", port: 6697, username: "alice", password: "pw"});
+		const statuses = (result: BouncerTestResult) =>
+			result.steps.map((step) => `${step.id}:${step.status}`);
+
+		it("reports each step as it goes, then the networks, and hangs up", async function () {
+			const {irc, raw} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			const progress: string[][] = [];
+			const result = probe().test(
+				() => irc as unknown as IRCClient,
+				15000,
+				(p) => progress.push(statuses(p))
+			);
+
+			irc.emit("socket connected");
+			irc.emit("registered");
+			expect(raw).to.deep.include(["BOUNCER", "LISTNETWORKS"]);
+			irc.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+				commands: [
+					{command: "BOUNCER", params: ["NETWORK", "2", "name=oftc;host=irc.oftc.net"]},
+					{
+						command: "BOUNCER",
+						params: [
+							"NETWORK",
+							"1",
+							"name=Libera;host=irc.libera.chat;state=connected",
+						],
+					},
+					{command: "BOUNCER", params: ["NETWORK", "3", "*"]},
+				],
+			});
+
+			const final = await result;
+			expect(progress[0]).to.deep.equal([
+				"connect:running",
+				"signin:pending",
+				"networks:pending",
+			]);
+			expect(progress[1]).to.deep.equal(["connect:ok", "signin:running", "networks:pending"]);
+			expect(final.done).to.equal(true);
+			expect(final.ok).to.equal(true);
+			expect(final.message).to.equal("Signed in. 2 networks.");
+			expect(statuses(final)).to.deep.equal(["connect:ok", "signin:ok", "networks:ok"]);
+			expect(final.steps.map((s) => s.detail)).to.deep.equal([
+				"Connected with TLS",
+				"alice with SASL",
+				"2 networks",
+			]);
+			expect(final.networks).to.deep.equal([
+				{name: "Libera", host: "irc.libera.chat", state: "connected"},
+				{name: "oftc", host: "irc.oftc.net", state: undefined},
+			]);
+			expect(irc.isEnded()).to.equal(true);
+		});
+
+		it("marks the step that failed and skips the rest", async function () {
+			const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			const result = probe().test(() => irc as unknown as IRCClient);
+
+			irc.emit("socket connected");
+			irc.emit("sasl failed", {reason: "fail", message: "Invalid credentials"});
+			irc.emit("socket close");
+
+			const final = await result;
+			expect(final.ok).to.equal(false);
+			expect(final.message).to.equal("SASL sign-in failed: Invalid credentials");
+			expect(statuses(final)).to.deep.equal([
+				"connect:ok",
+				"signin:fail",
+				"networks:skipped",
+			]);
+			expect(final.steps[1].detail).to.equal("Invalid credentials (SASL)");
+		});
+
+		it("reports a server without bouncer-networks, even when the nick is taken", async function () {
+			const {irc, raw} = createFakeControlIrc([]);
+			const result = probe().test(() => irc as unknown as IRCClient);
+
+			irc.emit("socket connected");
+			irc.emit("nick in use", {nick: "alice"});
+			expect(raw[0][0]).to.equal("NICK");
+			expect(raw[0][1]).to.match(/^alice_\d+$/);
+			irc.emit("registered");
+
+			const final = await result;
+			expect(final.ok).to.equal(false);
+			expect(final.message).to.include(BOUNCER_NETWORKS_CAP);
+			expect(statuses(final)).to.deep.equal(["connect:ok", "signin:ok", "networks:fail"]);
+		});
+
+		it("explains why the connection failed", async function () {
+			const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			const result = probe().test(() => irc as unknown as IRCClient);
+
+			irc.emit(
+				"socket close",
+				Object.assign(new Error("connect ECONNREFUSED"), {code: "ECONNREFUSED"})
+			);
+
+			const final = await result;
+			expect(final.message).to.equal("soju.example:6697 refused the connection.");
+			expect(statuses(final)).to.deep.equal([
+				"connect:fail",
+				"signin:skipped",
+				"networks:skipped",
+			]);
+		});
+
+		it("gives up when the bouncer never answers", async function () {
+			const clock = sinon.useFakeTimers();
+			const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			const result = probe().test(() => irc as unknown as IRCClient, 1000);
+
+			clock.tick(1000);
+			const final = await result;
+			expect(final.message).to.equal("No answer from soju.example:6697 within 1 s.");
+			expect(irc.isEnded()).to.equal(true);
+			clock.restore();
+		});
+
+		it("uses the saved password when editing leaves it blank", async function () {
+			const {client} = createTestClient();
+			client.bouncers.push(
+				new Bouncer({
+					uuid: "b1",
+					host: "soju.example",
+					username: "alice",
+					password: "saved",
+				})
+			);
+			const passwords: string[] = [];
+			sinon.stub(Bouncer.prototype, "test").callsFake(function (this: Bouncer) {
+				passwords.push(this.password);
+				return Promise.resolve({done: true, ok: true, message: "", steps: []});
+			});
+
+			await client.testBouncer({uuid: "b1", host: "soju.example", username: "alice"});
+			await client.testBouncer({host: "soju.example", username: "alice", password: "new"});
+			const missing = await client.testBouncer({host: "soju.example", username: "alice"});
+
+			expect(passwords).to.deep.equal(["saved", "new"]);
+			expect(missing).to.deep.equal({
+				done: true,
+				ok: false,
+				message: "You must specify a bouncer password.",
+				steps: [],
+			});
 		});
 	});
 });

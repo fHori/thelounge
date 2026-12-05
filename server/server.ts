@@ -62,6 +62,11 @@ import {
 	previewsPerMessage,
 	serverOwnedSettings,
 } from "../shared/settings.js";
+import {
+	parseBlockEntries,
+	previewBlockMaxLength,
+	previewBlockSettings,
+} from "../shared/previewBlocklist.js";
 
 type ServerOptions = {
 	dev: boolean;
@@ -1186,6 +1191,15 @@ function initializeClient(
 				return;
 			}
 
+			if (
+				(newSetting.name === previewBlockSettings.domains ||
+					newSetting.name === previewBlockSettings.nicks) &&
+				(typeof newSetting.value !== "string" ||
+					newSetting.value.length > previewBlockMaxLength)
+			) {
+				return;
+			}
+
 			if (newSetting.name === previewsPerMessage.name) {
 				newSetting.value = clampPreviewsPerMessage(newSetting.value);
 			}
@@ -1461,6 +1475,11 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 		public: Config.values.public,
 		useHexIp: Config.values.useHexIp,
 		prefetch: Config.values.prefetch,
+		// So the client hides previews saved before a link was blocked
+		prefetchBlocklist: {
+			domains: parseBlockEntries(Config.values.prefetchBlocklist?.domains),
+			nicks: parseBlockEntries(Config.values.prefetchBlocklist?.nicks),
+		},
 		youtubeEmbed: youtube.embedAllowed(),
 		fileUploadMaxFileSize: Uploader ? Uploader.getMaxFileSize() : undefined, // TODO can't be undefined?
 		allowFileUploadBackendSelection: Config.values.allowFileUploadBackendSelection,

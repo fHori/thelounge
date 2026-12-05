@@ -472,7 +472,7 @@ export class Bouncer {
 			}, timeoutMs);
 
 			irc.on("socket connected", () => {
-				advance(this.tls ? "TLS" : "No TLS");
+				advance(this.tls ? "Connected with TLS" : "Connected without TLS");
 			});
 
 			irc.on("sasl failed", (event: {reason?: string; message?: string}) => {

@@ -1208,7 +1208,7 @@ describe("Bouncer model and reconciliation", function () {
 			expect(final.message).to.equal("Signed in. 2 networks.");
 			expect(statuses(final)).to.deep.equal(["connect:ok", "signin:ok", "networks:ok"]);
 			expect(final.steps.map((s) => s.detail)).to.deep.equal([
-				"TLS",
+				"Connected with TLS",
 				"alice with SASL",
 				"2 networks",
 			]);

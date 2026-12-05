@@ -171,29 +171,30 @@
 					<p v-if="errorMessage" class="error network-form-error" role="alert">
 						{{ errorMessage }}
 					</p>
-					<div
+					<section
 						v-else-if="testResult"
+						id="section-test"
 						:class="['bouncer-test', 'is-' + testState]"
 						role="status"
 						aria-live="polite"
 					>
-						<div class="bouncer-test-head">
-							<strong>{{ testHeadline }}</strong>
-							<span v-if="testResult.ms !== undefined" class="bouncer-test-time">{{
+						<h2>
+							{{ testHeadline }}
+							<span v-if="testResult.ms !== undefined" class="connect-row-meta">{{
 								testResult.ms < 1000
 									? `${testResult.ms} ms`
 									: `${(testResult.ms / 1000).toFixed(1)} s`
 							}}</span>
+						</h2>
+						<div v-if="testResult.steps.length === 0" class="connect-row step-fail">
+							<span class="connect-row-value">{{ testResult.message }}</span>
 						</div>
-						<p v-if="testResult.steps.length === 0" class="bouncer-test-message">
-							{{ testResult.message }}
-						</p>
-						<ol v-else class="bouncer-test-steps">
-							<li
-								v-for="step in testResult.steps"
-								:key="step.id"
-								:class="'step-' + step.status"
-							>
+						<div
+							v-for="step in testResult.steps"
+							:key="step.id"
+							:class="['connect-row', 'connect-toggle', 'step-' + step.status]"
+						>
+							<span class="connect-row-label">
 								<span class="step-mark" aria-hidden="true">
 									<svg v-if="step.status === 'ok'" viewBox="0 0 16 16">
 										<path d="M3.5 8.5l3 3 6-7" />
@@ -202,39 +203,36 @@
 										<path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
 									</svg>
 								</span>
-								<div class="step-body">
-									<div class="step-label">{{ stepLabel(step.id) }}</div>
-									<div v-if="step.detail" class="step-detail">
-										{{ step.detail }}
-									</div>
-									<ul
-										v-if="step.id === 'networks' && testResult.networks?.length"
-										class="bouncer-test-networks"
+								{{ stepLabel(step.id) }}
+							</span>
+							<span class="connect-row-value">{{ stepValue(step) }}</span>
+						</div>
+						<template v-if="testResult.networks?.length">
+							<h3>Networks on {{ testName }}</h3>
+							<div
+								v-for="net in testResult.networks"
+								:key="net.name"
+								class="connect-row connect-toggle net-row"
+							>
+								<span class="connect-row-label">{{ net.name }}</span>
+								<span class="connect-row-value">
+									<span
+										v-if="
+											net.host &&
+											net.host.toLowerCase() !== net.name.toLowerCase()
+										"
+										class="net-host"
+										>{{ net.host }}</span
 									>
-										<li v-for="net in testResult.networks" :key="net.name">
-											<div class="net-text">
-												<span class="net-name">{{ net.name }}</span>
-												<span
-													v-if="
-														net.host &&
-														net.host.toLowerCase() !==
-															net.name.toLowerCase()
-													"
-													class="net-host"
-													>{{ net.host }}</span
-												>
-											</div>
-											<span
-												v-if="net.state"
-												:class="['net-state', 'net-' + net.state]"
-												>{{ stateLabel(net.state) }}</span
-											>
-										</li>
-									</ul>
-								</div>
-							</li>
-						</ol>
-					</div>
+									<span
+										v-if="net.state"
+										:class="['net-state', 'net-' + net.state]"
+										>{{ stateLabel(net.state) }}</span
+									>
+								</span>
+							</div>
+						</template>
+					</section>
 
 					<div
 						class="network-form-actions bouncer-form-actions"
@@ -271,65 +269,58 @@
 }
 
 #connect .bouncer-test {
-	--test-accent: var(--body-color-muted);
-	margin: 0 0 16px;
-	padding: 14px 16px;
-	border: 1px solid var(--settings-line);
-	border-left: 3px solid var(--test-accent);
-	border-radius: 8px;
-	background: var(--window-bg-color);
-	font-size: 13px;
+	margin-bottom: 26px;
 }
-#connect .bouncer-test.is-ok {
-	--test-accent: #46a046;
+#connect .bouncer-test h2 .connect-row-meta {
+	margin-left: 8px;
 }
-#connect .bouncer-test.is-fail {
-	--test-accent: var(--error-color, #e05252);
+#connect .bouncer-test .connect-row-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	width: auto;
+	flex: none;
 }
-#connect .bouncer-test-head {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	margin-bottom: 10px;
+#connect .bouncer-test .connect-row .connect-row-value {
 	font-size: 14px;
+	overflow-wrap: break-word;
 }
-#connect .bouncer-test-head strong {
-	color: var(--test-accent);
+/* Phones: the value goes under its label, like the form's other rows */
+@media screen and (width <= 768px) {
+	#connect .network-form .bouncer-test .connect-row.connect-toggle {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+	}
+	#connect .bouncer-test .connect-row .connect-row-value {
+		padding-left: 28px;
+		font-size: 15px;
+		text-align: left;
+	}
+	#connect .bouncer-test .net-row .connect-row-value {
+		padding-left: 0;
+	}
+	#connect .bouncer-test .connect-row .connect-row-value:empty {
+		display: none;
+	}
 }
-#connect .bouncer-test.is-running .bouncer-test-head strong {
-	color: var(--body-color);
+#connect .bouncer-test .step-fail .connect-row-value {
+	color: var(--error-color, #e05252);
 }
-#connect .bouncer-test-time {
-	margin-left: auto;
-	font-variant-numeric: tabular-nums;
+#connect .bouncer-test :is(.step-pending, .step-skipped) .connect-row-label {
 	color: var(--body-color-muted);
 }
-#connect .bouncer-test-message {
-	margin: 0;
-}
-#connect .bouncer-test-steps {
-	display: grid;
-	gap: 8px;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-#connect .bouncer-test-steps li {
-	display: grid;
-	grid-template-columns: 18px minmax(0, 1fr);
-	gap: 10px;
-	align-items: start;
-}
-#connect .bouncer-test-steps .step-mark {
+#connect .bouncer-test .step-mark {
 	display: inline-grid;
 	place-items: center;
+	flex: none;
 	width: 18px;
 	height: 18px;
-	border: 1.5px solid currentcolor;
+	box-sizing: border-box;
+	border: 1.5px solid var(--body-color-muted);
 	border-radius: 50%;
-	color: var(--body-color-muted);
 }
-#connect .bouncer-test-steps .step-mark svg {
+#connect .bouncer-test .step-mark svg {
 	width: 12px;
 	height: 12px;
 	fill: none;
@@ -338,87 +329,39 @@
 	stroke-linecap: round;
 	stroke-linejoin: round;
 }
-#connect .bouncer-test-steps .step-ok .step-mark {
+#connect .bouncer-test .step-ok .step-mark {
 	border-color: #46a046;
 	background: #46a046;
 }
-#connect .bouncer-test-steps .step-fail .step-mark {
+#connect .bouncer-test .step-fail .step-mark {
 	border-color: var(--error-color, #e05252);
 	background: var(--error-color, #e05252);
 }
-#connect .bouncer-test-steps .step-running .step-mark {
+#connect .bouncer-test .step-running .step-mark {
 	border-color: var(--link-color);
 	border-right-color: transparent;
 	animation: bouncer-test-spin 0.8s linear infinite;
 }
-#connect .bouncer-test-steps .step-pending,
-#connect .bouncer-test-steps .step-skipped {
-	color: var(--body-color-muted);
-}
-#connect .bouncer-test-steps .step-skipped .step-mark {
+#connect .bouncer-test .step-skipped .step-mark {
 	border-style: dashed;
 	opacity: 0.6;
 }
-#connect .bouncer-test-steps .step-label {
-	font-weight: 500;
-	line-height: 18px;
-}
-#connect .bouncer-test-steps .step-detail {
-	margin-top: 2px;
-	color: var(--body-color-muted);
-	overflow-wrap: anywhere;
-}
-#connect .bouncer-test-steps .step-fail .step-detail {
-	color: var(--error-color, #e05252);
-}
-#connect .bouncer-test-networks {
-	margin: 10px 0 0;
-	padding: 0;
-	border: 1px solid var(--settings-line);
-	border-radius: 6px;
-	list-style: none;
-}
-#connect .bouncer-test-networks li {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	padding: 8px 12px;
-}
-#connect .bouncer-test-networks li + li {
-	border-top: 1px solid var(--settings-line);
-}
-#connect .bouncer-test-networks .net-text {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	column-gap: 8px;
-	min-width: 0;
-}
-#connect .bouncer-test-networks .net-name {
-	font-weight: 500;
-	color: var(--body-color);
-}
-#connect .bouncer-test-networks .net-host {
-	color: var(--body-color-muted);
-	overflow-wrap: anywhere;
-}
-#connect .bouncer-test-networks .net-state {
+#connect .bouncer-test .net-state {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	flex: none;
-	margin-left: auto;
-	font-size: 12px;
-	color: var(--body-color-muted);
 }
-#connect .bouncer-test-networks .net-state::before {
+#connect .bouncer-test .net-host + .net-state {
+	margin-left: 12px;
+}
+#connect .bouncer-test .net-state::before {
 	content: "";
 	width: 7px;
 	height: 7px;
 	border-radius: 50%;
 	background: currentcolor;
 }
-#connect .bouncer-test-networks .net-connected::before {
+#connect .bouncer-test .net-connected::before {
 	background: #46a046;
 }
 @keyframes bouncer-test-spin {
@@ -427,7 +370,7 @@
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	#connect .bouncer-test-steps .step-running .step-mark {
+	#connect .bouncer-test .step-running .step-mark {
 		animation: none;
 		border-right-color: var(--link-color);
 		opacity: 0.6;
@@ -694,11 +637,19 @@ export default defineComponent({
 						? "Disconnected"
 						: state;
 		const stepLabel = (id: BouncerTestStep["id"]) =>
-			id === "connect"
-				? `Reach ${testTarget.value}`
-				: id === "signin"
-					? "Sign in"
-					: "List networks";
+			id === "connect" ? "Server" : id === "signin" ? "Sign in" : "Networks";
+
+		const stepValue = (step: BouncerTestStep) => {
+			if (step.status === "pending" || step.status === "skipped") {
+				return "";
+			}
+
+			if (step.id === "connect" && step.status === "running") {
+				return testTarget.value;
+			}
+
+			return step.detail ?? "";
+		};
 
 		const testState = computed(() =>
 			!testResult.value || !testResult.value.done
@@ -825,7 +776,9 @@ export default defineComponent({
 			testState,
 			testHeadline,
 			stepLabel,
+			stepValue,
 			stateLabel,
+			testName,
 			onTest,
 		};
 	},

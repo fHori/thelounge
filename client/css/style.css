@@ -5636,6 +5636,11 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 /* Image viewer and drag-and-drop overlay */
 
 #confirm-dialog-overlay,
+/* Ambient rings for themes with a "ripples" style group (.theme-ripples) */
+#theme-ripples {
+	display: none;
+}
+
 #upload-overlay,
 #image-viewer,
 #image-viewer .open-btn,

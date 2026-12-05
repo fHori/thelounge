@@ -39,7 +39,7 @@
 				<input
 					:id="'theme-style-' + group.key"
 					type="checkbox"
-					:checked="!styleOff.includes(group.key)"
+					:checked="isStyleOn(group.key, styleOff)"
 					@change="setStyle(group.key, ($event.target as HTMLInputElement).checked)"
 				/>
 				<div class="toggle-track">
@@ -238,6 +238,7 @@ import {
 	readThemeColors,
 	serializeThemeCustom,
 	serializeThemeStyleOff,
+	isStyleOn,
 	styleGroups,
 	type StyleGroup,
 	type ThemeColors,
@@ -353,7 +354,7 @@ export default defineComponent({
 		const setStyle = (group: StyleGroup, on: boolean) => {
 			const next = styleOff.value.filter((g) => g !== group);
 
-			if (!on) {
+			if (on !== isStyleOn(group, [])) {
 				next.push(group);
 			}
 
@@ -384,6 +385,7 @@ export default defineComponent({
 			styleGroupsForTheme,
 			styleOff,
 			setStyle,
+			isStyleOn,
 		};
 	},
 });

@@ -7,6 +7,9 @@ import {
 	BouncerDiscoveredNetwork,
 	BouncerStatus,
 	BouncerSyncMode,
+	BouncerTestNetwork,
+	BouncerTestResult,
+	BouncerTestStep,
 	SharedBouncer,
 } from "../../shared/types/bouncer.js";
 import type Client from "../client.js";
@@ -168,6 +171,31 @@ function cleanString(value: unknown, maxLen = 300): string {
 		: "";
 }
 
+function describeSocketError(err: Error & {code?: string}, target: string): string {
+	switch (err.code) {
+		case "ENOTFOUND":
+		case "EAI_AGAIN":
+			return `Can't find ${target.replace(/:\d+$/, "")}.`;
+		case "ECONNREFUSED":
+			return `${target} refused the connection.`;
+		case "ETIMEDOUT":
+		case "EHOSTUNREACH":
+		case "ENETUNREACH":
+			return `Can't reach ${target}.`;
+		case "DEPTH_ZERO_SELF_SIGNED_CERT":
+		case "SELF_SIGNED_CERT_IN_CHAIN":
+		case "UNABLE_TO_VERIFY_LEAF_SIGNATURE":
+		case "CERT_HAS_EXPIRED":
+		case "ERR_TLS_CERT_ALTNAME_INVALID":
+			return `Untrusted certificate: ${err.message}`;
+		case "ERR_SSL_WRONG_VERSION_NUMBER":
+		case "ERR_SSL_PACKET_LENGTH_TOO_LONG":
+			return `${target} doesn't speak TLS. Check the port or turn TLS off.`;
+		default:
+			return err.message;
+	}
+}
+
 export class Bouncer {
 	uuid: string;
 	name: string;
@@ -291,6 +319,17 @@ export class Bouncer {
 		this.authFailed = false;
 		this.status = "connecting";
 
+		const irc = this.createIrc(ircFactory);
+		this.irc = irc;
+
+		irc.requestCap([BOUNCER_NETWORKS_CAP, BOUNCER_NETWORKS_NOTIFY_CAP]);
+
+		this.bindControlEvents(irc, client);
+		client.emitBouncers();
+		irc.connect();
+	}
+
+	private createIrc(ircFactory?: () => IRCClient): IRCClient {
 		const irc = ircFactory
 			? ircFactory()
 			: new IrcFramework.Client({
@@ -298,8 +337,6 @@ export class Bouncer {
 					outgoing_addr: Config.values.bind,
 					auto_reconnect: false,
 				});
-
-		this.irc = irc;
 
 		const authOptions = buildBouncerAuthOptions({
 			username: this.username,
@@ -325,11 +362,202 @@ export class Bouncer {
 					}
 				: {};
 
-		irc.requestCap([BOUNCER_NETWORKS_CAP, BOUNCER_NETWORKS_NOTIFY_CAP]);
+		return irc;
+	}
 
-		this.bindControlEvents(irc, client);
-		client.emitBouncers();
-		irc.connect();
+	// One-off sign-in with these settings, separate from the live connection.
+	// onProgress gets the steps as each one starts and ends
+	test(
+		ircFactory?: () => IRCClient,
+		timeoutMs = 15000,
+		onProgress?: (progress: BouncerTestResult) => void
+	): Promise<BouncerTestResult> {
+		const irc = this.createIrc(ircFactory);
+		const target = `${this.host}:${this.port}`;
+		const startedAt = Date.now();
+		const steps: BouncerTestStep[] = [
+			{id: "connect", status: "running"},
+			{id: "signin", status: "pending"},
+			{id: "networks", status: "pending"},
+		];
+		let socketError: (Error & {code?: string}) | null = null;
+		let serverError = "";
+		let registered = false;
+
+		const snapshot = (done: boolean, extra: Partial<BouncerTestResult> = {}) => ({
+			done,
+			ok: false,
+			message: "",
+			steps: steps.map((step) => ({...step})),
+			...extra,
+		});
+
+		// Ends the running step and starts the next one
+		const advance = (detail?: string) => {
+			const i = steps.findIndex((step) => step.status === "running");
+
+			if (i < 0) {
+				return;
+			}
+
+			steps[i] = {...steps[i], status: "ok", detail};
+
+			if (steps[i + 1]) {
+				steps[i + 1].status = "running";
+			}
+
+			onProgress?.(snapshot(false));
+		};
+
+		return new Promise((resolve) => {
+			let done = false;
+			// eslint-disable-next-line prefer-const -- set once finish exists
+			let timer: ReturnType<typeof setTimeout> | undefined;
+
+			const finish = (
+				outcome: {ok: true; networks: BouncerTestNetwork[]} | {ok: false; message: string}
+			) => {
+				if (done) {
+					return;
+				}
+
+				done = true;
+				clearTimeout(timer);
+
+				let message: string;
+
+				if (outcome.ok) {
+					const count = outcome.networks.length;
+					message = `Signed in. ${count} ${count === 1 ? "network" : "networks"}.`;
+					advance(`${count} ${count === 1 ? "network" : "networks"}`);
+				} else {
+					message = outcome.message;
+
+					for (const step of steps) {
+						if (step.status === "running") {
+							step.status = "fail";
+							step.detail = message;
+						} else if (step.status === "pending") {
+							step.status = "skipped";
+						}
+					}
+				}
+
+				if (registered) {
+					irc.quit("");
+				} else {
+					irc.connection?.end();
+				}
+
+				const result = snapshot(true, {
+					ok: outcome.ok,
+					message,
+					ms: Date.now() - startedAt,
+					...(outcome.ok ? {networks: outcome.networks} : {}),
+				});
+				onProgress?.(result);
+				resolve(result);
+			};
+
+			timer = setTimeout(() => {
+				const seconds = Math.round(timeoutMs / 1000);
+				finish({
+					ok: false,
+					message: registered
+						? `The bouncer didn't list its networks within ${seconds} s.`
+						: `No answer from ${target} within ${seconds} s.`,
+				});
+			}, timeoutMs);
+
+			irc.on("socket connected", () => {
+				advance(this.tls ? "TLS" : "No TLS");
+			});
+
+			irc.on("sasl failed", (event: {reason?: string; message?: string}) => {
+				finish({
+					ok: false,
+					message: event?.message
+						? `SASL sign-in failed: ${event.message.replace(/^SASL authentication failed:?\s*/i, "")}`
+						: event?.reason === "capability_missing"
+							? "The server does not offer SASL. Try PASS."
+							: "SASL sign-in failed.",
+				});
+			});
+
+			irc.on("irc error", (event: {error?: string; reason?: string}) => {
+				if (event?.error === "password_mismatch" || event?.error === "passwdmismatch") {
+					finish({ok: false, message: event.reason || "Wrong username or password."});
+				} else if (event?.error === "irc" && event.reason) {
+					serverError = event.reason;
+				}
+			});
+
+			// A plain IRC server where the nick is taken would stall sign-in
+			irc.on("nick in use", () => {
+				if (!registered) {
+					irc.changeNick(`${this.username.substring(0, 20)}_${crypto.randomInt(1000)}`);
+				}
+			});
+
+			irc.on("registered", () => {
+				registered = true;
+				advance(`${this.username} with ${this.authMethod === "pass" ? "PASS" : "SASL"}`);
+
+				if (!irc.network.cap.isEnabled(BOUNCER_NETWORKS_CAP)) {
+					finish({
+						ok: false,
+						message: `Not a bouncer this can sync: no ${BOUNCER_NETWORKS_CAP}.`,
+					});
+					return;
+				}
+
+				irc.raw("BOUNCER", "LISTNETWORKS");
+			});
+
+			irc.on(`batch end ${BOUNCER_NETWORKS_CAP}`, (batch: BatchEndEvent) => {
+				const networks: BouncerTestNetwork[] = [];
+
+				for (const cmd of batch.commands ?? []) {
+					if (
+						cmd.command !== "BOUNCER" ||
+						String(cmd.params?.[0] ?? "").toUpperCase() !== "NETWORK" ||
+						isBouncerNetworkDeleted(cmd.params?.[2])
+					) {
+						continue;
+					}
+
+					const attrs = parseBouncerAttrs(cmd.params?.[2] ?? "");
+					networks.push({
+						name: attrs.name || attrs.host || String(cmd.params?.[1] ?? ""),
+						host: attrs.host || undefined,
+						state: attrs.state || undefined,
+					});
+				}
+
+				networks.sort((x, y) => x.name.toLowerCase().localeCompare(y.name.toLowerCase()));
+				finish({ok: true, networks});
+			});
+
+			// irc-framework hands the socket's error to "socket close"
+			irc.on("socket close", (err?: unknown) => {
+				if (err instanceof Error) {
+					socketError = err;
+				}
+
+				finish({
+					ok: false,
+					message: socketError
+						? describeSocketError(socketError, target)
+						: serverError
+							? `Disconnected: ${serverError}`
+							: `${target} closed the connection before sign-in.`,
+				});
+			});
+
+			onProgress?.(snapshot(false));
+			irc.requestCap([BOUNCER_NETWORKS_CAP]);
+			irc.connect();
+		});
 	}
 
 	private bindControlEvents(irc: IRCClient, client: Client): void {

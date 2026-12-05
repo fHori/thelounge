@@ -171,8 +171,56 @@
 					<p v-if="errorMessage" class="error network-form-error" role="alert">
 						{{ errorMessage }}
 					</p>
+					<div
+						v-else-if="testResult"
+						:class="['bouncer-test', 'is-' + testState]"
+						role="status"
+						aria-live="polite"
+					>
+						<div class="bouncer-test-head">
+							<strong>{{ testHeadline }}</strong>
+							<span v-if="testResult.ms !== undefined" class="bouncer-test-time">{{
+								testResult.ms < 1000
+									? `${testResult.ms} ms`
+									: `${(testResult.ms / 1000).toFixed(1)} s`
+							}}</span>
+						</div>
+						<p v-if="testResult.steps.length === 0" class="bouncer-test-message">
+							{{ testResult.message }}
+						</p>
+						<ol v-else class="bouncer-test-steps">
+							<li
+								v-for="step in testResult.steps"
+								:key="step.id"
+								:class="'step-' + step.status"
+							>
+								<span class="step-mark" aria-hidden="true">
+									<svg v-if="step.status === 'ok'" viewBox="0 0 16 16">
+										<path d="M3.5 8.5l3 3 6-7" />
+									</svg>
+									<svg v-else-if="step.status === 'fail'" viewBox="0 0 16 16">
+										<path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+									</svg>
+								</span>
+								<span class="step-label">{{ stepLabel(step.id) }}</span>
+								<span v-if="step.detail" class="step-detail">{{
+									step.detail
+								}}</span>
+							</li>
+						</ol>
+						<ul v-if="testResult.networks?.length" class="bouncer-test-networks">
+							<li
+								v-for="net in testResult.networks"
+								:key="net.name"
+								:title="net.host"
+								:class="'net-' + (net.state || 'unknown')"
+							>
+								{{ net.name }}
+							</li>
+						</ul>
+					</div>
 
-					<div class="network-form-actions">
+					<div class="network-form-actions bouncer-form-actions">
 						<button
 							v-if="bouncer"
 							type="button"
@@ -180,6 +228,9 @@
 							@click="confirmRemove"
 						>
 							Remove bouncer
+						</button>
+						<button type="button" class="btn" :disabled="testing" @click="onTest">
+							{{ testing ? "Testing…" : "Test" }}
 						</button>
 						<button type="submit" class="btn" :disabled="submitting">
 							{{ isNew ? "Add" : "Save" }}
@@ -200,6 +251,150 @@
 	content: "\f084"; /* key */
 }
 
+#connect .bouncer-test {
+	--test-accent: var(--body-color-muted);
+	margin: 0 0 16px;
+	padding: 14px 16px;
+	border: 1px solid var(--settings-line);
+	border-left: 3px solid var(--test-accent);
+	border-radius: 8px;
+	background: var(--window-bg-color);
+	font-size: 13px;
+}
+#connect .bouncer-test.is-ok {
+	--test-accent: #46a046;
+}
+#connect .bouncer-test.is-fail {
+	--test-accent: var(--error-color, #e05252);
+}
+#connect .bouncer-test-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	margin-bottom: 10px;
+	font-size: 14px;
+}
+#connect .bouncer-test-head strong {
+	color: var(--test-accent);
+}
+#connect .bouncer-test.is-running .bouncer-test-head strong {
+	color: var(--body-color);
+}
+#connect .bouncer-test-time {
+	margin-left: auto;
+	font-variant-numeric: tabular-nums;
+	color: var(--body-color-muted);
+}
+#connect .bouncer-test-message {
+	margin: 0;
+}
+#connect .bouncer-test-steps {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+#connect .bouncer-test-steps li {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 20px;
+}
+#connect .bouncer-test-steps .step-mark {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 18px;
+	height: 18px;
+	border: 1.5px solid currentcolor;
+	border-radius: 50%;
+	color: var(--body-color-muted);
+}
+#connect .bouncer-test-steps .step-mark svg {
+	width: 12px;
+	height: 12px;
+	fill: none;
+	stroke: #fff;
+	stroke-width: 2.2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+#connect .bouncer-test-steps .step-ok .step-mark {
+	border-color: #46a046;
+	background: #46a046;
+}
+#connect .bouncer-test-steps .step-fail .step-mark {
+	border-color: var(--error-color, #e05252);
+	background: var(--error-color, #e05252);
+}
+#connect .bouncer-test-steps .step-running .step-mark {
+	border-color: var(--link-color);
+	border-right-color: transparent;
+	animation: bouncer-test-spin 0.8s linear infinite;
+}
+#connect .bouncer-test-steps .step-pending,
+#connect .bouncer-test-steps .step-skipped {
+	color: var(--body-color-muted);
+}
+#connect .bouncer-test-steps .step-skipped .step-mark {
+	border-style: dashed;
+	opacity: 0.6;
+}
+#connect .bouncer-test-steps .step-label {
+	flex: none;
+	font-weight: 500;
+}
+#connect .bouncer-test-steps .step-detail {
+	min-width: 0;
+	color: var(--body-color-muted);
+	overflow-wrap: anywhere;
+}
+#connect .bouncer-test-steps .step-fail .step-detail {
+	color: var(--error-color, #e05252);
+}
+#connect .bouncer-test-networks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 12px 0 0 28px;
+	padding: 0;
+	list-style: none;
+}
+#connect .bouncer-test-networks li {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: var(--highlight-bg-color, rgb(0 0 0 / 5%));
+	font-size: 12px;
+}
+#connect .bouncer-test-networks li::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--body-color-muted);
+}
+#connect .bouncer-test-networks li.net-connected::before {
+	background: #46a046;
+}
+@keyframes bouncer-test-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#connect .bouncer-test-steps .step-running .step-mark {
+		animation: none;
+		border-right-color: var(--link-color);
+		opacity: 0.6;
+	}
+}
+#connect .bouncer-form-actions {
+	gap: 10px;
+}
 #connect .network-form-actions .bouncer-remove {
 	appearance: none;
 	margin-right: auto;
@@ -239,7 +434,12 @@ import SettingsCrumbs, {type Crumb} from "../SettingsCrumbs.vue";
 import eventbus from "../../js/eventbus";
 import socket from "../../js/socket";
 import {useStore} from "../../js/store";
-import type {BouncerAuthMethod, BouncerSyncMode} from "../../../shared/types/bouncer";
+import type {
+	BouncerAuthMethod,
+	BouncerSyncMode,
+	BouncerTestResult,
+	BouncerTestStep,
+} from "../../../shared/types/bouncer";
 
 const sections = [
 	{id: "server", name: "Server", icon: "connection"},
@@ -295,6 +495,9 @@ export default defineComponent({
 		const submitting = ref(false);
 		const errorMessage = ref("");
 		const activeSection = ref("server");
+		const testing = ref(false);
+		const testResult = ref<BouncerTestResult | null>(null);
+		let testId = 0;
 		const windowEl = ref<HTMLElement | null>(null);
 
 		const fillFromBouncer = () => {
@@ -411,14 +614,83 @@ export default defineComponent({
 			errorMessage.value = data.message;
 		};
 
+		// A result only describes the settings it was run with
+		watch(
+			() => [
+				form.host,
+				form.port,
+				form.tls,
+				form.rejectUnauthorized,
+				form.username,
+				form.password,
+				form.authMethod,
+				form.clientId,
+			],
+			() => {
+				testId++;
+				testing.value = false;
+				testResult.value = null;
+			}
+		);
+
+		const onBouncerTest = ({id, ...result}: BouncerTestResult & {id: number}) => {
+			if (id !== testId) {
+				return;
+			}
+
+			testing.value = !result.done;
+			testResult.value = result;
+		};
+
+		const testTarget = ref("");
+		const stepLabel = (id: BouncerTestStep["id"]) =>
+			id === "connect"
+				? `Reach ${testTarget.value}`
+				: id === "signin"
+					? "Sign in"
+					: "List networks";
+
+		const testState = computed(() =>
+			!testResult.value || !testResult.value.done
+				? "running"
+				: testResult.value.ok
+					? "ok"
+					: "fail"
+		);
+
+		const testHeadline = computed(() => {
+			const result = testResult.value;
+
+			if (!result || !result.done) {
+				return "Testing…";
+			}
+
+			if (result.ok) {
+				return "Works";
+			}
+
+			switch (result.steps.find((step) => step.status === "fail")?.id) {
+				case "connect":
+					return "Can't reach the bouncer";
+				case "signin":
+					return "Sign-in failed";
+				case "networks":
+					return "Can't list networks";
+				default:
+					return "Check the settings";
+			}
+		});
+
 		onMounted(() => {
 			socket.on("bouncer:list", onBouncerList);
 			socket.on("bouncer:error", onBouncerError);
+			socket.on("bouncer:test", onBouncerTest);
 		});
 
 		onBeforeUnmount(() => {
 			socket.off("bouncer:list", onBouncerList);
 			socket.off("bouncer:error", onBouncerError);
+			socket.off("bouncer:test", onBouncerTest);
 		});
 
 		const confirmRemove = () => {
@@ -444,22 +716,37 @@ export default defineComponent({
 			);
 		};
 
+		const connectionPayload = () => ({
+			name: form.name,
+			host: form.host,
+			port: form.port,
+			tls: form.tls,
+			rejectUnauthorized: form.rejectUnauthorized,
+			username: form.username,
+			password: form.password,
+			authMethod: form.authMethod,
+			clientId: form.clientId || "thelounge",
+		});
+
+		// Signs in with what's on the form without saving it
+		const onTest = () => {
+			errorMessage.value = "";
+			testResult.value = null;
+			testing.value = true;
+			testTarget.value = `${form.host}:${form.port}`;
+			testId++;
+			socket.emit("bouncer:test", {
+				id: testId,
+				...connectionPayload(),
+				...(bouncer.value ? {uuid: bouncer.value.uuid} : {}),
+			});
+		};
+
 		const onSubmit = () => {
 			errorMessage.value = "";
 			submitting.value = true;
 
-			const payload = {
-				name: form.name,
-				host: form.host,
-				port: form.port,
-				tls: form.tls,
-				rejectUnauthorized: form.rejectUnauthorized,
-				username: form.username,
-				password: form.password,
-				authMethod: form.authMethod,
-				clientId: form.clientId || "thelounge",
-				syncMode: form.syncMode,
-			};
+			const payload = {...connectionPayload(), syncMode: form.syncMode};
 
 			if (bouncer.value) {
 				socket.emit("bouncer:edit", {uuid: bouncer.value.uuid, ...payload});
@@ -482,6 +769,12 @@ export default defineComponent({
 			jumpTo,
 			confirmRemove,
 			onSubmit,
+			testing,
+			testResult,
+			testState,
+			testHeadline,
+			stepLabel,
+			onTest,
 		};
 	},
 });

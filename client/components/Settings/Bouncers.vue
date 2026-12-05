@@ -474,7 +474,7 @@
 	gap: 6px;
 	font-size: 12px;
 	font-weight: 500;
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 }
 
 #bouncer-settings .bouncer-status::before {
@@ -490,7 +490,7 @@
 }
 
 #bouncer-settings .bouncer-status.status-error {
-	color: var(--error-color, #e05252);
+	color: var(--ui-danger);
 }
 
 #bouncer-settings .bouncer-subtitle {
@@ -498,13 +498,13 @@
 	font-weight: 600;
 	text-transform: uppercase;
 	letter-spacing: 0.06em;
-	color: var(--body-color-muted);
-	margin: 20px 0 8px;
+	color: var(--ui-text-muted);
+	margin: 20px 0 var(--space-2);
 }
 
 #bouncer-settings .bouncer-error {
 	font-size: 13px;
-	color: var(--error-color, #e05252);
+	color: var(--ui-danger);
 }
 
 #bouncer-settings .bouncer-server {
@@ -529,9 +529,7 @@
 }
 
 #bouncer-settings .bouncer-form-actions {
-	display: flex;
-	align-items: center;
-	gap: 8px;
+	gap: var(--space-2);
 }
 
 #bouncer-settings .bouncer-form-actions .bouncer-spacer {
@@ -542,10 +540,6 @@
 	margin: 0;
 }
 
-#bouncer-settings .bouncer-form-actions .btn {
-	margin: 0;
-}
-
 #bouncer-settings .bouncer-remove {
 	appearance: none;
 	border: 0;
@@ -553,7 +547,7 @@
 	padding: 0;
 	font: inherit;
 	font-size: 13px;
-	color: var(--error-color, #e05252);
+	color: var(--ui-danger);
 	cursor: pointer;
 }
 </style>

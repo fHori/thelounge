@@ -23,7 +23,7 @@ When no module theme is selected, Horizon Lounge renders the standard UI with ze
 - **Untrusted sandboxing**: Packages are installed by the server admin and run with normal process/page trust. Capabilities act as explicit declarations and guardrails rather than a security sandbox.
 - **Arbitrary component replacement**: v1 provides named slots and hooks only.
 - **Direct store or IRC mutation from the browser**: Client modules read state through read-only proxies and cannot emit raw IRC lines.
-- **DOM/CSS stability guarantees**: Core DOM markup and CSS classes remain best-effort for CSS themes.
+- **DOM/CSS stability guarantees**: Core DOM markup and CSS classes remain best-effort for CSS themes. Shared tokens and UI classes are documented in [Shared CSS primitives](./primitives.md).
 
 ## Package manifest
 

@@ -170,6 +170,10 @@
 				/>
 			</div>
 		</SettingCard>
+
+		<SettingCard v-if="store.state.networks.length" title="Network stylesheets">
+			<NetworkStyles />
+		</SettingCard>
 	</div>
 </template>
 
@@ -177,6 +181,7 @@
 import {computed, defineComponent, onMounted, ref} from "vue";
 import {useStore} from "../../js/store";
 import {BeforeInstallPromptEvent} from "../../js/types";
+import NetworkStyles from "./NetworkStyles.vue";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice from "./SettingChoice.vue";
 import SettingRange from "./SettingRange.vue";
@@ -219,6 +224,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
 export default defineComponent({
 	name: "AppearanceSettings",
 	components: {
+		NetworkStyles,
 		SettingCard,
 		SettingChoice,
 		SettingRange,

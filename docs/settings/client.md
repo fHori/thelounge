@@ -41,6 +41,15 @@ Choose from seven built-in themes (**Default**, **Morning**, **Horizon**, **xsee
 
 - **App**: Install Horizon Lounge as a standalone app or register `irc://` links where your browser supports it.
 - **Custom stylesheet**: Add your own live CSS. If a bad rule ever breaks the UI, append `?nocss` to the URL to load without it.
+- **Network stylesheets**: Pick a network and add CSS that applies only while one of its channels or DMs is open, after the theme and the Custom stylesheet. Turn on **Replace Custom stylesheet** to leave the main one out for that network. `?nocss` skips these too.
+
+While a channel is open, `<html>` carries `data-network` (the network's name) and `data-network-id` (its id), so the Custom stylesheet or a theme can target a network directly:
+
+```css
+html[data-network="Tracker"] {
+  --button-color: #d93b40;
+}
+```
 
 ## Messages
 

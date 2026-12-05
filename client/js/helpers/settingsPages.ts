@@ -99,6 +99,12 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "link preview history backlog older",
 	},
 	{label: "Custom stylesheet", page: "", setting: "userStyles", words: "css"},
+	{
+		label: "Network stylesheets",
+		page: "",
+		setting: "networkStyles",
+		words: "css network server per-network",
+	},
 	{label: "Clock", page: "messages", setting: "use12hClock", words: "12-hour 24-hour time am pm"},
 	{label: "Show seconds", page: "messages", setting: "showSeconds", words: "timestamp time"},
 	{

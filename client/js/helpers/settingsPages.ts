@@ -64,6 +64,7 @@ export const settingsIndex: SettingsEntry[] = [
 	{label: "Jump to box in the sidebar", page: "", setting: "jumpToEnabled", words: "search"},
 	{label: "Filter box for direct messages", page: "", setting: "filterDmsEnabled", words: "dm"},
 	{label: "List every direct message", page: "", setting: "showAllDMs", words: "dm query"},
+	{label: "Direct message order", page: "", setting: "dmSort", words: "dm query sort recent"},
 	{
 		label: "Hide unread counts on muted channels",
 		page: "",

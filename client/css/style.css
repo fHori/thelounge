@@ -744,6 +744,16 @@ p {
 	/* https://fontawesome.com/v5.15/icons/volume-mute?style=solid */
 }
 
+.context-menu-sort::before {
+	content: "";
+}
+
+.context-menu-sort-active::before {
+	content: "\f00c";
+
+	/* https://fontawesome.com/icons/check?style=solid */
+}
+
 .context-menu-pin::before {
 	content: "\f08d";
 

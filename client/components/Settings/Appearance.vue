@@ -57,6 +57,14 @@
 				description="Always list every direct message in the sidebar, not only recent ones"
 				:checked="store.state.settings.showAllDMs"
 			/>
+			<SettingChoice
+				name="dmSort"
+				label="Direct message order"
+				description="Pinned ones always come first. Also set from the sort button in the DM filter box."
+				:options="dmSortOptions"
+				:model-value="store.state.settings.dmSort"
+				@select="(value) => save('dmSort', value)"
+			/>
 			<SettingToggle
 				name="disableMutedUnread"
 				label="Hide unread counts on muted channels"
@@ -170,6 +178,7 @@ import SettingToggle from "./SettingToggle.vue";
 import ThemeColors from "./ThemeColors.vue";
 import {parseThemeCustom} from "../../js/themeColors";
 import {previewsPerMessage} from "../../../shared/settings";
+import {dmSortOptions} from "../../js/helpers/dmSort";
 
 type ThemeInfo = {name: string; themeColor: string | null};
 type Palette = {side: string; window: string; line: string; accent: string};
@@ -283,6 +292,7 @@ export default defineComponent({
 			store,
 			save,
 			previewsPerMessage,
+			dmSortOptions,
 			palette,
 			statusDots,
 			setStatusDots,

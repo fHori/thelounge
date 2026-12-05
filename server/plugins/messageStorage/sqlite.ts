@@ -954,8 +954,8 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		if (this.backfill) {
-			// Smaller batches with periodic checkpoints keep the WAL small
-			this.backfill.rows = 10000;
+			// Checkpointing between 50k-row steps keeps WAL bounded without extra FTS5 segment merges
+			this.backfill.rows = 50000;
 		}
 
 		try {

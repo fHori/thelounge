@@ -5,11 +5,10 @@
 		class="settings-back settings-crumbs-back"
 		:aria-label="`Back to ${back.label}`"
 	>
-		‹
 	</router-link>
 	<nav class="title settings-crumbs" aria-label="Breadcrumb">
 		<template v-for="(crumb, i) in crumbs" :key="i">
-			<span v-if="i > 0" class="sep" aria-hidden="true">›</span>
+			<span v-if="i > 0" class="sep" aria-hidden="true" />
 			<router-link v-if="crumb.to" :to="crumb.to">{{ crumb.label }}</router-link>
 			<span v-else aria-current="page">{{ crumb.label }}</span>
 		</template>
@@ -55,9 +54,10 @@
 	outline-offset: -2px;
 }
 
-.settings-crumbs .sep {
+.settings-crumbs .sep::before {
+	content: "\f054"; /* chevron right */
+	font: normal normal 900 9px/1 "Font Awesome 7 Pro";
 	color: var(--body-color-muted);
-	font-weight: 400;
 }
 
 .settings-crumbs [aria-current] {
@@ -73,8 +73,12 @@
 		justify-content: center;
 		width: 36px;
 		height: 36px;
-		font-size: 22px;
 		color: var(--body-color-muted);
+	}
+
+	.settings-header .settings-crumbs-back::before {
+		content: "\f053"; /* chevron left */
+		font: normal normal 900 15px/1 "Font Awesome 7 Pro";
 	}
 
 	.settings-crumbs a,

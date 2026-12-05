@@ -1,5 +1,6 @@
 <template>
-	<div class="bouncer-network-form">
+	<div class="bouncer-network-form" role="group" :aria-label="`Edit ${network.name}`">
+		<div class="bouncer-network-form-title">{{ network.name }}</div>
 		<div class="setting-row">
 			<div class="setting-row-text">
 				<label :for="id('name')" class="setting-row-label">Name</label>
@@ -114,6 +115,12 @@
 <style>
 #bouncer-settings .bouncer-network-form {
 	padding: 4px 0 8px;
+}
+
+#bouncer-settings .bouncer-network-form-title {
+	font-size: 14px;
+	font-weight: 600;
+	padding: 6px 0 2px;
 }
 </style>
 

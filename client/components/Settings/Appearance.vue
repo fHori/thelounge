@@ -66,6 +66,12 @@
 				@select="(value) => save('dmSort', value)"
 			/>
 			<SettingToggle
+				name="discoverChannels"
+				label="Discover channels"
+				description="A button in the sidebar footer to browse channels on all your networks at once"
+				:checked="store.state.settings.discoverChannels"
+			/>
+			<SettingToggle
 				name="disableMutedUnread"
 				label="Hide unread counts on muted channels"
 				:checked="store.state.settings.disableMutedUnread"

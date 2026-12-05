@@ -37,50 +37,45 @@
 				</div>
 				<div class="bouncer-subtitle" role="heading" aria-level="3">Networks</div>
 				<div class="setting-section-body">
-					<template v-for="net in bouncer.discoveredNetworks" :key="net.netId">
-						<BouncerNetworkForm
-							v-if="editingNet === netKey(bouncer, net.netId)"
-							:bouncer="bouncer"
-							:network="net"
-							@close="closeNetForm"
-						/>
-						<div v-else class="setting-row">
-							<div class="setting-row-text">
-								<label
-									:for="`bouncer-net-${bouncer.uuid}-${net.netId}`"
-									class="setting-row-label"
-									>{{ net.name }}</label
-								>
-								<div
-									v-if="
-										net.host &&
-										net.host.toLowerCase() !== net.name.toLowerCase()
-									"
-									class="setting-row-description"
-								>
-									{{ net.host }}
-								</div>
-							</div>
-							<button
-								v-if="bouncer.status === 'connected'"
-								type="button"
-								class="btn btn-small bouncer-net-edit"
-								:aria-label="`Edit ${net.name}`"
-								@click="editingNet = netKey(bouncer, net.netId)"
+					<div
+						v-for="net in bouncer.discoveredNetworks"
+						:key="net.netId"
+						class="setting-row"
+					>
+						<div class="setting-row-text">
+							<label
+								:for="`bouncer-net-${bouncer.uuid}-${net.netId}`"
+								class="setting-row-label"
+								>{{ net.name }}</label
 							>
-								Edit
-							</button>
-							<div class="setting-toggle">
-								<input
-									:id="`bouncer-net-${bouncer.uuid}-${net.netId}`"
-									:checked="net.added"
-									type="checkbox"
-									@change="setNetworkAdded(bouncer, net.netId, $event)"
-								/>
-								<div class="toggle-track"><div class="toggle-thumb" /></div>
+							<div
+								v-if="net.host && net.host.toLowerCase() !== net.name.toLowerCase()"
+								class="setting-row-description"
+							>
+								{{ net.host }}
 							</div>
 						</div>
-					</template>
+						<router-link
+							v-if="bouncer.status === 'connected'"
+							class="btn btn-small bouncer-net-edit"
+							:aria-label="`Edit ${net.name}`"
+							:to="{
+								name: 'BouncerNetworkEdit',
+								params: {bouncer: bouncer.uuid, netId: net.netId},
+							}"
+						>
+							Edit
+						</router-link>
+						<div class="setting-toggle">
+							<input
+								:id="`bouncer-net-${bouncer.uuid}-${net.netId}`"
+								:checked="net.added"
+								type="checkbox"
+								@change="setNetworkAdded(bouncer, net.netId, $event)"
+							/>
+							<div class="toggle-track"><div class="toggle-thumb" /></div>
+						</div>
+					</div>
 					<div
 						v-if="bouncer.discoveredNetworks.length === 0"
 						class="setting-section-intro"
@@ -579,19 +574,9 @@
 </style>
 
 <script lang="ts">
-import {
-	computed,
-	defineComponent,
-	nextTick,
-	onBeforeUnmount,
-	onMounted,
-	reactive,
-	ref,
-	watch,
-} from "vue";
+import {computed, defineComponent, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import SettingHelp from "./SettingHelp.vue";
-import BouncerNetworkForm from "./BouncerNetworkForm.vue";
 import RevealPassword from "../RevealPassword.vue";
 import eventbus from "../../js/eventbus";
 import socket from "../../js/socket";
@@ -608,7 +593,6 @@ export default defineComponent({
 	components: {
 		SettingHelp,
 		RevealPassword,
-		BouncerNetworkForm,
 	},
 	setup() {
 		const route = useRoute();
@@ -623,9 +607,6 @@ export default defineComponent({
 		const errorMessage = ref("");
 		const clientIdHelp = ref(false);
 		const showMore = ref(false);
-		// "<bouncer uuid>/<netid>" of the network whose form is open
-		const editingNet = ref("");
-		const netKey = (bouncer: SharedBouncer, netId: string) => `${bouncer.uuid}/${netId}`;
 		const editingBouncer = computed(
 			() => bouncers.value.find((b) => b.uuid === editingUuid.value) ?? null
 		);
@@ -700,34 +681,7 @@ export default defineComponent({
 			showForm.value = true;
 		};
 
-		const closeNetForm = () => {
-			editingNet.value = "";
-
-			if (route.query.network) {
-				void router.replace({name: "Bouncers"});
-			}
-		};
-
 		const applyQuery = () => {
-			// From a network's right-click menu: open its form on the bouncer
-			const network = typeof route.query.network === "string" ? route.query.network : "";
-			const bouncerUuid = typeof route.query.bouncer === "string" ? route.query.bouncer : "";
-
-			if (network && bouncerUuid) {
-				const match = store.getters.findBouncer(bouncerUuid);
-
-				if (match?.discoveredNetworks.some((n) => n.netId === network)) {
-					editingNet.value = netKey(match, network);
-					void nextTick(() =>
-						document
-							.querySelector("#bouncer-settings .bouncer-network-form")
-							?.scrollIntoView({block: "center"})
-					);
-				}
-
-				return;
-			}
-
 			const edit = typeof route.query.edit === "string" ? route.query.edit : "";
 
 			if (edit) {
@@ -805,7 +759,7 @@ export default defineComponent({
 		};
 
 		const onBouncerError = (data: {uuid?: string; netId?: string; message: string}) => {
-			// A network's own form shows its errors
+			// A network's edit screen shows its own errors
 			if (data.netId) {
 				return;
 			}
@@ -938,9 +892,6 @@ export default defineComponent({
 			errorMessage,
 			clientIdHelp,
 			showMore,
-			editingNet,
-			netKey,
-			closeNetForm,
 			editingBouncer,
 			form,
 			statusLabel,

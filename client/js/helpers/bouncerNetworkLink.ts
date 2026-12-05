@@ -18,5 +18,5 @@ export function bouncerNetworkEditLink(bouncerUuid?: string, netId?: string): st
 		return null;
 	}
 
-	return `/settings/bouncers?bouncer=${encodeURIComponent(bouncerUuid)}&network=${encodeURIComponent(netId)}`;
+	return `/edit-bouncer-network/${encodeURIComponent(bouncerUuid)}/${encodeURIComponent(netId)}`;
 }

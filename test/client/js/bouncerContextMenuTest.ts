@@ -36,7 +36,7 @@ describe("Bouncer network right-click menu", function () {
 		const net = network({bouncerManaged: true, bouncerUuid: "b1", bouncerNetId: "7"});
 		const item = items(net).find((i) => i.label === "Edit on bouncer…");
 
-		expect(item).toMatchObject({link: "/settings/bouncers?bouncer=b1&network=7"});
+		expect(item).toMatchObject({link: "/edit-bouncer-network/b1/7"});
 	});
 
 	it("leaves it out while the bouncer is offline, and for direct networks", function () {

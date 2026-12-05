@@ -276,7 +276,8 @@ pre,
 #chat .msg[data-type="monospace_block"] .text,
 .irc-monospace,
 .blend-code-line,
-textarea#user-specified-css-input {
+textarea#user-specified-css-input,
+textarea#network-styles-input {
 	font-family: var(--font-family-mono);
 	tab-size: 4;
 }

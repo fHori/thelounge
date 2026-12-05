@@ -7,12 +7,23 @@ import {
 	parseThemeStyleOff,
 } from "./themeColors";
 import {previewsPerMessage} from "../../shared/settings";
+import {applyNetworkStyles} from "./networkStyles";
 
 // The user's colours and switched-off style groups for the current theme
 export const applyCurrentThemeColors = (store: TypedStore) => {
 	const theme = store.state.settings.theme ?? "";
 	applyThemeStyleOff(parseThemeStyleOff(store.state.settings.themeStyleOff)[theme]);
 	applyThemeColors(parseThemeCustom(store.state.settings.themeCustom)[theme]);
+};
+
+// The main Custom stylesheet and the active network's own
+export const applyCurrentNetworkStyles = (store: TypedStore) => {
+	const network = store.state.activeChannel?.network;
+	applyNetworkStyles(
+		store.state.settings.userStyles ?? "",
+		store.state.settings.networkStyles ?? "",
+		network ? {uuid: network.uuid, name: network.name} : undefined
+	);
 };
 
 // The toolbar colour the page loaded with, for themes that don't set one
@@ -231,14 +242,15 @@ const defaultConfig = {
 	},
 	userStyles: {
 		default: "",
-		apply(store: TypedStore, value: string) {
-			if (!/[?&]nocss/.test(window.location.search)) {
-				const element = document.getElementById("user-specified-css");
-
-				if (element) {
-					element.innerHTML = value;
-				}
-			}
+		apply(store: TypedStore) {
+			applyCurrentNetworkStyles(store);
+		},
+	},
+	// Custom CSS per network, JSON keyed by network uuid (see networkStyles.ts)
+	networkStyles: {
+		default: "",
+		apply(store: TypedStore) {
+			applyCurrentNetworkStyles(store);
 		},
 	},
 	searchEnabled: {

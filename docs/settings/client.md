@@ -30,6 +30,7 @@ Choose from seven built-in themes (**Default**, **Morning**, **Horizon**, **xsee
 - **Link previews** _(when enabled on the server)_:
   - **Previews per message**: Choose how many links per message get a preview (`1–10`, default `5`, applies to new messages).
   - **Load history previews**: Automatically fetch previews for older links in history that don't have one yet (on by default).
+  - **No previews from sites** / **No previews from people**: Comma-separated domains (subdomains included) or nicks (`*` and `?` wildcards) whose links never get a preview. The server admin can set a list for everyone with `prefetchBlocklist`.
 
 ### Names & status
 

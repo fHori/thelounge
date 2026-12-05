@@ -1018,6 +1018,57 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			irc.on("msg:preview", cb);
 		});
 	});
+	describe("preview blocklist", function () {
+		afterEach(function () {
+			Config.values.prefetchBlocklist = undefined;
+		});
+
+		const previewsOf = (text: string, nick = "someone"): Msg => {
+			const message: Msg = irc.createMessage({text, from: {nick}});
+			link(irc, network.channels[0], message, message.text);
+			return message;
+		};
+
+		it("skips links to a blocked domain, from the user's setting", function () {
+			irc.config.clientSettings.previewBlockDomains = host;
+			const message = previewsOf(`${_makeUrl("real-test-image.png")} https://other.test/`);
+
+			expect(message.previews.map((p: LinkPreview) => p.link)).toEqual([
+				"https://other.test/",
+			]);
+		});
+
+		it("skips links to a blocked domain, from config.js", function () {
+			Config.values.prefetchBlocklist = {domains: [host]};
+			expect(previewsOf(_makeUrl("real-test-image.png")).previews).toEqual([]);
+		});
+
+		it("skips every link a blocked nick sends", function () {
+			irc.config.clientSettings.previewBlockNicks = "spam*";
+			expect(previewsOf("https://a.test/ https://b.test/", "SpamBot").previews).toEqual([]);
+			expect(previewsOf("https://a.test/", "friend").previews).toHaveLength(1);
+		});
+
+		it("drops a preview redirected to a blocked domain", async function () {
+			app.get("/to-blocked", (req, res) => {
+				res.redirect(`http://localhost:${port}/real-test-image.png`);
+			});
+			irc.config.clientSettings.previewBlockDomains = "localhost";
+
+			const message = previewsOf(_makeUrl("to-blocked"));
+			expect(message.previews).toHaveLength(1);
+			await vi.waitFor(() => expect(message.previews).toEqual([]));
+		});
+
+		it("refuses requested previews of blocked links", function () {
+			irc.config.clientSettings.previewBlockDomains = host;
+			const url = _makeUrl("real-test-image.png");
+			const message = irc.createMessage({text: url, from: {nick: "someone"}});
+
+			expect(fetchRequestedPreview(irc, network.channels[0], message, url)).toBe(false);
+		});
+	});
+
 	describe("previews asked for by hand", function () {
 		const historyMessage = (text: string) =>
 			new Msg({text, time: new Date("2026-01-02T03:04:05.000Z")});

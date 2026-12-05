@@ -59,7 +59,7 @@
 									<template v-if="defaults.bouncerNetId">
 										<router-link
 											v-if="bouncerEditLink"
-											class="btn btn-small"
+											class="btn btn-small btn-go"
 											:to="bouncerEditLink"
 										>
 											Edit network
@@ -67,7 +67,7 @@
 										<button
 											v-else
 											type="button"
-											class="btn btn-small"
+											class="btn btn-small btn-go"
 											disabled
 											title="Bouncer offline"
 										>
@@ -76,10 +76,10 @@
 									</template>
 									<router-link
 										v-if="defaults.bouncerUuid"
-										class="btn btn-small"
+										class="btn btn-small btn-go"
 										:to="{
-											name: 'Bouncers',
-											query: {edit: defaults.bouncerUuid},
+											name: 'BouncerEdit',
+											params: {uuid: defaults.bouncerUuid},
 										}"
 									>
 										Manage
@@ -101,8 +101,8 @@
 									</button>
 								</span>
 								<router-link
-									class="btn btn-small"
-									:to="{name: 'Bouncers', query: bouncerPrefillQuery}"
+									class="btn btn-small btn-go"
+									:to="{name: 'BouncerAdd', query: bouncerPrefillQuery}"
 								>
 									Set up
 								</router-link>

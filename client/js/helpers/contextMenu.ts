@@ -92,9 +92,7 @@ export function generateChannelContextMenu(
 							label: "Manage bouncer…",
 							type: "item",
 							class: "edit",
-							link: `/settings/bouncers?edit=${encodeURIComponent(
-								network.bouncerUuid
-							)}`,
+							link: `/bouncer/${encodeURIComponent(network.bouncerUuid)}`,
 						},
 					]
 				: []),

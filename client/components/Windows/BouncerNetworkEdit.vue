@@ -2,7 +2,22 @@
 	<div id="connect" class="window" role="tabpanel" aria-label="Edit network on bouncer">
 		<div class="header settings-header">
 			<SidebarToggle />
-			<span class="title">Edit network</span>
+			<router-link
+				:to="{name: 'Bouncers'}"
+				class="settings-back bouncer-net-back"
+				aria-label="Back to Bouncers"
+			>
+				‹
+			</router-link>
+			<nav class="title bouncer-net-crumbs" aria-label="Breadcrumb">
+				<router-link :to="{name: 'Bouncers'}">Bouncers</router-link>
+				<template v-if="bouncer">
+					<span class="sep" aria-hidden="true">›</span>
+					<router-link :to="{name: 'Bouncers'}">{{ bouncer.name }}</router-link>
+				</template>
+				<span class="sep" aria-hidden="true">›</span>
+				<span aria-current="page">{{ network?.name ?? "Network" }}</span>
+			</nav>
 		</div>
 		<div class="settings-shell">
 			<nav class="settings-nav network-menu" aria-label="Network sections">
@@ -156,6 +171,53 @@
 		</div>
 	</div>
 </template>
+
+<style>
+.bouncer-net-crumbs {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.bouncer-net-crumbs a {
+	color: var(--body-color-muted);
+	font-weight: 500;
+}
+
+.bouncer-net-crumbs a:hover {
+	color: var(--body-color);
+}
+
+.bouncer-net-crumbs .sep {
+	color: var(--body-color-muted);
+	font-weight: 400;
+}
+
+.bouncer-net-crumbs [aria-current] {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* Phones: a back arrow instead of the whole trail */
+@media screen and (width <= 768px) {
+	.settings-header .bouncer-net-back {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		font-size: 22px;
+		color: var(--body-color-muted);
+	}
+
+	.bouncer-net-crumbs a,
+	.bouncer-net-crumbs .sep {
+		display: none;
+	}
+}
+</style>
 
 <script lang="ts">
 import {computed, defineComponent, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";

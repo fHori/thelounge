@@ -24,10 +24,11 @@ import {MessageType} from "../../../shared/types/msg.js";
 export type MigrationStep = string | ((db: Database.Database) => void);
 type Migration = {version: number; stmts: MigrationStep[]};
 
-// The disk space a migration needs, roughly. Its new indexes are written to
-// the WAL file first and copied into the database after the commit, so the
-// database's folder needs room for them twice. Each one is sorted in SQLite's
-// temp directory as it is built, one at a time.
+// The disk space a migration needs, roughly. Each migration commits and
+// truncates the WAL before the next starts: in WAL mode the data folder holds
+// all new indexes plus the largest single migration's WAL pages before
+// checkpointing, whereas in DELETE mode it only needs the indexes themselves.
+// Each index is sorted in SQLite's temp directory as it is built, one at a time.
 export type MigrationSpace = {
 	dataBytes: number;
 	tempBytes: number;
@@ -35,6 +36,11 @@ export type MigrationSpace = {
 	dataFree?: number;
 	tempDir?: string;
 	tempFree?: number;
+};
+
+export type SqliteStorageOptions = {
+	searchIndex?: boolean;
+	offlineMigration?: boolean;
 };
 
 // Rows sampled per index, spread over the table in this many places
@@ -80,7 +86,8 @@ function parseMessagesIndex(stmt: string) {
 
 export function estimateMigrationSpace(
 	db: Database.Database,
-	pending: Migration[]
+	pending: Migration[],
+	options?: {wal?: boolean}
 ): {dataBytes: number; tempBytes: number} {
 	const existing = new Set(
 		db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").pluck().all() as string[]
@@ -91,6 +98,7 @@ export function estimateMigrationSpace(
 		hi: number | null;
 	};
 	let indexBytes = 0;
+	let maxMigrationBytes = 0;
 	let tempBytes = 0;
 
 	if (!rows || range.lo === null || range.hi === null) {
@@ -102,48 +110,57 @@ export function estimateMigrationSpace(
 		(_, i) => range.lo! + Math.floor(((range.hi! - range.lo!) * i) / spaceSampleSpots)
 	);
 
-	for (const step of pending.flatMap((m) => m.stmts)) {
-		const index = typeof step === "string" ? parseMessagesIndex(step) : null;
+	for (const migration of pending) {
+		let migrationBytes = 0;
 
-		if (!index || existing.has(index.name)) {
-			continue;
-		}
+		for (const step of migration.stmts) {
+			const index = typeof step === "string" ? parseMessagesIndex(step) : null;
 
-		existing.add(index.name);
-
-		// Bytes of one entry: the key, the rowid and a few bytes of record
-		// header and cell overhead. Times and other integers take 6 bytes.
-		const key = index.columns
-			.map(
-				(c) => `coalesce(CASE typeof(${c}) WHEN 'integer' THEN 6 ELSE length(${c}) END, 0)`
-			)
-			.join(" + ");
-		const entry = `${key} + 10`;
-		const sql = `SELECT ${index.where ? `CASE WHEN ${index.where} THEN ${entry} END` : entry} FROM messages WHERE rowid >= ? ORDER BY rowid LIMIT ${spaceSampleRows}`;
-		let sampled = 0;
-		let bytes = 0;
-
-		try {
-			const query = db.prepare(sql).pluck();
-
-			for (const spot of spots) {
-				for (const value of query.all(spot) as (number | null)[]) {
-					sampled++;
-					bytes += value ?? 0;
-				}
+			if (!index || existing.has(index.name)) {
+				continue;
 			}
-		} catch {
-			// A column an earlier migration adds, so empty so far
-			continue;
+
+			existing.add(index.name);
+
+			// Bytes of one entry: the key, the rowid and a few bytes of record
+			// header and cell overhead. Times and other integers take 6 bytes.
+			const key = index.columns
+				.map(
+					(c) =>
+						`coalesce(CASE typeof(${c}) WHEN 'integer' THEN 6 ELSE length(${c}) END, 0)`
+				)
+				.join(" + ");
+			const entry = `${key} + 10`;
+			const sql = `SELECT ${index.where ? `CASE WHEN ${index.where} THEN ${entry} END` : entry} FROM messages WHERE rowid >= ? ORDER BY rowid LIMIT ${spaceSampleRows}`;
+			let sampled = 0;
+			let bytes = 0;
+
+			try {
+				const query = db.prepare(sql).pluck();
+
+				for (const spot of spots) {
+					for (const value of query.all(spot) as (number | null)[]) {
+						sampled++;
+						bytes += value ?? 0;
+					}
+				}
+			} catch {
+				// A column an earlier migration adds, so empty so far
+				continue;
+			}
+
+			// Sorted builds fill index pages almost completely
+			const size = sampled ? Math.ceil((bytes / sampled) * rows * 1.1) : 0;
+			indexBytes += size;
+			migrationBytes += size;
+			tempBytes = Math.max(tempBytes, size);
 		}
 
-		// Sorted builds fill index pages almost completely
-		const size = sampled ? Math.ceil((bytes / sampled) * rows * 1.1) : 0;
-		indexBytes += size;
-		tempBytes = Math.max(tempBytes, size);
+		maxMigrationBytes = Math.max(maxMigrationBytes, migrationBytes);
 	}
 
-	return {dataBytes: indexBytes * 2, tempBytes};
+	const wal = options?.wal ?? true;
+	return {dataBytes: wal ? indexBytes + maxMigrationBytes : indexBytes, tempBytes};
 }
 
 // Where SQLite puts its temp files, the first of these that exists
@@ -196,23 +213,29 @@ export function describeMigrationSpace(space: MigrationSpace) {
 }
 
 // What to do about the errors a migration on a large history runs into.
-// The migration runs in one transaction, so a failed one changes nothing.
-function migrationErrorHint(err: unknown, space?: MigrationSpace): string {
+function migrationErrorHint(err: unknown, space?: MigrationSpace, partial = false): string {
 	const code = (err as {code?: unknown})?.code;
 
 	if (typeof code !== "string") {
 		return "";
 	}
 
+	const outcome = partial
+		? "Earlier migrations were kept; restart once there is space to finish."
+		: "Nothing was changed, restart once there is space.";
+	const memOutcome = partial
+		? "Earlier migrations were kept; restart with a higher memory limit to finish."
+		: "Nothing was changed, restart with a higher memory limit.";
+
 	if (code === "SQLITE_FULL" || code.startsWith("SQLITE_IOERR")) {
 		const need = space
 			? `the migration needs ${describeMigrationSpace(space)}`
 			: "building indexes needs room next to the database (for the WAL file) and in SQLite's temp directory";
-		return `. Check free disk space: ${need}. Set SQLITE_TMPDIR to sort somewhere else. Nothing was changed, restart once there is space.`;
+		return `. Check free disk space: ${need}. Set SQLITE_TMPDIR to sort somewhere else. ${outcome}`;
 	}
 
 	if (code === "SQLITE_NOMEM") {
-		return ". Out of memory. Nothing was changed, restart with a higher memory limit.";
+		return `. Out of memory. ${memOutcome}`;
 	}
 
 	return "";
@@ -502,8 +525,8 @@ export const rollbacks: Rollback[] = [
 	{
 		version: 1794820000000,
 		stmts: [
-			"DROP TRIGGER messages_fts_delete",
-			"DROP TABLE messages_fts",
+			"DROP TRIGGER IF EXISTS messages_fts_delete",
+			"DROP TABLE IF EXISTS messages_fts",
 			"DELETE FROM options WHERE name IN ('fts_backfill_next', 'fts_backfill_end')",
 		],
 	},
@@ -674,42 +697,90 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	// Where the database file is, and what a pending migration needs
 	private dbPath = "";
 	private migrationSpace?: MigrationSpace;
+	private migrationPartial = false;
+	private readonly searchIndexEnabled: boolean;
+	private readonly offlineMigration: boolean;
+	private journalMode = "wal";
 
 	constructor(
 		userName: string,
-		private onWriteStatus?: (status: StorageWriteStatus) => void
+		private onWriteStatus?: (status: StorageWriteStatus) => void,
+		options?: SqliteStorageOptions
 	) {
 		this.userName = userName;
 		this.isEnabled = false;
 		this.initDone = new Deferred();
+		this.searchIndexEnabled = options?.searchIndex ?? Config.values.searchIndex ?? true;
+		this.offlineMigration = options?.offlineMigration ?? false;
 	}
 
 	async _enable(connection_string: string) {
 		this.dbPath = connection_string;
+		this.migrationPartial = false;
 
 		try {
 			this.database = new Database(connection_string);
 			await this.run_pragmas(); // must be done outside of a transaction
 			await this.run_migrations();
+			this.syncSearchIndex();
 
 			// Prepare insert statement for batching
 			this.insertStmt = this.database.prepare(
 				// A message whose msgid the channel already has is ignored (msgidIndex)
 				"INSERT OR IGNORE INTO messages(network, channel, time, type, msg, msgid) VALUES(?, ?, ?, ?, ?, ?)"
 			);
-			this.ftsInsertStmt = this.database.prepare(
-				"INSERT INTO messages_fts(rowid, text) VALUES(?, ?)"
-			);
+			this.ftsInsertStmt = this.hasSearchIndexTable
+				? this.database.prepare("INSERT INTO messages_fts(rowid, text) VALUES(?, ?)")
+				: null;
 		} catch (e) {
 			this.isEnabled = false;
 			const error = Helper.catch_to_error(`Migration failed for ${this.userName}`, e);
-			error.message += migrationErrorHint(e, this.migrationSpace);
+			error.message += migrationErrorHint(e, this.migrationSpace, this.migrationPartial);
 			throw error;
 		}
 
 		this.isEnabled = true;
 		this.startSearchIndexBuild();
 		this.loadHistoryClears();
+	}
+
+	private syncSearchIndex() {
+		const exists = this.searchIndexTableExists();
+
+		if (!this.searchIndexEnabled) {
+			if (exists) {
+				this.database.transaction(() => {
+					this.database.exec("DROP TRIGGER IF EXISTS messages_fts_delete");
+					this.database.exec("DROP TABLE IF EXISTS messages_fts");
+					this.database.exec(
+						"DELETE FROM options WHERE name IN ('fts_backfill_next', 'fts_backfill_end')"
+					);
+				})();
+				this.checkpointWal();
+				log.info(
+					`Removed the search index for ${this.userName}; run \`thelounge storage vacuum\` to reclaim the space`
+				);
+			}
+
+			this.hasSearchIndexTable = false;
+			this.searchIndexReady = false;
+			this.ftsInsertStmt = null;
+			this.ftsMergeOff = false;
+			return;
+		}
+
+		if (!exists) {
+			this.database.transaction(() => {
+				this.database.exec(ftsTable);
+				this.database.exec(ftsDeleteTrigger);
+
+				for (const stmt of ftsBackfillStmts) {
+					this.database.exec(stmt);
+				}
+			})();
+		}
+
+		this.hasSearchIndexTable = true;
 	}
 
 	private searchIndexTableExists(): boolean {
@@ -734,6 +805,11 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	 * always did) until the index is complete.
 	 */
 	private startSearchIndexBuild() {
+		if (!this.searchIndexEnabled || !this.hasSearchIndexTable) {
+			this.searchIndexReady = false;
+			return;
+		}
+
 		if (this.backfill) {
 			return;
 		}
@@ -865,6 +941,11 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	 * tests. Resolves at once if the index is complete.
 	 */
 	async finishSearchIndex() {
+		if (!this.searchIndexEnabled || !this.hasSearchIndexTable) {
+			this.searchIndexReady = false;
+			return;
+		}
+
 		this.finishing = true;
 		this.startSearchIndexBuild();
 
@@ -873,15 +954,18 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		if (this.backfill) {
-			// No one is waiting on the server here, so take bigger steps
-			this.backfill.rows = 50000;
+			// Smaller batches with periodic checkpoints keep the WAL small
+			this.backfill.rows = 10000;
 		}
 
 		try {
 			while (!this.buildSearchIndexStep()) {
+				this.checkpointWal();
 				// Let anything else that's queued run between steps
 				await new Promise((resolve) => setImmediate(resolve));
 			}
+
+			this.checkpointWal();
 		} finally {
 			this.finishing = false;
 		}
@@ -925,6 +1009,10 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 	async setup_new_db() {
 		for (const stmt of schema) {
+			if (!this.searchIndexEnabled && (stmt === ftsTable || stmt === ftsDeleteTrigger)) {
+				continue;
+			}
+
 			await this.serialize_run(stmt);
 		}
 
@@ -978,12 +1066,32 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			log.debug(`could not check migration space for ${this.userName}: ${String(e)}`)
 		);
 
+		let completedAny = false;
+		let lastRecordedVersion = dbVersion;
+
 		for (const migration of to_execute) {
+			await this.serialize_run("BEGIN EXCLUSIVE TRANSACTION");
+
 			try {
 				for (const stmt of migration.stmts) {
 					applyMigrationStep(this.database, stmt);
 				}
+
+				await this.update_version_in_db(migration.version);
+
+				// The migrations table is added in 1679743888000; record applied
+				// rollbacks once it exists so partial progress stays valid
+				if (migration.version >= 1679743888000) {
+					const toRecord = rollbacks.filter(
+						(r) => r.version > lastRecordedVersion && r.version <= migration.version
+					);
+					await this.insert_rollbacks(toRecord);
+					lastRecordedVersion = migration.version;
+				}
 			} catch (err) {
+				await this.rollbackIfActive();
+				this.migrationPartial = completedAny;
+
 				// Says which migration it was, keeping SQLite's error code
 				if (err instanceof Error) {
 					err.message = `migration ${migration.version}: ${err.message}`;
@@ -991,16 +1099,21 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 				throw err;
 			}
-		}
 
-		await this.update_version_in_db();
+			await this.serialize_run("COMMIT");
+			completedAny = true;
+			// Truncate WAL and let the next migration reuse freed pages
+			this.checkpointWal();
+		}
 	}
 
 	// Logs how much disk space the migrations need, and warns when that is
 	// more than there is. Sampling takes a moment, counting the rows a few
 	// seconds on a very large history.
 	async logMigrationSpace(pending: Migration[]) {
-		const space: MigrationSpace = estimateMigrationSpace(this.database, pending);
+		const space: MigrationSpace = estimateMigrationSpace(this.database, pending, {
+			wal: this.journalMode === "wal",
+		});
 
 		if (!space.dataBytes) {
 			return;
@@ -1051,8 +1164,31 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		// that is two or more fsyncs per batch flush; WAL with NORMAL needs
 		// none on commit and stays consistent across crashes (at worst the
 		// last few commits are lost on power failure).
-		this.database.pragma("journal_mode = WAL");
+		//
+		// Offline migrations (`thelounge storage migrate`) use DELETE mode so
+		// new indexes are written straight into the database file instead of
+		// through the WAL file first.
+		const targetMode = this.offlineMigration ? "DELETE" : "WAL";
+		this.journalMode = String(
+			this.database.pragma(`journal_mode = ${targetMode}`, {simple: true})
+		).toLowerCase();
 		this.database.pragma("synchronous = NORMAL");
+	}
+
+	restoreJournalMode() {
+		if (!this.isEnabled || !this.database?.open) {
+			return;
+		}
+
+		this.journalMode = String(
+			this.database.pragma("journal_mode = WAL", {simple: true})
+		).toLowerCase();
+	}
+
+	private checkpointWal() {
+		if (this.journalMode === "wal") {
+			this.database.pragma("wal_checkpoint(TRUNCATE)");
+		}
 	}
 
 	async run_migrations() {
@@ -1067,22 +1203,22 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		}
 
 		const started = Date.now();
-		await this.serialize_run("BEGIN EXCLUSIVE TRANSACTION");
 
-		try {
-			if (version === 0) {
+		if (version === 0) {
+			await this.serialize_run("BEGIN EXCLUSIVE TRANSACTION");
+
+			try {
 				await this.setup_new_db();
-			} else {
-				await this._run_migrations(version);
+				await this.insert_rollback_since(version);
+			} catch (err) {
+				await this.rollbackIfActive();
+				throw err;
 			}
 
-			await this.insert_rollback_since(version);
-		} catch (err) {
-			await this.rollbackIfActive();
-			throw err;
+			await this.serialize_run("COMMIT");
+		} else {
+			await this._run_migrations(version);
 		}
-
-		await this.serialize_run("COMMIT");
 
 		this.hasSearchIndexTable = this.searchIndexTableExists();
 
@@ -1174,7 +1310,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 			return Promise.resolve();
 		}
 
-		if (!this.insertStmt || !this.ftsInsertStmt) {
+		if (!this.insertStmt) {
 			log.error("Cannot flush batch: insert statement not prepared");
 			return Promise.resolve();
 		}
@@ -1207,9 +1343,10 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 					if (
 						inserted.changes > 0 &&
 						msg.searchText !== null &&
-						this.hasSearchIndexTable
+						this.hasSearchIndexTable &&
+						this.ftsInsertStmt
 					) {
-						this.ftsInsertStmt!.run(inserted.lastInsertRowid, msg.searchText);
+						this.ftsInsertStmt.run(inserted.lastInsertRowid, msg.searchText);
 					}
 				}
 			});
@@ -1420,7 +1557,9 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		// Older schemas have no search index; search reads every message
 		this.hasSearchIndexTable = this.searchIndexTableExists();
 		this.searchIndexReady =
-			this.hasSearchIndexTable && this.option("fts_backfill_next") === undefined;
+			this.searchIndexEnabled &&
+			this.hasSearchIndexTable &&
+			this.option("fts_backfill_next") === undefined;
 
 		return new_version;
 	}
@@ -1564,7 +1703,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		// 'deletemerge' at its default, which rewrites whole parts of the
 		// index once a tenth of their rows are deleted. It is off while
 		// deleting; tidySearchIndexStep() does it afterwards, in small steps.
-		if (!this.ftsMergeOff) {
+		if (this.hasSearchIndexTable && !this.ftsMergeOff) {
 			this.setFtsMerging(false);
 		}
 
@@ -1598,6 +1737,13 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	 * row pays for some merging. Returns true once nothing is left to merge.
 	 */
 	private tidySearchIndexStep(): boolean {
+		if (!this.hasSearchIndexTable) {
+			this.clearsPending = false;
+			this.ftsMergeOff = false;
+			this.database.prepare("DELETE FROM options WHERE name = 'history_clears'").run();
+			return true;
+		}
+
 		if (this.ftsMergeOff) {
 			this.setFtsMerging(true);
 		}
@@ -1656,6 +1802,10 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 	// Turns the index's own merging after writes and deletes off or back on
 	private setFtsMerging(on: boolean) {
+		if (!this.hasSearchIndexTable) {
+			return;
+		}
+
 		const set = this.database.prepare(
 			"INSERT INTO messages_fts(messages_fts, rank) VALUES(?, ?)"
 		);
@@ -2133,7 +2283,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		const {sql, params} = deletionQuery(req);
 		const deleted = await this.serialize_run(sql, ...params);
 
-		if (req.limit > 0 && deleted === req.limit) {
+		if (this.hasSearchIndexTable && req.limit > 0 && deleted === req.limit) {
 			// More to come. Merging the index as rows go out made passes
 			// take up to 3s on a big history; it is off until the backlog
 			// is gone, and saved as pending so that a restart turns it back on.

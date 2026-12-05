@@ -383,6 +383,22 @@ export default {
 		deletionPolicy: "statusOnly",
 	},
 
+	// ### `searchIndex`
+	//
+	// When `sqlite` message storage is enabled, The Lounge maintains an SQLite
+	// FTS5 trigram search index (`messages_fts`, roughly 20% of the `messages`
+	// table size) for fast substring search over message history.
+	//
+	// Set this to `false` to disable the trigram search index and save disk
+	// space (any existing `messages_fts` index is dropped when the database is
+	// opened; run `thelounge storage vacuum` to reclaim the freed space).
+	// Searches will still work by falling back to linear `LIKE` scans, which
+	// are slower on large histories. Turning this back to `true` later recreates
+	// the index and backfills existing history in the background.
+	//
+	// This value is set to `true` by default.
+	searchIndex: true,
+
 	// ### `massEventDetection`
 	//
 	// Configure detection and aggregation of mass IRC events (netsplits/reconnects).

@@ -3,7 +3,10 @@
 		<h1 class="settings-page-title">Account</h1>
 
 		<SettingCard
-			v-if="!store.state.serverConfiguration?.ldapEnabled"
+			v-if="
+				!store.state.serverConfiguration?.ldapEnabled &&
+				store.state.serverConfiguration?.passwordSignIn !== false
+			"
 			title="Password"
 			title-id="label-change-password"
 			role="group"
@@ -73,6 +76,8 @@
 				</button>
 			</div>
 		</SettingCard>
+
+		<Passkeys v-if="store.state.serverConfiguration?.passkeys" />
 
 		<SettingCard title="Away">
 			<div class="setting-row" data-setting="awayMessage">
@@ -153,6 +158,7 @@
 <script lang="ts">
 import socket from "../../js/socket";
 import RevealPassword from "../RevealPassword.vue";
+import Passkeys from "./Passkeys.vue";
 import Session from "../Session.vue";
 import SettingCard from "./SettingCard.vue";
 import SettingHelp from "./SettingHelp.vue";
@@ -163,6 +169,7 @@ import {useStore} from "../../js/store";
 export default defineComponent({
 	name: "UserSettings",
 	components: {
+		Passkeys,
 		RevealPassword,
 		Session,
 		SettingCard,

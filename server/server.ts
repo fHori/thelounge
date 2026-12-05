@@ -39,6 +39,9 @@ import {ChanType} from "../shared/types/chan.js";
 import type {SearchResultsChunk} from "../shared/types/storage.js";
 import {isSearchCursor} from "./searchCursor.js";
 import {LoginThrottle, ipKey, userKey} from "./login-throttle.js";
+import * as passkeys from "./passkeys.js";
+import {UAParser} from "ua-parser-js";
+import type {SignInOptions} from "../shared/types/passkey.js";
 import {precompressed, setStaticHeaders} from "./staticAssets.js";
 import {setBrowserVisible} from "./plugins/readMarker.js";
 import * as youtube from "./plugins/irc-events/youtube.js";
@@ -90,6 +93,49 @@ const serverHash = Math.floor(Date.now() * Math.random());
 let manager: ClientManager | null = null;
 let isDev = false;
 let loginThrottle: LoginThrottle | null = null;
+const passkeyChallenges = new passkeys.ChallengeStore();
+
+function getLoginThrottle() {
+	loginThrottle ??= new LoginThrottle(Config.values.loginThrottle);
+	return loginThrottle;
+}
+
+function passkeysEnabled() {
+	return !Config.values.public && Config.values.passkeys.enable;
+}
+
+function passwordSignInEnabled() {
+	return Config.values.passwordSignIn !== false;
+}
+
+// Password sign-in must be followed by a passkey
+function passkeyRequired() {
+	return passkeysEnabled() && Config.values.passkeys.require && passwordSignInEnabled();
+}
+
+// Whether the user can still get in after removing their last passkey
+function hasOtherSignIn() {
+	return passwordSignInEnabled();
+}
+
+function signInOptions(): SignInOptions {
+	return {
+		passkeys: passkeysEnabled(),
+		password: passwordSignInEnabled(),
+	};
+}
+
+// Sockets that passed the password and now owe a passkey
+const secondFactorPending = new Map<string, {client: Client; done: () => void}>();
+
+function getRelyingParty(socket: Socket) {
+	return passkeys.resolveRelyingParty(
+		Config.values.passkeys,
+		socket.handshake.headers,
+		getClientSecure(socket),
+		Config.values.reverseProxy
+	);
+}
 
 export default async function (
 	options: ServerOptions = {
@@ -163,6 +209,20 @@ export default async function (
 		const packagePath = Config.getPackageModulePath(packageName);
 		return res.sendFile(path.join(packagePath, fileName));
 	});
+
+	if (passkeysEnabled()) {
+		for (const problem of passkeys.validatePasskeyConfig(Config.values.passkeys)) {
+			log.warn(`${problem}. Passkeys are turned off.`);
+			Config.values.passkeys.enable = false;
+		}
+	}
+
+	if (!Config.values.public && !passwordSignInEnabled() && !passkeysEnabled()) {
+		log.warn(
+			"passwordSignIn is false, but there is no other way to sign in. Password sign-in stays on."
+		);
+		Config.values.passwordSignIn = true;
+	}
 
 	if (Config.values.public && (Config.values.ldap || {}).enable) {
 		log.warn(
@@ -280,7 +340,14 @@ export default async function (
 						performAuthentication.call(socket, {});
 					} else {
 						socket.on("auth:perform", performAuthentication);
-						socket.emit("auth:start", serverHash);
+						socket.on("auth:passkey:options", passkeySignInOptions);
+						socket.on("auth:passkey:second", passkeySecondFactor);
+						socket.on("disconnect", () => {
+							passkeyChallenges.delete(socket.id);
+							passkeyChallenges.delete("second:" + socket.id);
+							secondFactorPending.delete(socket.id);
+						});
+						socket.emit("auth:start", serverHash, signInOptions());
 					}
 				});
 
@@ -571,6 +638,9 @@ function initializeClient(
 	browserVisible?: boolean
 ) {
 	socket.off("auth:perform", performAuthentication);
+	socket.off("auth:passkey:options", passkeySignInOptions);
+	socket.off("auth:passkey:second", passkeySecondFactor);
+	passkeyChallenges.delete(socket.id);
 	socket.emit("auth:success");
 
 	client.clientAttach(socket.id, token, browserVisible);
@@ -919,7 +989,7 @@ function initializeClient(
 		});
 	}
 
-	if (!Config.values.public && !Config.values.ldap.enable) {
+	if (!Config.values.public && !Config.values.ldap.enable && passwordSignInEnabled()) {
 		socket.on("change-password", (data) => {
 			if (_.isPlainObject(data)) {
 				const old = data.old_password;
@@ -973,6 +1043,10 @@ function initializeClient(
 					});
 			}
 		});
+	}
+
+	if (passkeysEnabled()) {
+		bindPasskeyAccountEvents(socket, client);
 	}
 
 	socket.on("open", (data) => {
@@ -1406,6 +1480,7 @@ function initializeClient(
 	void socket.join(client.id);
 
 	const sendInitEvent = (tokenToSend?: string) => {
+		// Sign-ins that never typed a name (passkeys) learn it here
 		socket.emit("init", {
 			active: openChannel,
 			networks: client.networks.map((network) =>
@@ -1413,6 +1488,7 @@ function initializeClient(
 			),
 			bouncers: client.bouncers.map((bouncer) => bouncer.getFilteredClone(client)),
 			token: tokenToSend,
+			user: tokenToSend ? client.name : undefined,
 			storageUnavailable: client.storageUnavailable,
 		});
 		socket.emit("storage:write-status", client.storageWriteStatus);
@@ -1451,6 +1527,8 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 		fileUpload: Config.values.fileUpload.enable,
 		gifs: gifProviders(),
 		ldapEnabled: Config.values.ldap.enable,
+		passkeys: passkeysEnabled(),
+		passwordSignIn: passwordSignInEnabled(),
 		isUpdateAvailable: changelog.isUpdateAvailable,
 		applicationServerKey: manager!.webPush.vapidKeys!.publicKey,
 		version: Helper.getVersionNumber(),
@@ -1630,6 +1708,18 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 		return;
 	}
 
+	if ("passkey" in data) {
+		void passkeyAuthentication(this, data.passkey).then((signedIn) => {
+			if (!signedIn) {
+				return;
+			}
+
+			client = signedIn;
+			initClient();
+		});
+		return;
+	}
+
 	if (typeof data.user !== "string") {
 		return;
 	}
@@ -1682,6 +1772,12 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 		}
 	}
 
+	if (!passwordSignInEnabled()) {
+		log.warn(`Password sign-in for ${colors.bold(data.user)} refused: it is turned off`);
+		this.emit("auth:failed");
+		return;
+	}
+
 	if (!("user" in data && "password" in data)) {
 		log.warn("performAuthentication: callback data has no user or no password");
 		authCallback(false);
@@ -1698,8 +1794,7 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 	const clientIp = getClientIp(this);
 	const throttleIp = ipKey(clientIp);
 	const throttleUser = userKey(data.user);
-	loginThrottle ??= new LoginThrottle(Config.values.loginThrottle);
-	const throttle = loginThrottle;
+	const throttle = getLoginThrottle();
 	const retryAfter = throttle.retryAfter([throttleIp, throttleUser]);
 
 	if (retryAfter > 0) {
@@ -1719,6 +1814,16 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 		Auth.auth(clientManager, client, data.user, data.password, (success: boolean) => {
 			if (success) {
 				throttle.succeed(throttleIp, throttleUser);
+
+				if (passkeyRequired()) {
+					// LDAP users may not be loaded yet
+					client ??= clientManager.loadUser(data.user);
+
+					if (client) {
+						void startSecondFactor(this, client, () => authCallback(true));
+						return;
+					}
+				}
 			}
 
 			authCallback(success);
@@ -1763,4 +1868,359 @@ function reverseDnsLookup(ip: string, callback: (hostname: string) => void) {
 		log.error(`failed to resolve rDNS for ${ip}, using ip instead`, String(err));
 		setImmediate(callback, ip); // makes sure we always behave asynchronously
 	}
+}
+
+function passkeySignInOptions(this: Socket) {
+	const rp = passkeysEnabled() ? getRelyingParty(this) : null;
+
+	if (!rp) {
+		this.emit("auth:passkey:options", {error: "unavailable"});
+		return;
+	}
+
+	void passkeys
+		.authenticationOptions(rp)
+		.then((options) => {
+			passkeyChallenges.set(this.id, "authenticate", options.challenge);
+			this.emit("auth:passkey:options", {options});
+		})
+		.catch((err: unknown) => {
+			log.error(`Failed to create passkey options: ${String(err)}`);
+			this.emit("auth:passkey:options", {error: "unavailable"});
+		});
+}
+
+// Resolves to the signed-in client, or null after telling the browser it failed.
+// Failures count against the IP only: no name was given.
+async function passkeyAuthentication(socket: Socket, response: unknown): Promise<Client | null> {
+	const clientIp = getClientIp(socket);
+	const throttleIp = ipKey(clientIp);
+	const throttle = getLoginThrottle();
+	const challenge = passkeyChallenges.take(socket.id, "authenticate");
+	const rp = getRelyingParty(socket);
+
+	if (!passkeysEnabled() || !manager || !rp || !challenge) {
+		socket.emit("auth:failed");
+		return null;
+	}
+
+	const retryAfter = throttle.retryAfter([throttleIp]);
+
+	if (retryAfter > 0) {
+		log.warn(
+			`Passkey sign-in from ${colors.bold(clientIp)} throttled, retry in ${retryAfter}s`
+		);
+		socket.emit("auth:failed", {retryAfter});
+		return null;
+	}
+
+	throttle.attempt([throttleIp]);
+
+	let client: Client | null = null;
+
+	if (passkeys.isAuthenticationResponse(response)) {
+		try {
+			client = await passkeys.verifyAuthentication(manager.clients, response, challenge, rp);
+		} catch (err: unknown) {
+			log.warn(`Passkey sign-in from ${colors.bold(clientIp)} rejected: ${String(err)}`);
+		}
+	}
+
+	if (!client) {
+		log.warn(`Passkey sign-in failed from ${colors.bold(clientIp)}`);
+		socket.emit("auth:failed");
+		return null;
+	}
+
+	throttle.succeed(throttleIp, userKey(client.name));
+	// Written now, not debounced: the counter guards against cloned keys
+	manager.saveUser(client);
+	log.info(`User ${colors.bold(client.name)} signed in with a passkey from ${clientIp}`);
+	return client;
+}
+
+// After the password, either confirm with one of the user's passkeys or,
+// if they have none yet, add one now
+async function startSecondFactor(socket: Socket, client: Client, done: () => void) {
+	const rp = getRelyingParty(socket);
+
+	if (!rp) {
+		socket.emit("auth:failed");
+		return;
+	}
+
+	const owned = client.config.passkeys || [];
+	const key = "second:" + socket.id;
+
+	try {
+		if (owned.length > 0) {
+			const options = await passkeys.authenticationOptions(rp, owned);
+			passkeyChallenges.set(key, "authenticate", options.challenge);
+			secondFactorPending.set(socket.id, {client, done});
+			socket.emit("auth:passkey:required", {verify: options});
+		} else {
+			const options = await passkeys.registrationOptions(client, rp);
+			passkeyChallenges.set(key, "register", options.challenge);
+			secondFactorPending.set(socket.id, {client, done});
+			socket.emit("auth:passkey:required", {enroll: options});
+		}
+	} catch (err: unknown) {
+		log.error(`Failed to create passkey options: ${String(err)}`);
+		socket.emit("auth:failed");
+	}
+}
+
+function deviceName(socket: Socket) {
+	const ua = new UAParser(socket.request.headers["user-agent"]).getResult();
+	return [ua.browser.name, ua.os.name].filter(Boolean).join(" on ") || "Passkey";
+}
+
+function passkeySecondFactor(this: Socket, response: unknown) {
+	const pending = secondFactorPending.get(this.id);
+	secondFactorPending.delete(this.id);
+	const key = "second:" + this.id;
+	const rp = getRelyingParty(this);
+	const clientIp = getClientIp(this);
+
+	const fail = (reason: string) => {
+		passkeyChallenges.delete(key);
+		log.warn(
+			`Passkey step for ${pending?.client.name ?? "unknown user"} from ${clientIp} failed: ${reason}`
+		);
+		this.emit("auth:failed");
+	};
+
+	if (!pending || !rp || !manager) {
+		return fail("nothing pending");
+	}
+
+	const {client, done} = pending;
+	const clientManager = manager;
+
+	if (passkeys.isAuthenticationResponse(response)) {
+		const challenge = passkeyChallenges.take(key, "authenticate");
+
+		if (!challenge) {
+			return fail("expired");
+		}
+
+		passkeys
+			.verifyAuthentication([client], response, challenge, rp)
+			.then((verified) => {
+				if (!verified) {
+					return fail("not this user's passkey");
+				}
+
+				clientManager.saveUser(client);
+				done();
+			})
+			.catch((err: unknown) => fail(String(err)));
+		return;
+	}
+
+	if (passkeys.isRegistrationResponse(response)) {
+		const challenge = passkeyChallenges.take(key, "register");
+
+		if (!challenge) {
+			return fail("expired");
+		}
+
+		passkeys
+			.verifyRegistration(client, response, challenge, rp, deviceName(this))
+			.then((stored) => {
+				if (!stored) {
+					return fail("passkey not accepted");
+				}
+
+				clientManager.saveUser(client);
+				log.info(
+					`User ${colors.bold(client.name)} added passkey "${stored.name}" at sign-in`
+				);
+				done();
+			})
+			.catch((err: unknown) => fail(String(err)));
+		return;
+	}
+
+	fail("bad response");
+}
+
+// What adding a passkey asks for first, so a stolen session can't add its
+// own: the password while password sign-in is on, else an existing passkey
+function confirmMode(client: Client): "password" | "passkey" | "none" {
+	if (passwordSignInEnabled() && (Config.values.ldap.enable || !!client.config.password)) {
+		return "password";
+	}
+
+	return client.config.passkeys?.length ? "passkey" : "none";
+}
+
+function confirmPassword(socket: Socket, client: Client, password: unknown) {
+	return new Promise<{ok: boolean; retryAfter?: number}>((resolve) => {
+		if (typeof password !== "string" || password === "" || !manager) {
+			return resolve({ok: false});
+		}
+
+		const throttle = getLoginThrottle();
+		const keys = [ipKey(getClientIp(socket)), userKey(client.name)];
+		const retryAfter = throttle.retryAfter(keys);
+
+		if (retryAfter > 0) {
+			return resolve({ok: false, retryAfter});
+		}
+
+		throttle.attempt(keys);
+		const clientManager = manager;
+
+		void Auth.initialize().then(() => {
+			Auth.auth(clientManager, client, client.name, password, (success: boolean) => {
+				if (success) {
+					throttle.succeed(keys[0], keys[1]);
+				}
+
+				resolve({ok: success});
+			});
+		});
+	});
+}
+
+function bindPasskeyAccountEvents(socket: Socket, client: Client) {
+	const sendList = () =>
+		socket.emit("passkey:list", {
+			passkeys: passkeys.listPasskeys(client),
+			confirm: confirmMode(client),
+		});
+	const challengeKey = "account:" + socket.id;
+
+	socket.on("disconnect", () => passkeyChallenges.delete(challengeKey));
+
+	socket.on("passkey:list", sendList);
+
+	// Resolves true once the user has proved it's them. Otherwise it sends the
+	// reply (an error, or a request to confirm with a passkey) and resolves false.
+	const confirm = async (data: unknown, rp: passkeys.RelyingParty): Promise<boolean> => {
+		const input = _.isPlainObject(data) ? (data as Record<string, unknown>) : {};
+		const mode = confirmMode(client);
+
+		if (mode === "password") {
+			const {ok, retryAfter} = await confirmPassword(socket, client, input.password);
+
+			if (!ok) {
+				socket.emit("passkey:register:options", {
+					error: retryAfter ? "throttled" : "password_incorrect",
+					retryAfter,
+				});
+			}
+
+			return ok;
+		}
+
+		if (mode === "passkey") {
+			if (input.assertion === undefined) {
+				const confirmOptions = await passkeys.authenticationOptions(
+					rp,
+					client.config.passkeys
+				);
+				passkeyChallenges.set(challengeKey, "authenticate", confirmOptions.challenge);
+				socket.emit("passkey:register:options", {confirm: confirmOptions});
+				return false;
+			}
+
+			const challenge = passkeyChallenges.take(challengeKey, "authenticate");
+			let verified: Client | null = null;
+
+			if (challenge && passkeys.isAuthenticationResponse(input.assertion)) {
+				verified = await passkeys
+					.verifyAuthentication([client], input.assertion, challenge, rp)
+					.catch(() => null);
+			}
+
+			if (!verified) {
+				socket.emit("passkey:register:options", {error: "passkey_incorrect"});
+				return false;
+			}
+
+			manager!.saveUser(client);
+		}
+
+		return true;
+	};
+
+	socket.on("passkey:register:options", (data) => {
+		const rp = getRelyingParty(socket);
+
+		if (!rp) {
+			socket.emit("passkey:register:options", {error: "unavailable"});
+			return;
+		}
+
+		confirm(data, rp)
+			.then(async (ok) => {
+				if (!ok) {
+					return;
+				}
+
+				const options = await passkeys.registrationOptions(client, rp);
+				passkeyChallenges.set(challengeKey, "register", options.challenge);
+				socket.emit("passkey:register:options", {options});
+			})
+			.catch((err: unknown) => {
+				log.error(`Failed to create passkey options: ${String(err)}`);
+				socket.emit("passkey:register:options", {error: "unavailable"});
+			});
+	});
+
+	socket.on("passkey:register", (data) => {
+		const challenge = passkeyChallenges.take(challengeKey, "register");
+		const rp = getRelyingParty(socket);
+
+		if (
+			!_.isPlainObject(data) ||
+			!challenge ||
+			!rp ||
+			!passkeys.isRegistrationResponse(data.response)
+		) {
+			socket.emit("passkey:register", {success: false, error: "invalid"});
+			return;
+		}
+
+		const token = client.attachedClients[socket.id]?.token;
+		const fallback = (token && client.config.sessions[token]?.agent) || "Passkey";
+		const name = passkeys.cleanName(data.name, fallback);
+
+		passkeys
+			.verifyRegistration(client, data.response, challenge, rp, name)
+			.then((stored) => {
+				if (!stored) {
+					socket.emit("passkey:register", {success: false, error: "invalid"});
+					return;
+				}
+
+				manager!.saveUser(client);
+				log.info(`User ${colors.bold(client.name)} added passkey "${stored.name}"`);
+				socket.emit("passkey:register", {success: true});
+				sendList();
+			})
+			.catch((err: unknown) => {
+				log.warn(`Passkey registration for ${client.name} rejected: ${String(err)}`);
+				socket.emit("passkey:register", {success: false, error: "invalid"});
+			});
+	});
+
+	socket.on("passkey:remove", (data) => {
+		const owned = client.config.passkeys || [];
+
+		if (owned.length === 1 && owned[0].id === data?.id && !hasOtherSignIn()) {
+			socket.emit("passkey:remove", {error: "last"});
+			sendList();
+			return;
+		}
+
+		if (_.isPlainObject(data) && passkeys.removePasskey(client, data.id)) {
+			manager!.saveUser(client);
+			log.info(`User ${colors.bold(client.name)} removed a passkey`);
+		}
+
+		sendList();
+	});
 }

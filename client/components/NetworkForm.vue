@@ -55,6 +55,24 @@
 							<div class="connect-row connect-toggle">
 								<span class="connect-row-label">Bouncer</span>
 								<span class="connect-row-value">{{ parentBouncerName }}</span>
+								<template v-if="defaults.bouncerNetId">
+									<router-link
+										v-if="bouncerEditLink"
+										class="btn btn-small"
+										:to="bouncerEditLink"
+									>
+										Edit network
+									</router-link>
+									<button
+										v-else
+										type="button"
+										class="btn btn-small"
+										disabled
+										title="Bouncer offline"
+									>
+										Edit network
+									</button>
+								</template>
 								<router-link
 									v-if="defaults.bouncerUuid"
 									class="btn btn-small"
@@ -62,19 +80,6 @@
 								>
 									Manage
 								</router-link>
-							</div>
-							<div v-if="defaults.bouncerNetId" class="connect-row connect-toggle">
-								<span class="connect-row-label"
-									>Network on {{ parentBouncerName }}</span
-								>
-								<router-link
-									v-if="bouncerEditLink"
-									class="btn btn-small"
-									:to="bouncerEditLink"
-								>
-									Edit
-								</router-link>
-								<span v-else class="connect-row-value">Bouncer offline</span>
 							</div>
 						</template>
 						<template v-else-if="!config?.lockNetwork || viaBouncer">
@@ -813,7 +818,7 @@
 	user-select: text;
 }
 
-/* A row that shows a value and an action, like "Bouncer  Soju  [Manage]" */
+/* A row that shows a value and actions, like "Bouncer  Soju  [Edit network] [Manage]" */
 #connect .network-form .connect-row-value {
 	flex: 1;
 	min-width: 0;
@@ -825,6 +830,10 @@
 	width: auto;
 	flex: none;
 	margin: 0;
+}
+
+#connect .network-form .connect-row .btn-small + .btn-small {
+	margin-left: 8px;
 }
 
 #connect .network-form .connect-row-meta {

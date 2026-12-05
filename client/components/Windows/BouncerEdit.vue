@@ -172,7 +172,7 @@
 						{{ errorMessage }}
 					</p>
 
-					<div class="network-form-actions">
+					<div class="network-form-actions" :class="{'with-remove': bouncer}">
 						<button
 							v-if="bouncer"
 							type="button"
@@ -218,7 +218,7 @@
 
 /* Phones: Save full width on top, Remove under it */
 @media screen and (width <= 768px) {
-	#connect .network-form-actions:has(.bouncer-remove) {
+	#connect .network-form-actions.with-remove {
 		flex-direction: column-reverse;
 		align-items: stretch;
 		gap: 18px;

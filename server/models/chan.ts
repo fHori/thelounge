@@ -523,12 +523,16 @@ class Chan {
 
 					if (lazy) {
 						// Tell clients there is nothing older, they assume
-						// there might be until the first load reports back
+						// there might be until the first load reports back.
+						// What arrived since startup may not be written yet:
+						// send it, a client may hold only the newest of it.
+						const toSend = this.messages.slice(-100);
+
 						client.emit("more", {
 							chan: this.id,
-							messages: [],
+							messages: toSend,
 							totalMessages: this.messages.length,
-							hasMore: false,
+							hasMore: this.messages.length > toSend.length,
 						});
 					}
 
@@ -564,8 +568,11 @@ class Chan {
 				}
 
 				// Only the newest page goes to the client, it pages back
-				// through the rest when scrolling up
-				const toSend = messages.slice(-100);
+				// through the rest when scrolling up. The page includes
+				// what arrived since startup: a client that loaded while
+				// another buffer was open got only the newest of those, and
+				// drops the ones it already has.
+				const toSend = this.messages.slice(-100);
 
 				client.emit("more", {
 					chan: this.id,
@@ -573,7 +580,7 @@ class Chan {
 					totalMessages: this.messages.length,
 					// Anything older than what is sent here is still reachable,
 					// either from memory or straight from storage
-					hasMore: messages.length > toSend.length || stored.length >= limit,
+					hasMore: this.messages.length > toSend.length || stored.length >= limit,
 				});
 
 				if (askBouncer) {

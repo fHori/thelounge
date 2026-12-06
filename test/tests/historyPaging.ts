@@ -9,6 +9,8 @@ import {ChanType} from "../../shared/types/chan.js";
 import {MessageType} from "../../shared/types/msg.js";
 import type {HistoryCursor} from "../../shared/types/storage.js";
 import {messageKey} from "../../shared/messageKey.js";
+import {prependMessages} from "../../client/js/chan.js";
+import type {ClientChan} from "../../client/js/types";
 
 // In-memory stand-in for SqliteMessageStorage, holding rows oldest first
 function fakeProvider(stored: Msg[]) {
@@ -171,6 +173,40 @@ describe("History paging", function () {
 		expect(chan.messages.map((m) => m.id)).to.deep.equal(
 			Array.from({length: 50}, (_, i) => i + 1)
 		);
+	});
+
+	it("sends what arrived since startup to a client that holds only the newest of it", async function () {
+		const {chan, network, client, stored, emitted} = setup(50);
+
+		// 48-50 arrived live since startup while another buffer was open: a
+		// client that loaded then was sent only the newest one
+		chan.messages.push(stored[47], stored[48], stored[49]);
+		const browser = {id: chan.id, messages: [stored[49]]} as unknown as ClientChan;
+
+		chan.loadMessages(client, network as any, true);
+		await settle();
+
+		prependMessages(browser, emitted[0].data.messages);
+
+		expect(browser.messages.map((m) => m.id)).to.deep.equal(
+			Array.from({length: 50}, (_, i) => i + 1)
+		);
+		expect(emitted[0].data.hasMore).to.equal(false);
+	});
+
+	it("sends what arrived since startup when none of it is stored yet", async function () {
+		const {chan, network, client, emitted} = setup(0);
+
+		chan.messages.push(message(1), message(2), message(3));
+		const browser = {id: chan.id, messages: [message(3)]} as unknown as ClientChan;
+
+		chan.loadMessages(client, network as any, true);
+		await settle();
+
+		prependMessages(browser, emitted[0].data.messages);
+
+		expect(browser.messages.map((m) => m.id)).to.deep.equal([1, 2, 3]);
+		expect(emitted[0].data.hasMore).to.equal(false);
 	});
 
 	it("keeps a stored message that only shares its id with one in memory", async function () {

@@ -2,6 +2,7 @@ import {computed} from "vue";
 import {store} from "./store";
 import {
 	featureEnabled,
+	features,
 	parseFeatureValues,
 	type FeatureName,
 	type FeatureValues,
@@ -20,7 +21,17 @@ const themeValues = computed<FeatureValues>(
 			?.features || {}
 );
 
+// A feature with its own core setting (Discover) follows that setting only
+const ownSetting = (name: FeatureName): string | undefined =>
+	(features[name] as {setting?: string}).setting;
+
 export function feature(name: FeatureName): boolean {
+	const setting = ownSetting(name);
+
+	if (setting) {
+		return Boolean((store.state.settings as Record<string, unknown>)[setting]);
+	}
+
 	return featureEnabled(name, userValues.value, themeValues.value);
 }
 
@@ -35,6 +46,17 @@ export function userFeatureChoice(name: FeatureName): boolean | undefined {
 
 /** Saves the user's choice; null goes back to the theme's default. */
 export function setFeature(name: FeatureName, enabled: boolean | null) {
+	const setting = ownSetting(name);
+
+	if (setting) {
+		void store.dispatch("settings/update", {
+			name: setting,
+			value: Boolean(enabled),
+			sync: true,
+		});
+		return;
+	}
+
 	const next = {...userValues.value};
 
 	if (enabled === null || enabled === featureDefault(name)) {

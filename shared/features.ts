@@ -12,6 +12,14 @@ export const features = {
 			"Ctrl+K and the Jump to box open a dialog to go to any channel, conversation or network, or start a conversation. Ctrl+K then no longer inserts a colour code.",
 		default: false,
 	},
+	// Switched by the Discover channels setting (Settings → Appearance), not by
+	// the features setting, so it has one switch; themes can still read it
+	discover: {
+		label: "Discover",
+		description: "Find channels on all your networks at once.",
+		default: false,
+		setting: "discoverChannels",
+	},
 	conversationDetails: {
 		label: "Conversation details",
 		description:

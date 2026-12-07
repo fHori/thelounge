@@ -40,7 +40,7 @@ When no module theme is selected, Horizon Lounge renders the standard UI with ze
 | `preview`      | Colours of its tile under Appearance                                                     |
 | `customColors` | Which of the user's Accent and Custom colours it supports                                |
 | `coreSettings` | Core settings it sets while selected, see below                                          |
-| `features`     | Optional features it turns on by default for its users                                   |
+| `features`     | Optional features it turns on by default for its users, see below                        |
 | `recommends`   | Packages that go well with it, shown under Appearance                                    |
 
 ### Core settings
@@ -52,6 +52,12 @@ A theme whose layout doesn't work with a core setting can set it with `coreSetti
 ```
 
 Themes can set: `compactSidebar`, `showInputNick`, `jumpToEnabled`, `filterDmsEnabled`, `showAllDMs`, `disableMutedUnread`, `enhancedUserListEnabled`, `enhancedContextMenuEnabled`, `coloredNicks`, `statusStyle` (`"dots"` or `"away"`). Values must have the setting's type; others are ignored.
+
+### Features
+
+`features` turns optional features on (or off) by default while the theme is selected; the user's own choice under Settings → Appearance → Features wins. Names: `quickSwitcher`, `conversationDetails`, `profilePanel`, `homeDms`.
+
+`discover` is the core Discover channels setting. A theme can read it with `api.feature("discover")`, but can't change its default.
 
 ### Planned
 

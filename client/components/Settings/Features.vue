@@ -67,19 +67,22 @@ export default defineComponent({
 			void store.state.settings.features;
 			void store.state.settings.theme;
 
-			return featureNames.map((name) => {
-				const info: {label: string; description?: string; default: boolean} =
-					features[name];
+			// Discover has its own row (Discover channels) further up
+			return featureNames
+				.filter((name) => !("setting" in features[name]))
+				.map((name) => {
+					const info: {label: string; description?: string; default: boolean} =
+						features[name];
 
-				return {
-					name,
-					label: info.label,
-					description: info.description || "",
-					enabled: feature(name),
-					followsDefault: userFeatureChoice(name) === undefined,
-					themeChanged: featureDefault(name) !== info.default,
-				};
-			});
+					return {
+						name,
+						label: info.label,
+						description: info.description || "",
+						enabled: feature(name),
+						followsDefault: userFeatureChoice(name) === undefined,
+						themeChanged: featureDefault(name) !== info.default,
+					};
+				});
 		});
 
 		const set = (name: FeatureName, enabled: boolean | null) => setFeature(name, enabled);

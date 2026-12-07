@@ -517,4 +517,42 @@ describe("SQLite message storage thread", function () {
 			}
 		}
 	});
+
+	it("forwards Config.values.searchIndex = false to the storage worker", async function () {
+		const prev = Config.values.searchIndex;
+		const noFtsUser = "threadNoSearchIndex";
+		const noFtsPath = path.join(Config.getUserLogsPath(), `${noFtsUser}.sqlite3`);
+		Config.values.searchIndex = false;
+		const noFts = new ThreadedSqliteMessageStorage(noFtsUser);
+
+		try {
+			await noFts.enable();
+			await noFts.index(net, chan, message(1, 1000, "searchable without trigram"));
+
+			const found = await noFts.search({
+				networkUuid: net.uuid,
+				channelName: chan.name,
+				searchTerm: "without trigram",
+				offset: 0,
+			});
+			expect(found.results.map((m) => m.text)).to.deep.equal(["searchable without trigram"]);
+
+			const db = new Database(noFtsPath, {readonly: true});
+
+			try {
+				expect(
+					db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'messages_fts'").get()
+				).to.equal(undefined);
+			} finally {
+				db.close();
+			}
+		} finally {
+			Config.values.searchIndex = prev;
+			await noFts.close();
+
+			for (const suffix of ["", "-wal", "-shm"]) {
+				fs.rmSync(noFtsPath + suffix, {force: true});
+			}
+		}
+	});
 });

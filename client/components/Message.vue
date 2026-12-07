@@ -72,9 +72,9 @@
 					:channel="channel"
 					dir="auto"
 				/>&#32;<ParsedMessage :message="shownMessage" />
-				<div v-if="prettyMessage.previews?.length" class="previews">
+				<div v-if="shownPreviews.length" class="previews">
 					<LinkPreview
-						v-for="preview in prettyMessage.previews"
+						v-for="preview in shownPreviews"
 						:key="preview.link"
 						:keep-scroll-position="keepScrollPosition"
 						:link="preview"
@@ -138,9 +138,9 @@
 						:message="shownMessage"
 				/></span>
 				<ParsedMessage v-else :network="network" :message="shownMessage" />
-				<div v-if="prettyMessage.previews?.length" class="previews">
+				<div v-if="shownPreviews.length" class="previews">
 					<LinkPreview
-						v-for="preview in prettyMessage.previews"
+						v-for="preview in shownPreviews"
 						:key="preview.link"
 						:keep-scroll-position="keepScrollPosition"
 						:link="preview"
@@ -206,6 +206,7 @@ import eventbus from "../js/eventbus";
 import {localeFormat} from "../js/helpers/localetime";
 import Username from "./Username.vue";
 import LinkPreview from "./LinkPreview.vue";
+import {isPreviewBlocked} from "../js/previewBlocklist";
 import ParsedMessage from "./ParsedMessage.vue";
 import ReplyContext from "./ReplyContext.vue";
 import {askForParent, lookedUpParent, msgidsOf} from "../js/replyParents";
@@ -374,6 +375,14 @@ export default defineComponent({
 
 			return shoutboxParser(props.message, props.network, props.channel);
 		});
+
+		// Previews of blocked links and senders stay hidden, even ones saved
+		// before they were blocked
+		const shownPreviews = computed(() =>
+			(prettyMessage.value.previews || []).filter(
+				(preview) => !isPreviewBlocked(prettyMessage.value, preview.link)
+			)
+		);
 
 		// A reply made with the quote button: shown with a reply preview like
 		// a threaded reply, and the text without the quote
@@ -656,6 +665,7 @@ export default defineComponent({
 			scrollToQuoted,
 			timeFormat,
 			prettyMessage,
+			shownPreviews,
 			messageTime,
 			messageTimeLocale,
 			messageComponent,

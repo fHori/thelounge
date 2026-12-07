@@ -34,8 +34,8 @@ const maxLimit = 20000;
 
 export class StorageCleaner {
 	db: Pick<MessageProvider, "isEnabled" | "deleteMessages">;
-	olderThanDays: number;
-	messageTypes: MessageType[] | null;
+	olderThanDays!: number;
+	messageTypes!: MessageType[] | null;
 	limit: number;
 	ticker?: ReturnType<typeof setTimeout>;
 	errCount: number;
@@ -46,6 +46,11 @@ export class StorageCleaner {
 		this.isStopped = true;
 		this.db = db;
 		this.limit = 200; // rows per pass, adjusted to passMs
+		this.readPolicy();
+	}
+
+	// Read on every pass, so a config reload applies to the next one
+	private readPolicy() {
 		const policy = Config.values.storagePolicy;
 		this.olderThanDays = policy.maxAgeDays;
 
@@ -63,6 +68,8 @@ export class StorageCleaner {
 	}
 
 	private genDeletionRequest(): DeletionRequest {
+		this.readPolicy();
+
 		return {
 			limit: this.limit,
 			messageTypes: this.messageTypes,

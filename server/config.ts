@@ -109,6 +109,7 @@ export type ConfigType = {
 	loginThrottle: LoginThrottleOptions;
 	passwordSignIn: boolean;
 	passkeys: PasskeyConfig;
+	oidc: OidcConfig;
 	maxHistory: number;
 	https: Https;
 	theme: string;
@@ -145,6 +146,7 @@ export type ConfigType = {
 import defaultConfig from "../defaults/config.js";
 import type {LoginThrottleOptions} from "./login-throttle.js";
 import type {PasskeyConfig} from "./passkeys.js";
+import type {OidcConfig} from "./oidc.js";
 
 // A config.js may import the defaults and change them in place. Keep a copy
 // taken before any config is loaded, so a reload starts from the real defaults.

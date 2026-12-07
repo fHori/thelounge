@@ -76,8 +76,9 @@ export default {
 	// ### `passwordSignIn`
 	//
 	// Set to `false` to hide the username and password form, so users sign
-	// in with passkeys only. Users need a passkey before you turn this off.
-	// Ignored (with a warning) when passkeys are off, since nobody could sign in.
+	// in with passkeys or single sign-on (`oidc`) only. Users need a passkey
+	// or a provider account before you turn this off. Ignored (with a
+	// warning) when neither is on, since nobody could sign in.
 	//
 	// This value is set to `true` by default.
 	passwordSignIn: true,
@@ -110,6 +111,58 @@ export default {
 		require: false,
 		origin: "",
 		rpId: "",
+	},
+
+	// ### `oidc`
+	//
+	// Adds a "Sign in with ..." button that signs users in through an OpenID
+	// Connect provider such as Authentik, Authelia or Keycloak. It uses the
+	// authorization code flow with PKCE and works next to local and LDAP
+	// users. Not available in public mode.
+	//
+	// Register Horizon Lounge at the provider as a web application with the
+	// redirect URI `https://<your address>/auth/oidc/callback`.
+	//
+	// The available keys for the `oidc` object are:
+	oidc: {
+		// - `enable`: Set to `true` to turn OIDC sign-in on.
+		enable: false,
+
+		// - `name`: Shown on the button, as in "Sign in with SSO".
+		name: "SSO",
+
+		// - `issuer`: The provider's issuer URL, for example
+		//   `"https://auth.example.com/realms/lounge"` (Keycloak) or
+		//   `"https://auth.example.com/application/o/lounge/"` (Authentik).
+		issuer: "",
+
+		// - `clientId` and `clientSecret`: From the provider. Leave the secret
+		//   empty for a public client.
+		clientId: "",
+		clientSecret: "",
+
+		// - `scopes`: Requested scopes, separated by spaces. Must include
+		//   `openid`. Add `groups` if the provider needs it for `allowedGroups`.
+		scopes: "openid profile email",
+
+		// - `usernameClaim`: The claim used as the Horizon Lounge username.
+		//   Only letters, digits, `.`, `_` and `-` are accepted.
+		usernameClaim: "preferred_username",
+
+		// - `createUsers`: Set to `true` to create an account for anyone the
+		//   provider lets in. When `false`, the user must already exist here.
+		createUsers: false,
+
+		// - `groupsClaim` and `allowedGroups`: When `allowedGroups` is not
+		//   empty, only users with one of these groups in `groupsClaim` may sign
+		//   in.
+		groupsClaim: "groups",
+		allowedGroups: [],
+
+		// - `redirectUri`: Leave empty to build it from each request. Set it
+		//   when Horizon Lounge runs under a sub-path, like
+		//   `"https://example.com/irc/auth/oidc/callback"`.
+		redirectUri: "",
 	},
 
 	// ### `maxHistory`

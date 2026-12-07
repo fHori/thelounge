@@ -75,7 +75,10 @@
 						Sign in
 					</button>
 
-					<div v-if="passwordShown && passkeysShown" class="sign-in-divider">
+					<div
+						v-if="passwordShown && (passkeysShown || oidcName)"
+						class="sign-in-divider"
+					>
 						<span>or</span>
 					</div>
 
@@ -90,7 +93,18 @@
 						Sign in with passkey
 					</button>
 
-					<p v-if="!passwordShown && !passkeysShown" class="sign-in-step-text">
+					<a
+						v-if="oidcName"
+						href="auth/oidc/start"
+						class="btn sign-in-alt sign-in-oidc"
+						:class="{'sign-in-primary': !passwordShown && !passkeysShown}"
+						>Sign in with {{ oidcName }}</a
+					>
+
+					<p
+						v-if="!passwordShown && !passkeysShown && !oidcName"
+						class="sign-in-step-text"
+					>
 						Passkeys need HTTPS and a browser that supports them.
 					</p>
 				</div>
@@ -147,6 +161,17 @@
 
 #sign-in .sign-in-key::before {
 	content: "\f084";
+	font: normal normal 900 14px/1 "Font Awesome 7 Pro";
+	margin-right: 8px;
+	color: inherit;
+}
+
+#sign-in a.btn {
+	text-decoration: none;
+}
+
+#sign-in .sign-in-oidc::before {
+	content: "\f2f6";
 	font: normal normal 900 14px/1 "Font Awesome 7 Pro";
 	margin-right: 8px;
 	color: inherit;
@@ -218,7 +243,16 @@ import {
 } from "@simplewebauthn/browser";
 import {computed, defineComponent, onBeforeUnmount, onMounted, ref} from "vue";
 import {useStore} from "../../js/store";
+import {oidcCode, oidcError} from "../../js/oidcFragment";
 import type {PasskeyCreationOptions, PasskeyRequestOptions} from "../../../shared/types/passkey";
+
+const oidcMessages: Record<string, string> = {
+	username: "Your account has no usable username.",
+	group: "Your account isn't allowed here.",
+	unknown: "No account here matches your sign-in.",
+	expired: "Sign-in took too long. Try again.",
+	denied: "Sign-in was cancelled.",
+};
 
 export default defineComponent({
 	name: "SignIn",
@@ -229,7 +263,15 @@ export default defineComponent({
 	setup() {
 		const store = useStore();
 		const inFlight = ref(false);
-		const message = ref("");
+		// Back from the provider with an error, or with a code the server refused
+		const message = ref(
+			oidcError
+				? oidcMessages[oidcError] || "Single sign-on failed."
+				: oidcCode
+					? "Single sign-on failed."
+					: ""
+		);
+		const oidcName = computed(() => store.state.signInOptions?.oidc?.name);
 
 		const passwordShown = computed(() => store.state.signInOptions?.password !== false);
 		const passkeysShown = computed(
@@ -363,6 +405,7 @@ export default defineComponent({
 			message,
 			passwordShown,
 			passkeysShown,
+			oidcName,
 			step,
 			onStep,
 			cancelStep,

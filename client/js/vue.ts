@@ -1,3 +1,4 @@
+import "./oidcFragment"; // must run before the router reads the URL
 import constants from "./constants";
 
 import "../css/style.css";

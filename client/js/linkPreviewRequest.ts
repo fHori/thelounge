@@ -5,6 +5,7 @@ import {MessageType} from "../../shared/types/msg";
 import {findLinksWithSchema} from "../../shared/linkify";
 import {clampPreviewsPerMessage} from "../../shared/settings";
 import {cleanIrcMessage} from "../../shared/irc";
+import {isPreviewBlocked} from "./previewBlocklist";
 
 /**
  * Asks the server for the preview of a link that has none. Asked quietly, a
@@ -66,7 +67,10 @@ export function requestHistoryPreviews(chan: ClientChan, previewsPerMessage: unk
 		const links = findLinksWithSchema(cleanIrcMessage(message.text || "")).slice(0, perMessage);
 
 		for (const {link} of links) {
-			if (!message.previews.some((preview) => preview.link === link)) {
+			if (
+				!message.previews.some((preview) => preview.link === link) &&
+				!isPreviewBlocked(message, link)
+			) {
 				requestLinkPreview(chan, message, link, true);
 			}
 		}

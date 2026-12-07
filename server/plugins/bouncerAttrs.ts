@@ -171,13 +171,16 @@ export function buildBouncerAuthOptions(config: {
 } {
 	const authUser = formatBouncerAuthUser(config.username, config.clientId);
 
+	// The user travels in USER, so PASS carries only the password. soju takes the
+	// whole PASS argument as the password; ZNC also reads the user from USER
+	// when PASS has no `user:` prefix.
 	if (config.authMethod === "pass") {
 		return {
 			sasl: "",
 			saslAccount: "",
 			saslPassword: "",
 			username: authUser,
-			password: `${authUser}:${config.password}`,
+			password: config.password,
 		};
 	}
 

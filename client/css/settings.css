@@ -78,6 +78,18 @@
 	position: relative;
 }
 
+/* A button that takes you to another screen */
+.btn-go::after {
+	content: "\f054"; /* chevron right */
+	margin-left: 7px;
+	font: normal normal 900 0.8em/1 "Font Awesome 7 Pro";
+}
+
+.btn-go:hover,
+.btn-go:focus {
+	text-decoration: none;
+}
+
 .settings-header .settings-back {
 	display: none;
 }

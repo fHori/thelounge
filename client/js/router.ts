@@ -17,6 +17,8 @@ const Settings = () => import("../components/Windows/Settings.vue");
 const Help = () => import("../components/Windows/Help.vue");
 const Changelog = () => import("../components/Windows/Changelog.vue");
 const NetworkEdit = () => import("../components/Windows/NetworkEdit.vue");
+const BouncerNetworkEdit = () => import("../components/Windows/BouncerNetworkEdit.vue");
+const BouncerEdit = () => import("../components/Windows/BouncerEdit.vue");
 const AppearanceSettings = () => import("../components/Settings/Appearance.vue");
 const MessageSettings = () => import("../components/Settings/Messages.vue");
 const InputSettings = () => import("../components/Settings/Input.vue");
@@ -211,6 +213,21 @@ const router = createRouter({
 			name: "NetworkEdit",
 			path: "/edit-network/:uuid",
 			component: NetworkEdit,
+		},
+		{
+			name: "BouncerAdd",
+			path: "/bouncer/new",
+			component: BouncerEdit,
+		},
+		{
+			name: "BouncerEdit",
+			path: "/bouncer/:uuid",
+			component: BouncerEdit,
+		},
+		{
+			name: "BouncerNetworkEdit",
+			path: "/edit-bouncer-network/:bouncer/:netId",
+			component: BouncerNetworkEdit,
 		},
 		{
 			name: "RoutedChat",

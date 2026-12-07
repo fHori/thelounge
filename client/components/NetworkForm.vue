@@ -55,13 +55,36 @@
 							<div class="connect-row connect-toggle">
 								<span class="connect-row-label">Bouncer</span>
 								<span class="connect-row-value">{{ parentBouncerName }}</span>
-								<router-link
-									v-if="defaults.bouncerUuid"
-									class="btn btn-small"
-									:to="{name: 'Bouncers', query: {edit: defaults.bouncerUuid}}"
-								>
-									Manage
-								</router-link>
+								<div class="connect-row-actions">
+									<template v-if="defaults.bouncerNetId">
+										<router-link
+											v-if="bouncerEditLink"
+											class="btn btn-small btn-go"
+											:to="bouncerEditLink"
+										>
+											Edit network
+										</router-link>
+										<button
+											v-else
+											type="button"
+											class="btn btn-small btn-go"
+											disabled
+											title="Bouncer offline"
+										>
+											Edit network
+										</button>
+									</template>
+									<router-link
+										v-if="defaults.bouncerUuid"
+										class="btn btn-small btn-go"
+										:to="{
+											name: 'BouncerEdit',
+											params: {uuid: defaults.bouncerUuid},
+										}"
+									>
+										Manage
+									</router-link>
+								</div>
 							</div>
 						</template>
 						<template v-else-if="!config?.lockNetwork || viaBouncer">
@@ -78,8 +101,8 @@
 									</button>
 								</span>
 								<router-link
-									class="btn btn-small"
-									:to="{name: 'Bouncers', query: bouncerPrefillQuery}"
+									class="btn btn-small btn-go"
+									:to="{name: 'BouncerAdd', query: bouncerPrefillQuery}"
 								>
 									Set up
 								</router-link>
@@ -774,6 +797,7 @@ import {
 import {useStore} from "../js/store";
 import {ClientNetwork} from "../js/types";
 import {dismissDetectedBouncer, isDetectedBouncerDismissed} from "../js/helpers/bouncerDismiss";
+import {bouncerNetworkEditLink} from "../js/helpers/bouncerNetworkLink";
 
 export type NetworkFormDefaults = Partial<ClientNetwork> & {
 	join?: string;
@@ -913,6 +937,12 @@ export default defineComponent({
 				.map((word) => word.trim())
 				.filter(Boolean)
 				.join(", ")
+		);
+
+		const bouncerEditLink = computed(() =>
+			props.defaults?.bouncerManaged
+				? bouncerNetworkEditLink(props.defaults.bouncerUuid, props.defaults.bouncerNetId)
+				: null
 		);
 
 		const parentBouncerName = computed(() => {
@@ -1138,6 +1168,7 @@ export default defineComponent({
 			onInvalid,
 			globalHighlights,
 			parentBouncerName,
+			bouncerEditLink,
 			bouncerPrefillQuery,
 			isDetectedBouncerDismissed,
 			dismissDetectedBouncer,

@@ -127,6 +127,25 @@
 	margin: 0;
 }
 
+/* Several actions on one connect row sit together, closer than the row's own spacing */
+#connect .network-form .connect-row-actions {
+	display: flex;
+	flex: none;
+	gap: var(--space-2);
+}
+
+/* Phones: the actions go under the label and value instead of beside them */
+@media screen and (width <= 768px) {
+	#connect .network-form .connect-row:has(> .connect-row-actions) {
+		flex-wrap: wrap;
+		row-gap: 10px;
+	}
+
+	#connect .network-form .connect-row-actions {
+		flex-basis: 100%;
+	}
+}
+
 /* Stacked card rows (Connect / Edit network) */
 
 #connect .network-form section > h3,

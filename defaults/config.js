@@ -196,6 +196,25 @@ export default {
 	// This value is set to `5000` milliseconds by default.
 	prefetchTimeout: 5000,
 
+	// ### `prefetchBlocklist`
+	//
+	// Links that never get a preview, for every user. `domains` also covers
+	// their subdomains; `nicks` skips every link that person sends, and may
+	// use `*` and `?` wildcards. Users can add their own in Settings.
+	//
+	// ```js
+	// prefetchBlocklist: {
+	//   domains: ["example.com"],
+	//   nicks: ["somebot", "spam*"],
+	// },
+	// ```
+	//
+	// This value is set to empty lists by default.
+	prefetchBlocklist: {
+		domains: [],
+		nicks: [],
+	},
+
 	// ### `youtubeEmbed`
 	//
 	// When set to `true`, users can play YouTube videos inside link previews

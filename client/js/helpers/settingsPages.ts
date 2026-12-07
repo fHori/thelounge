@@ -93,6 +93,18 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "link image preview limit",
 	},
 	{
+		label: "No previews from sites",
+		page: "",
+		setting: "previewBlockDomains",
+		words: "link preview block blacklist blocklist domain",
+	},
+	{
+		label: "No previews from people",
+		page: "",
+		setting: "previewBlockNicks",
+		words: "link preview block blacklist blocklist nick user",
+	},
+	{
 		label: "Load history previews",
 		page: "",
 		setting: "historyPreviews",

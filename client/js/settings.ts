@@ -132,6 +132,15 @@ const defaultConfig = {
 		default: previewsPerMessage.default,
 		sync: "always",
 	},
+	// Links that get no preview, read by the server so they always sync
+	previewBlockDomains: {
+		default: "",
+		sync: "always",
+	},
+	previewBlockNicks: {
+		default: "",
+		sync: "always",
+	},
 	// Fetch previews for links in history that have none
 	historyPreviews: {
 		default: true,

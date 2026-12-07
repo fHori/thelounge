@@ -17,6 +17,8 @@ type SharedConfigurationBase = {
 	public: boolean;
 	useHexIp: boolean;
 	prefetch: boolean;
+	// Admin's preview blocklist (config.js prefetchBlocklist)
+	prefetchBlocklist?: {domains: string[]; nicks: string[]};
 	// Link previews may carry an inline YouTube player
 	youtubeEmbed: boolean;
 	fileUpload: boolean;

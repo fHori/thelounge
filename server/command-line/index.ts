@@ -34,7 +34,7 @@ try {
 createPackagesFolder();
 
 // Merge config key-values passed as CLI options into the main config
-Config.merge(program.opts().config);
+Config.mergeOverrides(program.opts().config);
 
 const startCmd = await import("./start.js");
 const installCmd = await import("./install.js");

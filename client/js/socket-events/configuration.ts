@@ -2,8 +2,14 @@ import socket from "../socket";
 import upload from "../upload";
 import {store} from "../store";
 
-socket.once("configuration", function (data) {
+socket.on("configuration", function (data) {
+	const first = store.state.serverConfiguration === null;
 	store.commit("serverConfiguration", data);
+
+	// Sent again when the server reloads its config, the rest is set up once
+	if (!first) {
+		return;
+	}
 
 	// 'theme' setting depends on serverConfiguration.themes so
 	// settings cannot be applied before this point

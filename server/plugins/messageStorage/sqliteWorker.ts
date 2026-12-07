@@ -26,10 +26,14 @@ type Store = {storage: SqliteMessageStorage; opened: Promise<boolean>};
 const stores = new Map<number, Store>();
 const closing = new Set<Promise<void>>();
 
-function open(store: number, userName: string, logsPath: string) {
-	const storage = new SqliteMessageStorage(userName, (writeStatus) => {
-		parentPort!.postMessage({store, writeStatus} satisfies StorageWriteNotice);
-	});
+function open(store: number, userName: string, logsPath: string, searchIndex = true) {
+	const storage = new SqliteMessageStorage(
+		userName,
+		(writeStatus) => {
+			parentPort!.postMessage({store, writeStatus} satisfies StorageWriteNotice);
+		},
+		{searchIndex}
+	);
 	const opened = storage.enable(logsPath).then(() => storage.isEnabled);
 	stores.set(store, {storage, opened});
 	return opened;

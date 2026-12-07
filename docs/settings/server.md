@@ -1,10 +1,18 @@
 # Server configuration (`config.js`)
 
-Server-wide settings live in `${THELOUNGE_HOME}/config.js`, created automatically on first start. The defaults work out of the box for most setups. Edit the file and restart Horizon Lounge whenever you change something.
+Server-wide settings live in `${THELOUNGE_HOME}/config.js`, created automatically on first start. The defaults work out of the box for most setups. Most changes apply while the server runs, see [Reloading](#reloading).
 
 ::: tip Most common changes
 Running behind nginx, Caddy, or Traefik? Set `reverseProxy: true`. Want to change the default look for new users? Set `theme: "horizon"`. Want file uploads? See [File uploads](/settings/uploads).
 :::
+
+## Reloading
+
+Horizon Lounge reloads `config.js` when the file is saved, or when the process gets `SIGHUP` (`kill -HUP <pid>`). The new values apply to open sessions without a restart. If the file has an error, the running config stays in place and the error is logged. Options given on the command line with `-c` still take precedence over the file.
+
+These settings only change on restart. A reload that changes one logs a warning and keeps the running value: `public`, `host`, `port`, `bind`, `reverseProxy`, `https`, `transports`, `lockNetwork`, `messageStorage`, `fileUpload.enable`, `identd`, `oidentd`, `ldap`.
+
+Some live settings apply to what happens next rather than what already exists: `defaults`, `useHexIp`, `webirc` and `debug.ircFramework`/`debug.raw` apply to new IRC connections, and `maxHistory` to new messages.
 
 ## Server & network
 
@@ -51,15 +59,16 @@ storagePolicy: {
 
 Link previews are **on by default** for new installs (`prefetch: true`, `prefetchStorage: true`). Existing installs keep their current setting.
 
-| Key                     | Default | What it does                                                                                                |
-| ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------- |
-| `prefetch`              | `true`  | Fetch titles, descriptions, and thumbnails for links posted in chat.                                        |
-| `prefetchStorage`       | `true`  | Download and serve preview images from your server (`${THELOUNGE_HOME}/storage`) instead of hotlinking.     |
-| `disableMediaPreview`   | `false` | Stop browsers from loading images/videos directly from third-party hosts (proxied images still work).       |
-| `prefetchMaxImageSize`  | `2048`  | Largest image to preview, in KB (`2048` = 2 MB).                                                            |
-| `prefetchMaxSearchSize` | `50`    | Maximum page head size to read for titles and thumbnails, in KB.                                            |
-| `prefetchTimeout`       | `5000`  | How long to wait before giving up on a slow link, in milliseconds (5 seconds).                              |
-| `youtubeEmbed`          | `true`  | Allow playing YouTube videos inline (`youtube-nocookie.com`). Pressing play sends the user's IP to YouTube. |
+| Key                     | Default | What it does                                                                                                                          |
+| ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `prefetch`              | `true`  | Fetch titles, descriptions, and thumbnails for links posted in chat.                                                                  |
+| `prefetchStorage`       | `true`  | Download and serve preview images from your server (`${THELOUNGE_HOME}/storage`) instead of hotlinking.                               |
+| `disableMediaPreview`   | `false` | Stop browsers from loading images/videos directly from third-party hosts (proxied images still work).                                 |
+| `prefetchMaxImageSize`  | `2048`  | Largest image to preview, in KB (`2048` = 2 MB).                                                                                      |
+| `prefetchMaxSearchSize` | `50`    | Maximum page head size to read for titles and thumbnails, in KB.                                                                      |
+| `prefetchTimeout`       | `5000`  | How long to wait before giving up on a slow link, in milliseconds (5 seconds).                                                        |
+| `prefetchBlocklist`     | empty   | Links that never get a preview, for every user: `{domains: [...], nicks: [...]}`. Domains include subdomains; nicks take `*` and `?`. |
+| `youtubeEmbed`          | `true`  | Allow playing YouTube videos inline (`youtube-nocookie.com`). Pressing play sends the user's IP to YouTube.                           |
 
 ## GIF search (`gifs`)
 

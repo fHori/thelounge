@@ -215,6 +215,7 @@ type AuthPerformData =
 			lastMessage: number;
 			openChannel: number | null;
 			hasConfig: boolean;
+			configGeneration?: number;
 			visible?: boolean;
 	  };
 
@@ -321,6 +322,7 @@ interface ClientToServerEvents {
 	"network:new": (data: Record<string, unknown>) => void;
 
 	"sign-out": (token?: string) => void;
+	"sessions:sign-out-others": NoPayloadEventHandler;
 
 	"history:clear": EventHandler<{target: number}>;
 

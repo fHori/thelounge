@@ -71,6 +71,7 @@ Adds a **Sign in with …** button that signs users in through an OpenID Connect
 | `scopes`        | `"openid profile email"` | Requested scopes. Must include `openid`.                                                            |
 | `usernameClaim` | `"preferred_username"`   | Claim used as the username. Letters, digits, `.`, `_` and `-` only.                                 |
 | `createUsers`   | `false`                  | `true` creates an account for anyone the provider lets in. `false` needs the user to exist already. |
+| `linkExisting`  | `false`                  | `true` links an existing account to the provider user with the same username (see below).           |
 | `groupsClaim`   | `"groups"`               | Claim that lists the user's groups.                                                                 |
 | `allowedGroups` | `[]`                     | When not empty, only members of one of these groups may sign in.                                    |
 | `redirectUri`   | `""`                     | Empty builds it from each request. Set it when running under a sub-path.                            |
@@ -80,7 +81,7 @@ Register Horizon Lounge at the provider as a confidential web application with t
 How it works:
 
 - The first time someone signs in, their user file is linked to their provider account (issuer and subject). After that, only that provider account can sign in to it, even if a username is renamed or reused at the provider.
-- An existing local or LDAP user with the same username is linked on their first OIDC sign-in, and can still use their password.
+- An existing local or LDAP user is only linked with `linkExisting: true`: then the provider user with the same username is linked on their first OIDC sign-in, and the local user can still use their password. Turn it on only if users can't choose or change that username at the provider, since whoever has it there gets the account.
 - Users created by OIDC have no password. They can still add passkeys, without being asked for a password.
 - `passkeys.require` doesn't apply to OIDC sign-ins: the provider handles its own factors. To allow only single sign-on, set `passwordSignIn: false` and `passkeys.enable: false`.
 - The provider's tokens are not stored. Horizon Lounge only reads the claims at sign-in and then uses its own session, which you can revoke under **Settings → Account → Sessions**.

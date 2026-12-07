@@ -132,6 +132,32 @@ function hasOtherSignIn(client: Client) {
 	return passwordSignInEnabled() || (oidcEnabled() && !!client.config.oidcSubject);
 }
 
+// Turns off sign-in methods whose settings don't work, and keeps password
+// sign-in on when nothing else is left. Runs at startup and after each config
+// reload, which takes these settings from config.js again.
+export function checkSignInConfig() {
+	if (passkeysEnabled()) {
+		for (const problem of passkeys.validatePasskeyConfig(Config.values.passkeys)) {
+			log.warn(`${problem}. Passkeys are turned off.`);
+			Config.values.passkeys.enable = false;
+		}
+	}
+
+	if (oidcEnabled()) {
+		for (const problem of oidc.validateOidcConfig(Config.values.oidc)) {
+			log.warn(`${problem}. OIDC sign-in is turned off.`);
+			Config.values.oidc.enable = false;
+		}
+	}
+
+	if (!Config.values.public && !passwordSignInEnabled() && !passkeysEnabled() && !oidcEnabled()) {
+		log.warn(
+			"passwordSignIn is false, but there is no other way to sign in. Password sign-in stays on."
+		);
+		Config.values.passwordSignIn = true;
+	}
+}
+
 function signInOptions(): SignInOptions {
 	return {
 		passkeys: passkeysEnabled(),
@@ -225,29 +251,10 @@ export default async function (
 		return res.sendFile(path.join(packagePath, fileName));
 	});
 
-	if (passkeysEnabled()) {
-		for (const problem of passkeys.validatePasskeyConfig(Config.values.passkeys)) {
-			log.warn(`${problem}. Passkeys are turned off.`);
-			Config.values.passkeys.enable = false;
-		}
-	}
-
-	if (oidcEnabled()) {
-		for (const problem of oidc.validateOidcConfig(Config.values.oidc)) {
-			log.warn(`${problem}. OIDC sign-in is turned off.`);
-			Config.values.oidc.enable = false;
-		}
-	}
+	checkSignInConfig();
 
 	app.get("/auth/oidc/start", oidcStart);
 	app.get("/auth/oidc/callback", oidcCallback);
-
-	if (!Config.values.public && !passwordSignInEnabled() && !passkeysEnabled() && !oidcEnabled()) {
-		log.warn(
-			"passwordSignIn is false, but there is no other way to sign in. Password sign-in stays on."
-		);
-		Config.values.passwordSignIn = true;
-	}
 
 	if (Config.values.public && (Config.values.ldap || {}).enable) {
 		log.warn(
@@ -1617,6 +1624,10 @@ function applyConfigReload(result: ReloadResult) {
 		return;
 	}
 
+	if (["passkeys", "oidc", "passwordSignIn"].some((key) => result.changed.includes(key))) {
+		checkSignInConfig();
+	}
+
 	if (result.changed.includes("theme")) {
 		const theme = themes.getByName(Config.values.theme);
 		Config.values.themeColor = theme?.themeColor || Config.getManifestThemeColor();
@@ -2469,11 +2480,13 @@ async function oidcCallback(req: Request, res: Response) {
 	}
 
 	let client = findOrLoadUser(mapped.name);
+	let created = false;
 
 	if (!client && config.createUsers) {
 		if (manager.addUser(mapped.name, null)) {
 			log.info(`OIDC: created user ${colors.bold(mapped.name)}`);
 			client = manager.loadUser(mapped.name);
+			created = true;
 		}
 	}
 
@@ -2484,9 +2497,11 @@ async function oidcCallback(req: Request, res: Response) {
 
 	const subject = oidc.subjectKey(claims);
 
-	if (client.config.oidcSubject && client.config.oidcSubject !== subject) {
+	if (!oidc.mayLink(config, client.config.oidcSubject, subject, created)) {
 		log.warn(
-			`OIDC: ${colors.bold(client.name)} is linked to another provider account, refused ${subject}`
+			client.config.oidcSubject
+				? `OIDC: ${colors.bold(client.name)} is linked to another provider account, refused ${subject}`
+				: `OIDC: ${colors.bold(client.name)} exists but isn't linked to ${subject}, refused (see oidc.linkExisting)`
 		);
 		return oidcFail(res, "unknown");
 	}

@@ -10,6 +10,7 @@ export type OidcConfig = {
 	scopes: string;
 	usernameClaim: string;
 	createUsers: boolean;
+	linkExisting: boolean;
 	groupsClaim: string;
 	allowedGroups: string[];
 	redirectUri: string;
@@ -145,6 +146,23 @@ export function mapClaims(config: OidcConfig, claims: Claims): MappedUser {
 // renamed or reused username at the provider can't take it over.
 export function subjectKey(claims: Claims) {
 	return `${String(claims.iss)} ${String(claims.sub)}`;
+}
+
+// Whether a provider account may sign in to a user. A user linked to another
+// provider account never; an unlinked one only when OIDC just created it, or
+// with `linkExisting`, since a username alone doesn't prove it's the same
+// person: many providers let users pick theirs.
+export function mayLink(
+	config: Pick<OidcConfig, "linkExisting">,
+	linked: string | undefined,
+	subject: string,
+	created: boolean
+) {
+	if (linked) {
+		return linked === subject;
+	}
+
+	return created || config.linkExisting === true;
 }
 
 type Pending = {

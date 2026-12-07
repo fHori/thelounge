@@ -627,8 +627,18 @@ export class Bouncer {
 				const context = Array.isArray(reply.context) ? reply.context.map(String) : [];
 
 				if (context[0]?.toUpperCase() === "CHANGENETWORK") {
-					// Replies come in the order the requests went out
-					const pending = this.pendingChanges.shift();
+					// FAIL BOUNCER <code> CHANGENETWORK <netid> names the network,
+					// though some replies put an attribute there or leave it out.
+					// Those come in the order the requests went out.
+					const netId = this.discovered.has(context[1]) ? context[1] : undefined;
+					const idx = netId ? this.pendingChanges.findIndex((p) => p.netId === netId) : 0;
+
+					// Its change already timed out, and the user was told
+					if (idx === -1) {
+						return;
+					}
+
+					const [pending] = this.pendingChanges.splice(idx, 1);
 
 					if (pending) {
 						clearTimeout(pending.timer);

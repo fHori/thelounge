@@ -100,7 +100,7 @@
 .theme-colors-toggle {
 	display: inline-flex;
 	align-items: center;
-	gap: 8px;
+	gap: var(--space-2);
 	color: inherit;
 	font: inherit;
 }
@@ -138,18 +138,18 @@
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
 	gap: 14px 18px;
-	padding: 4px 0 16px;
+	padding: var(--space-1) 0 var(--space-4);
 }
 
 .theme-color-cell > label {
 	display: block;
 	margin-bottom: 6px;
 	font-size: 13px;
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 }
 
 .theme-color-issue {
-	margin-top: 4px;
+	margin-top: var(--space-1);
 	font-size: 12px;
 	color: var(--warning-color, #c27a22);
 }
@@ -157,16 +157,16 @@
 .color-field {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: var(--space-2);
 }
 
 .color-field-swatch {
 	flex: none;
-	width: 32px;
-	height: 32px;
+	width: var(--space-6);
+	height: var(--space-6);
 	padding: 0;
 	border: 1px solid var(--settings-line);
-	border-radius: 8px;
+	border-radius: var(--radius-lg);
 	background: none;
 	cursor: pointer;
 	overflow: hidden;
@@ -200,14 +200,14 @@
 }
 
 .color-field-hex[aria-invalid="true"] {
-	border-color: var(--error-color, #e74c3c);
+	border-color: var(--ui-danger);
 }
 
 .color-field-reset {
-	width: 24px;
-	height: 24px;
-	border-radius: 6px;
-	color: var(--body-color-muted);
+	width: var(--space-5);
+	height: var(--space-5);
+	border-radius: var(--radius-md);
+	color: var(--ui-text-muted);
 }
 
 .color-field-reset::before {
@@ -221,7 +221,7 @@
 }
 
 .color-field:not(.changed) .color-field-hex {
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 }
 </style>
 

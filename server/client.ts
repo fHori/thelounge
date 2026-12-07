@@ -4,6 +4,7 @@ import crypto from "crypto";
 import colors from "./colors.js";
 
 import log from "./log.js";
+import type {StoredPasskey} from "./passkeys.js";
 import Chan, {ChanConfig} from "./models/chan.js";
 import Msg from "./models/msg.js";
 import {fetchRequestedPreview} from "./plugins/irc-events/link.js";
@@ -101,6 +102,8 @@ type ClientPushSubscription = {
 export type UserConfig = {
 	log: boolean;
 	password: string;
+	passkeys?: StoredPasskey[];
+	passkeyUserId?: string;
 	sessions: {
 		[token: string]: {
 			lastUse: number;
@@ -236,6 +239,10 @@ class Client {
 
 		if (!_.isPlainObject(this.config.sessions)) {
 			this.config.sessions = {};
+		}
+
+		if (this.config.passkeys !== undefined && !Array.isArray(this.config.passkeys)) {
+			delete this.config.passkeys;
 		}
 
 		if (!_.isPlainObject(this.config.clientSettings)) {

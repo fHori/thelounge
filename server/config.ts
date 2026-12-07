@@ -107,6 +107,8 @@ export type ConfigType = {
 	bind: string | undefined;
 	reverseProxy: boolean;
 	loginThrottle: LoginThrottleOptions;
+	passwordSignIn: boolean;
+	passkeys: PasskeyConfig;
 	maxHistory: number;
 	https: Https;
 	theme: string;
@@ -142,6 +144,7 @@ export type ConfigType = {
 
 import defaultConfig from "../defaults/config.js";
 import type {LoginThrottleOptions} from "./login-throttle.js";
+import type {PasskeyConfig} from "./passkeys.js";
 
 // A config.js may import the defaults and change them in place. Keep a copy
 // taken before any config is loaded, so a reload starts from the real defaults.

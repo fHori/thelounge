@@ -59,6 +59,10 @@ socket.on("init", async function (data) {
 		storage.set("token", data.token);
 	}
 
+	if (data.user) {
+		storage.set("user", data.user);
+	}
+
 	if (!store.state.appLoaded) {
 		store.commit("appLoaded");
 

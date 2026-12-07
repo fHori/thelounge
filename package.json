@@ -52,6 +52,7 @@
   ],
   "dependencies": {
     "@fastify/busboy": "3.2.6",
+    "@simplewebauthn/server": "14.1.0",
     "bcryptjs": "3.0.3",
     "cheerio": "1.2.0",
     "commander": "14.0.3",
@@ -79,6 +80,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@simplewebauthn/browser": "14.0.0",
     "@stylistic/stylelint-plugin": "6.0.1",
     "@textcomplete/core": "0.1.13",
     "@textcomplete/textarea": "0.1.13",

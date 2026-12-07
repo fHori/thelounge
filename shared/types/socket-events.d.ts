@@ -14,6 +14,7 @@ import {
 	BouncerTestResult,
 	SharedBouncer,
 } from "./bouncer";
+import {PasskeyCreationOptions, PasskeyInfo, PasskeyRequestOptions, SignInOptions} from "./passkey";
 
 type Session = {
 	current: boolean;
@@ -28,7 +29,8 @@ type EventHandler<T> = (data: T) => void;
 type NoPayloadEventHandler = EventHandler<void>;
 
 interface ServerToClientEvents {
-	"auth:start": (serverHash: number) => void;
+	"auth:start": (serverHash: number, options?: SignInOptions) => void;
+	"auth:passkey:options": EventHandler<{options?: PasskeyRequestOptions; error?: string}>;
 	"auth:failed": (data?: {retryAfter: number}) => void;
 	"auth:success": NoPayloadEventHandler;
 
@@ -47,6 +49,23 @@ interface ServerToClientEvents {
 	"channel:rename": EventHandler<{chan: number; name: string}>;
 
 	"change-password": EventHandler<{success: boolean; error?: unknown}>;
+	"passkey:list": EventHandler<{
+		passkeys: PasskeyInfo[];
+		confirm: "password" | "passkey" | "none";
+	}>;
+	"passkey:remove": EventHandler<{error: "last"}>;
+	"auth:passkey:required": EventHandler<{
+		verify?: PasskeyRequestOptions;
+		enroll?: PasskeyCreationOptions;
+	}>;
+	"passkey:register:options": EventHandler<{
+		options?: PasskeyCreationOptions;
+		// Confirm with one of your passkeys first
+		confirm?: PasskeyRequestOptions;
+		error?: "password_incorrect" | "passkey_incorrect" | "throttled" | "unavailable";
+		retryAfter?: number;
+	}>;
+	"passkey:register": EventHandler<{success: boolean; error?: string}>;
 
 	commands: EventHandler<string[]>;
 
@@ -178,6 +197,8 @@ interface ServerToClientEvents {
 		networks: SharedNetwork[];
 		bouncers?: SharedBouncer[];
 		token?: string;
+		// Sent with a new token, for sign-ins that didn't type a name
+		user?: string;
 		storageUnavailable?: boolean;
 	}>;
 	"storage:unavailable": NoPayloadEventHandler;
@@ -209,6 +230,7 @@ interface ServerToClientEvents {
 type AuthPerformData =
 	| Record<string, never> // funny way of saying an empty object
 	| {user: string; password: string}
+	| {passkey: unknown; visible?: boolean}
 	| {
 			user: string;
 			token: string;
@@ -221,6 +243,13 @@ type AuthPerformData =
 
 interface ClientToServerEvents {
 	"auth:perform": EventHandler<AuthPerformData>;
+	"auth:passkey:options": NoPayloadEventHandler;
+	"auth:passkey:second": EventHandler<unknown>;
+
+	"passkey:list": NoPayloadEventHandler;
+	"passkey:register:options": EventHandler<{password?: string; assertion?: unknown}>;
+	"passkey:register": EventHandler<{response: unknown; name?: string}>;
+	"passkey:remove": EventHandler<{id: string}>;
 
 	"bouncer:list": NoPayloadEventHandler;
 	"bouncer:add": EventHandler<BouncerFormData>;

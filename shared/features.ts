@@ -12,8 +12,8 @@ export const features = {
 			"Ctrl+K and the Jump to box open a dialog to go to any channel, conversation or network, or start a conversation. Ctrl+K then no longer inserts a colour code.",
 		default: false,
 	},
-	// Switched by the Discover channels setting (Settings → Appearance), not by
-	// the features setting, so it has one switch; themes can still read it
+	// Its switch is the Discover channels setting (Settings → Appearance), so
+	// there's one; a theme's default holds until the user flips that switch
 	discover: {
 		label: "Discover",
 		description: "Find channels on all your networks at once.",
@@ -77,7 +77,14 @@ export function parseFeatureValues(raw: unknown): FeatureValues {
 export function featureEnabled(
 	name: FeatureName,
 	user: FeatureValues,
-	theme: FeatureValues = {}
+	theme: FeatureValues = {},
+	settingOn = false
 ): boolean {
+	// A feature with its own core setting: that setting being on counts as the
+	// user's choice, but off may just be its default, so the theme's still counts
+	if (settingOn && user[name] === undefined) {
+		return true;
+	}
+
 	return user[name] ?? theme[name] ?? features[name].default;
 }

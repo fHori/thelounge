@@ -52,7 +52,7 @@
 					></button> </router-link
 			></span>
 			<span
-				v-if="store.state.settings.discoverChannels"
+				v-if="discoverOn"
 				class="tooltipped tooltipped-n tooltipped-no-touch"
 				aria-label="Discover channels"
 				><router-link v-slot:default="{navigate, isActive}" to="/discover" custom>
@@ -92,9 +92,10 @@
 </template>
 
 <script lang="ts">
-import {defineComponent, nextTick, onMounted, onUnmounted, PropType, ref} from "vue";
+import {computed, defineComponent, nextTick, onMounted, onUnmounted, PropType, ref} from "vue";
 import {useRoute} from "vue-router";
 import {useStore} from "../js/store";
+import {feature} from "../js/features";
 import NetworkList from "./NetworkList.vue";
 import ThemedLogo from "./ThemedLogo.vue";
 import ThemeSlot from "./ThemeSlot.vue";
@@ -114,6 +115,7 @@ export default defineComponent({
 
 		const store = useStore();
 		const route = useRoute();
+		const discoverOn = computed(() => feature("discover"));
 
 		const touchStartPos = ref<Touch | null>();
 		const touchCurPos = ref<Touch | null>();
@@ -260,6 +262,7 @@ export default defineComponent({
 		const isPublic = () => document.body.classList.contains("public");
 
 		return {
+			discoverOn,
 			isDevelopment,
 			store,
 			route,

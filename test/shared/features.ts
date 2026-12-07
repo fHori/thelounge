@@ -19,4 +19,18 @@ describe("optional features", function () {
 		).to.equal(false);
 		expect(featureEnabled("discover", {}, {discover: true})).to.equal(true);
 	});
+
+	it("a feature with its own setting: setting on, else the user's choice, else the theme's", function () {
+		// Setting off by default: the theme's default counts
+		expect(featureEnabled("discover", {}, {discover: true}, false)).to.equal(true);
+		expect(featureEnabled("discover", {}, {}, false)).to.equal(false);
+		// Setting on (user turned it on before themes had a say)
+		expect(featureEnabled("discover", {}, {}, true)).to.equal(true);
+		// The user flipped the switch: their choice wins over the theme
+		expect(featureEnabled("discover", {discover: false}, {discover: true}, false)).to.equal(
+			false
+		);
+		expect(featureEnabled("discover", {discover: true}, {}, true)).to.equal(true);
+		expect(features.discover.setting).to.equal("discoverChannels");
+	});
 });

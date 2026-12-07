@@ -55,9 +55,9 @@ Themes can set: `compactSidebar`, `showInputNick`, `jumpToEnabled`, `filterDmsEn
 
 ### Features
 
-`features` turns optional features on (or off) by default while the theme is selected; the user's own choice under Settings → Appearance → Features wins. Names: `quickSwitcher`, `conversationDetails`, `profilePanel`, `homeDms`.
+`features` turns optional features on (or off) by default while the theme is selected; the user's own choice under Settings → Appearance → Features wins. Names: `quickSwitcher`, `discover`, `conversationDetails`, `profilePanel`, `homeDms`.
 
-`discover` is the core Discover channels setting. A theme can read it with `api.feature("discover")`, but can't change its default.
+`discover` is the core Discover channels setting under Layout. A theme's default holds until the user flips that switch; a user who already had it on keeps it on.
 
 ### Planned
 

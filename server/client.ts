@@ -4,6 +4,7 @@ import crypto from "crypto";
 import colors from "./colors.js";
 
 import log from "./log.js";
+import type {StoredPasskey} from "./passkeys.js";
 import Chan, {ChanConfig} from "./models/chan.js";
 import Msg from "./models/msg.js";
 import {fetchRequestedPreview} from "./plugins/irc-events/link.js";
@@ -44,6 +45,7 @@ import {
 	BouncerChangeNetworkData,
 	BouncerFormData,
 	BouncerSyncMode,
+	BouncerTestResult,
 } from "../shared/types/bouncer.js";
 import {ServerToClientEvents} from "../shared/types/socket-events.js";
 import MassEventAggregator from "./plugins/massEventAggregator.js";
@@ -100,6 +102,10 @@ type ClientPushSubscription = {
 export type UserConfig = {
 	log: boolean;
 	password: string;
+	passkeys?: StoredPasskey[];
+	passkeyUserId?: string;
+	// "<issuer> <subject>" of the OIDC account this user is linked to
+	oidcSubject?: string;
 	sessions: {
 		[token: string]: {
 			lastUse: number;
@@ -235,6 +241,10 @@ class Client {
 
 		if (!_.isPlainObject(this.config.sessions)) {
 			this.config.sessions = {};
+		}
+
+		if (this.config.passkeys !== undefined && !Array.isArray(this.config.passkeys)) {
+			delete this.config.passkeys;
 		}
 
 		if (!_.isPlainObject(this.config.clientSettings)) {
@@ -1457,6 +1467,36 @@ class Client {
 		}
 
 		return bouncer.detachDiscoveredNetwork(this, netId);
+	}
+
+	// Signs in with the form's settings without saving them. Editing a bouncer
+	// leaves the password blank, so the saved one is used then
+	async testBouncer(
+		data: BouncerFormData,
+		onProgress?: (progress: BouncerTestResult) => void
+	): Promise<BouncerTestResult> {
+		const saved =
+			typeof data.uuid === "string" ? this.bouncers.find((b) => b.uuid === data.uuid) : null;
+		const candidate = new Bouncer({
+			name: data.name,
+			host: data.host,
+			port: data.port !== undefined ? parseInt(String(data.port), 10) : undefined,
+			tls: data.tls !== undefined ? Boolean(data.tls) : true,
+			rejectUnauthorized:
+				data.rejectUnauthorized !== undefined ? Boolean(data.rejectUnauthorized) : true,
+			username: data.username,
+			password: data.password || saved?.password || "",
+			authMethod: data.authMethod === "pass" ? "pass" : "sasl",
+			clientId: data.clientId,
+		});
+
+		const error = candidate.validate();
+
+		if (error) {
+			return {done: true, ok: false, message: error, steps: []};
+		}
+
+		return candidate.test(undefined, undefined, onProgress);
 	}
 
 	editBouncer(data: BouncerFormData & {uuid: string}): string | null {

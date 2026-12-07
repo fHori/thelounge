@@ -14,6 +14,9 @@
 		<ConfirmDialog ref="confirmDialog" />
 		<QuickSwitcher />
 		<div id="upload-overlay"></div>
+		<div id="theme-ripples" aria-hidden="true">
+			<span v-for="drop in 3" :key="drop"><i></i><i></i><i></i></span>
+		</div>
 	</div>
 </template>
 

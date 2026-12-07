@@ -2,6 +2,7 @@ import Config from "../config.js";
 import busboy, {BusboyHeaders} from "@fastify/busboy";
 import path from "node:path";
 import fs from "node:fs";
+import {finished} from "node:stream/promises";
 import {fileTypeFromBuffer} from "file-type";
 import crypto from "node:crypto";
 import log from "../log.js";
@@ -222,9 +223,10 @@ class Uploader {
 		let uploadUrl: string | URL;
 		let randomName: string;
 		let originalFilename: string;
-		let destDir: fs.PathLike;
-		let destPath: fs.PathLike | null;
-		let streamWriter: fs.WriteStream | null;
+		let destDir: string;
+		let destPath: string | undefined;
+		let streamWriter: fs.WriteStream | null = null;
+		let completed = false;
 
 		const uploadProvider = UploadProviders.find((b) => b.id === req.params.service);
 		const ttl = <string>req.params.ttl ?? "";
@@ -235,39 +237,49 @@ class Uploader {
 		const fields: Record<string, string> = {};
 		let providerToken: string | undefined;
 
-		const doneCallback = () => {
-			// detach the stream and drain any remaining data
-			if (busboyInstance) {
-				req.unpipe(busboyInstance);
-				req.on("readable", req.read.bind(req));
-
-				busboyInstance.removeAllListeners();
-				busboyInstance = null;
+		const removeTemporaryFile = () => {
+			if (!destPath) {
+				return;
 			}
 
-			// close the output file stream
-			if (streamWriter) {
-				streamWriter.end();
-				streamWriter = null;
+			const file = destPath;
+			destPath = undefined;
+
+			const remove = () => {
+				void fs.promises.rm(file, {force: true}).catch((error: unknown) => {
+					log.error(`Could not remove temporary upload: ${String(error)}`);
+				});
+			};
+
+			// The file may still be opening when the parser or request fails.
+			if (streamWriter && !streamWriter.closed) {
+				streamWriter.once("close", remove);
+				streamWriter.destroy();
+			} else {
+				remove();
 			}
 		};
 
 		const abortWithError = (err: unknown, status = 400) => {
-			doneCallback();
-
-			// if we ended up erroring out, delete the output file from disk
-			if (destPath && fs.existsSync(destPath)) {
-				fs.unlinkSync(destPath);
-				destPath = null;
-			}
-
-			if (res.headersSent) {
+			if (completed) {
 				return;
 			}
 
-			return res
-				.status(status)
-				.json({error: err instanceof Error ? err.message : String(err)});
+			completed = true;
+
+			if (busboyInstance) {
+				req.unpipe(busboyInstance);
+				busboyInstance.destroy();
+			}
+
+			req.resume();
+			removeTemporaryFile();
+
+			if (!res.headersSent && !res.destroyed && !req.aborted) {
+				return res
+					.status(status)
+					.json({error: err instanceof Error ? err.message : String(err)});
+			}
 		};
 
 		if (!uploadProvider) {
@@ -352,8 +364,16 @@ class Uploader {
 		}
 
 		// Open a file stream for writing
-		streamWriter = fs.createWriteStream(destPath);
-		streamWriter.on("error", abortWithError);
+		const writer = fs.createWriteStream(destPath);
+		streamWriter = writer;
+		const writerDone = finished(writer, {cleanup: true});
+		void writerDone.catch(() => abortWithError(Error("Could not write upload")));
+		req.once("aborted", () => abortWithError(Error("Upload interrupted")));
+		res.once("close", () => {
+			if (!res.writableFinished) {
+				abortWithError(Error("Upload interrupted"));
+			}
+		});
 
 		busboyInstance.on(
 			"field",
@@ -402,97 +422,82 @@ class Uploader {
 				// if the busboy data stream errors out or goes over the file size limit
 				// abort the processing with an error
 				fileStream.on("error", abortWithError);
-				fileStream.on("limit", () => {
-					fileStream.unpipe(streamWriter!);
-					fileStream.on("readable", fileStream.read.bind(fileStream));
-
-					return abortWithError(Error("File size limit reached"));
-				});
+				fileStream.on("limit", () => abortWithError(Error("File size limit reached")));
 
 				// Attempt to write the stream to file
-				fileStream.pipe(streamWriter!);
+				fileStream.pipe(writer);
 			}
 		);
 
-		if (uploadProvider.id === "new") {
-			// local upload
-			busboyInstance.on("finish", () => {
-				if (!uploadUrl) {
-					// also removes the empty file opened for the upload
-					return abortWithError(Error("Missing file"));
+		busboyInstance.once("finish", () => {
+			const file = destPath;
+
+			if (completed) {
+				return;
+			}
+
+			if (!originalFilename || !file) {
+				abortWithError(Error("Missing file"));
+				return;
+			}
+
+			void (async () => {
+				await writerDone;
+
+				if (completed) {
+					return;
 				}
 
-				doneCallback();
+				if (uploadProvider.id === "new") {
+					Uploader.writeExpiry(file, uploadProvider, ttl);
+					completed = true;
+					res.status(200).json({url: uploadUrl});
+					return;
+				}
 
-				Uploader.writeExpiry(<string>destPath, uploadProvider, ttl);
+				const data = await fs.promises.readFile(file);
 
-				// upload was done, send the generated file url to the client
-				res.status(200).json({
-					url: uploadUrl,
+				if (completed) {
+					return;
+				}
+
+				const uploadFile = new File([data], originalFilename, {
+					type: mime.getType(originalFilename) ?? undefined,
 				});
-			});
-		} else {
-			// service upload
-			busboyInstance.on("finish", () => {
-				if (!originalFilename) {
-					return abortWithError(Error("Missing file"));
+				let url = await uploadProvider.upload(uploadFile, ttl, providerToken);
+
+				if (completed) {
+					return;
 				}
 
-				const upload = () => {
-					const file = new File(
-						[new Blob([fs.readFileSync(<string>destPath)])],
-						originalFilename,
-						{
-							type: mime.getType(originalFilename) ?? undefined,
-						}
+				if (!url) {
+					abortWithError(Error("Missing file"));
+					return;
+				}
+
+				// Apply the configured vanity host for external files.
+				if (Config.values.maskFileHost && Config.values.fileUpload.baseUrl) {
+					url = url.replace(
+						new URL(url).host,
+						new URL(Config.values.fileUpload.baseUrl).host
 					);
-
-					uploadProvider
-						.upload(file, ttl, providerToken)
-						.then((url) => {
-							fs.unlink(<string>destPath, () => undefined);
-
-							uploadUrl = url;
-
-							// Allow host masking to allow vanity url for external hosted images
-							if (
-								Config.values.maskFileHost &&
-								// eslint-disable-next-line eqeqeq
-								Config.values.fileUpload.baseUrl != null
-							) {
-								const oldHost = new URL(url).host;
-								const newHost = new URL(Config.values.fileUpload.baseUrl).host;
-
-								uploadUrl = url.replace(oldHost, newHost);
-							}
-
-							if (!uploadUrl) {
-								return res.status(400).json({error: "Missing file"});
-							}
-
-							// upload was done, send the generated file url to the client
-							return res.status(200).json({
-								url: uploadUrl,
-							});
-						})
-						.catch((err: unknown) => {
-							const message = err instanceof Error ? err.message : String(err);
-							log.debug(`Upload to ${uploadProvider.id} failed: ${message}`);
-							abortWithError(
-								Error(Uploader.sanitizeProviderError(uploadProvider, message))
-							);
-						});
-				};
-
-				if (!streamWriter || streamWriter.closed === true) {
-					upload();
-				} else {
-					streamWriter?.once("finish", upload);
 				}
 
-				doneCallback();
+				completed = true;
+				removeTemporaryFile();
+				res.status(200).json({url});
+			})().catch((err: unknown) => {
+				const message = err instanceof Error ? err.message : String(err);
+				log.debug(`Upload to ${uploadProvider.id} failed: ${message}`);
+				abortWithError(
+					Error(
+						uploadProvider.id === "new"
+							? "Could not save upload"
+							: Uploader.sanitizeProviderError(uploadProvider, message)
+					)
+				);
 			});
-		}
+		});
 
 		// pipe request body to busboy for processing
 		return req.pipe(busboyInstance);
@@ -532,70 +537,91 @@ class Uploader {
 	}
 
 	// Scans the upload folder for expired local uploads and removes them
-	static pruneExpiredUploads(this: void) {
+	static async pruneExpiredUploads(this: void) {
 		const uploadPath = Config.getFileUploadPath();
-		let subDirs: string[];
+		let subDirs: fs.Dirent[];
 
 		try {
-			subDirs = fs.readdirSync(uploadPath);
-		} catch {
+			subDirs = await fs.promises.readdir(uploadPath, {withFileTypes: true});
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+				log.error(`Could not scan upload directory: ${String(error)}`);
+			}
+
 			return;
 		}
 
 		const now = Date.now();
 
 		for (const subDir of subDirs) {
-			const dirPath = path.join(uploadPath, subDir);
-			let entries: string[];
+			if (!subDir.isDirectory()) {
+				continue;
+			}
+
+			const dirPath = path.join(uploadPath, subDir.name);
+			let entries: fs.Dirent[];
 
 			try {
-				entries = fs.readdirSync(dirPath);
-			} catch {
+				entries = await fs.promises.readdir(dirPath, {withFileTypes: true});
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+					log.error(`Could not scan uploads in ${dirPath}: ${String(error)}`);
+				}
+
 				continue;
 			}
 
 			for (const entry of entries) {
-				if (!entry.endsWith(EXPIRY_SUFFIX)) {
+				if (!entry.isFile() || !entry.name.endsWith(EXPIRY_SUFFIX)) {
 					continue;
 				}
 
-				const expiryPath = path.join(dirPath, entry);
+				const expiryPath = path.join(dirPath, entry.name);
 				const filePath = expiryPath.slice(0, -EXPIRY_SUFFIX.length);
 
-				let expiresAt: number;
-
 				try {
-					expiresAt = parseInt(fs.readFileSync(expiryPath, "utf8"), 10);
-				} catch {
-					continue;
+					const expiresAt = parseInt(await fs.promises.readFile(expiryPath, "utf8"), 10);
+
+					if (Number.isNaN(expiresAt) || expiresAt > now) {
+						continue;
+					}
+
+					await fs.promises.rm(filePath, {force: true});
+					await fs.promises.rm(expiryPath, {force: true});
+					log.info(`Removed expired upload: ${filePath}`);
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+						log.error(`Could not remove expired upload ${filePath}: ${String(error)}`);
+					}
 				}
-
-				if (Number.isNaN(expiresAt) || expiresAt > now) {
-					continue;
-				}
-
-				fs.rmSync(filePath, {force: true});
-				fs.rmSync(expiryPath, {force: true});
-
-				log.info(`Removed expired upload: ${filePath}`);
 			}
 
-			// Remove the containing folder if it's now empty (also cleans up
-			// any other empty upload folders found along the way)
-			try {
-				if (fs.readdirSync(dirPath).length === 0) {
-					fs.rmdirSync(dirPath);
-				}
-			} catch {
-				// not empty, or already removed - ignore
-			}
+			// Keep the shard directory. An upload may have created it and not opened its file yet.
 		}
 	}
 
-	// Starts the periodic sweep that removes local uploads past their TTL
 	static startExpiryCleanup(this: void) {
-		Uploader.pruneExpiredUploads();
-		setInterval(Uploader.pruneExpiredUploads, CLEANUP_INTERVAL).unref();
+		let stopped = false;
+		let timer: NodeJS.Timeout | undefined;
+
+		const sweep = async () => {
+			try {
+				await Uploader.pruneExpiredUploads();
+			} catch (error) {
+				log.error(`Upload expiry sweep failed: ${String(error)}`);
+			} finally {
+				if (!stopped) {
+					timer = setTimeout(() => void sweep(), CLEANUP_INTERVAL).unref();
+				}
+			}
+		};
+
+		void sweep();
+
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
 	}
 
 	static getMaxFileSize() {

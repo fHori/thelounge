@@ -52,7 +52,7 @@
 					></button> </router-link
 			></span>
 			<span
-				v-if="discoverOn"
+				v-if="store.state.settings.discoverChannels"
 				class="tooltipped tooltipped-n tooltipped-no-touch"
 				aria-label="Discover channels"
 				><router-link v-slot:default="{navigate, isActive}" to="/discover" custom>
@@ -92,13 +92,12 @@
 </template>
 
 <script lang="ts">
-import {computed, defineComponent, nextTick, onMounted, onUnmounted, PropType, ref} from "vue";
+import {defineComponent, nextTick, onMounted, onUnmounted, PropType, ref} from "vue";
 import {useRoute} from "vue-router";
 import {useStore} from "../js/store";
 import NetworkList from "./NetworkList.vue";
 import ThemedLogo from "./ThemedLogo.vue";
 import ThemeSlot from "./ThemeSlot.vue";
-import {feature} from "../js/features";
 
 export default defineComponent({
 	name: "Sidebar",
@@ -115,8 +114,6 @@ export default defineComponent({
 
 		const store = useStore();
 		const route = useRoute();
-
-		const discoverOn = computed(() => feature("discover"));
 
 		const touchStartPos = ref<Touch | null>();
 		const touchCurPos = ref<Touch | null>();
@@ -272,7 +269,6 @@ export default defineComponent({
 			onTouchMove,
 			onTouchEnd,
 			isPublic,
-			discoverOn,
 		};
 	},
 });

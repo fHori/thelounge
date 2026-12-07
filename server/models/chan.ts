@@ -22,7 +22,14 @@ import {chathistoryEnabled, requestHistory} from "../plugins/chathistory.js";
 // pages come from storage as the client scrolls back.
 const firstLoadRows = 200;
 
+// Most messages a reconnecting client is sent per channel. Past this many
+// missed ones it gets the newest page instead and scrolls back for the rest.
+const reconnectPageSize = 100;
+
 const UNREAD_LOG_LIMIT = 10000;
+
+// The messages that count as activity for sorting DMs, unlike joins and quits
+const ACTIVITY_TYPES = new Set([MessageType.MESSAGE, MessageType.ACTION, MessageType.NOTICE]);
 
 export type ChanConfig = {
 	name: string;
@@ -30,6 +37,7 @@ export type ChanConfig = {
 	muted?: boolean;
 	pinned?: boolean;
 	type?: string;
+	lastActivity?: number;
 };
 
 class Chan {
@@ -55,6 +63,9 @@ class Chan {
 	// during this session. History is loaded on first open, not at startup.
 	historyLoaded!: boolean;
 	pinned!: boolean;
+	// Time in milliseconds of the newest message, action or notice, which
+	// the DM list sorts by. 0 when none has been seen.
+	lastActivity!: number;
 
 	isOnline?: boolean | null;
 	userAway!: string | null;
@@ -87,6 +98,7 @@ class Chan {
 			users: new Map(),
 			muted: false,
 			pinned: false,
+			lastActivity: 0,
 			historyLoaded: false,
 			userAway: null,
 		});
@@ -94,6 +106,22 @@ class Chan {
 		if (this.type === ChanType.QUERY) {
 			this.isOnline = this.isOnline ?? null;
 		}
+	}
+
+	/** Moves `lastActivity` up to `msg`, returns whether it moved */
+	noteActivity(msg: Msg): boolean {
+		if (!ACTIVITY_TYPES.has(msg.type)) {
+			return false;
+		}
+
+		const time = msg.time.getTime();
+
+		if (!(time > this.lastActivity)) {
+			return false;
+		}
+
+		this.lastActivity = time;
+		return true;
 	}
 
 	destroy() {
@@ -132,6 +160,10 @@ class Chan {
 			if (msg.highlight) {
 				this.highlight++;
 			}
+		}
+
+		if (this.noteActivity(msg) && this.type === ChanType.QUERY) {
+			client.save();
 		}
 
 		client.emit("msg", {chan: chanId, msg, unread: this.unread, highlight: this.highlight});
@@ -234,6 +266,32 @@ class Chan {
 	}
 
 	/**
+	 * The messages with an id above `lastMessage`, in channel order, or null
+	 * when there are more than `limit` of them.
+	 *
+	 * Ids are not in channel order: a message a bouncer plays back late is
+	 * put where its time belongs, but gets the next id. So the whole list is
+	 * walked from the newest end until `limit` is exceeded.
+	 */
+	missedSince(lastMessage: number, limit: number): Msg[] | null {
+		const missed: Msg[] = [];
+
+		for (let i = this.messages.length - 1; i >= 0; i--) {
+			const message = this.messages[i];
+
+			if (message.id > lastMessage) {
+				if (missed.length === limit) {
+					return null;
+				}
+
+				missed.push(message);
+			}
+		}
+
+		return missed.reverse();
+	}
+
+	/**
 	 * Get a clean clone of this channel that will be sent to the client.
 	 * This function performs manual cloning of channel object for
 	 * better control of performance and memory usage.
@@ -247,12 +305,20 @@ class Chan {
 		lastMessage?: number
 	): SharedNetworkChan {
 		let msgs: SharedMsg[];
+		let historySync: SharedNetworkChan["historySync"] = "reset";
 
-		// If client is reconnecting, only send new messages that client has not seen yet
-		if (lastMessage && lastMessage > -1) {
-			// When reconnecting, always send up to 100 messages to prevent message gaps on the client
-			// See https://github.com/thelounge/thelounge/issues/1883
-			msgs = this.messages.filter((m) => m.id > lastMessage).slice(-100);
+		if (lastMessage !== undefined && lastMessage > -1) {
+			// A reconnecting client: send what it missed, unless that is more
+			// than a page. Then send the newest page in one piece instead, so
+			// the client can replace what it holds without leaving a gap.
+			const missed = this.missedSince(lastMessage, reconnectPageSize);
+
+			if (missed) {
+				msgs = missed;
+				historySync = "delta";
+			} else {
+				msgs = this.messages.slice(-reconnectPageSize);
+			}
 		} else {
 			// If channel is active, send up to 100 last messages, for all others send just 1
 			// Client will automatically load more messages whenever needed based on last seen messages
@@ -264,6 +330,7 @@ class Chan {
 		return {
 			id: this.id,
 			messages: msgs,
+			historySync,
 			totalMessages: this.messages.length,
 			historyLoaded: this.historyLoaded,
 			name: this.name,
@@ -276,6 +343,7 @@ class Chan {
 			type: this.type,
 			state: this.state,
 			pinned: this.pinned,
+			lastActivity: this.lastActivity,
 
 			isOnline: this.isOnline,
 			userAway: this.userAway,
@@ -455,12 +523,16 @@ class Chan {
 
 					if (lazy) {
 						// Tell clients there is nothing older, they assume
-						// there might be until the first load reports back
+						// there might be until the first load reports back.
+						// What arrived since startup may not be written yet:
+						// send it, a client may hold only the newest of it.
+						const toSend = this.messages.slice(-100);
+
 						client.emit("more", {
 							chan: this.id,
-							messages: [],
+							messages: toSend,
 							totalMessages: this.messages.length,
-							hasMore: false,
+							hasMore: this.messages.length > toSend.length,
 						});
 					}
 
@@ -478,6 +550,14 @@ class Chan {
 				Helper.unshiftMany(this.messages, messages);
 				this.rememberMsgids(messages);
 
+				// Seeds it for a DM saved before it was tracked
+				const before = this.lastActivity;
+				messages.forEach((m) => this.noteActivity(m));
+
+				if (this.lastActivity !== before && this.type === ChanType.QUERY) {
+					client.save();
+				}
+
 				if (!this.firstUnread) {
 					this.firstUnread = this.messages[this.messages.length - 1].id;
 				}
@@ -488,8 +568,11 @@ class Chan {
 				}
 
 				// Only the newest page goes to the client, it pages back
-				// through the rest when scrolling up
-				const toSend = messages.slice(-100);
+				// through the rest when scrolling up. The page includes
+				// what arrived since startup: a client that loaded while
+				// another buffer was open got only the newest of those, and
+				// drops the ones it already has.
+				const toSend = this.messages.slice(-100);
 
 				client.emit("more", {
 					chan: this.id,
@@ -497,7 +580,7 @@ class Chan {
 					totalMessages: this.messages.length,
 					// Anything older than what is sent here is still reachable,
 					// either from memory or straight from storage
-					hasMore: messages.length > toSend.length || stored.length >= limit,
+					hasMore: this.messages.length > toSend.length || stored.length >= limit,
 				});
 
 				if (askBouncer) {

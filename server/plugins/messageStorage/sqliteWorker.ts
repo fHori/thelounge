@@ -5,7 +5,7 @@ import {parentPort} from "node:worker_threads";
 import log from "../../log.js";
 import SqliteMessageStorage, {StoredRow} from "./sqlite.js";
 import type {DeletionRequest} from "./types.js";
-import type {SearchBatchQuery} from "../../../shared/types/storage.js";
+import type {SearchBatchQuery, StorageWriteStatus} from "../../../shared/types/storage.js";
 
 export type StorageRequest = {
 	// Set when the server waits for the answer
@@ -14,6 +14,8 @@ export type StorageRequest = {
 	method: keyof typeof methods;
 	args: unknown[];
 };
+
+export type StorageWriteNotice = {store: number; writeStatus: StorageWriteStatus};
 
 export type StorageReply =
 	| {id: number; ok: true; value: unknown}
@@ -24,8 +26,14 @@ type Store = {storage: SqliteMessageStorage; opened: Promise<boolean>};
 const stores = new Map<number, Store>();
 const closing = new Set<Promise<void>>();
 
-function open(store: number, userName: string, logsPath: string) {
-	const storage = new SqliteMessageStorage(userName);
+function open(store: number, userName: string, logsPath: string, searchIndex = true) {
+	const storage = new SqliteMessageStorage(
+		userName,
+		(writeStatus) => {
+			parentPort!.postMessage({store, writeStatus} satisfies StorageWriteNotice);
+		},
+		{searchIndex}
+	);
 	const opened = storage.enable(logsPath).then(() => storage.isEnabled);
 	stores.set(store, {storage, opened});
 	return opened;
@@ -65,7 +73,15 @@ async function shutdown() {
 	}
 
 	stores.clear();
-	await Promise.allSettled(Array.from(closing));
+	const settled = await Promise.allSettled(Array.from(closing));
+	const failures = settled.filter((result) => result.status === "rejected");
+
+	if (failures.length) {
+		throw new AggregateError(
+			failures.map(({reason}) => reason as unknown),
+			`Could not close message storage: ${failures.map(({reason}) => String(reason)).join("; ")}`
+		);
+	}
 }
 
 const methods = {

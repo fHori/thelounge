@@ -883,6 +883,10 @@ class Network {
 				} else if (chan.type === ChanType.QUERY) {
 					keys.push("type");
 					keys.push("pinned");
+
+					if (chan.lastActivity) {
+						keys.push("lastActivity");
+					}
 				}
 
 				return _.pick(chan, keys);

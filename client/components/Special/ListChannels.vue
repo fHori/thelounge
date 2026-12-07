@@ -107,7 +107,6 @@ import {switchToChannel} from "../../js/router";
 import {joinQuietly} from "../../js/quietJoins";
 import ParsedMessage from "../ParsedMessage.vue";
 import {useStore} from "../../js/store";
-import {feature} from "../../js/features";
 
 type ListedChannel = {channel: string; num_users?: number; topic?: string};
 
@@ -209,7 +208,7 @@ export default defineComponent({
 		// Only worth it with more than one network to search
 		const allNetworksShown = computed(
 			() =>
-				feature("discover") &&
+				store.state.settings.discoverChannels &&
 				store.state.networks.filter((n) => n.status.connected).length > 1
 		);
 

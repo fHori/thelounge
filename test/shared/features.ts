@@ -4,11 +4,11 @@ import {featureEnabled, features, parseFeatureValues} from "../../shared/feature
 describe("optional features", function () {
 	it("keeps only known features with boolean values", function () {
 		expect(
-			parseFeatureValues('{"quickSwitcher": true, "nope": true, "discover": "yes"}')
+			parseFeatureValues('{"quickSwitcher": true, "nope": true, "homeDms": "yes"}')
 		).to.deep.equal({quickSwitcher: true});
 		expect(parseFeatureValues("{broken")).to.deep.equal({});
 		expect(parseFeatureValues("")).to.deep.equal({});
-		expect(parseFeatureValues({discover: false})).to.deep.equal({discover: false});
+		expect(parseFeatureValues({homeDms: false})).to.deep.equal({homeDms: false});
 	});
 
 	it("the user's choice wins over the theme's default, which wins over the built-in one", function () {
@@ -17,6 +17,6 @@ describe("optional features", function () {
 		expect(
 			featureEnabled("quickSwitcher", {quickSwitcher: false}, {quickSwitcher: true})
 		).to.equal(false);
-		expect(featureEnabled("discover", {}, {discover: true})).to.equal(true);
+		expect(featureEnabled("homeDms", {}, {homeDms: true})).to.equal(true);
 	});
 });

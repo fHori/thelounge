@@ -56,13 +56,36 @@
 							<div class="connect-row connect-toggle">
 								<span class="connect-row-label">Bouncer</span>
 								<span class="connect-row-value">{{ parentBouncerName }}</span>
-								<router-link
-									v-if="defaults.bouncerUuid"
-									class="btn btn-small"
-									:to="{name: 'Bouncers', query: {edit: defaults.bouncerUuid}}"
-								>
-									Manage
-								</router-link>
+								<div class="connect-row-actions">
+									<template v-if="defaults.bouncerNetId">
+										<router-link
+											v-if="bouncerEditLink"
+											class="btn btn-small btn-go"
+											:to="bouncerEditLink"
+										>
+											Edit network
+										</router-link>
+										<button
+											v-else
+											type="button"
+											class="btn btn-small btn-go"
+											disabled
+											title="Bouncer offline"
+										>
+											Edit network
+										</button>
+									</template>
+									<router-link
+										v-if="defaults.bouncerUuid"
+										class="btn btn-small btn-go"
+										:to="{
+											name: 'BouncerEdit',
+											params: {uuid: defaults.bouncerUuid},
+										}"
+									>
+										Manage
+									</router-link>
+								</div>
 							</div>
 						</template>
 						<template v-else-if="!config?.lockNetwork || viaBouncer">
@@ -79,8 +102,8 @@
 									</button>
 								</span>
 								<router-link
-									class="btn btn-small"
-									:to="{name: 'Bouncers', query: bouncerPrefillQuery}"
+									class="btn btn-small btn-go"
+									:to="{name: 'BouncerAdd', query: bouncerPrefillQuery}"
 								>
 									Set up
 								</router-link>
@@ -655,68 +678,6 @@
 	}
 }
 
-/* Sections drawn like the settings pages: a heading, then a box of rows */
-
-#connect .network-form > section {
-	margin-bottom: 30px;
-}
-
-#connect .network-form section > h2,
-#connect .network-form section > h3 {
-	font-size: 15px;
-	font-weight: 600;
-	color: var(--body-color);
-	border: 0;
-	margin: 0 0 10px;
-	padding: 0;
-	line-height: 1.4;
-}
-
-#connect .network-form section > h3,
-#connect .network-form section > .connect-row + h2 {
-	margin-top: 26px;
-}
-
-#connect .network-form .connect-row {
-	align-items: center;
-	gap: 16px;
-	margin: 0;
-	padding: 10px 16px;
-	border: 1px solid var(--settings-line);
-	border-top-width: 0;
-	background: var(--window-bg-color);
-}
-
-#connect .network-form :is(h2, h3) + .connect-row {
-	border-top-width: 1px;
-	border-top-left-radius: 8px;
-	border-top-right-radius: 8px;
-}
-
-#connect .network-form .connect-row:not(:has(+ .connect-row)) {
-	border-bottom-left-radius: 8px;
-	border-bottom-right-radius: 8px;
-}
-
-#connect .network-form .connect-row > label,
-#connect .network-form .connect-row-label {
-	width: 150px;
-	flex: none;
-	margin: 0;
-	font-weight: 500;
-}
-
-/* Same size as the real labels, which .window label sets */
-#connect .network-form .connect-row-label {
-	font-size: 14px;
-}
-
-@media screen and (width <= 768px) {
-	#connect .network-form .connect-row-label {
-		font-size: 15px;
-	}
-}
-
 /* A label and a switch or segmented choice, like the settings rows */
 #connect .network-form .connect-toggle {
 	justify-content: space-between;
@@ -753,7 +714,7 @@
 }
 
 #connect .network-form .connect-row .tls {
-	margin: 4px 0;
+	margin: var(--space-1) 0;
 }
 
 #connect .network-form-actions {
@@ -768,15 +729,6 @@
 }
 
 @media screen and (width <= 768px) {
-	#connect .network-form .connect-row {
-		align-items: stretch;
-		gap: 6px;
-	}
-
-	#connect .network-form .connect-row > label {
-		width: auto;
-	}
-
 	#connect .network-form .connect-row.connect-toggle {
 		flex-direction: row;
 		align-items: center;
@@ -792,7 +744,7 @@
 }
 
 #connect .global-highlights {
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	background: transparent;
 	cursor: default;
 }
@@ -803,7 +755,7 @@
 
 #connect .network-form .connect-sasl-external {
 	display: block;
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	font-size: 13px;
 }
 
@@ -816,36 +768,21 @@
 	user-select: text;
 }
 
-/* A row that shows a value and an action, like "Bouncer  Soju  [Manage]" */
-#connect .network-form .connect-row-value {
-	flex: 1;
-	min-width: 0;
-	color: var(--body-color-muted);
-	text-align: right;
-}
-
 #connect .network-form .connect-row .btn-small {
 	width: auto;
 	flex: none;
 	margin: 0;
 }
 
-#connect .network-form .connect-row-meta {
-	margin-left: 8px;
-	font-weight: 400;
-	font-size: 13px;
-	color: var(--body-color-muted);
-}
-
 #connect .connect-dismiss {
 	appearance: none;
 	border: 0;
 	background: transparent;
-	color: var(--body-color-muted);
+	color: var(--ui-text-muted);
 	cursor: pointer;
 	font-size: 18px;
 	line-height: 1;
-	padding: 2px 4px;
+	padding: 2px var(--space-1);
 	flex: none;
 }
 
@@ -854,9 +791,9 @@
 }
 
 #connect .network-form-error {
-	margin: 0 0 12px;
+	margin: 0 0 var(--space-3);
 	font-size: 13px;
-	color: var(--error-color, #e05252);
+	color: var(--ui-danger);
 }
 </style>
 
@@ -878,6 +815,7 @@ import {useStore} from "../js/store";
 import {networkPages} from "../js/themeModules";
 import {ClientNetwork} from "../js/types";
 import {dismissDetectedBouncer, isDetectedBouncerDismissed} from "../js/helpers/bouncerDismiss";
+import {bouncerNetworkEditLink} from "../js/helpers/bouncerNetworkLink";
 
 export type NetworkFormDefaults = Partial<ClientNetwork> & {
 	join?: string;
@@ -1037,6 +975,12 @@ export default defineComponent({
 				.map((word) => word.trim())
 				.filter(Boolean)
 				.join(", ")
+		);
+
+		const bouncerEditLink = computed(() =>
+			props.defaults?.bouncerManaged
+				? bouncerNetworkEditLink(props.defaults.bouncerUuid, props.defaults.bouncerNetId)
+				: null
 		);
 
 		const parentBouncerName = computed(() => {
@@ -1265,6 +1209,7 @@ export default defineComponent({
 			onInvalid,
 			globalHighlights,
 			parentBouncerName,
+			bouncerEditLink,
 			bouncerPrefillQuery,
 			isDetectedBouncerDismissed,
 			dismissDetectedBouncer,

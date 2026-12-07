@@ -4,6 +4,7 @@ import crypto from "crypto";
 import colors from "./colors.js";
 
 import log from "./log.js";
+import type {StoredPasskey} from "./passkeys.js";
 import Chan, {ChanConfig} from "./models/chan.js";
 import Msg from "./models/msg.js";
 import {fetchRequestedPreview} from "./plugins/irc-events/link.js";
@@ -39,7 +40,13 @@ import {
 } from "../shared/types/storage.js";
 import {SharedChan, ChanType} from "../shared/types/chan.js";
 import {SharedNetwork} from "../shared/types/network.js";
-import {BouncerAddNetworkData, BouncerFormData, BouncerSyncMode} from "../shared/types/bouncer.js";
+import {
+	BouncerAddNetworkData,
+	BouncerChangeNetworkData,
+	BouncerFormData,
+	BouncerSyncMode,
+	BouncerTestResult,
+} from "../shared/types/bouncer.js";
 import {ServerToClientEvents} from "../shared/types/socket-events.js";
 import MassEventAggregator from "./plugins/massEventAggregator.js";
 import UserIdentLookup from "./plugins/userIdentLookup.js";
@@ -95,6 +102,10 @@ type ClientPushSubscription = {
 export type UserConfig = {
 	log: boolean;
 	password: string;
+	passkeys?: StoredPasskey[];
+	passkeyUserId?: string;
+	// "<issuer> <subject>" of the OIDC account this user is linked to
+	oidcSubject?: string;
 	sessions: {
 		[token: string]: {
 			lastUse: number;
@@ -144,6 +155,7 @@ class Client {
 	highlightRegex!: RegExp | null;
 	highlightExceptionRegex!: RegExp | null;
 	messageProvider?: MessageProvider;
+	private storageCleaner?: StorageCleaner;
 	// Settles once message ids are past the stored ones, see connect()
 	private storedIdsKnown?: Promise<void>;
 	massEventAggregator!: MassEventAggregator;
@@ -187,22 +199,25 @@ class Client {
 
 		if (!Config.values.public && this.config.log) {
 			if (Config.values.messageStorage.includes("sqlite")) {
-				this.messageProvider = new ThreadedSqliteMessageStorage(this.name, () => {
-					this.config.clientSettings.searchEnabled = false;
+				this.messageProvider = new ThreadedSqliteMessageStorage(
+					this.name,
+					() => {
+						this.storageCleaner?.stop();
+						this.config.clientSettings.searchEnabled = false;
 
-					if (this.manager?.sockets) {
-						this.emit("setting:new", {name: "searchEnabled", value: false});
-						this.emit("storage:unavailable");
+						if (this.manager?.sockets) {
+							this.emit("setting:new", {name: "searchEnabled", value: false});
+							this.emit("storage:unavailable");
+						}
+					},
+					(status) => {
+						if (this.manager?.sockets) {
+							this.emit("storage:write-status", status);
+						}
 					}
-				});
+				);
 
-				if (Config.values.storagePolicy.enabled) {
-					log.info(
-						`Activating storage cleaner. Policy: ${Config.values.storagePolicy.deletionPolicy}. MaxAge: ${Config.values.storagePolicy.maxAgeDays} days`
-					);
-					const cleaner = new StorageCleaner(this.messageProvider);
-					cleaner.start();
-				}
+				this.applyStoragePolicy();
 
 				this.messageStorage.push(this.messageProvider);
 			}
@@ -228,6 +243,10 @@ class Client {
 
 		if (!_.isPlainObject(this.config.sessions)) {
 			this.config.sessions = {};
+		}
+
+		if (this.config.passkeys !== undefined && !Array.isArray(this.config.passkeys)) {
+			delete this.config.passkeys;
 		}
 
 		if (!_.isPlainObject(this.config.clientSettings)) {
@@ -352,6 +371,35 @@ class Client {
 		return chan;
 	}
 
+	/** Starts or stops the storage cleaner to match `storagePolicy` */
+	applyStoragePolicy() {
+		const policy = Config.values.storagePolicy;
+
+		if (!this.messageProvider || this.storageUnavailable) {
+			return;
+		}
+
+		if (!policy.enabled) {
+			if (this.storageCleaner && !this.storageCleaner.isStopped) {
+				log.info(`Storage cleaner stopped for ${colors.bold(this.name)}`);
+			}
+
+			this.storageCleaner?.stop();
+			this.storageCleaner = undefined;
+			return;
+		}
+
+		if (this.storageCleaner && !this.storageCleaner.isStopped) {
+			// A running cleaner reads the policy on its next pass
+			return;
+		}
+
+		log.info(
+			`Activating storage cleaner. Policy: ${policy.deletionPolicy}. MaxAge: ${policy.maxAgeDays} days`
+		);
+		this.storageCleaner = new StorageCleaner(this.messageProvider);
+		this.storageCleaner.start();
+	}
 	emit<Ev extends keyof ServerToClientEvents>(
 		event: Ev,
 		...args: Parameters<ServerToClientEvents[Ev]>
@@ -436,6 +484,7 @@ class Client {
 						type: type,
 						muted: chan.muted,
 						pinned: chan.pinned,
+						lastActivity: chan.lastActivity || 0,
 					})
 				);
 			});
@@ -964,6 +1013,12 @@ class Client {
 		);
 	}
 
+	get storageWriteStatus() {
+		return this.messageProvider instanceof ThreadedSqliteMessageStorage
+			? this.messageProvider.writeStatus
+			: null;
+	}
+
 	async searchStream(
 		request: Omit<SearchRequest, "id">,
 		onResults: (results: Msg[]) => void,
@@ -1237,7 +1292,9 @@ class Client {
 		});
 	}
 
-	quit(signOut?: boolean) {
+	async quit(signOut?: boolean) {
+		this.storageCleaner?.stop();
+
 		const sockets = this.manager.sockets.sockets;
 		const room = sockets.adapter.rooms.get(this.id);
 
@@ -1269,8 +1326,16 @@ class Client {
 			bouncer.destroy();
 		});
 
-		for (const messageStorage of this.messageStorage) {
-			messageStorage.close().catch((e) => log.error(e));
+		const closed = await Promise.allSettled(
+			this.messageStorage.map((storage) => storage.close())
+		);
+		const failures = closed.filter((result) => result.status === "rejected");
+
+		if (failures.length) {
+			throw new AggregateError(
+				failures.map(({reason}) => reason as unknown),
+				`Could not close message storage for ${this.name}: ${failures.map(({reason}) => String(reason)).join("; ")}`
+			);
 		}
 	}
 
@@ -1386,6 +1451,16 @@ class Client {
 		return bouncer.attachDiscoveredNetwork(this, netId);
 	}
 
+	changeBouncerNetwork(data: BouncerChangeNetworkData): string | null {
+		const bouncer = this.bouncers.find((b) => b.uuid === data.bouncerUuid);
+
+		if (!bouncer) {
+			return "Bouncer not found.";
+		}
+
+		return bouncer.changeUpstreamNetwork(this, data);
+	}
+
 	detachBouncerNetwork(bouncerUuid: string, netId: string): boolean {
 		const bouncer = this.bouncers.find((b) => b.uuid === bouncerUuid);
 
@@ -1394,6 +1469,36 @@ class Client {
 		}
 
 		return bouncer.detachDiscoveredNetwork(this, netId);
+	}
+
+	// Signs in with the form's settings without saving them. Editing a bouncer
+	// leaves the password blank, so the saved one is used then
+	async testBouncer(
+		data: BouncerFormData,
+		onProgress?: (progress: BouncerTestResult) => void
+	): Promise<BouncerTestResult> {
+		const saved =
+			typeof data.uuid === "string" ? this.bouncers.find((b) => b.uuid === data.uuid) : null;
+		const candidate = new Bouncer({
+			name: data.name,
+			host: data.host,
+			port: data.port !== undefined ? parseInt(String(data.port), 10) : undefined,
+			tls: data.tls !== undefined ? Boolean(data.tls) : true,
+			rejectUnauthorized:
+				data.rejectUnauthorized !== undefined ? Boolean(data.rejectUnauthorized) : true,
+			username: data.username,
+			password: data.password || saved?.password || "",
+			authMethod: data.authMethod === "pass" ? "pass" : "sasl",
+			clientId: data.clientId,
+		});
+
+		const error = candidate.validate();
+
+		if (error) {
+			return {done: true, ok: false, message: error, steps: []};
+		}
+
+		return candidate.test(undefined, undefined, onProgress);
 	}
 
 	editBouncer(data: BouncerFormData & {uuid: string}): string | null {

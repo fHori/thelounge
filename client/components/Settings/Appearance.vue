@@ -60,6 +60,20 @@
 				description="Always list every direct message in the sidebar, not only recent ones"
 				:checked="store.state.settings.showAllDMs"
 			/>
+			<SettingChoice
+				name="dmSort"
+				label="Direct message order"
+				description="Pinned ones always come first. Also set from the sort button in the DM filter box."
+				:options="dmSortOptions"
+				:model-value="store.state.settings.dmSort"
+				@select="(value) => save('dmSort', value)"
+			/>
+			<SettingToggle
+				name="discoverChannels"
+				label="Discover channels"
+				description="A button in the sidebar footer to browse channels on all your networks at once"
+				:checked="store.state.settings.discoverChannels"
+			/>
 			<SettingToggle
 				name="disableMutedUnread"
 				label="Hide unread counts on muted channels"
@@ -94,6 +108,62 @@
 				description="Fetches previews for links in history that have none, such as from before a restart"
 				:checked="store.state.settings.historyPreviews"
 			/>
+			<div
+				v-if="store.state.serverConfiguration?.prefetch"
+				class="setting-row"
+				data-setting="previewBlockDomains"
+			>
+				<div class="setting-row-text">
+					<label for="previewBlockDomains" class="setting-row-label"
+						>No previews from sites</label
+					><SettingHelp
+						text="Domains, separated by commas. Subdomains are included."
+						:open="help === 'previewBlockDomains'"
+						@toggle="help = help === 'previewBlockDomains' ? '' : 'previewBlockDomains'"
+					/>
+					<div v-if="help === 'previewBlockDomains'" class="setting-row-description">
+						Domains, separated by commas. Subdomains are included.
+					</div>
+				</div>
+				<input
+					id="previewBlockDomains"
+					:value="store.state.settings.previewBlockDomains"
+					type="text"
+					name="previewBlockDomains"
+					class="input"
+					autocomplete="off"
+					maxlength="4096"
+					placeholder="example.com"
+				/>
+			</div>
+			<div
+				v-if="store.state.serverConfiguration?.prefetch"
+				class="setting-row"
+				data-setting="previewBlockNicks"
+			>
+				<div class="setting-row-text">
+					<label for="previewBlockNicks" class="setting-row-label"
+						>No previews from people</label
+					><SettingHelp
+						text="Nicks, separated by commas. * and ? work as wildcards."
+						:open="help === 'previewBlockNicks'"
+						@toggle="help = help === 'previewBlockNicks' ? '' : 'previewBlockNicks'"
+					/>
+					<div v-if="help === 'previewBlockNicks'" class="setting-row-description">
+						Nicks, separated by commas. * and ? work as wildcards.
+					</div>
+				</div>
+				<input
+					id="previewBlockNicks"
+					:value="store.state.settings.previewBlockNicks"
+					type="text"
+					name="previewBlockNicks"
+					class="input"
+					autocomplete="off"
+					maxlength="4096"
+					placeholder="somebot, spam*"
+				/>
+			</div>
 		</SettingCard>
 
 		<FeatureSettings />
@@ -161,6 +231,10 @@
 				/>
 			</div>
 		</SettingCard>
+
+		<SettingCard v-if="store.state.networks.length" title="Network stylesheets">
+			<NetworkStyles />
+		</SettingCard>
 	</div>
 </template>
 
@@ -168,8 +242,10 @@
 import {computed, defineComponent, onMounted, ref} from "vue";
 import {useStore} from "../../js/store";
 import {BeforeInstallPromptEvent} from "../../js/types";
+import NetworkStyles from "./NetworkStyles.vue";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice from "./SettingChoice.vue";
+import SettingHelp from "./SettingHelp.vue";
 import SettingRange from "./SettingRange.vue";
 import SettingToggle from "./SettingToggle.vue";
 import ThemeColors from "./ThemeColors.vue";
@@ -178,6 +254,7 @@ import ThemeOptions from "./ThemeOptions.vue";
 import ThemeOptionGroups from "./ThemeOptionGroups.vue";
 import FeatureSettings from "./Features.vue";
 import {previewsPerMessage} from "../../../shared/settings";
+import {dmSortOptions} from "../../js/helpers/dmSort";
 
 type ThemeInfo = {
 	name: string;
@@ -217,8 +294,10 @@ window.addEventListener("beforeinstallprompt", (e) => {
 export default defineComponent({
 	name: "AppearanceSettings",
 	components: {
+		NetworkStyles,
 		SettingCard,
 		SettingChoice,
+		SettingHelp,
 		SettingRange,
 		SettingToggle,
 		ThemeColors,
@@ -229,6 +308,8 @@ export default defineComponent({
 	setup() {
 		const store = useStore();
 		const canRegisterProtocol = ref(false);
+		// The setting whose ? help is open
+		const help = ref("");
 		const hasInstallPromptEvent = ref(installPromptEvent !== null);
 
 		onMounted(() => {
@@ -303,10 +384,12 @@ export default defineComponent({
 			store,
 			save,
 			previewsPerMessage,
+			dmSortOptions,
 			palette,
 			statusDots,
 			setStatusDots,
 			canRegisterProtocol,
+			help,
 			hasInstallPromptEvent,
 			nativeInstallPrompt,
 			registerProtocol,

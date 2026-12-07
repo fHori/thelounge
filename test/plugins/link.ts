@@ -15,6 +15,7 @@ import {LinkPreview} from "../../shared/types/msg.js";
 const youtubeRedirect = vi.hoisted(() => ({
 	to: null as ((url: string) => string | null) | null,
 	requests: [] as {url: string; maxHeaderSize?: number}[],
+	response: null as Response | null,
 }));
 
 vi.mock("../../server/plugins/outgoingFetch.js", async (importActual) => {
@@ -22,6 +23,10 @@ vi.mock("../../server/plugins/outgoingFetch.js", async (importActual) => {
 
 	return {
 		default(...[url, init, options]: Parameters<typeof actual.default>) {
+			if (youtubeRedirect.response) {
+				return Promise.resolve(youtubeRedirect.response);
+			}
+
 			const redirected = youtubeRedirect.to?.(url);
 
 			if (redirected) {
@@ -86,6 +91,61 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 		return new Promise<void>((resolve) => {
 			connection.close(() => resolve());
 		});
+	});
+
+	it("cancels media bodies after reading the headers", async function () {
+		const cancel = vi.fn();
+		youtubeRedirect.response = new Response(new ReadableStream({cancel}), {
+			headers: {"content-type": "video/mp4", "content-length": "4096"},
+		});
+
+		try {
+			const url = "https://example.test/stream.mp4";
+			const message = irc.createMessage({text: url});
+			link(irc, network.channels[0], message, message.text);
+			await vi.waitFor(() =>
+				expect(message.previews[0]).toMatchObject({type: "video", size: 4096})
+			);
+			expect(cancel).toHaveBeenCalledOnce();
+		} finally {
+			youtubeRedirect.response = null;
+		}
+	});
+
+	it("rejects chunked images whose body exceeds an exact size boundary", async function () {
+		const cancel = vi.fn();
+		const storage = Config.values.prefetchStorage;
+		const limit = Config.values.prefetchMaxImageSize;
+		Config.values.prefetchStorage = true;
+		Config.values.prefetchMaxImageSize = 1;
+		youtubeRedirect.response = new Response(
+			new ReadableStream({
+				start(controller) {
+					controller.enqueue(new Uint8Array(1024));
+					controller.enqueue(new Uint8Array(19));
+				},
+				cancel,
+			}),
+			{headers: {"content-type": "image/png"}}
+		);
+
+		try {
+			const url = _makeUrl("oversized.png");
+			const message = irc.createMessage({text: url});
+			link(irc, network.channels[0], message, message.text);
+			await vi.waitFor(() =>
+				expect(message.previews[0]).toMatchObject({
+					type: "error",
+					error: "image-too-big",
+					size: 1043,
+				})
+			);
+			expect(cancel).toHaveBeenCalledOnce();
+		} finally {
+			youtubeRedirect.response = null;
+			Config.values.prefetchStorage = storage;
+			Config.values.prefetchMaxImageSize = limit;
+		}
 	});
 
 	it("should be able to fetch basic information about URLs", function () {
@@ -958,6 +1018,57 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			irc.on("msg:preview", cb);
 		});
 	});
+	describe("preview blocklist", function () {
+		afterEach(function () {
+			Config.values.prefetchBlocklist = undefined;
+		});
+
+		const previewsOf = (text: string, nick = "someone"): Msg => {
+			const message: Msg = irc.createMessage({text, from: {nick}});
+			link(irc, network.channels[0], message, message.text);
+			return message;
+		};
+
+		it("skips links to a blocked domain, from the user's setting", function () {
+			irc.config.clientSettings.previewBlockDomains = host;
+			const message = previewsOf(`${_makeUrl("real-test-image.png")} https://other.test/`);
+
+			expect(message.previews.map((p: LinkPreview) => p.link)).toEqual([
+				"https://other.test/",
+			]);
+		});
+
+		it("skips links to a blocked domain, from config.js", function () {
+			Config.values.prefetchBlocklist = {domains: [host]};
+			expect(previewsOf(_makeUrl("real-test-image.png")).previews).toEqual([]);
+		});
+
+		it("skips every link a blocked nick sends", function () {
+			irc.config.clientSettings.previewBlockNicks = "spam*";
+			expect(previewsOf("https://a.test/ https://b.test/", "SpamBot").previews).toEqual([]);
+			expect(previewsOf("https://a.test/", "friend").previews).toHaveLength(1);
+		});
+
+		it("drops a preview redirected to a blocked domain", async function () {
+			app.get("/to-blocked", (req, res) => {
+				res.redirect(`http://localhost:${port}/real-test-image.png`);
+			});
+			irc.config.clientSettings.previewBlockDomains = "localhost";
+
+			const message = previewsOf(_makeUrl("to-blocked"));
+			expect(message.previews).toHaveLength(1);
+			await vi.waitFor(() => expect(message.previews).toEqual([]));
+		});
+
+		it("refuses requested previews of blocked links", function () {
+			irc.config.clientSettings.previewBlockDomains = host;
+			const url = _makeUrl("real-test-image.png");
+			const message = irc.createMessage({text: url, from: {nick: "someone"}});
+
+			expect(fetchRequestedPreview(irc, network.channels[0], message, url)).toBe(false);
+		});
+	});
+
 	describe("previews asked for by hand", function () {
 		const historyMessage = (text: string) =>
 			new Msg({text, time: new Date("2026-01-02T03:04:05.000Z")});

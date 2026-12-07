@@ -18,6 +18,15 @@ describe("cancelAllHistoryRequests", function () {
 		expect(second.historyLoading).to.equal(false);
 	});
 
+	it("lets a history slice ask for newer messages again", function () {
+		const reading = chan(5);
+		reading.historySlice = {hasNewer: true, loadingNewer: true, live: [], liveDropped: true};
+
+		cancelAllHistoryRequests([network([reading])]);
+
+		expect(reading.historySlice.loadingNewer).to.equal(false);
+	});
+
 	it("gives up jumps that are waiting for their answer", function () {
 		const jumping = chan(4);
 		let cancelled = false;

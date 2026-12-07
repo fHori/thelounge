@@ -7,12 +7,13 @@ import type {ClientChan, ClientNetwork, NetChan, ClientMention, ClientMessage} f
 import {markRaw, type InjectionKey} from "vue";
 
 import {SettingsState} from "./settings";
-import type {SearchCursor} from "../../shared/types/storage";
+import type {SearchCursor, StorageWriteStatus} from "../../shared/types/storage";
 import mergeSearchResults from "./helpers/mergeSearchResults";
 import {markMsgsRaw} from "./chan";
 import {SharedConfiguration, LockedSharedConfiguration} from "../../shared/types/config";
 import {ChanType} from "../../shared/types/chan";
 import {SharedBouncer} from "../../shared/types/bouncer";
+import type {SignInOptions} from "../../shared/types/passkey";
 
 const appName = document.title;
 
@@ -51,6 +52,7 @@ export type State = {
 	lastActiveChannel?: NetChan;
 	currentUserVisibleError: string | null;
 	storageUnavailable: boolean;
+	storageWriteStatus: StorageWriteStatus;
 	desktopNotificationState: DesktopNotificationState;
 	isAutoCompleting: boolean;
 	isConnected: boolean;
@@ -61,6 +63,7 @@ export type State = {
 	hasServiceWorker: boolean;
 	pushNotificationState: string;
 	serverConfiguration: SharedConfiguration | LockedSharedConfiguration | null;
+	signInOptions: SignInOptions | null;
 	sessions: ClientSession[];
 	sidebarOpen: boolean;
 	// Themes with a "home" (all networks' direct messages) show it instead of a network
@@ -109,6 +112,7 @@ const state = (): State => ({
 	lastActiveChannel: undefined,
 	currentUserVisibleError: null,
 	storageUnavailable: false,
+	storageWriteStatus: null,
 	desktopNotificationState: detectDesktopNotificationState(),
 	isAutoCompleting: false,
 	isConnected: false,
@@ -118,6 +122,7 @@ const state = (): State => ({
 	hasServiceWorker: false,
 	pushNotificationState: "unsupported",
 	serverConfiguration: null,
+	signInOptions: null,
 	sessions: [],
 	sidebarOpen: false,
 	homeOpen: false,
@@ -230,6 +235,7 @@ type Mutations = {
 	activeChannel(state: State, netChan: State["activeChannel"]): void;
 	currentUserVisibleError(state: State, error: State["currentUserVisibleError"]): void;
 	storageUnavailable(state: State, unavailable: boolean): void;
+	storageWriteStatus(state: State, status: StorageWriteStatus): void;
 	refreshDesktopNotificationState(state: State): void;
 	isAutoCompleting(state: State, isAutoCompleting: State["isAutoCompleting"]): void;
 	isConnected(state: State, payload: State["isConnected"]): void;
@@ -248,6 +254,7 @@ type Mutations = {
 		pushNotificationState: State["pushNotificationState"]
 	): void;
 	serverConfiguration(state: State, serverConfiguration: State["serverConfiguration"]): void;
+	signInOptions(state: State, payload: State["signInOptions"]): void;
 	sessions(state: State, payload: State["sessions"]): void;
 	sidebarOpen(state: State, payload: State["sidebarOpen"]): void;
 	homeOpen(state: State, payload: State["homeOpen"]): void;
@@ -279,6 +286,9 @@ const mutations: Mutations = {
 			// else in its network
 			state.homeOpen = netChan.channel.type === ChanType.QUERY;
 		}
+	},
+	storageWriteStatus(state, status) {
+		state.storageWriteStatus = status;
 	},
 	storageUnavailable(state, unavailable) {
 		state.storageUnavailable = unavailable;
@@ -321,6 +331,9 @@ const mutations: Mutations = {
 	},
 	serverConfiguration(state, serverConfiguration) {
 		state.serverConfiguration = serverConfiguration;
+	},
+	signInOptions(state, payload) {
+		state.signInOptions = payload;
 	},
 	sessions(state, payload) {
 		state.sessions = payload;

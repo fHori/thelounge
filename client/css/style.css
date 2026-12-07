@@ -2,6 +2,7 @@
 @import url("../../node_modules/normalize.css/normalize.css");
 @import url("fontawesome7.css");
 @import url("../../node_modules/primer-tooltips/build/build.css");
+@import url("primitives.css");
 @import url("settings.css");
 
 /* Allow tooltips via data-tooltip instead of aria-label to avoid
@@ -276,7 +277,8 @@ pre,
 #chat .msg[data-type="monospace_block"] .text,
 .irc-monospace,
 .blend-code-line,
-textarea#user-specified-css-input {
+textarea#user-specified-css-input,
+textarea#network-styles-input {
 	font-family: var(--font-family-mono);
 	tab-size: 4;
 }
@@ -439,59 +441,6 @@ kbd {
 
 p {
 	margin: 0 0 10px;
-}
-
-.btn {
-	border: 2px solid var(--button-color);
-	border-radius: var(--border-radius);
-	color: var(--button-color);
-	display: inline-block;
-	font-size: 12px;
-	font-weight: bold;
-	letter-spacing: 1px;
-	margin-bottom: 10px;
-	padding: 9px 17px;
-	text-transform: uppercase;
-	transition: background 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s;
-	word-spacing: 3px;
-	cursor: pointer;
-
-	/* This is useful for `<button>` elements */
-}
-
-.btn-small {
-	padding: 5px 13px;
-}
-
-.btn:disabled,
-.btn:hover,
-.btn:focus {
-	background: var(--button-color);
-	color: var(--button-text-color-hover);
-	opacity: 1;
-}
-
-.input:focus,
-.btn:active,
-.btn:focus {
-	outline: 0;
-	box-shadow: 0 0 0 3px var(--focus-ring-color);
-}
-
-.btn:active {
-	opacity: 0.8;
-}
-
-.btn:disabled {
-	opacity: 0.6;
-}
-
-.btn-sm {
-	padding: 4px 8px;
-	border-width: 1px;
-	letter-spacing: 0;
-	word-spacing: 0;
-	text-transform: none;
 }
 
 .container {
@@ -742,6 +691,16 @@ p {
 	content: "\f6a9";
 
 	/* https://fontawesome.com/v5.15/icons/volume-mute?style=solid */
+}
+
+.context-menu-sort::before {
+	content: "";
+}
+
+.context-menu-sort-active::before {
+	content: "\f00c";
+
+	/* https://fontawesome.com/icons/check?style=solid */
 }
 
 .context-menu-pin::before {
@@ -1138,6 +1097,10 @@ p {
 	/* http://fontawesome.io/icon/cog/ */
 }
 
+#footer .discover::before {
+	content: "\f14e"; /* https://fontawesome.com/icons/compass?style=solid */
+}
+
 #footer .help::before {
 	content: "\f059";
 
@@ -1521,6 +1484,10 @@ p {
 	-webkit-overflow-scrolling: touch;
 }
 
+#sidebar .scrollable-area:has(.jump-to-input) {
+	scroll-padding-top: 51px;
+}
+
 #sidebar .logo-container {
 	text-align: center;
 }
@@ -1885,6 +1852,11 @@ background on hover (unless active) */
 .input:not(:disabled):hover,
 .input:not(:disabled):focus {
 	border-color: var(--accent-color);
+}
+
+.input:focus {
+	outline: 0;
+	box-shadow: 0 0 0 3px var(--focus-ring-color);
 }
 
 textarea.input {
@@ -2623,7 +2595,7 @@ textarea.input {
 
 /* Channel browser (/list) */
 
-/* It sits in a message row, which is a flex row: take the width up to the cap */
+/* It sits in a message row, which is a flex row: take all of it */
 #chat .channel-browser {
 	flex: 1;
 	width: 100%;
@@ -4037,25 +4009,119 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	/* http://fontawesome.io/icon/check/ */
 }
 
+/* Upload progress: a comet circles the chat box's border while files upload; its tail fades
+   from a light head down to the accent and grows with progress until it wraps the box */
 #upload-progressbar {
-	background: var(--upload-progressbar-color);
-	box-shadow: 0 0 10px var(--upload-progressbar-color);
-	width: 0%;
-	height: 2px;
-	visibility: hidden;
-	position: absolute;
-	top: -1px;
+	--upload-progress-head-color: color-mix(in srgb, var(--upload-progressbar-color) 60%, #fff);
 
-	/* put it on top of #form's border */
-	left: 0;
+	position: absolute;
+	overflow: visible;
+	pointer-events: none;
+	visibility: hidden;
+	opacity: 0;
+	transition:
+		opacity 0.4s ease-out,
+		visibility 0s linear 0.4s;
+}
+
+#upload-progressbar rect {
+	fill: none;
+	stroke-width: 2px;
+}
+
+#upload-progressbar .upload-progress-tail {
+	filter: drop-shadow(
+		0 0 3px color-mix(in srgb, var(--upload-progressbar-color) 40%, transparent)
+	);
+	transition: opacity 0.25s;
+}
+
+#upload-progressbar .upload-progress-tail rect {
+	stroke: color-mix(
+		in srgb,
+		var(--upload-progress-head-color) calc((1 - var(--fade)) * 100%),
+		var(--upload-progressbar-color)
+	);
+	stroke-dasharray: 0 100;
+	opacity: 0.13;
+}
+
+#upload-progressbar .upload-progress-head {
+	stroke: var(--upload-progress-head-color);
+	stroke-width: 2.5px;
+	stroke-dasharray: 0.6 99.4;
+	stroke-linecap: round;
+	filter: drop-shadow(
+		0 0 2px color-mix(in srgb, var(--upload-progressbar-color) 55%, transparent)
+	);
+	transition: opacity 0.25s;
+}
+
+/* The closed ring only shows as the upload completes */
+#upload-progressbar .upload-progress-ring {
+	stroke: var(--upload-progressbar-color);
+	opacity: 0;
+	transition: opacity 0.25s;
 }
 
 #upload-progressbar.upload-progressbar-visible {
 	visibility: visible;
-	transition: 0.3s width ease-in-out;
+	opacity: 1;
+	transition: opacity 0.15s ease-in;
+}
+
+#upload-progressbar.upload-progressbar-pulse .upload-progress-ring {
+	animation: upload-progress-pulse 0.6s ease-out;
+}
+
+@keyframes upload-progress-pulse {
+	25% {
+		opacity: 0.35;
+	}
+
+	100% {
+		opacity: 0;
+	}
+}
+
+#upload-progressbar.upload-progressbar-done {
+	animation: upload-progressbar-done 0.9s ease-out forwards;
+}
+
+#upload-progressbar.upload-progressbar-done .upload-progress-ring {
+	opacity: 0.85;
+}
+
+#upload-progressbar.upload-progressbar-done .upload-progress-tail,
+#upload-progressbar.upload-progressbar-done .upload-progress-head {
+	opacity: 0;
+}
+
+@keyframes upload-progressbar-done {
+	30% {
+		opacity: 1;
+		filter: drop-shadow(
+			0 0 6px color-mix(in srgb, var(--upload-progressbar-color) 60%, transparent)
+		);
+	}
+
+	100% {
+		opacity: 0;
+	}
+}
+
+/* The whole box is a click target for the input (see focusFromBox in ChatInput) */
+#form button,
+#form .tooltipped,
+#form .reply-bar,
+#form .format-toolbar,
+#form .format-preview,
+#form .expression-picker-wrap {
+	cursor: default;
 }
 
 #form {
+	cursor: text;
 	flex: 0 0 auto;
 	border: 0;
 	border-top: 1px solid var(--border-color);
@@ -4144,6 +4210,26 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 #form #gif::before,
 #form #submit::before {
 	line-height: 1;
+}
+
+/* Which file of a multi-file upload is going */
+#form #upload {
+	position: relative;
+}
+
+#form #upload[data-upload-count]::after {
+	content: attr(data-upload-count);
+	position: absolute;
+	top: -2px;
+	right: -6px;
+	padding: 0 4px;
+	border-radius: 7px;
+	background: var(--upload-progressbar-color);
+	color: var(--button-text-color-hover, #fff);
+	font-size: 9px;
+	font-weight: 600;
+	line-height: 14px;
+	pointer-events: none;
 }
 
 #form #upload[disabled],
@@ -5707,6 +5793,11 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 /* Image viewer and drag-and-drop overlay */
 
+/* Ambient rings for themes with a "ripples" style group (.theme-ripples) */
+#theme-ripples {
+	display: none;
+}
+
 #confirm-dialog-overlay,
 #upload-overlay,
 #image-viewer,
@@ -5829,10 +5920,6 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 }
 
 /* ---------- Optional features (Settings → Appearance → Features) ---------- */
-
-#footer .discover::before {
-	content: "\f14e"; /* https://fontawesome.com/icons/compass?style=solid */
-}
 
 .header .title.has-details {
 	cursor: pointer;

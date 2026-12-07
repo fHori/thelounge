@@ -9,6 +9,7 @@ import {
 	supportedThemeColors,
 } from "./themeColors";
 import {previewsPerMessage} from "../../shared/settings";
+import {applyNetworkStyles} from "./networkStyles";
 
 // The user's colours and switched-off style groups for the current theme
 export const applyCurrentThemeColors = (store: TypedStore) => {
@@ -20,6 +21,16 @@ export const applyCurrentThemeColors = (store: TypedStore) => {
 			parseThemeCustom(store.state.settings.themeCustom)[theme],
 			info?.customColors
 		)
+	);
+};
+
+// The main Custom stylesheet and the active network's own
+export const applyCurrentNetworkStyles = (store: TypedStore) => {
+	const network = store.state.activeChannel?.network;
+	applyNetworkStyles(
+		store.state.settings.userStyles ?? "",
+		store.state.settings.networkStyles ?? "",
+		network ? {uuid: network.uuid, name: network.name} : undefined
 	);
 };
 
@@ -124,9 +135,22 @@ const defaultConfig = {
 	links: {
 		default: true,
 	},
+	// Discover: the channel browser over every network, from the sidebar footer
+	discoverChannels: {
+		default: false,
+	},
 	// Read by the server when a message arrives, so it syncs even with settings sync off
 	previewsPerMessage: {
 		default: previewsPerMessage.default,
+		sync: "always",
+	},
+	// Links that get no preview, read by the server so they always sync
+	previewBlockDomains: {
+		default: "",
+		sync: "always",
+	},
+	previewBlockNicks: {
+		default: "",
 		sync: "always",
 	},
 	// Fetch previews for links in history that have none
@@ -257,14 +281,15 @@ const defaultConfig = {
 	},
 	userStyles: {
 		default: "",
-		apply(store: TypedStore, value: string) {
-			if (!/[?&]nocss/.test(window.location.search)) {
-				const element = document.getElementById("user-specified-css");
-
-				if (element) {
-					element.innerHTML = value;
-				}
-			}
+		apply(store: TypedStore) {
+			applyCurrentNetworkStyles(store);
+		},
+	},
+	// Custom CSS per network, JSON keyed by network uuid (see networkStyles.ts)
+	networkStyles: {
+		default: "",
+		apply(store: TypedStore) {
+			applyCurrentNetworkStyles(store);
 		},
 	},
 	searchEnabled: {
@@ -283,6 +308,10 @@ const defaultConfig = {
 	showAllDMs: {
 		themeable: true,
 		default: false,
+	},
+	// recent, name or unread
+	dmSort: {
+		default: "recent",
 	},
 	showInputNick: {
 		themeable: true,

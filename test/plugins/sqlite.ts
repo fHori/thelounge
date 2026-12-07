@@ -1,7 +1,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import {expect} from "vitest";
+import {expect, vi} from "vitest";
 import Msg, {type Message} from "../../server/models/msg.js";
 import {MessageType} from "../../shared/types/msg.js";
 import Config from "../../server/config.js";
@@ -9,6 +9,7 @@ import MessageStorage, {
 	applyMigrationStep,
 	currentSchemaVersion,
 	deletionQuery,
+	estimateMigrationSpace,
 	migrations,
 	necessaryMigrations,
 	rollbacks,
@@ -63,6 +64,157 @@ const v1_dummy_messages = [
 		msg: '{"from":{"mode":"@","nick":"rinpatch"},"text":"it\'s complicated","self":false,"highlight":false,"users":[]}',
 	},
 ];
+
+describe("SQLite write recovery", function () {
+	const net = testNet("write-recovery");
+	const chan = testChan("#recovery");
+
+	function message(id: number) {
+		return new Msg({id, time: new Date(id), type: MessageType.MESSAGE, text: String(id)});
+	}
+
+	it("retries without new messages and clears the warning after writing the batch", async function () {
+		const status = vi.fn();
+		const store = new MessageStorage("retry-test", status);
+		await store._enable(":memory:");
+		store.initDone.resolve();
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+
+		try {
+			store.database.pragma("query_only = ON");
+			await store.index(net, chan, message(1));
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(status).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(status).toHaveBeenLastCalledWith("retrying");
+
+			store.database.pragma("query_only = OFF");
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(status).toHaveBeenLastCalledWith(null);
+			expect(store.database.prepare("SELECT COUNT(*) FROM messages").pluck().get()).to.equal(
+				1
+			);
+		} finally {
+			store.database.pragma("query_only = OFF");
+			await store.close();
+			vi.useRealTimers();
+		}
+	});
+
+	it("bounds queued rows and keeps the data loss warning after recovery", async function () {
+		const status = vi.fn();
+		const store = new MessageStorage("overflow-test", status);
+		await store._enable(":memory:");
+		store.initDone.resolve();
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+
+		try {
+			store.database.pragma("query_only = ON");
+			await store.index(net, chan, message(1));
+			await vi.advanceTimersByTimeAsync(1000);
+
+			for (let id = 2; id <= 1026; id++) {
+				await store.index(net, chan, message(id));
+			}
+
+			expect(status.mock.calls).to.deep.equal([["dropped"]]);
+			store.database.pragma("query_only = OFF");
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(status.mock.calls).to.deep.equal([["dropped"]]);
+			expect(store.database.prepare("SELECT COUNT(*) FROM messages").pluck().get()).to.equal(
+				1024
+			);
+		} finally {
+			store.database.pragma("query_only = OFF");
+			await store.close();
+			vi.useRealTimers();
+		}
+	});
+
+	it("reads stored history while writes fail and shows queued rows after the retry", async function () {
+		const store = new MessageStorage("read-during-outage");
+		await store._enable(":memory:");
+		store.initDone.resolve();
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+
+		try {
+			await store.index(net, chan, message(1));
+			await vi.advanceTimersByTimeAsync(1000);
+
+			store.database.pragma("query_only = ON");
+			await store.index(net, chan, message(2));
+			await vi.advanceTimersByTimeAsync(1000);
+
+			const during = await store.getMessages(net, chan, () => 0);
+			expect(during.map(({text}) => text)).to.deep.equal(["1"]);
+
+			store.database.pragma("query_only = OFF");
+			await vi.advanceTimersByTimeAsync(2000);
+			const after = await store.getMessages(net, chan, () => 0);
+			expect(after.map(({text}) => text)).to.deep.equal(["1", "2"]);
+		} finally {
+			store.database.pragma("query_only = OFF");
+			await store.close();
+			vi.useRealTimers();
+		}
+	});
+
+	it("keeps retrying after a forced flush fails", async function () {
+		const store = new MessageStorage("forced-retry");
+		await store._enable(":memory:");
+		store.initDone.resolve();
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+
+		try {
+			store.database.pragma("query_only = ON");
+			await store.index(net, chan, message(1));
+			await vi.advanceTimersByTimeAsync(1000);
+
+			// Clearing a channel needs its queued rows written first
+			await expect(store.deleteChannel(net, chan)).rejects.toThrow();
+
+			store.database.pragma("query_only = OFF");
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(store.database.prepare("SELECT COUNT(*) FROM messages").pluck().get()).to.equal(
+				1
+			);
+		} finally {
+			store.database.pragma("query_only = OFF");
+			await store.close();
+			vi.useRealTimers();
+		}
+	});
+
+	it("tries a final write on close instead of dropping queued rows", async function () {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lounge-close-flush-"));
+		const file = path.join(dir, "close.sqlite3");
+		const store = new MessageStorage("close-flush");
+		await store._enable(file);
+		store.initDone.resolve();
+		vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+
+		try {
+			store.database.pragma("query_only = ON");
+			await store.index(net, chan, message(1));
+			await vi.advanceTimersByTimeAsync(1000);
+
+			// Recovered before the scheduled retry
+			store.database.pragma("query_only = OFF");
+			await store.close();
+
+			const db = new Database(file, {readonly: true});
+
+			try {
+				expect(db.prepare("SELECT COUNT(*) FROM messages").pluck().get()).to.equal(1);
+			} finally {
+				db.close();
+			}
+		} finally {
+			vi.useRealTimers();
+			fs.rmSync(dir, {recursive: true, force: true});
+		}
+	});
+});
 
 describe("SQLite migrations", function () {
 	let db: Database.Database;
@@ -669,6 +821,283 @@ describe("SQLite databases from other builds", function () {
 			}
 		});
 	}
+
+	it("should report a full disk instead of a failed rollback, and leave the database as it was", async function () {
+		const file = path.join(dir, "user.sqlite3");
+		createOtherBuildDb(file, otherBuilds[0]);
+
+		// Enough history that the new indexes don't fit in the pages left
+		const fill = new Database(file);
+		const insert = fill.prepare(
+			"INSERT INTO messages (network, channel, time, type, msg) VALUES ('net', ?, ?, 'message', ?)"
+		);
+		fill.transaction(() => {
+			for (let i = 0; i < 5000; i++) {
+				insert.run(`#chan${i % 50}`, 1700000000000 + i, `{"text":"filler ${i}"}`);
+			}
+		})();
+		const pages = fill.pragma("page_count", {simple: true}) as number;
+		fill.close();
+
+		// The disk fills up a few pages into the migration
+		class FullDisk extends MessageStorage {
+			async run_pragmas() {
+				await super.run_pragmas();
+				this.database.pragma(`max_page_count = ${pages + 5}`);
+			}
+		}
+
+		const store = new FullDisk("fulldisk");
+		let error: Error | undefined;
+
+		try {
+			await store._enable(file);
+		} catch (e) {
+			error = e as Error;
+		} finally {
+			store.database?.close();
+		}
+
+		expect(error?.message).to.match(/^Migration failed for fulldisk: migration \d+: /);
+		expect(error?.message).to.contain("database or disk is full");
+		expect(error?.message).to.match(/the migration needs about [\d.]+ \w?B in /);
+		expect(error?.message).to.contain("SQLITE_TMPDIR");
+		expect(error?.message).not.to.contain("cannot rollback");
+
+		const db = new Database(file, {readonly: true});
+
+		try {
+			expect(
+				db.prepare("SELECT value FROM options WHERE name = 'schema_version'").pluck().get()
+			).to.equal(String(otherBuilds[0].version));
+			expect(db.prepare("SELECT count(*) FROM messages").pluck().get()).to.equal(5020);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("should estimate the disk space a migration needs", async function () {
+		const file = path.join(dir, "user.sqlite3");
+		createOtherBuildDb(file, otherBuilds[0]);
+
+		const fill = new Database(file);
+		const insert = fill.prepare(
+			"INSERT INTO messages (network, channel, time, type, msg) VALUES (?, ?, ?, ?, ?)"
+		);
+		const types = ["message", "message", "message", "join", "part", "quit", "notice"];
+		fill.transaction(() => {
+			for (let i = 0; i < 30000; i++) {
+				insert.run(
+					`8f650427-79a2-4950-b8af-94088b61b3${i % 5}c`,
+					`#channel${i % 40}`,
+					1700000000000 + i * 1000,
+					types[i % types.length],
+					JSON.stringify({from: {mode: "", nick: `nick${i % 300}`}, text: `message ${i}`})
+				);
+			}
+		})();
+		const estimateWal = estimateMigrationSpace(
+			fill,
+			necessaryMigrations(otherBuilds[0].version),
+			{wal: true}
+		);
+		const estimateDelete = estimateMigrationSpace(
+			fill,
+			necessaryMigrations(otherBuilds[0].version),
+			{wal: false}
+		);
+		fill.close();
+
+		const size = () =>
+			[file, `${file}-wal`]
+				.filter((f) => fs.existsSync(f))
+				.reduce((sum, f) => sum + fs.statSync(f).size, 0);
+		const before = size();
+		let peak = 0;
+
+		// Measure peak size during migration before each WAL checkpoint truncates it
+		class TrackPeak extends MessageStorage {
+			override _run_migrations(dbVersion: number) {
+				const orig = this.database.pragma.bind(this.database);
+
+				this.database.pragma = (sql: string, opts?: Database.PragmaOptions) => {
+					if (sql === "wal_checkpoint(TRUNCATE)") {
+						peak = Math.max(peak, size() - before);
+					}
+
+					return orig(sql, opts);
+				};
+
+				return super._run_migrations(dbVersion);
+			}
+		}
+
+		const store = new TrackPeak("estimate");
+
+		try {
+			await store._enable(file);
+		} finally {
+			await store.close();
+		}
+
+		// The estimate errs on the high side: about 2x on a history this
+		// small, about 1.3x at 300,000 messages
+		expect(estimateWal.dataBytes).to.be.within(peak, peak * 2.5);
+		expect(estimateWal.tempBytes).to.be.greaterThan(0);
+		expect(estimateDelete.dataBytes).to.be.lessThan(estimateWal.dataBytes);
+	});
+
+	it("should keep the cause when SQLite already rolled the migration back", async function () {
+		const file = path.join(dir, "user.sqlite3");
+		createOtherBuildDb(file, otherBuilds[0]);
+
+		// What SQLite does on some errors, such as I/O errors: the whole
+		// transaction is gone before the error reaches us
+		class IoError extends MessageStorage {
+			override update_version_in_db() {
+				this.database.exec("ROLLBACK");
+				return Promise.reject(
+					Object.assign(new Error("disk I/O error"), {code: "SQLITE_IOERR_WRITE"})
+				);
+			}
+		}
+
+		const store = new IoError("ioerror");
+		let error: Error | undefined;
+
+		try {
+			await store._enable(file);
+		} catch (e) {
+			error = e as Error;
+		} finally {
+			store.database?.close();
+		}
+
+		expect(error?.message).to.match(
+			/^Migration failed for ioerror: migration \d+: disk I\/O error\. /
+		);
+		expect(error?.message).to.contain("Nothing was changed");
+	});
+
+	it("should commit completed migrations individually and resume after a failure", async function () {
+		const file = path.join(dir, "user.sqlite3");
+		createOtherBuildDb(file, otherBuilds[0]);
+
+		const pending = necessaryMigrations(otherBuilds[0].version);
+		const firstVersion = pending[0].version;
+		const secondVersion = pending[1].version;
+
+		class FailSecond extends MessageStorage {
+			override async update_version_in_db(version?: number) {
+				if (version === secondVersion) {
+					throw Object.assign(new Error("database or disk is full"), {
+						code: "SQLITE_FULL",
+					});
+				}
+
+				return super.update_version_in_db(version);
+			}
+		}
+
+		const failing = new FailSecond("partial");
+		let error: Error | undefined;
+
+		try {
+			await failing._enable(file);
+		} catch (e) {
+			error = e as Error;
+		} finally {
+			failing.database?.close();
+		}
+
+		expect(error?.message).to.contain(`migration ${secondVersion}`);
+		expect(error?.message).to.contain("Earlier migrations were kept");
+
+		const mid = new Database(file, {readonly: true});
+
+		try {
+			expect(
+				mid.prepare("SELECT value FROM options WHERE name = 'schema_version'").pluck().get()
+			).to.equal(String(firstVersion));
+		} finally {
+			mid.close();
+		}
+
+		const resumed = new MessageStorage("partial");
+
+		try {
+			await resumed._enable(file);
+			expect(await resumed.current_version()).to.equal(currentSchemaVersion);
+		} finally {
+			await resumed.close();
+		}
+	});
+
+	it("should support offline DELETE journal mode and restore WAL afterwards", async function () {
+		const file = path.join(dir, "user.sqlite3");
+		createOtherBuildDb(file, otherBuilds[0]);
+
+		const store = new MessageStorage("offline", undefined, {offlineMigration: true});
+
+		try {
+			await store._enable(file);
+			expect(
+				String(store.database.pragma("journal_mode", {simple: true})).toLowerCase()
+			).to.equal("delete");
+			expect(fs.existsSync(`${file}-wal`)).to.equal(false);
+
+			if (!store.searchIndexReady) {
+				await store.finishSearchIndex();
+			}
+
+			expect(fs.existsSync(`${file}-wal`)).to.equal(false);
+
+			store.restoreJournalMode();
+			expect(
+				String(store.database.pragma("journal_mode", {simple: true})).toLowerCase()
+			).to.equal("wal");
+		} finally {
+			await store.close();
+		}
+	});
+
+	it("should checkpoint the WAL during finishSearchIndex", async function () {
+		const file = path.join(dir, "user.sqlite3");
+		createOtherBuildDb(file, otherBuilds[1]);
+
+		const fill = new Database(file);
+		const insert = fill.prepare(
+			"INSERT INTO messages (network, channel, time, type, msg) VALUES ('net', '#chan', ?, 'message', ?)"
+		);
+		fill.transaction(() => {
+			for (let i = 0; i < 12000; i++) {
+				insert.run(1700000000000 + i, JSON.stringify({text: `checkpoint line ${i}`}));
+			}
+		})();
+		fill.close();
+
+		const store = new MessageStorage("checkpoint");
+
+		try {
+			await store._enable(file);
+			store.initDone.resolve();
+			await store.finishSearchIndex();
+
+			// WAL is truncated right after finishSearchIndex before close()
+			const walSize = fs.existsSync(`${file}-wal`) ? fs.statSync(`${file}-wal`).size : 0;
+			expect(walSize).to.equal(0);
+
+			const found = await store.search({
+				searchTerm: "checkpoint line 11500",
+				networkUuid: "net",
+				channelName: "#chan",
+				offset: 0,
+			});
+			expect(found.results.map((m) => m.text)).to.deep.equal(["checkpoint line 11500"]);
+		} finally {
+			await store.close();
+		}
+	});
 });
 
 // This fork's last schema before the msgid column. DO NOT CHANGE, it has to
@@ -2079,6 +2508,196 @@ describe("SQLite Message Storage", function () {
 	it("should close database", async function () {
 		await store.close();
 		expect(fs.existsSync(expectedPath)).to.equal(true);
+	});
+});
+
+describe("SQLite searchIndex option", function () {
+	let dir: string;
+
+	beforeEach(function () {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), "thelounge-nofts-"));
+	});
+
+	afterEach(function () {
+		fs.rmSync(dir, {recursive: true, force: true});
+	});
+
+	const hasFtsTable = (db: Database.Database) =>
+		db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'messages_fts'").get() !== undefined;
+	const hasFtsTrigger = (db: Database.Database) =>
+		db
+			.prepare(
+				"SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'messages_fts_delete'"
+			)
+			.get() !== undefined;
+
+	it("should skip creating messages_fts on new databases when disabled and search via scan", async function () {
+		const file = path.join(dir, "fresh.sqlite3");
+		const store = new MessageStorage("fresh-nofts", undefined, {searchIndex: false});
+		const net = testNet("net");
+		const chan = testChan("#chan");
+
+		try {
+			await store._enable(file);
+			store.initDone.resolve();
+
+			expect(store.searchIndexReady).to.equal(false);
+			expect(hasFtsTable(store.database)).to.equal(false);
+			expect(hasFtsTrigger(store.database)).to.equal(false);
+
+			await store.finishSearchIndex();
+			expect(store.searchIndexReady).to.equal(false);
+
+			await store.index(
+				net,
+				chan,
+				new Msg({
+					type: MessageType.MESSAGE,
+					time: new Date(1000),
+					text: "hello trigram disabled",
+					from: {mode: "", nick: "alice"},
+				})
+			);
+			await store.index(
+				net,
+				chan,
+				new Msg({
+					type: MessageType.MESSAGE,
+					time: new Date(2000),
+					text: "another line",
+					from: {mode: "", nick: "bob"},
+				})
+			);
+
+			const found = await store.search({
+				searchTerm: "trigram",
+				networkUuid: net.uuid,
+				channelName: chan.name,
+				offset: 0,
+			});
+			expect(found.results.map((m) => m.text)).to.deep.equal(["hello trigram disabled"]);
+
+			const deleted = await store.deleteMessages({
+				olderThanDays: 1,
+				messageTypes: null,
+				limit: 1,
+			});
+			expect(deleted).to.equal(1);
+
+			await store.deleteChannel(net, chan);
+			await store.finishClearingHistory();
+
+			expect(store.database.prepare("SELECT count(*) FROM messages").pluck().get()).to.equal(
+				0
+			);
+
+			const downgraded = await store.downgrade_to(namedSchemaVersions.stock);
+			expect(downgraded).to.equal(namedSchemaVersions.stock);
+		} finally {
+			await store.close();
+		}
+	});
+
+	it("should migrate older databases without populating messages_fts when disabled", async function () {
+		const file = path.join(dir, "legacy.sqlite3");
+		createOtherBuildDb(file, otherBuilds[1]);
+
+		const store = new MessageStorage("legacy-nofts", undefined, {searchIndex: false});
+
+		try {
+			await store._enable(file);
+			store.initDone.resolve();
+
+			expect(await store.current_version()).to.equal(currentSchemaVersion);
+			expect(hasFtsTable(store.database)).to.equal(false);
+			expect(hasFtsTrigger(store.database)).to.equal(false);
+			expect(store.searchIndexReady).to.equal(false);
+
+			const found = await store.search({
+				searchTerm: "message 12",
+				networkUuid: "net",
+				channelName: "#chan",
+				offset: 0,
+			});
+			expect(found.results.map((m) => m.text)).to.deep.equal(["old message 12"]);
+		} finally {
+			await store.close();
+		}
+	});
+
+	it("should drop messages_fts when toggled off and recreate + backfill when toggled back on", async function () {
+		const file = path.join(dir, "toggle.sqlite3");
+		const net = testNet("net");
+		const chan = testChan("#chan");
+
+		const first = new MessageStorage("toggle", undefined, {searchIndex: true});
+
+		try {
+			await first._enable(file);
+			first.initDone.resolve();
+			await first.index(
+				net,
+				chan,
+				new Msg({
+					type: MessageType.MESSAGE,
+					time: new Date(1000),
+					text: "searchable message",
+					from: {mode: "", nick: "alice"},
+				})
+			);
+			expect(hasFtsTable(first.database)).to.equal(true);
+		} finally {
+			await first.close();
+		}
+
+		const disabled = new MessageStorage("toggle", undefined, {searchIndex: false});
+
+		try {
+			await disabled._enable(file);
+			disabled.initDone.resolve();
+			expect(hasFtsTable(disabled.database)).to.equal(false);
+			expect(hasFtsTrigger(disabled.database)).to.equal(false);
+			expect(disabled.searchIndexReady).to.equal(false);
+
+			const found = await disabled.search({
+				searchTerm: "searchable",
+				networkUuid: net.uuid,
+				channelName: chan.name,
+				offset: 0,
+			});
+			expect(found.results.map((m) => m.text)).to.deep.equal(["searchable message"]);
+		} finally {
+			await disabled.close();
+		}
+
+		const reenabled = new MessageStorage("toggle", undefined, {searchIndex: true});
+
+		try {
+			await reenabled._enable(file);
+			reenabled.initDone.resolve();
+			expect(hasFtsTable(reenabled.database)).to.equal(true);
+			expect(hasFtsTrigger(reenabled.database)).to.equal(true);
+			expect(reenabled.searchIndexReady).to.equal(false);
+
+			await reenabled.finishSearchIndex();
+			expect(reenabled.searchIndexReady).to.equal(true);
+
+			const hits = reenabled.database
+				.prepare("SELECT count(*) FROM messages_fts WHERE messages_fts MATCH ?")
+				.pluck()
+				.get(trigramQuery("searchable")!) as number;
+			expect(hits).to.equal(1);
+
+			const found = await reenabled.search({
+				searchTerm: "searchable",
+				networkUuid: net.uuid,
+				channelName: chan.name,
+				offset: 0,
+			});
+			expect(found.results.map((m) => m.text)).to.deep.equal(["searchable message"]);
+		} finally {
+			await reenabled.close();
+		}
 	});
 });
 

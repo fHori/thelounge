@@ -32,6 +32,13 @@
 					placeholder="Filter DMs..."
 					class="dm-filter-input input"
 				/>
+				<button
+					type="button"
+					class="dm-sort-button menu"
+					:title="'Sort: ' + sortLabel"
+					:aria-label="'Sort direct messages, now ' + sortLabel"
+					@click.stop="openSortMenu"
+				></button>
 			</div>
 
 			<Draggable
@@ -124,17 +131,28 @@
 .dm-filter {
 	margin: 8px;
 	position: relative;
+}
+
+.dm-sort-button {
+	background: none;
+	border: 0;
+	bottom: 0;
+	color: color-mix(in srgb, var(--sidebar-text-strong-color) 35%, transparent);
+	cursor: pointer;
+	padding: 0 8px;
+	position: absolute;
+	right: 0;
+	top: 0;
 
 	&::before {
-		bottom: 0;
-		color: color-mix(in srgb, var(--sidebar-text-strong-color) 35%, transparent);
 		content: "\f0b0";
 		font-family: "Font Awesome 7 Pro";
-		line-height: 35px !important;
-		pointer-events: none;
-		position: absolute;
-		right: 8px;
-		top: 0;
+		font-weight: 900;
+	}
+
+	&:hover,
+	&:focus-visible {
+		color: var(--sidebar-text-strong-color);
 	}
 }
 
@@ -195,6 +213,9 @@ import socket from "../js/socket";
 import {ClientChan, ClientNetwork} from "../js/types";
 import {useStore} from "../js/store";
 import roundBadgeNumber from "../js/helpers/roundBadgeNumber";
+import eventbus from "../js/eventbus";
+import {dmSortOptions, sortDms} from "../js/helpers/dmSort";
+import type {ContextMenuItem} from "../js/helpers/contextMenu";
 
 export default defineComponent({
 	name: "DirectMessageSection",
@@ -257,23 +278,32 @@ export default defineComponent({
 			return results.map((r) => r.original);
 		});
 
-		const sortedQueries = computed(() => {
-			const queries = [...filteredQueries.value];
+		const sortedQueries = computed(() =>
+			sortDms([...filteredQueries.value], store.state.settings.dmSort)
+		);
 
-			// Sort: pinned first, then by unread, then by name
-			return queries.sort((a, b) => {
-				// Pinned always first
-				if (a.pinned && !b.pinned) return -1;
-				if (!a.pinned && b.pinned) return 1;
+		const sortLabel = computed(
+			() =>
+				dmSortOptions.find((o) => o.value === store.state.settings.dmSort)?.label ??
+				dmSortOptions[0].label
+		);
 
-				// Then by unread status
-				if (a.unread > 0 && b.unread === 0) return -1;
-				if (a.unread === 0 && b.unread > 0) return 1;
+		const openSortMenu = (event: MouseEvent) => {
+			const current = sortLabel.value;
+			const items: ContextMenuItem[] = dmSortOptions.map((option) => ({
+				label: option.label,
+				type: "item",
+				class: option.label === current ? "sort-active" : "sort",
+				action: () =>
+					void store.dispatch("settings/update", {
+						name: "dmSort",
+						value: option.value,
+						sync: true,
+					}),
+			}));
 
-				// Then alphabetically
-				return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-			});
-		});
+			eventbus.emit("contextmenu:items", {event, items});
+		};
 
 		const visibleQueries = computed(() => {
 			if (showAll.value || filterText.value) {
@@ -351,6 +381,8 @@ export default defineComponent({
 			hasUnread,
 			totalUnreadCount,
 			sortedQueries,
+			sortLabel,
+			openSortMenu,
 			hiddenCount,
 			hasActiveQuery,
 			hasHiddenChannels,

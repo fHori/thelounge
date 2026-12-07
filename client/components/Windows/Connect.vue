@@ -28,8 +28,8 @@
 				<span class="connect-row-label">Status</span>
 				<span class="connect-row-value">{{ statusLabel(selectedBouncer.status) }}</span>
 				<router-link
-					class="btn btn-small"
-					:to="{name: 'Bouncers', query: {edit: selectedBouncer.uuid}}"
+					class="btn btn-small btn-go"
+					:to="{name: 'BouncerEdit', params: {uuid: selectedBouncer.uuid}}"
 				>
 					Settings
 				</router-link>

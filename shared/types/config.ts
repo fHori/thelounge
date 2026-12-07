@@ -20,7 +20,7 @@ export type ConfigTheme = {
 	coreSettings?: import("../themeOptions").ThemeCoreSettings;
 };
 export type ThemePreview = {side: string; window: string; line: string; accent: string};
-export type ThemeStyleGroup = "font" | "rounded" | "glow" | "shadows" | "layout";
+export type ThemeStyleGroup = "font" | "rounded" | "glow" | "shadows" | "layout" | "ripples";
 // A server plugin, shown on the Help page. upstream: made for The Lounge 4.x, not this fork
 export type LoadedPlugin = {
 	name: string;
@@ -32,10 +32,14 @@ type SharedConfigurationBase = {
 	public: boolean;
 	useHexIp: boolean;
 	prefetch: boolean;
+	// Admin's preview blocklist (config.js prefetchBlocklist)
+	prefetchBlocklist?: {domains: string[]; nicks: string[]};
 	// Link previews may carry an inline YouTube player
 	youtubeEmbed: boolean;
 	fileUpload: boolean;
 	ldapEnabled: boolean;
+	passkeys: boolean;
+	passwordSignIn: boolean;
 	isUpdateAvailable: boolean;
 	applicationServerKey: string;
 	version: string;
@@ -50,6 +54,8 @@ type SharedConfigurationBase = {
 	gifs?: ("giphy" | "tenor" | "klipy")[];
 	allowFileUploadBackendSelection?: boolean;
 	maskFileHost?: boolean;
+	// Changes when the server starts or reloads its config
+	generation: number;
 };
 
 export type ConfigNetDefaults = {

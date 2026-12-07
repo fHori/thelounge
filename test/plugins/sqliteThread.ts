@@ -10,9 +10,11 @@ import Msg from "../../server/models/msg.js";
 import {MessageType} from "../../shared/types/msg.js";
 import Config from "../../server/config.js";
 import ThreadedSqliteMessageStorage, {
+	handoffLimit,
 	searchBatchRows,
 	stopStorageThread,
 } from "../../server/plugins/messageStorage/sqliteThread.js";
+import {storedRowBytes, toStoredRow} from "../../server/plugins/messageStorage/sqlite.js";
 import type Network from "../../server/models/network.js";
 import type {SearchCursor} from "../../shared/types/storage.js";
 
@@ -224,14 +226,37 @@ describe("SQLite message storage thread", function () {
 		expect(batches[0].map((m) => m.text)).to.include("stream line 249");
 	});
 
-	it("stops a search that is cancelled", async function () {
+	it("does not dispatch a batch for an already cancelled search", async function () {
+		const {worker} = (store as unknown as {thread: {worker: Worker}}).thread;
+		const post = vi.spyOn(worker, "postMessage");
+
+		try {
+			const emit = vi.fn();
+			const cursor = await store.searchStream(streamRequest(), emit, () => true);
+			expect(cursor).to.equal(null);
+			expect(emit.mock.calls).to.have.lengthOf(0);
+			expect(post.mock.calls).to.have.lengthOf(0);
+		} finally {
+			post.mockRestore();
+		}
+	});
+
+	it("discards a batch returned after cancellation", async function () {
+		const emit = vi.fn();
+		let checks = 0;
+		const cursor = await store.searchStream(streamRequest(), emit, () => ++checks > 1);
+		expect(checks).to.equal(2);
+		expect(cursor).to.equal(null);
+		expect(emit.mock.calls).to.have.lengthOf(0);
+	});
+
+	it("retains the cursor when cancellation happens after delivering a batch", async function () {
 		let batches = 0;
 		const cursor = await store.searchStream(
 			streamRequest(),
 			() => batches++,
-			() => true
+			() => batches > 0
 		);
-
 		expect(batches).to.equal(1);
 		expect(cursor).to.not.equal(null);
 	});
@@ -309,6 +334,224 @@ describe("SQLite message storage thread", function () {
 
 			for (const suffix of ["", "-wal", "-shm"]) {
 				fs.rmSync(secondPath + suffix, {force: true});
+			}
+		}
+	});
+	it("reports a shutdown flush failure and releases the database", async function () {
+		const name = "threadShutdownFailure";
+		const failurePath = path.join(Config.getUserLogsPath(), name + ".sqlite3");
+		const failing = new ThreadedSqliteMessageStorage(name);
+		await failing.enable();
+
+		try {
+			await failing.index(net, chan, message(10, 10000, "pending"));
+			const database = new Database(failurePath);
+
+			try {
+				database.exec("DROP TABLE messages");
+			} finally {
+				database.close();
+			}
+
+			const error = await stopStorageThread().catch((err: unknown) => err);
+			expect(String(error)).to.include("Could not close message storage");
+			const reopened = new Database(failurePath);
+
+			try {
+				reopened.pragma("journal_mode = DELETE");
+			} finally {
+				reopened.close();
+			}
+		} finally {
+			await failing.close();
+			await stopStorageThread();
+
+			for (const suffix of ["", "-wal", "-shm"]) {
+				fs.rmSync(failurePath + suffix, {force: true});
+			}
+		}
+	});
+	it("reports retry and recovery status from the storage worker", async function () {
+		const name = "threadWriteRecovery";
+		const recoveryPath = path.join(Config.getUserLogsPath(), name + ".sqlite3");
+		const status = vi.fn();
+		const recovering = new ThreadedSqliteMessageStorage(name, undefined, status);
+		await recovering.enable();
+		const database = new Database(recoveryPath);
+		let renamed = false;
+
+		try {
+			database.exec("ALTER TABLE messages RENAME TO held_messages");
+			renamed = true;
+			await recovering.index(net, chan, message(42, 10000, "retried in the worker"));
+			await vi.waitFor(() => expect(recovering.writeStatus).to.equal("retrying"), {
+				timeout: 5000,
+			});
+
+			database.exec("ALTER TABLE held_messages RENAME TO messages");
+			renamed = false;
+			await vi.waitFor(
+				() => expect(status.mock.calls).to.deep.equal([["retrying"], [null]]),
+				{
+					timeout: 5000,
+				}
+			);
+			expect(
+				(await recovering.getMessages(net, chan, () => 0)).map(({text}) => text)
+			).to.deep.equal(["retried in the worker"]);
+		} finally {
+			if (renamed) {
+				database.exec("ALTER TABLE held_messages RENAME TO messages");
+			}
+
+			database.close();
+			await recovering.close();
+
+			for (const suffix of ["", "-wal", "-shm"]) {
+				fs.rmSync(recoveryPath + suffix, {force: true});
+			}
+		}
+	});
+	it("saves a burst of rows sent before the worker can acknowledge any", async function () {
+		const name = "threadBurst";
+		const burstPath = path.join(Config.getUserLogsPath(), name + ".sqlite3");
+		const status = vi.fn();
+		const writing = new ThreadedSqliteMessageStorage(name, undefined, status);
+		await writing.enable();
+
+		try {
+			// Like a netsplit's quits, all handled in one go
+			const writes = Array.from({length: 1100}, (_, index) =>
+				writing.index(net, chan, message(index + 1, 1000 + index, "burst"))
+			);
+			await Promise.all(writes);
+
+			const database = new Database(burstPath, {readonly: true});
+
+			try {
+				expect(database.prepare("SELECT COUNT(*) FROM messages").pluck().get()).to.equal(
+					1100
+				);
+			} finally {
+				database.close();
+			}
+
+			expect(status.mock.calls).to.deep.equal([]);
+		} finally {
+			await writing.close();
+
+			for (const suffix of ["", "-wal", "-shm"]) {
+				fs.rmSync(burstPath + suffix, {force: true});
+			}
+		}
+	});
+
+	it("caps writes per user and in total while the worker is stalled", async function () {
+		const names = ["threadHandoffA", "threadHandoffB"];
+		const statusA = vi.fn();
+		const statusB = vi.fn();
+		const a = new ThreadedSqliteMessageStorage(names[0], undefined, statusA);
+		const b = new ThreadedSqliteMessageStorage(names[1], undefined, statusB);
+		await a.enable();
+		await b.enable();
+
+		const row = (id: number) => message(id, 1000 + id, "x".repeat(1000));
+		const rowBytes = storedRowBytes(toStoredRow(net.uuid, chan.name, row(1)));
+		const limits = {...handoffLimit};
+		handoffLimit.bytesPerStore = 3.5 * rowBytes;
+		handoffLimit.bytes = 5.5 * rowBytes;
+
+		const {worker} = (a as unknown as {thread: {worker: Worker}}).thread;
+		const sent: number[] = [];
+		const post = vi.spyOn(worker, "postMessage").mockImplementation((request: {id: number}) => {
+			sent.push(request.id);
+		});
+
+		const acknowledge = async () => {
+			for (const id of sent.splice(0)) {
+				worker.emit("message", {id, ok: true, value: undefined});
+			}
+
+			await new Promise((resolve) => setImmediate(resolve));
+		};
+
+		try {
+			// One user's share runs out first, without touching the other's
+			const writesA = Array.from({length: 5}, (_, i) => a.index(net, chan, row(i + 1)));
+			expect(sent).to.have.lengthOf(3);
+			expect(statusA.mock.calls).to.deep.equal([["dropped"]]);
+
+			// The total limit stops the second user
+			const writesB = Array.from({length: 3}, (_, i) => b.index(net, chan, row(i + 10)));
+			expect(sent).to.have.lengthOf(5);
+			expect(statusB.mock.calls).to.deep.equal([["dropped"]]);
+
+			// Acknowledgements give the room back
+			await acknowledge();
+			await Promise.all([...writesA, ...writesB]);
+			void a.index(net, chan, row(20));
+			expect(sent).to.have.lengthOf(1);
+			await acknowledge();
+
+			post.mockRestore();
+			Object.assign(handoffLimit, limits);
+			a.updateWriteStatus(null);
+			expect(a.writeStatus).to.equal("dropped");
+			await a.index(net, chan, message(30, 4000, "after acknowledgements"));
+			expect((await a.getMessages(net, chan, () => 0)).map(({text}) => text)).to.deep.equal([
+				"after acknowledgements",
+			]);
+		} finally {
+			await acknowledge();
+			post.mockRestore();
+			Object.assign(handoffLimit, limits);
+			await a.close();
+			await b.close();
+
+			for (const name of names) {
+				for (const suffix of ["", "-wal", "-shm"]) {
+					fs.rmSync(path.join(Config.getUserLogsPath(), name + ".sqlite3") + suffix, {
+						force: true,
+					});
+				}
+			}
+		}
+	});
+
+	it("forwards Config.values.searchIndex = false to the storage worker", async function () {
+		const prev = Config.values.searchIndex;
+		const noFtsUser = "threadNoSearchIndex";
+		const noFtsPath = path.join(Config.getUserLogsPath(), `${noFtsUser}.sqlite3`);
+		Config.values.searchIndex = false;
+		const noFts = new ThreadedSqliteMessageStorage(noFtsUser);
+
+		try {
+			await noFts.enable();
+			await noFts.index(net, chan, message(1, 1000, "searchable without trigram"));
+
+			const found = await noFts.search({
+				networkUuid: net.uuid,
+				channelName: chan.name,
+				searchTerm: "without trigram",
+				offset: 0,
+			});
+			expect(found.results.map((m) => m.text)).to.deep.equal(["searchable without trigram"]);
+
+			const db = new Database(noFtsPath, {readonly: true});
+
+			try {
+				expect(
+					db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'messages_fts'").get()
+				).to.equal(undefined);
+			} finally {
+				db.close();
+			}
+		} finally {
+			Config.values.searchIndex = prev;
+			await noFts.close();
+
+			for (const suffix of ["", "-wal", "-shm"]) {
+				fs.rmSync(noFtsPath + suffix, {force: true});
 			}
 		}
 	});

@@ -73,6 +73,98 @@ export default {
 		maxDelay: 900,
 	},
 
+	// ### `passwordSignIn`
+	//
+	// Set to `false` to hide the username and password form, so users sign
+	// in with passkeys or single sign-on (`oidc`) only. Users need a passkey
+	// or a provider account before you turn this off. Ignored (with a
+	// warning) when neither is on, since nobody could sign in.
+	//
+	// This value is set to `true` by default.
+	passwordSignIn: true,
+
+	// ### `passkeys`
+	//
+	// Lets users add passkeys under Settings → Account and sign in with them
+	// instead of a password. Browsers only offer passkeys on HTTPS (or
+	// `http://localhost`).
+	//
+	// The available keys for the `passkeys` object are:
+	//
+	// - `enable`: Set to `false` to turn passkeys off. Passkeys that users
+	//   already added stay in their user files but can't be used.
+	// - `require`: Set to `true` to ask for a passkey after the password.
+	//   Users without one add one right after their password. Signing in
+	//   with a passkey alone still works, and existing sessions stay signed in.
+	// - `origin`: The address users open in the browser, like
+	//   `"https://irc.example.com"`. Leave empty to take it from each request
+	//   (the `Host` header, or `X-Forwarded-Host` and `X-Forwarded-Proto` when
+	//   `reverseProxy` is on).
+	// - `rpId`: The domain passkeys are bound to. Leave empty to use the
+	//   host name of the origin. Changing it later makes existing passkeys
+	//   stop working.
+	//
+	// This value is set to `{enable: true, require: false, origin: "", rpId: ""}`
+	// by default.
+	passkeys: {
+		enable: true,
+		require: false,
+		origin: "",
+		rpId: "",
+	},
+
+	// ### `oidc`
+	//
+	// Adds a "Sign in with ..." button that signs users in through an OpenID
+	// Connect provider such as Authentik, Authelia or Keycloak. It uses the
+	// authorization code flow with PKCE and works next to local and LDAP
+	// users. Not available in public mode.
+	//
+	// Register Horizon Lounge at the provider as a web application with the
+	// redirect URI `https://<your address>/auth/oidc/callback`.
+	//
+	// The available keys for the `oidc` object are:
+	oidc: {
+		// - `enable`: Set to `true` to turn OIDC sign-in on.
+		enable: false,
+
+		// - `name`: Shown on the button, as in "Sign in with SSO".
+		name: "SSO",
+
+		// - `issuer`: The provider's issuer URL, for example
+		//   `"https://auth.example.com/realms/lounge"` (Keycloak) or
+		//   `"https://auth.example.com/application/o/lounge/"` (Authentik).
+		issuer: "",
+
+		// - `clientId` and `clientSecret`: From the provider. Leave the secret
+		//   empty for a public client.
+		clientId: "",
+		clientSecret: "",
+
+		// - `scopes`: Requested scopes, separated by spaces. Must include
+		//   `openid`. Add `groups` if the provider needs it for `allowedGroups`.
+		scopes: "openid profile email",
+
+		// - `usernameClaim`: The claim used as the Horizon Lounge username.
+		//   Only letters, digits, `.`, `_` and `-` are accepted.
+		usernameClaim: "preferred_username",
+
+		// - `createUsers`: Set to `true` to create an account for anyone the
+		//   provider lets in. When `false`, the user must already exist here.
+		createUsers: false,
+
+		// - `groupsClaim` and `allowedGroups`: When `allowedGroups` is not
+		//   empty, only users with one of these groups in `groupsClaim` may sign
+		//   in.
+		groupsClaim: "groups",
+		allowedGroups: [],
+
+		// - `redirectUri`: Leave empty to build it from each request. Set it
+		//   when Horizon Lounge runs under a sub-path, like
+		//   `"https://example.com/irc/auth/oidc/callback"`.
+		redirectUri: "",
+	},
+
 	// ### `maxHistory`
 	//
 	// Defines the maximum number of history lines that will be kept in memory per
@@ -195,6 +287,25 @@ export default {
 	//
 	// This value is set to `5000` milliseconds by default.
 	prefetchTimeout: 5000,
+
+	// ### `prefetchBlocklist`
+	//
+	// Links that never get a preview, for every user. `domains` also covers
+	// their subdomains; `nicks` skips every link that person sends, and may
+	// use `*` and `?` wildcards. Users can add their own in Settings.
+	//
+	// ```js
+	// prefetchBlocklist: {
+	//   domains: ["example.com"],
+	//   nicks: ["somebot", "spam*"],
+	// },
+	// ```
+	//
+	// This value is set to empty lists by default.
+	prefetchBlocklist: {
+		domains: [],
+		nicks: [],
+	},
 
 	// ### `youtubeEmbed`
 	//
@@ -382,6 +493,22 @@ export default {
 		maxAgeDays: 7,
 		deletionPolicy: "statusOnly",
 	},
+
+	// ### `searchIndex`
+	//
+	// When `sqlite` message storage is enabled, The Lounge maintains an SQLite
+	// FTS5 trigram search index (`messages_fts`, roughly 20% of the `messages`
+	// table size) for fast substring search over message history.
+	//
+	// Set this to `false` to disable the trigram search index and save disk
+	// space (any existing `messages_fts` index is dropped when the database is
+	// opened; run `thelounge storage vacuum` to reclaim the freed space).
+	// Searches will still work by falling back to linear `LIKE` scans, which
+	// are slower on large histories. Turning this back to `true` later recreates
+	// the index and backfills existing history in the background.
+	//
+	// This value is set to `true` by default.
+	searchIndex: true,
 
 	// ### `massEventDetection`
 	//

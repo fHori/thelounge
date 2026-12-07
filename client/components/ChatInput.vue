@@ -1,5 +1,5 @@
 <template>
-	<form id="form" method="post" action="" @submit.prevent="onSubmit">
+	<form id="form" method="post" action="" @submit.prevent="onSubmit" @mousedown="focusFromBox">
 		<div v-if="channel.replyingTo" class="reply-bar">
 			<span class="reply-bar-text">
 				Replying to <strong>{{ channel.replyingTo.nick }}</strong><span
@@ -21,7 +21,13 @@
 		<div v-if="showPreview" class="format-preview" aria-hidden="true">
 			<ParsedMessage :text="channel.pendingMessage" :network="network" />
 		</div>
-		<span id="upload-progressbar" />
+		<svg id="upload-progressbar" aria-hidden="true">
+			<rect class="upload-progress-ring" pathLength="100" />
+			<g class="upload-progress-tail">
+				<rect v-for="i in 24" :key="i" pathLength="100" :style="{'--fade': (i - 1) / 24}" />
+			</g>
+			<rect class="upload-progress-head" pathLength="100" />
+		</svg>
 		<span v-if="store.state.settings.showInputNick" id="nick">{{ network.nick }}</span>
 		<label for="input" class="sr-only">Message input</label>
 		<textarea
@@ -674,9 +680,29 @@ export default defineComponent({
 			upload.abort();
 		});
 
+		// Like Discord, a click anywhere in the chat box that isn't a control puts you in the
+		// input. mousedown, so focus never leaves it and the caret stays where it was
+		const focusFromBox = (event: MouseEvent) => {
+			const target = event.target as Element | null;
+
+			if (
+				event.button !== 0 ||
+				!input.value ||
+				target?.closest(
+					"textarea, button, input, a, label, .tooltipped, .reply-bar, .format-toolbar, .format-preview, .expression-picker-wrap"
+				)
+			) {
+				return;
+			}
+
+			event.preventDefault();
+			input.value.focus();
+		};
+
 		return {
 			store,
 			input,
+			focusFromBox,
 			uploadInput,
 			onUploadInputChange,
 			openFileUpload,

@@ -2,7 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import {AddressInfo} from "net";
-import {Server} from "http";
+import {Server, request} from "http";
+import {vi} from "vitest";
 import {expect} from "chai";
 import sinon from "sinon";
 import type {Socket} from "socket.io";
@@ -63,6 +64,104 @@ describe("Uploader", function () {
 			{method: "POST", body: formData}
 		);
 	};
+
+	async function localWriterFixture(
+		run: (
+			writerPath: Promise<string>,
+			wrap: (patch: (writer: fs.WriteStream) => void) => void
+		) => Promise<void>
+	) {
+		const directory = fs.mkdtempSync(path.join(os.tmpdir(), "lounge-upload-completion-"));
+		const getUploadPath = sinon.stub(Config, "getFileUploadPath").returns(directory);
+		const createWriter = fs.createWriteStream.bind(fs);
+
+		let patchWriter: (writer: fs.WriteStream) => void = () => {};
+
+		let writerOpened: (file: string) => void = () => {};
+
+		const writerPath = new Promise<string>((resolve) => {
+			writerOpened = resolve;
+		});
+		const stub = sinon.stub(fs, "createWriteStream").callsFake((...args) => {
+			const writer = createWriter(...args);
+			writer.once("open", () => writerOpened(String(writer.path)));
+			patchWriter(writer);
+			return writer;
+		});
+
+		try {
+			await run(writerPath, (install) => {
+				patchWriter = install;
+			});
+		} finally {
+			stub.restore();
+			getUploadPath.restore();
+			fs.rmSync(directory, {recursive: true, force: true});
+		}
+	}
+
+	it("does not announce a local upload until its writer finishes", async function () {
+		await localWriterFixture(async (file, wrap) => {
+			let finish: () => void = () => {};
+
+			let enteredFinal: () => void = () => {};
+
+			const final = new Promise<void>((resolve) => {
+				enteredFinal = resolve;
+			});
+			wrap((writer) => {
+				writer._final = (callback) => {
+					finish = callback;
+					enteredFinal();
+				};
+			});
+			const response = upload("new", getUploadToken());
+			await final;
+
+			try {
+				const result = await Promise.race([
+					response.then(() => "responded"),
+					new Promise((resolve) => setTimeout(() => resolve("waiting"), 30)),
+				]);
+				expect(result).to.equal("waiting");
+			} finally {
+				finish();
+			}
+
+			expect((await response).status).to.equal(200);
+			expect(fs.readFileSync(await file, "utf8")).to.equal("hello");
+		});
+	});
+
+	it("rejects a writer failure and removes the incomplete file", async function () {
+		await localWriterFixture(async (file, wrap) => {
+			wrap((writer) => {
+				writer._final = (callback) => {
+					callback(new Error("injected write failure"));
+				};
+			});
+			const response = await upload("new", getUploadToken());
+			expect(response.status).to.equal(400);
+			const filename = await file;
+			await vi.waitFor(() => expect(fs.existsSync(filename)).to.equal(false));
+		});
+	});
+
+	it("removes an incomplete file when the uploader disconnects", async function () {
+		await localWriterFixture(async (file) => {
+			const req = request(`${baseURL}/uploads/new/${getUploadToken()}`, {
+				method: "POST",
+				headers: {"Content-Type": "multipart/form-data; boundary=upload-test"},
+			});
+			req.on("error", () => {});
+			req.write(
+				'--upload-test\r\nContent-Disposition: form-data; name="file"; filename="test.txt"\r\n\r\npartial'
+			);
+			const filename = await file;
+			req.destroy();
+			await vi.waitFor(() => expect(fs.existsSync(filename)).to.equal(false));
+		});
+	});
 
 	beforeAll(async function () {
 		uploadPathExisted = fs.existsSync(Config.getFileUploadPath());
@@ -298,5 +397,54 @@ describe("Uploader.getFileType", function () {
 
 	it("returns null for a missing file", async function () {
 		expect(await Uploader.getFileType(path.join(dir, "missing"))).to.equal(null);
+	});
+
+	it("removes expired uploads and retains live uploads and their shard", async function () {
+		const directory = fs.mkdtempSync(path.join(os.tmpdir(), "lounge-expiry-"));
+		const getPath = sinon.stub(Config, "getFileUploadPath").returns(directory);
+		const shard = path.join(directory, "aa");
+		fs.mkdirSync(shard);
+
+		try {
+			for (const [name, expiry] of [
+				["expired", 1],
+				["live", Date.now() + 60_000],
+			] as const) {
+				fs.writeFileSync(path.join(shard, name), "upload");
+				fs.writeFileSync(path.join(shard, name + ".expires"), String(expiry));
+			}
+
+			await Uploader.pruneExpiredUploads();
+			expect(fs.readdirSync(shard).sort()).to.deep.equal(["live", "live.expires"]);
+		} finally {
+			getPath.restore();
+			fs.rmSync(directory, {recursive: true, force: true});
+		}
+	});
+
+	it("does not overlap expiry sweeps or schedule a new sweep after stop", async function () {
+		const clock = sinon.useFakeTimers();
+
+		let finish: () => void = () => {};
+
+		const duringSweep = new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		const prune = sinon.stub(Uploader, "pruneExpiredUploads").returns(duringSweep);
+		const stop = Uploader.startExpiryCleanup();
+
+		try {
+			await clock.tickAsync(3 * 60 * 60 * 1000);
+			sinon.assert.calledOnce(prune);
+			stop();
+			finish();
+			await clock.tickAsync(3 * 60 * 60 * 1000);
+			sinon.assert.calledOnce(prune);
+		} finally {
+			stop();
+			finish();
+			prune.restore();
+			clock.restore();
+		}
 	});
 });

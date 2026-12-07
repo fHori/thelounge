@@ -246,6 +246,10 @@ export default defineComponent({
 			open(data.event, newItems);
 		};
 
+		const openItemsContextMenu = (data: {event: MouseEvent; items: ContextMenuItem[]}) => {
+			open(data.event, data.items);
+		};
+
 		const navigateMenu = (direction: number) => {
 			let currentIndex = activeItem.value;
 
@@ -274,6 +278,7 @@ export default defineComponent({
 			eventbus.on("contextmenu:cancel", close);
 			eventbus.on("contextmenu:user", <(...evt: unknown[]) => void>openUserContextMenu);
 			eventbus.on("contextmenu:channel", <(...evt: unknown[]) => void>openChannelContextMenu);
+			eventbus.on("contextmenu:items", <(...evt: unknown[]) => void>openItemsContextMenu);
 			eventbus.on(
 				"contextmenu:inline-channel",
 				<(...evt: unknown[]) => void>openInlineChannelContextMenu
@@ -288,6 +293,7 @@ export default defineComponent({
 				"contextmenu:channel",
 				<(...evt: unknown[]) => void>openChannelContextMenu
 			);
+			eventbus.off("contextmenu:items", <(...evt: unknown[]) => void>openItemsContextMenu);
 			eventbus.off(
 				"contextmenu:inline-channel",
 				<(...evt: unknown[]) => void>openInlineChannelContextMenu

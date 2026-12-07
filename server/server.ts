@@ -14,7 +14,8 @@ import ClientManager from "./clientManager.js";
 import {stopStorageThread} from "./plugins/messageStorage/sqliteThread.js";
 import Uploader from "./plugins/uploader.js";
 import Helper from "./helper.js";
-import Config from "./config.js";
+import Config, {type ReloadResult} from "./config.js";
+import {watchConfig} from "./configWatcher.js";
 import Identification from "./identification.js";
 import changelog from "./plugins/changelog.js";
 import inputs from "./plugins/inputs/index.js";
@@ -45,6 +46,11 @@ import {ChanType} from "../shared/types/chan.js";
 import type {SearchResultsChunk} from "../shared/types/storage.js";
 import {isSearchCursor} from "./searchCursor.js";
 import {LoginThrottle, ipKey, userKey} from "./login-throttle.js";
+import * as passkeys from "./passkeys.js";
+import {UAParser} from "ua-parser-js";
+import type {SignInOptions} from "../shared/types/passkey.js";
+import * as oidc from "./oidc.js";
+import {requestOrigin} from "./requestOrigin.js";
 import {precompressed, setStaticHeaders} from "./staticAssets.js";
 import {setBrowserVisible} from "./plugins/readMarker.js";
 import * as youtube from "./plugins/irc-events/youtube.js";
@@ -76,6 +82,11 @@ import {
 	previewsPerMessage,
 	serverOwnedSettings,
 } from "../shared/settings.js";
+import {
+	parseBlockEntries,
+	previewBlockMaxLength,
+	previewBlockSettings,
+} from "../shared/previewBlocklist.js";
 
 type ServerOptions = {
 	dev: boolean;
@@ -104,6 +115,56 @@ const serverHash = Math.floor(Date.now() * Math.random());
 let manager: ClientManager | null = null;
 let isDev = false;
 let loginThrottle: LoginThrottle | null = null;
+const passkeyChallenges = new passkeys.ChallengeStore();
+const oidcState = new oidc.OidcState();
+const OIDC_COOKIE = "thelounge_oidc";
+
+function oidcEnabled() {
+	return !Config.values.public && Config.values.oidc.enable;
+}
+
+function getLoginThrottle() {
+	loginThrottle ??= new LoginThrottle(Config.values.loginThrottle);
+	return loginThrottle;
+}
+
+function passkeysEnabled() {
+	return !Config.values.public && Config.values.passkeys.enable;
+}
+
+function passwordSignInEnabled() {
+	return Config.values.passwordSignIn !== false;
+}
+
+// Password sign-in must be followed by a passkey
+function passkeyRequired() {
+	return passkeysEnabled() && Config.values.passkeys.require && passwordSignInEnabled();
+}
+
+// Whether the user can still get in after removing their last passkey
+function hasOtherSignIn(client: Client) {
+	return passwordSignInEnabled() || (oidcEnabled() && !!client.config.oidcSubject);
+}
+
+function signInOptions(): SignInOptions {
+	return {
+		passkeys: passkeysEnabled(),
+		password: passwordSignInEnabled(),
+		oidc: oidcEnabled() ? {name: Config.values.oidc.name || "SSO"} : undefined,
+	};
+}
+
+// Sockets that passed the password and now owe a passkey
+const secondFactorPending = new Map<string, {client: Client; done: () => void}>();
+
+function getRelyingParty(socket: Socket) {
+	return passkeys.resolveRelyingParty(
+		Config.values.passkeys,
+		socket.handshake.headers,
+		getClientSecure(socket),
+		Config.values.reverseProxy
+	);
+}
 
 export default async function (
 	options: ServerOptions = {
@@ -153,7 +214,6 @@ export default async function (
 
 	if (Config.values.fileUpload.enable) {
 		Uploader.router(app);
-		Uploader.startExpiryCleanup();
 	}
 
 	// This route serves *installed themes only*. Local themes are served directly
@@ -196,6 +256,30 @@ export default async function (
 		const packagePath = Config.getPackageModulePath(packageName);
 		return res.sendFile(path.join(packagePath, fileName));
 	});
+
+	if (passkeysEnabled()) {
+		for (const problem of passkeys.validatePasskeyConfig(Config.values.passkeys)) {
+			log.warn(`${problem}. Passkeys are turned off.`);
+			Config.values.passkeys.enable = false;
+		}
+	}
+
+	if (oidcEnabled()) {
+		for (const problem of oidc.validateOidcConfig(Config.values.oidc)) {
+			log.warn(`${problem}. OIDC sign-in is turned off.`);
+			Config.values.oidc.enable = false;
+		}
+	}
+
+	app.get("/auth/oidc/start", oidcStart);
+	app.get("/auth/oidc/callback", oidcCallback);
+
+	if (!Config.values.public && !passwordSignInEnabled() && !passkeysEnabled() && !oidcEnabled()) {
+		log.warn(
+			"passwordSignIn is false, but there is no other way to sign in. Password sign-in stays on."
+		);
+		Config.values.passwordSignIn = true;
+	}
 
 	if (Config.values.public && (Config.values.ldap || {}).enable) {
 		log.warn(
@@ -313,7 +397,14 @@ export default async function (
 						performAuthentication.call(socket, {});
 					} else {
 						socket.on("auth:perform", performAuthentication);
-						socket.emit("auth:start", serverHash);
+						socket.on("auth:passkey:options", passkeySignInOptions);
+						socket.on("auth:passkey:second", passkeySecondFactor);
+						socket.on("disconnect", () => {
+							passkeyChallenges.delete(socket.id);
+							passkeyChallenges.delete("second:" + socket.id);
+							secondFactorPending.delete(socket.id);
+						});
+						socket.emit("auth:start", serverHash, signInOptions());
 					}
 				});
 
@@ -356,6 +447,17 @@ export default async function (
 					void manager.init(identHandler, sockets!);
 				});
 
+				Config.setThemeCheck((name) => themes.getByName(name) !== undefined);
+				const stopConfigWatch = watchConfig(applyConfigReload);
+
+				const stopUploadExpiry = Config.values.fileUpload.enable
+					? Uploader.startExpiryCleanup()
+					: undefined;
+
+				if (stopUploadExpiry) {
+					server.once("close", stopUploadExpiry);
+				}
+
 				// Handle ctrl+c and kill gracefully
 				let suicideTimeout: NodeJS.Timeout | null = null;
 
@@ -365,11 +467,25 @@ export default async function (
 					}
 
 					log.info("Exiting...");
+					stopUploadExpiry?.();
 
-					// Close all client and IRC connections
-					if (manager) {
-						manager.clients.forEach((client) => client.quit());
-					}
+					// Bound the drain even if an HTTP connection or storage worker stalls.
+					suicideTimeout = setTimeout(() => {
+						log.error("Timed out while shutting down");
+						process.exit(1);
+					}, 3000);
+
+					packages.stopWatching();
+					manager?.stopAutoloadUsers();
+					stopConfigWatch();
+
+					const clientsClosing = (manager?.clients ?? []).map(async (client) => {
+						try {
+							client.save.flush();
+						} finally {
+							await client.quit();
+						}
+					});
 
 					if (Config.values.prefetchStorage) {
 						log.info("Clearing prefetch storage folder, this might take a while...");
@@ -383,24 +499,37 @@ export default async function (
 							});
 					}
 
-					// Forcefully exit after 3 seconds
-					suicideTimeout = setTimeout(() => process.exit(1), 3000);
+					// server.close() alone waits for every open connection, so a
+					// tab still on the sign-in page would hold it until the timeout.
+					// Socket.IO closes its connections first, then the HTTP server.
+					const httpClosing = new Promise<void>((resolveClose, rejectClose) => {
+						const closed = (err?: Error) => (err ? rejectClose(err) : resolveClose());
 
-					// Close http server, then the databases, which stores the
-					// messages they still have queued
-					server?.close(() => {
-						stopStorageThread()
-							.catch((err: Error) => {
-								log.error(`Could not close message storage: ${err.message}`);
-							})
-							.finally(() => {
-								if (suicideTimeout !== null) {
-									clearTimeout(suicideTimeout);
-								}
-
-								process.exit(0);
-							});
+						if (sockets) {
+							void sockets.close(closed);
+						} else {
+							server.close(closed);
+						}
 					});
+
+					void Promise.allSettled([...clientsClosing, httpClosing]).then(
+						async (results) => {
+							const storage = await Promise.allSettled([stopStorageThread()]);
+							const failures = [...results, ...storage].filter(
+								(result) => result.status === "rejected"
+							);
+
+							for (const {reason} of failures) {
+								log.error(`Could not finish shutdown: ${String(reason)}`);
+							}
+
+							if (suicideTimeout !== null) {
+								clearTimeout(suicideTimeout);
+							}
+
+							process.exit(failures.length ? 1 : 0);
+						}
+					);
 				};
 
 				process.on("SIGINT", exitGracefully);
@@ -426,6 +555,7 @@ export default async function (
 
 					// Stop file watchers
 					packages.stopWatching();
+					stopConfigWatch();
 
 					if (manager) {
 						manager.stopAutoloadUsers();
@@ -580,6 +710,9 @@ function initializeClient(
 	browserVisible?: boolean
 ) {
 	socket.off("auth:perform", performAuthentication);
+	socket.off("auth:passkey:options", passkeySignInOptions);
+	socket.off("auth:passkey:second", passkeySecondFactor);
+	passkeyChallenges.delete(socket.id);
 	socket.emit("auth:success");
 
 	client.clientAttach(socket.id, token, browserVisible);
@@ -1066,6 +1199,23 @@ function initializeClient(
 			}
 		});
 
+		socket.on("bouncer:test", (data) => {
+			if (!_.isPlainObject(data) || typeof data.id !== "number") {
+				return;
+			}
+
+			const id = data.id;
+
+			void client
+				.testBouncer(data, (progress) => socket.emit("bouncer:test", {id, ...progress}))
+				.then((result) => {
+					// Settings that fail validation never start, so nothing was sent yet
+					if (result.steps.length === 0) {
+						socket.emit("bouncer:test", {id, ...result});
+					}
+				});
+		});
+
 		socket.on("bouncer:remove", (data) => {
 			if (!_.isPlainObject(data) || typeof data.uuid !== "string") {
 				return;
@@ -1117,9 +1267,29 @@ function initializeClient(
 
 			client.detachBouncerNetwork(data.bouncerUuid, data.netId);
 		});
+
+		socket.on("bouncer:change-network", (data) => {
+			if (
+				!_.isPlainObject(data) ||
+				typeof data.bouncerUuid !== "string" ||
+				typeof data.netId !== "string"
+			) {
+				return;
+			}
+
+			const error = client.changeBouncerNetwork(data);
+
+			if (error) {
+				socket.emit("bouncer:error", {
+					uuid: data.bouncerUuid,
+					netId: data.netId,
+					message: error,
+				});
+			}
+		});
 	}
 
-	if (!Config.values.public && !Config.values.ldap.enable) {
+	if (!Config.values.public && !Config.values.ldap.enable && passwordSignInEnabled()) {
 		socket.on("change-password", (data) => {
 			if (_.isPlainObject(data)) {
 				const old = data.old_password;
@@ -1150,15 +1320,7 @@ function initializeClient(
 								if (success) {
 									// Whoever knew the old password may still be signed in
 									// elsewhere: keep only the session that changed it
-									const others = Object.keys(client.config.sessions).filter(
-										(sessionToken) => sessionToken !== token
-									);
-
-									if (others.length > 0) {
-										others.forEach(signOutSession);
-										client.save();
-										sendSessionList();
-									}
+									signOutOtherSessions();
 								}
 
 								socket.emit("change-password", {
@@ -1173,6 +1335,10 @@ function initializeClient(
 					});
 			}
 		});
+	}
+
+	if (passkeysEnabled()) {
+		bindPasskeyAccountEvents(socket, client);
 	}
 
 	socket.on("open", (data) => {
@@ -1400,6 +1566,15 @@ function initializeClient(
 				newSetting.value = clean;
 			}
 
+			if (
+				(newSetting.name === previewBlockSettings.domains ||
+					newSetting.name === previewBlockSettings.nicks) &&
+				(typeof newSetting.value !== "string" ||
+					newSetting.value.length > previewBlockMaxLength)
+			) {
+				return;
+			}
+
 			if (newSetting.name === previewsPerMessage.name) {
 				newSetting.value = clampPreviewsPerMessage(newSetting.value);
 			}
@@ -1500,7 +1675,7 @@ function initializeClient(
 
 		// The search this connection waits for; an older one still running
 		// stops at its next batch
-		let currentSearch: number | null = null;
+		let currentSearch: {id: number} | null = null;
 
 		socket.on("search", async (request) => {
 			// The storage search calls string methods on these; a bad value
@@ -1517,11 +1692,14 @@ function initializeClient(
 			}
 
 			const {id} = request;
-			currentSearch = id;
+			const activeSearch = {id};
+			currentSearch = activeSearch;
+			const cancelled = () => currentSearch !== activeSearch || socket.disconnected;
 			const answer = (chunk: Omit<SearchResultsChunk, "id">) =>
 				socket.emit("search:results", {id, ...chunk});
 
 			if (client.storageUnavailable) {
+				currentSearch = null;
 				answer({results: [], done: true, cursor: null, error: "storage-unavailable"});
 				return;
 			}
@@ -1535,26 +1713,31 @@ function initializeClient(
 						cursor: request.cursor,
 					},
 					(results) => answer({results, done: false, cursor: null}),
-					() => currentSearch !== id || socket.disconnected
+					cancelled
 				);
 
-				if (currentSearch === id) {
+				if (!cancelled()) {
 					answer({results: [], done: true, cursor});
 				}
 			} catch (err) {
-				// Always answer, the client waits for it
-				log.error(`Search failed for ${client.name}: ${String(err)}`);
-				answer({
-					results: [],
-					done: true,
-					cursor: null,
-					error: client.storageUnavailable ? "storage-unavailable" : "search-failed",
-				});
+				if (!cancelled()) {
+					log.error(`Search failed for ${client.name}: ${String(err)}`);
+					answer({
+						results: [],
+						done: true,
+						cursor: null,
+						error: client.storageUnavailable ? "storage-unavailable" : "search-failed",
+					});
+				}
+			} finally {
+				if (currentSearch === activeSearch) {
+					currentSearch = null;
+				}
 			}
 		});
 
 		socket.on("search:cancel", (id) => {
-			if (currentSearch === id) {
+			if (currentSearch?.id === id) {
 				currentSearch = null;
 			}
 		});
@@ -1649,6 +1832,23 @@ function initializeClient(
 		});
 	}
 
+	// Keeps only the session this socket belongs to
+	function signOutOtherSessions() {
+		const others = Object.keys(client.config.sessions).filter(
+			(sessionToken) => sessionToken !== token
+		);
+
+		if (others.length === 0) {
+			return;
+		}
+
+		others.forEach(signOutSession);
+		client.save();
+		sendSessionList();
+	}
+
+	socket.on("sessions:sign-out-others", signOutOtherSessions);
+
 	socket.on("sign-out", (tokenToSignOut) => {
 		// If no token provided, sign same client out
 		if (!tokenToSignOut || typeof tokenToSignOut !== "string") {
@@ -1672,6 +1872,7 @@ function initializeClient(
 	void socket.join(client.id);
 
 	const sendInitEvent = (tokenToSend?: string) => {
+		// Sign-ins that never typed a name (passkeys) learn it here
 		socket.emit("init", {
 			active: openChannel,
 			networks: client.networks.map((network) =>
@@ -1679,8 +1880,10 @@ function initializeClient(
 			),
 			bouncers: client.bouncers.map((bouncer) => bouncer.getFilteredClone(client)),
 			token: tokenToSend,
+			user: tokenToSend ? client.name : undefined,
 			storageUnavailable: client.storageUnavailable,
 		});
+		socket.emit("storage:write-status", client.storageWriteStatus);
 		socket.emit("commands", inputs.getCommands());
 	};
 
@@ -1711,11 +1914,47 @@ function initializeClient(
 	}
 }
 
+/**
+ * Applies the side effects of a config reload: settings that are read once
+ * and kept need their new value handed over, and open sessions get the new
+ * client configuration.
+ */
+function applyConfigReload(result: ReloadResult) {
+	if (!result.ok || result.changed.length === 0) {
+		return;
+	}
+
+	if (result.changed.includes("theme")) {
+		const theme = themes.getByName(Config.values.theme);
+		Config.values.themeColor = theme?.themeColor || Config.getManifestThemeColor();
+	}
+
+	if (result.changed.includes("loginThrottle") && loginThrottle) {
+		loginThrottle.options = Config.values.loginThrottle;
+	}
+
+	if (!manager) {
+		return;
+	}
+
+	for (const client of manager.clients) {
+		if (result.changed.includes("storagePolicy")) {
+			client.applyStoragePolicy();
+		}
+
+		if (Object.keys(client.attachedClients).length > 0) {
+			client.emit("configuration", getClientConfiguration());
+		}
+	}
+}
+
 function getClientConfiguration(): SharedConfiguration | LockedSharedConfiguration {
 	const common = {
 		fileUpload: Config.values.fileUpload.enable,
 		gifs: gifProviders(),
 		ldapEnabled: Config.values.ldap.enable,
+		passkeys: passkeysEnabled(),
+		passwordSignIn: passwordSignInEnabled(),
 		isUpdateAvailable: changelog.isUpdateAvailable,
 		applicationServerKey: manager!.webPush.vapidKeys!.publicKey,
 		version: Helper.getVersionNumber(),
@@ -1738,10 +1977,16 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 		public: Config.values.public,
 		useHexIp: Config.values.useHexIp,
 		prefetch: Config.values.prefetch,
+		// So the client hides previews saved before a link was blocked
+		prefetchBlocklist: {
+			domains: parseBlockEntries(Config.values.prefetchBlocklist?.domains),
+			nicks: parseBlockEntries(Config.values.prefetchBlocklist?.nicks),
+		},
 		youtubeEmbed: youtube.embedAllowed(),
 		fileUploadMaxFileSize: Uploader ? Uploader.getMaxFileSize() : undefined, // TODO can't be undefined?
 		allowFileUploadBackendSelection: Config.values.allowFileUploadBackendSelection,
 		maskFileHost: Config.values.maskFileHost,
+		generation: Config.generation,
 	};
 
 	const defaultsOverride = {
@@ -1859,9 +2104,14 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 			throw new Error("initClient called with undefined client");
 		}
 
-		// Configuration does not change during runtime of TL,
-		// and the client listens to this event only once
-		if (data && (!("hasConfig" in data) || !data.hasConfig)) {
+		// A client that reconnects keeps the configuration it has. One that
+		// missed a config reload while away gets it from the reload's count.
+		if (
+			data &&
+			(!("hasConfig" in data) ||
+				!data.hasConfig ||
+				data.configGeneration !== Config.generation)
+		) {
 			this.emit("configuration", getClientConfiguration());
 
 			this.emit(
@@ -1899,11 +2149,34 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 		const cb_client = client; // ensure TS can see we never have a nil client
 		this.on("disconnect", () => {
 			manager!.clients = _.without(manager!.clients, cb_client);
-			cb_client.quit();
+			void cb_client.quit().catch((err: unknown) => log.error(String(err)));
 		});
 
 		initClient();
 
+		return;
+	}
+
+	if ("oidc" in data) {
+		const signedIn = oidcAuthentication(this, data.oidc);
+
+		if (signedIn) {
+			client = signedIn;
+			initClient();
+		}
+
+		return;
+	}
+
+	if ("passkey" in data) {
+		void passkeyAuthentication(this, data.passkey).then((signedIn) => {
+			if (!signedIn) {
+				return;
+			}
+
+			client = signedIn;
+			initClient();
+		});
 		return;
 	}
 
@@ -1959,6 +2232,12 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 		}
 	}
 
+	if (!passwordSignInEnabled()) {
+		log.warn(`Password sign-in for ${colors.bold(data.user)} refused: it is turned off`);
+		this.emit("auth:failed");
+		return;
+	}
+
 	if (!("user" in data && "password" in data)) {
 		log.warn("performAuthentication: callback data has no user or no password");
 		authCallback(false);
@@ -1975,8 +2254,7 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 	const clientIp = getClientIp(this);
 	const throttleIp = ipKey(clientIp);
 	const throttleUser = userKey(data.user);
-	loginThrottle ??= new LoginThrottle(Config.values.loginThrottle);
-	const throttle = loginThrottle;
+	const throttle = getLoginThrottle();
 	const retryAfter = throttle.retryAfter([throttleIp, throttleUser]);
 
 	if (retryAfter > 0) {
@@ -1996,6 +2274,16 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 		Auth.auth(clientManager, client, data.user, data.password, (success: boolean) => {
 			if (success) {
 				throttle.succeed(throttleIp, throttleUser);
+
+				if (passkeyRequired()) {
+					// LDAP users may not be loaded yet
+					client ??= clientManager.loadUser(data.user);
+
+					if (client) {
+						void startSecondFactor(this, client, () => authCallback(true));
+						return;
+					}
+				}
 			}
 
 			authCallback(success);
@@ -2040,4 +2328,533 @@ function reverseDnsLookup(ip: string, callback: (hostname: string) => void) {
 		log.error(`failed to resolve rDNS for ${ip}, using ip instead`, String(err));
 		setImmediate(callback, ip); // makes sure we always behave asynchronously
 	}
+}
+
+function passkeySignInOptions(this: Socket) {
+	const rp = passkeysEnabled() ? getRelyingParty(this) : null;
+
+	if (!rp) {
+		this.emit("auth:passkey:options", {error: "unavailable"});
+		return;
+	}
+
+	void passkeys
+		.authenticationOptions(rp)
+		.then((options) => {
+			passkeyChallenges.set(this.id, "authenticate", options.challenge);
+			this.emit("auth:passkey:options", {options});
+		})
+		.catch((err: unknown) => {
+			log.error(`Failed to create passkey options: ${String(err)}`);
+			this.emit("auth:passkey:options", {error: "unavailable"});
+		});
+}
+
+// Resolves to the signed-in client, or null after telling the browser it failed.
+// Failures count against the IP only: no name was given.
+async function passkeyAuthentication(socket: Socket, response: unknown): Promise<Client | null> {
+	const clientIp = getClientIp(socket);
+	const throttleIp = ipKey(clientIp);
+	const throttle = getLoginThrottle();
+	const challenge = passkeyChallenges.take(socket.id, "authenticate");
+	const rp = getRelyingParty(socket);
+
+	if (!passkeysEnabled() || !manager || !rp || !challenge) {
+		socket.emit("auth:failed");
+		return null;
+	}
+
+	const retryAfter = throttle.retryAfter([throttleIp]);
+
+	if (retryAfter > 0) {
+		log.warn(
+			`Passkey sign-in from ${colors.bold(clientIp)} throttled, retry in ${retryAfter}s`
+		);
+		socket.emit("auth:failed", {retryAfter});
+		return null;
+	}
+
+	throttle.attempt([throttleIp]);
+
+	let client: Client | null = null;
+
+	if (passkeys.isAuthenticationResponse(response)) {
+		try {
+			client = await passkeys.verifyAuthentication(manager.clients, response, challenge, rp);
+		} catch (err: unknown) {
+			log.warn(`Passkey sign-in from ${colors.bold(clientIp)} rejected: ${String(err)}`);
+		}
+	}
+
+	if (!client) {
+		log.warn(`Passkey sign-in failed from ${colors.bold(clientIp)}`);
+		socket.emit("auth:failed");
+		return null;
+	}
+
+	throttle.succeed(throttleIp, userKey(client.name));
+	// Written now, not debounced: the counter guards against cloned keys
+	manager.saveUser(client);
+	log.info(`User ${colors.bold(client.name)} signed in with a passkey from ${clientIp}`);
+	return client;
+}
+
+// After the password, either confirm with one of the user's passkeys or,
+// if they have none yet, add one now
+async function startSecondFactor(socket: Socket, client: Client, done: () => void) {
+	const rp = getRelyingParty(socket);
+
+	if (!rp) {
+		socket.emit("auth:failed");
+		return;
+	}
+
+	const owned = client.config.passkeys || [];
+	const key = "second:" + socket.id;
+
+	try {
+		if (owned.length > 0) {
+			const options = await passkeys.authenticationOptions(rp, owned);
+			passkeyChallenges.set(key, "authenticate", options.challenge);
+			secondFactorPending.set(socket.id, {client, done});
+			socket.emit("auth:passkey:required", {verify: options});
+		} else {
+			const options = await passkeys.registrationOptions(client, rp);
+			passkeyChallenges.set(key, "register", options.challenge);
+			secondFactorPending.set(socket.id, {client, done});
+			socket.emit("auth:passkey:required", {enroll: options});
+		}
+	} catch (err: unknown) {
+		log.error(`Failed to create passkey options: ${String(err)}`);
+		socket.emit("auth:failed");
+	}
+}
+
+function deviceName(socket: Socket) {
+	const ua = new UAParser(socket.request.headers["user-agent"]).getResult();
+	return [ua.browser.name, ua.os.name].filter(Boolean).join(" on ") || "Passkey";
+}
+
+function passkeySecondFactor(this: Socket, response: unknown) {
+	const pending = secondFactorPending.get(this.id);
+	secondFactorPending.delete(this.id);
+	const key = "second:" + this.id;
+	const rp = getRelyingParty(this);
+	const clientIp = getClientIp(this);
+
+	const fail = (reason: string) => {
+		passkeyChallenges.delete(key);
+		log.warn(
+			`Passkey step for ${pending?.client.name ?? "unknown user"} from ${clientIp} failed: ${reason}`
+		);
+		this.emit("auth:failed");
+	};
+
+	if (!pending || !rp || !manager) {
+		return fail("nothing pending");
+	}
+
+	const {client, done} = pending;
+	const clientManager = manager;
+
+	if (passkeys.isAuthenticationResponse(response)) {
+		const challenge = passkeyChallenges.take(key, "authenticate");
+
+		if (!challenge) {
+			return fail("expired");
+		}
+
+		passkeys
+			.verifyAuthentication([client], response, challenge, rp)
+			.then((verified) => {
+				if (!verified) {
+					return fail("not this user's passkey");
+				}
+
+				clientManager.saveUser(client);
+				done();
+			})
+			.catch((err: unknown) => fail(String(err)));
+		return;
+	}
+
+	if (passkeys.isRegistrationResponse(response)) {
+		const challenge = passkeyChallenges.take(key, "register");
+
+		if (!challenge) {
+			return fail("expired");
+		}
+
+		passkeys
+			.verifyRegistration(client, response, challenge, rp, deviceName(this))
+			.then((stored) => {
+				if (!stored) {
+					return fail("passkey not accepted");
+				}
+
+				clientManager.saveUser(client);
+				log.info(
+					`User ${colors.bold(client.name)} added passkey "${stored.name}" at sign-in`
+				);
+				done();
+			})
+			.catch((err: unknown) => fail(String(err)));
+		return;
+	}
+
+	fail("bad response");
+}
+
+// What adding a passkey asks for first, so a stolen session can't add its
+// own: the password while password sign-in is on, else an existing passkey
+function confirmMode(client: Client): "password" | "passkey" | "none" {
+	if (passwordSignInEnabled() && (Config.values.ldap.enable || !!client.config.password)) {
+		return "password";
+	}
+
+	return client.config.passkeys?.length ? "passkey" : "none";
+}
+
+function confirmPassword(socket: Socket, client: Client, password: unknown) {
+	return new Promise<{ok: boolean; retryAfter?: number}>((resolve) => {
+		if (typeof password !== "string" || password === "" || !manager) {
+			return resolve({ok: false});
+		}
+
+		const throttle = getLoginThrottle();
+		const keys = [ipKey(getClientIp(socket)), userKey(client.name)];
+		const retryAfter = throttle.retryAfter(keys);
+
+		if (retryAfter > 0) {
+			return resolve({ok: false, retryAfter});
+		}
+
+		throttle.attempt(keys);
+		const clientManager = manager;
+
+		void Auth.initialize().then(() => {
+			Auth.auth(clientManager, client, client.name, password, (success: boolean) => {
+				if (success) {
+					throttle.succeed(keys[0], keys[1]);
+				}
+
+				resolve({ok: success});
+			});
+		});
+	});
+}
+
+function bindPasskeyAccountEvents(socket: Socket, client: Client) {
+	const sendList = () =>
+		socket.emit("passkey:list", {
+			passkeys: passkeys.listPasskeys(client),
+			confirm: confirmMode(client),
+		});
+	const challengeKey = "account:" + socket.id;
+
+	socket.on("disconnect", () => passkeyChallenges.delete(challengeKey));
+
+	socket.on("passkey:list", sendList);
+
+	// Resolves true once the user has proved it's them. Otherwise it sends the
+	// reply (an error, or a request to confirm with a passkey) and resolves false.
+	const confirm = async (data: unknown, rp: passkeys.RelyingParty): Promise<boolean> => {
+		const input = _.isPlainObject(data) ? (data as Record<string, unknown>) : {};
+		const mode = confirmMode(client);
+
+		if (mode === "password") {
+			const {ok, retryAfter} = await confirmPassword(socket, client, input.password);
+
+			if (!ok) {
+				socket.emit("passkey:register:options", {
+					error: retryAfter ? "throttled" : "password_incorrect",
+					retryAfter,
+				});
+			}
+
+			return ok;
+		}
+
+		if (mode === "passkey") {
+			if (input.assertion === undefined) {
+				const confirmOptions = await passkeys.authenticationOptions(
+					rp,
+					client.config.passkeys
+				);
+				passkeyChallenges.set(challengeKey, "authenticate", confirmOptions.challenge);
+				socket.emit("passkey:register:options", {confirm: confirmOptions});
+				return false;
+			}
+
+			const challenge = passkeyChallenges.take(challengeKey, "authenticate");
+			let verified: Client | null = null;
+
+			if (challenge && passkeys.isAuthenticationResponse(input.assertion)) {
+				verified = await passkeys
+					.verifyAuthentication([client], input.assertion, challenge, rp)
+					.catch(() => null);
+			}
+
+			if (!verified) {
+				socket.emit("passkey:register:options", {error: "passkey_incorrect"});
+				return false;
+			}
+
+			manager!.saveUser(client);
+		}
+
+		return true;
+	};
+
+	socket.on("passkey:register:options", (data) => {
+		const rp = getRelyingParty(socket);
+
+		if (!rp) {
+			socket.emit("passkey:register:options", {error: "unavailable"});
+			return;
+		}
+
+		confirm(data, rp)
+			.then(async (ok) => {
+				if (!ok) {
+					return;
+				}
+
+				const options = await passkeys.registrationOptions(client, rp);
+				passkeyChallenges.set(challengeKey, "register", options.challenge);
+				socket.emit("passkey:register:options", {options});
+			})
+			.catch((err: unknown) => {
+				log.error(`Failed to create passkey options: ${String(err)}`);
+				socket.emit("passkey:register:options", {error: "unavailable"});
+			});
+	});
+
+	socket.on("passkey:register", (data) => {
+		const challenge = passkeyChallenges.take(challengeKey, "register");
+		const rp = getRelyingParty(socket);
+
+		if (
+			!_.isPlainObject(data) ||
+			!challenge ||
+			!rp ||
+			!passkeys.isRegistrationResponse(data.response)
+		) {
+			socket.emit("passkey:register", {success: false, error: "invalid"});
+			return;
+		}
+
+		const token = client.attachedClients[socket.id]?.token;
+		const fallback = (token && client.config.sessions[token]?.agent) || "Passkey";
+		const name = passkeys.cleanName(data.name, fallback);
+
+		passkeys
+			.verifyRegistration(client, data.response, challenge, rp, name)
+			.then((stored) => {
+				if (!stored) {
+					socket.emit("passkey:register", {success: false, error: "invalid"});
+					return;
+				}
+
+				manager!.saveUser(client);
+				log.info(`User ${colors.bold(client.name)} added passkey "${stored.name}"`);
+				socket.emit("passkey:register", {success: true});
+				sendList();
+			})
+			.catch((err: unknown) => {
+				log.warn(`Passkey registration for ${client.name} rejected: ${String(err)}`);
+				socket.emit("passkey:register", {success: false, error: "invalid"});
+			});
+	});
+
+	socket.on("passkey:remove", (data) => {
+		const owned = client.config.passkeys || [];
+
+		if (owned.length === 1 && owned[0].id === data?.id && !hasOtherSignIn(client)) {
+			socket.emit("passkey:remove", {error: "last"});
+			sendList();
+			return;
+		}
+
+		if (_.isPlainObject(data) && passkeys.removePasskey(client, data.id)) {
+			manager!.saveUser(client);
+			log.info(`User ${colors.bold(client.name)} removed a passkey`);
+		}
+
+		sendList();
+	});
+}
+
+function requestIsSecure(req: Request) {
+	return (
+		req.secure || (Config.values.reverseProxy && req.headers["x-forwarded-proto"] === "https")
+	);
+}
+
+function readCookie(req: Request, name: string) {
+	for (const part of (req.headers.cookie || "").split(";")) {
+		const [key, ...value] = part.trim().split("=");
+
+		if (key === name) {
+			return value.join("=");
+		}
+	}
+
+	return undefined;
+}
+
+// Errors go back to the sign-in page in the URL fragment, which never
+// reaches the server or proxy logs
+function oidcFail(res: Response, reason: string) {
+	res.redirect(302, `../../#oidc-error=${encodeURIComponent(reason)}`);
+}
+
+async function oidcStart(req: Request, res: Response) {
+	if (!oidcEnabled()) {
+		return res.status(404).send("Not found");
+	}
+
+	const config = Config.values.oidc;
+	const redirectUri = oidc.redirectUriFor(
+		config,
+		requestOrigin(req.headers, requestIsSecure(req), Config.values.reverseProxy)
+	);
+
+	if (!redirectUri) {
+		return oidcFail(res, "unavailable");
+	}
+
+	try {
+		const start = await oidcState.begin(redirectUri);
+		const url = await oidc.authorizationUrl(config, start);
+		const secure = new URL(redirectUri).protocol === "https:" ? "; Secure" : "";
+		res.setHeader(
+			"Set-Cookie",
+			`${OIDC_COOKIE}=${start.browser}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax${secure}`
+		);
+		res.setHeader("Cache-Control", "no-store");
+		res.redirect(302, url.href);
+	} catch (err: unknown) {
+		log.error(`OIDC: could not reach ${config.issuer}: ${oidc.describeError(err)}`);
+		oidcFail(res, "unavailable");
+	}
+}
+
+async function oidcCallback(req: Request, res: Response) {
+	if (!oidcEnabled() || !manager) {
+		return res.status(404).send("Not found");
+	}
+
+	res.setHeader("Cache-Control", "no-store");
+	res.setHeader("Set-Cookie", `${OIDC_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
+
+	const config = Config.values.oidc;
+	const ip = req.ip || "";
+	const params = new URLSearchParams(req.originalUrl.split("?")[1] || "");
+	const state = params.get("state");
+	const pending = oidcState.finish(state, readCookie(req, OIDC_COOKIE));
+
+	if (!state || !pending) {
+		log.warn(`OIDC: callback from ${ip} with an unknown or expired state`);
+		return oidcFail(res, "expired");
+	}
+
+	if (params.has("error")) {
+		log.warn(`OIDC: provider returned ${params.get("error")} for ${ip}`);
+		return oidcFail(res, "denied");
+	}
+
+	let claims: oidc.Claims;
+
+	try {
+		// The redirect URI as the provider saw it, not as the proxy forwarded it
+		const currentUrl = new URL(pending.redirectUri);
+		currentUrl.search = params.toString();
+		claims = await oidc.callbackClaims(config, currentUrl, state, pending);
+	} catch (err: unknown) {
+		log.warn(`OIDC: sign-in from ${ip} rejected: ${oidc.describeError(err)}`);
+		return oidcFail(res, "failed");
+	}
+
+	const mapped = oidc.mapClaims(config, claims);
+
+	if (!mapped.ok) {
+		log.warn(
+			`OIDC: ${String(claims.sub)} from ${ip} refused (${
+				mapped.reason === "group" ? "not in an allowed group" : "no usable username"
+			})`
+		);
+		return oidcFail(res, mapped.reason);
+	}
+
+	let client = findOrLoadUser(mapped.name);
+
+	if (!client && config.createUsers) {
+		if (manager.addUser(mapped.name, null)) {
+			log.info(`OIDC: created user ${colors.bold(mapped.name)}`);
+			client = manager.loadUser(mapped.name);
+		}
+	}
+
+	if (!client) {
+		log.warn(`OIDC: ${colors.bold(mapped.name)} has no account here`);
+		return oidcFail(res, "unknown");
+	}
+
+	const subject = oidc.subjectKey(claims);
+
+	if (client.config.oidcSubject && client.config.oidcSubject !== subject) {
+		log.warn(
+			`OIDC: ${colors.bold(client.name)} is linked to another provider account, refused ${subject}`
+		);
+		return oidcFail(res, "unknown");
+	}
+
+	if (!client.config.oidcSubject) {
+		client.config.oidcSubject = subject;
+		manager.saveUser(client);
+	}
+
+	res.redirect(302, `../../#oidc=${oidcState.issueCode(client.name)}`);
+}
+
+function findOrLoadUser(name: string) {
+	const loaded = manager!.findClient(name);
+
+	if (loaded) {
+		return loaded;
+	}
+
+	// LDAP may leave users unloaded until they first sign in
+	if (fs.existsSync(Config.getUserConfigPath(name))) {
+		return manager!.loadUser(name);
+	}
+
+	return undefined;
+}
+
+// The browser trades the one-time code from the callback for a session
+function oidcAuthentication(socket: Socket, code: unknown): Client | null {
+	const clientIp = getClientIp(socket);
+	const throttleIp = ipKey(clientIp);
+	const throttle = getLoginThrottle();
+	const retryAfter = throttle.retryAfter([throttleIp]);
+
+	if (retryAfter > 0) {
+		socket.emit("auth:failed", {retryAfter});
+		return null;
+	}
+
+	const name = oidcEnabled() ? oidcState.redeemCode(code) : null;
+	const client = name ? manager?.findClient(name) : undefined;
+
+	if (!client) {
+		throttle.attempt([throttleIp]);
+		log.warn(`OIDC: invalid or expired sign-in code from ${colors.bold(clientIp)}`);
+		socket.emit("auth:failed");
+		return null;
+	}
+
+	log.info(`User ${colors.bold(client.name)} signed in with OIDC from ${clientIp}`);
+	return client;
 }

@@ -2,7 +2,10 @@ import socket from "../socket";
 import storage from "../localStorage";
 import {router, navigate} from "../router";
 import {store} from "../store";
+import {newestMessageId} from "../chan";
 import location from "../location";
+import {oidcCode} from "../oidcFragment";
+let oidcCodeUsed = false;
 let lastServerHash: number | null = null;
 
 declare global {
@@ -26,7 +29,9 @@ socket.on("auth:failed", async function () {
 	await showSignIn();
 });
 
-socket.on("auth:start", async function (serverHash) {
+socket.on("auth:start", async function (serverHash, options) {
+	store.commit("signInOptions", options ?? null);
+
 	// If we reconnected and serverHash differs, that means the server restarted
 	// And we will reload the page to grab the latest version
 	if (lastServerHash && serverHash !== lastServerHash) {
@@ -34,6 +39,18 @@ socket.on("auth:start", async function (serverHash) {
 	}
 
 	lastServerHash = serverHash;
+
+	// Back from the OIDC provider: trade the one-time code for a session
+	if (oidcCode && !oidcCodeUsed && !store.state.appLoaded) {
+		oidcCodeUsed = true;
+		store.commit("currentUserVisibleError", "Signing in…");
+		updateLoadingMessage();
+		socket.emit("auth:perform", {
+			oidc: oidcCode,
+			visible: document.visibilityState === "visible",
+		});
+		return;
+	}
 
 	const user = storage.get("user");
 	const token = storage.get("token");
@@ -49,19 +66,8 @@ socket.on("auth:start", async function (serverHash) {
 		store.commit("currentUserVisibleError", "Authorizing…");
 		updateLoadingMessage();
 
-		let lastMessage = -1;
-
-		for (const network of store.state.networks) {
-			for (const chan of network.channels) {
-				if (chan.messages.length > 0) {
-					const id = chan.messages[chan.messages.length - 1].id;
-
-					if (lastMessage < id) {
-						lastMessage = id;
-					}
-				}
-			}
-		}
+		// Lets the server send only what came after it
+		const lastMessage = newestMessageId(store.state.networks);
 
 		const openChannel =
 			(store.state.activeChannel && store.state.activeChannel.channel.id) || null;
@@ -73,6 +79,7 @@ socket.on("auth:start", async function (serverHash) {
 			openChannel,
 			visible: document.visibilityState === "visible",
 			hasConfig: store.state.serverConfiguration !== null,
+			configGeneration: store.state.serverConfiguration?.generation,
 		});
 	} else {
 		await showSignIn();

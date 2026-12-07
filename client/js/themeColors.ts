@@ -320,21 +320,24 @@ export function applyThemeColors(colors: ThemeColors | undefined) {
 	element.textContent = themeColorsCss(colors, readThemeColors());
 }
 
-// Style groups a theme changes beyond colour; the user can turn each off per theme.
+// Style groups a theme changes beyond colour; the user can switch each per theme.
 // Themes guard those rules with :root:not(.theme-no-<group>); "shadows" also
-// clears --shadow-color, so core's popup shadows go too.
+// clears --shadow-color, so core's popup shadows go too. Opt-in groups start
+// off and set .theme-<group> when switched on instead.
 export const styleGroups = [
-	{key: "font", label: "Theme font"},
-	{key: "rounded", label: "Rounded corners"},
-	{key: "glow", label: "Glows"},
-	{key: "shadows", label: "Shadows"},
-	{key: "layout", label: "Layout details"},
+	{key: "font", label: "Theme font", optIn: false},
+	{key: "rounded", label: "Rounded corners", optIn: false},
+	{key: "glow", label: "Glows", optIn: false},
+	{key: "shadows", label: "Shadows", optIn: false},
+	{key: "layout", label: "Layout details", optIn: false},
+	{key: "ripples", label: "Ripples", optIn: true},
 ] as const;
 
 export type StyleGroup = (typeof styleGroups)[number]["key"];
 const groupKeys = new Set<string>(styleGroups.map((group) => group.key));
 
-// {themeName: ["font", ...]}, the groups switched off
+// {themeName: ["font", ...]}, the groups switched away from their default
+// (off for most, on for opt-in groups)
 export type ThemeStyleOff = Record<string, StyleGroup[]>;
 
 export function parseThemeStyleOff(raw: unknown): ThemeStyleOff {
@@ -384,10 +387,19 @@ export function serializeThemeStyleOff(off: ThemeStyleOff): string {
 	return kept.length > 0 ? JSON.stringify(Object.fromEntries(kept)) : "";
 }
 
+export function isStyleOn(group: StyleGroup, flipped: StyleGroup[]) {
+	const optIn = styleGroups.find((g) => g.key === group)?.optIn ?? false;
+	return flipped.includes(group) === optIn;
+}
+
 export function applyThemeStyleOff(groups: StyleGroup[] | undefined) {
 	const root = document.documentElement;
 
 	for (const group of styleGroups) {
-		root.classList.toggle(`theme-no-${group.key}`, !!groups?.includes(group.key));
+		const flipped = !!groups?.includes(group.key);
+		root.classList.toggle(
+			group.optIn ? `theme-${group.key}` : `theme-no-${group.key}`,
+			flipped
+		);
 	}
 }

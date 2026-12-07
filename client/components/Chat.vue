@@ -154,6 +154,13 @@
 		<div v-if="store.state.storageUnavailable" class="storage-warning" role="status">
 			Message history and search are unavailable. You can still use live chat.
 		</div>
+		<div v-else-if="store.state.storageWriteStatus" class="storage-warning" role="status">
+			{{
+				store.state.storageWriteStatus === "dropped"
+					? "Some messages could not be saved to history."
+					: "Saving message history is delayed. The server is retrying."
+			}}
+		</div>
 		<TypingIndicator v-if="showTypingIndicator" :channel="channel" />
 		<!-- The channel browser has its own search and Refresh -->
 		<ChatInput

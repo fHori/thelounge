@@ -66,6 +66,7 @@ export const settingsIndex: SettingsEntry[] = [
 	{label: "Jump to box in the sidebar", page: "", setting: "jumpToEnabled", words: "search"},
 	{label: "Filter box for direct messages", page: "", setting: "filterDmsEnabled", words: "dm"},
 	{label: "List every direct message", page: "", setting: "showAllDMs", words: "dm query"},
+	{label: "Direct message order", page: "", setting: "dmSort", words: "dm query sort recent"},
 	{
 		label: "Hide unread counts on muted channels",
 		page: "",
@@ -94,12 +95,30 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "link image preview limit",
 	},
 	{
+		label: "No previews from sites",
+		page: "",
+		setting: "previewBlockDomains",
+		words: "link preview block blacklist blocklist domain",
+	},
+	{
+		label: "No previews from people",
+		page: "",
+		setting: "previewBlockNicks",
+		words: "link preview block blacklist blocklist nick user",
+	},
+	{
 		label: "Load history previews",
 		page: "",
 		setting: "historyPreviews",
 		words: "link preview history backlog older",
 	},
 	{label: "Custom stylesheet", page: "", setting: "userStyles", words: "css"},
+	{
+		label: "Network stylesheets",
+		page: "",
+		setting: "networkStyles",
+		words: "css network server per-network",
+	},
 	{label: "Clock", page: "messages", setting: "use12hClock", words: "12-hour 24-hour time am pm"},
 	{label: "Show seconds", page: "messages", setting: "showSeconds", words: "timestamp time"},
 	{

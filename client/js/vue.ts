@@ -1,3 +1,4 @@
+import "./oidcFragment"; // must run before the router reads the URL
 import constants from "./constants";
 
 import "../css/style.css";
@@ -14,7 +15,7 @@ import eventbus from "./eventbus";
 import "./webpush";
 import "./keybinds";
 import {LoungeWindow} from "./types";
-import {applyCurrentThemeColors} from "./settings";
+import {applyCurrentNetworkStyles, applyCurrentThemeColors} from "./settings";
 
 const favicon = document.getElementById("favicon");
 const faviconNormal = favicon?.getAttribute("href") || "";
@@ -59,6 +60,16 @@ window.addEventListener(
 		}
 	},
 	{once: true}
+);
+
+// The active network's stylesheet and data-network, swapped before the new
+// channel renders. Renaming a network updates data-network too.
+store.watch(
+	(state) => {
+		const network = state.activeChannel?.network;
+		return network ? `${network.uuid}\n${network.name}` : "";
+	},
+	() => applyCurrentNetworkStyles(store)
 );
 
 store.watch(

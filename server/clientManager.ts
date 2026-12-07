@@ -110,7 +110,7 @@ class ClientManager {
 					const client = _.find(this.clients, {name});
 
 					if (client) {
-						client.quit(true);
+						void client.quit(true).catch((err: unknown) => log.error(String(err)));
 						this.clients = _.without(this.clients, client);
 						log.info(`User ${colors.bold(name)} disconnected and removed.`);
 					}
@@ -145,7 +145,7 @@ class ClientManager {
 				const client = _.find(this.clients, {name});
 
 				if (client) {
-					client.quit(true);
+					void client.quit(true).catch((err: unknown) => log.error(String(err)));
 					this.clients = _.without(this.clients, client);
 					log.info(`User ${colors.bold(name)} disconnected and removed.`);
 				}
@@ -179,6 +179,7 @@ class ClientManager {
 				 * @see https://github.com/thelounge/thelounge/issues/598
 				 */
 				client.config.password = userConfig.password;
+				client.fileHash = "";
 				log.info(`Password for user ${colors.bold(name)} was reset.`);
 			}
 		} else {
@@ -279,7 +280,7 @@ class ClientManager {
 
 		// Do not write to disk if the exported data hasn't actually changed
 		if (client.fileHash === newHash) {
-			return;
+			return callback?.();
 		}
 
 		const pathReal = Config.getUserConfigPath(client.name);
@@ -292,6 +293,7 @@ class ClientManager {
 				mode: 0o600,
 			});
 			fs.renameSync(pathTemp, pathReal);
+			client.fileHash = newHash;
 
 			return callback ? callback() : true;
 		} catch (e) {

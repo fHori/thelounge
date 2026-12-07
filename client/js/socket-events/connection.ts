@@ -2,6 +2,8 @@ import {store} from "../store";
 import socket from "../socket";
 import {cancelAllHistoryRequests} from "../chan";
 
+socket.on("storage:write-status", (status) => store.commit("storageWriteStatus", status));
+
 socket.on("disconnect", handleDisconnect);
 socket.on("connect_error", handleDisconnect);
 socket.on("error", handleDisconnect);

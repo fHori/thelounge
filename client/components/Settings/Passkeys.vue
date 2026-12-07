@@ -93,6 +93,10 @@
 	overflow-wrap: anywhere;
 }
 
+.passkey-list .setting-block > .password-container {
+	margin-top: 8px;
+}
+
 .passkey-list .passkey-usage {
 	color: var(--body-color-muted);
 }

@@ -89,15 +89,18 @@ The Lounge package ships type-only declarations for `ThemeView`, `ThemeNetwork`,
 
 ### Hooks
 
-| Hook         | Called on                                        | Gets                                             | Return                       |
-| ------------ | ------------------------------------------------ | ------------------------------------------------ | ---------------------------- |
-| `nick.click` | A left-click on a name (right-click is the menu) | `{event, element, nick, user, network, channel}` | `true` to stop the user menu |
+| Hook              | Called on                                             | Gets                                             | Return                                                                                                |
+| ----------------- | ----------------------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `nick.click`      | A left-click on a name (right-click is the menu)      | `{event, element, nick, user, network, channel}` | `true` to stop the user menu                                                                          |
+| `tracker.profile` | A nick's tracker profile when core has no link for it | `{network, channel, nick, tracker}`              | A function returning a promise of the https address (or `null`); throw an `Error` to show its message |
 
 `network` and `channel` are the open conversation's when the name isn't in one (the member list). A hook that throws is logged and skipped.
 
+`tracker.profile` is asked whenever a "Tracker Profile" entry could be shown, so it answers at once; the function it returns runs only on a click, in a tab core has already opened. `tracker` is set for users bridged from that tracker's shoutbox.
+
 ### Coexistence and cleanup
 
-Slots and hooks run in package-name order, with registration order breaking ties within a package. The first `nick.click` handler returning `true` wins. Network pages are ordered by package and page ID. The first registration of a page ID within a package owns it until disposed. Valid registrations return an idempotent disposer. Theme switches still reload the page when leaving a theme with a browser module.
+Slots and hooks run in package-name order, with registration order breaking ties within a package. The first `nick.click` handler returning `true` wins, and the first `tracker.profile` handler returning a function. Network pages are ordered by package and page ID. The first registration of a page ID within a package owns it until disposed. Valid registrations return an idempotent disposer. Theme switches still reload the page when leaving a theme with a browser module.
 
 ### Private images
 

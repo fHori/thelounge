@@ -7,6 +7,7 @@ import {
 	slots,
 	onAuthenticatedConnection,
 } from "../../../client/js/themeModules";
+import {moduleProfileLookup} from "../../../client/js/trackerProfileHooks";
 
 describe("client package modules", function () {
 	it("orders slots and exclusive hooks across packages and disposes registrations", function () {
@@ -80,6 +81,30 @@ describe("client package modules", function () {
 		} finally {
 			unsubscribe();
 			store.commit("isConnected", false);
+		}
+	});
+
+	it("offers the first tracker.profile lookup and skips hooks that throw", function () {
+		const later = apiFor("z-lookup");
+		const earlier = apiFor("a-lookup");
+		const lookup = () => Promise.resolve("https://tracker.example/user/1");
+		const query = {network: {} as never, channel: {} as never, nick: "bob"};
+		const removeLater = later.hooks.register("tracker.profile", () => lookup);
+		const removeBroken = earlier.hooks.register("tracker.profile", () => {
+			throw new Error("broken");
+		});
+		const removeNone = earlier.hooks.register("tracker.profile", () => undefined);
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+		try {
+			expect(moduleProfileLookup(query)).toBe(lookup);
+			expect(error).toHaveBeenCalledOnce();
+			removeLater?.();
+			expect(moduleProfileLookup(query)).toBe(null);
+		} finally {
+			removeBroken?.();
+			removeNone?.();
+			error.mockRestore();
 		}
 	});
 });

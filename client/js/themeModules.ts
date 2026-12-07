@@ -22,6 +22,7 @@ import socket from "./socket";
 import ProfileCard from "../components/ProfileCard.vue";
 import {networkFavicon, packageStore, setPackageStorage} from "./packageStorage";
 import type {ClientChan, ClientNetwork} from "./types";
+import {trackerProfileHooks, type TrackerProfileQuery} from "./trackerProfileHooks";
 import type {SharedUser} from "../../shared/types/user";
 
 /**
@@ -47,8 +48,11 @@ import type {SharedUser} from "../../shared/types/user";
  *
  * Hooks let a module take over a decision of core's (api.hooks.register):
  *
- *   nick.click   a left-click on a name; return true to stop the user menu
- *                ({event, element, nick, user, network, channel})
+ *   nick.click        a left-click on a name; return true to stop the user menu
+ *                     ({event, element, nick, user, network, channel})
+ *   tracker.profile   a nick's tracker profile core can't link to by itself;
+ *                     return a function that finds its address, or nothing
+ *                     ({network, channel, nick, tracker})
  *
  * The module also gets profile lookups (api.profiles), core components to
  * reuse (api.components.ProfileCard), actions to open a conversation or send
@@ -91,7 +95,7 @@ export type NickClick = {
 	channel: ClientChan | undefined;
 };
 
-const hookNames = ["nick.click"] as const;
+const hookNames = ["nick.click", "tracker.profile"] as const;
 type HookName = (typeof hookNames)[number];
 const nickClickHooks: {theme: string; id: number; fn: (click: NickClick) => unknown}[] = [];
 
@@ -314,22 +318,27 @@ export function apiFor(theme: string) {
 			},
 		}),
 		hooks: Object.freeze({
-			register(name: HookName, fn: (click: NickClick) => unknown) {
+			register(
+				name: HookName,
+				fn: ((click: NickClick) => unknown) | ((query: TrackerProfileQuery) => unknown)
+			) {
 				if (!(hookNames as readonly string[]).includes(name) || typeof fn !== "function") {
 					// eslint-disable-next-line no-console
 					console.warn(`Theme ${theme}: there is no hook "${name}"`);
 					return;
 				}
 
+				const list: {theme: string; id: number; fn: (arg: never) => unknown}[] =
+					name === "nick.click" ? nickClickHooks : trackerProfileHooks;
 				const hook = {theme, fn, id: nextId++};
-				nickClickHooks.push(hook);
-				nickClickHooks.sort(registrationOrder);
+				list.push(hook);
+				list.sort(registrationOrder);
 
 				return () => {
-					const index = nickClickHooks.indexOf(hook);
+					const index = list.indexOf(hook);
 
 					if (index !== -1) {
-						nickClickHooks.splice(index, 1);
+						list.splice(index, 1);
 					}
 				};
 			},

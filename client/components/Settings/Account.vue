@@ -170,6 +170,7 @@
 </template>
 
 <script lang="ts">
+import eventbus from "../../js/eventbus";
 import socket from "../../js/socket";
 import RevealPassword from "../RevealPassword.vue";
 import Session from "../Session.vue";
@@ -242,7 +243,21 @@ export default defineComponent({
 		});
 
 		const onSignOutOthersClick = () => {
-			socket.emit("sessions:sign-out-others");
+			const count = activeSessions.value.length + otherSessions.value.length;
+
+			eventbus.emit(
+				"confirm-dialog",
+				{
+					title: "Sign out other sessions",
+					text: `Sign out ${count} other ${count === 1 ? "session" : "sessions"}? This browser stays signed in.`,
+					button: "Sign out",
+				},
+				(result: boolean) => {
+					if (result) {
+						socket.emit("sessions:sign-out-others");
+					}
+				}
+			);
 		};
 
 		const awayHelp = ref(false);

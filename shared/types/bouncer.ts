@@ -9,6 +9,10 @@ export type BouncerDiscoveredNetwork = {
 	name: string;
 	host?: string;
 	port?: number;
+	tls?: boolean;
+	nick?: string;
+	username?: string;
+	realname?: string;
 	state?: string;
 	added: boolean;
 };
@@ -54,4 +58,40 @@ export type BouncerAddNetworkData = {
 	username?: string;
 	realname?: string;
 	password?: string;
+};
+
+/** Fields left out stay as they are; an empty nick, username or realname clears it */
+export type BouncerChangeNetworkData = {
+	bouncerUuid: string;
+	netId: string;
+	name?: string;
+	host?: string;
+	port?: string | number;
+	tls?: boolean;
+	nick?: string;
+	username?: string;
+	realname?: string;
+	password?: string;
+};
+
+export type BouncerTestStep = {
+	id: "connect" | "signin" | "networks";
+	status: "pending" | "running" | "ok" | "fail" | "skipped";
+	detail?: string;
+};
+
+export type BouncerTestNetwork = {
+	name: string;
+	host?: string;
+	state?: string;
+};
+
+/** Sent as the test runs (done: false) and once more when it ends */
+export type BouncerTestResult = {
+	done: boolean;
+	ok: boolean;
+	message: string;
+	steps: BouncerTestStep[];
+	networks?: BouncerTestNetwork[];
+	ms?: number;
 };

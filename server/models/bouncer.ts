@@ -3,9 +3,13 @@ import IrcFramework, {Client as IRCClient} from "irc-framework";
 import {
 	BouncerAddNetworkData,
 	BouncerAuthMethod,
+	BouncerChangeNetworkData,
 	BouncerDiscoveredNetwork,
 	BouncerStatus,
 	BouncerSyncMode,
+	BouncerTestNetwork,
+	BouncerTestResult,
+	BouncerTestStep,
 	SharedBouncer,
 } from "../../shared/types/bouncer.js";
 import type Client from "../client.js";
@@ -54,6 +58,53 @@ type BatchEndEvent = {
 	type: string;
 	commands?: BatchCommand[];
 };
+
+type PendingChange = {
+	netId: string;
+	attrs: Record<string, string>;
+	timer: ReturnType<typeof setTimeout>;
+};
+
+const CHANGE_REPLY_TIMEOUT_MS = 20_000;
+
+const ATTR_LABELS: Record<string, string> = {
+	name: "name",
+	host: "server",
+	port: "port",
+	tls: "TLS setting",
+	nickname: "nick",
+	username: "username",
+	realname: "real name",
+	pass: "password",
+};
+
+/** Turns a `FAIL BOUNCER <code> CHANGENETWORK ...` reply into a sentence */
+export function describeChangeNetworkFailure(
+	bouncerName: string,
+	code: string | undefined,
+	context: string[],
+	description: string | undefined
+): string {
+	// soju puts the attribute last, with or without the netid before it
+	const attr = context.length > 1 ? context[context.length - 1] : "";
+	const label = ATTR_LABELS[attr] ?? (attr ? `${attr} setting` : "setting");
+
+	switch (code) {
+		case "INVALID_NETID":
+			return `${bouncerName} no longer has this network.`;
+		case "INVALID_ATTRIBUTE":
+			return `${bouncerName} rejected the ${label}.`;
+		case "READ_ONLY_ATTRIBUTE":
+		case "UNKNOWN_ATTRIBUTE":
+			return `${bouncerName} can't change the ${label}.`;
+	}
+
+	const text = (description || "").replace(/^failed to update network:\s*/i, "").trim();
+
+	return text
+		? `${bouncerName}: ${text.charAt(0).toUpperCase()}${text.slice(1)}`
+		: `${bouncerName} couldn't change the network.`;
+}
 
 const MAX_RECONNECT_WAIT_MS = 300_000;
 const BASE_RECONNECT_WAIT_MS = 2_000;
@@ -120,6 +171,31 @@ function cleanString(value: unknown, maxLen = 300): string {
 		: "";
 }
 
+function describeSocketError(err: Error & {code?: string}, target: string): string {
+	switch (err.code) {
+		case "ENOTFOUND":
+		case "EAI_AGAIN":
+			return `Can't find ${target.replace(/:\d+$/, "")}.`;
+		case "ECONNREFUSED":
+			return `${target} refused the connection.`;
+		case "ETIMEDOUT":
+		case "EHOSTUNREACH":
+		case "ENETUNREACH":
+			return `Can't reach ${target}.`;
+		case "DEPTH_ZERO_SELF_SIGNED_CERT":
+		case "SELF_SIGNED_CERT_IN_CHAIN":
+		case "UNABLE_TO_VERIFY_LEAF_SIGNATURE":
+		case "CERT_HAS_EXPIRED":
+		case "ERR_TLS_CERT_ALTNAME_INVALID":
+			return `Untrusted certificate: ${err.message}`;
+		case "ERR_SSL_WRONG_VERSION_NUMBER":
+		case "ERR_SSL_PACKET_LENGTH_TOO_LONG":
+			return `${target} doesn't speak TLS. Check the port or turn TLS off.`;
+		default:
+			return err.message;
+	}
+}
+
 export class Bouncer {
 	uuid: string;
 	name: string;
@@ -152,6 +228,8 @@ export class Bouncer {
 	// Networks that dropped out of LISTNETWORKS; kept disconnected until they return
 	private orphaned = new Set<string>();
 	private pendingAddMatches: Array<{host: string; name?: string; expiresAt: number}> = [];
+	// CHANGENETWORK requests waiting for a reply, oldest first
+	private pendingChanges: PendingChange[] = [];
 
 	constructor(attr: Partial<BouncerConfig> = {}) {
 		const tls = attr.tls !== undefined ? Boolean(attr.tls) : true;
@@ -241,6 +319,17 @@ export class Bouncer {
 		this.authFailed = false;
 		this.status = "connecting";
 
+		const irc = this.createIrc(ircFactory);
+		this.irc = irc;
+
+		irc.requestCap([BOUNCER_NETWORKS_CAP, BOUNCER_NETWORKS_NOTIFY_CAP]);
+
+		this.bindControlEvents(irc, client);
+		client.emitBouncers();
+		irc.connect();
+	}
+
+	private createIrc(ircFactory?: () => IRCClient): IRCClient {
 		const irc = ircFactory
 			? ircFactory()
 			: new IrcFramework.Client({
@@ -248,8 +337,6 @@ export class Bouncer {
 					outgoing_addr: Config.values.bind,
 					auto_reconnect: false,
 				});
-
-		this.irc = irc;
 
 		const authOptions = buildBouncerAuthOptions({
 			username: this.username,
@@ -275,11 +362,211 @@ export class Bouncer {
 					}
 				: {};
 
-		irc.requestCap([BOUNCER_NETWORKS_CAP, BOUNCER_NETWORKS_NOTIFY_CAP]);
+		return irc;
+	}
 
-		this.bindControlEvents(irc, client);
-		client.emitBouncers();
-		irc.connect();
+	// One-off sign-in with these settings, separate from the live connection.
+	// onProgress gets the steps as each one starts and ends
+	test(
+		ircFactory?: () => IRCClient,
+		timeoutMs = 15000,
+		onProgress?: (progress: BouncerTestResult) => void
+	): Promise<BouncerTestResult> {
+		const irc = this.createIrc(ircFactory);
+		const target = `${this.host}:${this.port}`;
+		const startedAt = Date.now();
+		const steps: BouncerTestStep[] = [
+			{id: "connect", status: "running"},
+			{id: "signin", status: "pending"},
+			{id: "networks", status: "pending"},
+		];
+		let socketError: (Error & {code?: string}) | null = null;
+		let serverError = "";
+		let registered = false;
+
+		const snapshot = (done: boolean, extra: Partial<BouncerTestResult> = {}) => ({
+			done,
+			ok: false,
+			message: "",
+			steps: steps.map((step) => ({...step})),
+			...extra,
+		});
+
+		// Ends the running step and starts the next one
+		const advance = (detail?: string) => {
+			const i = steps.findIndex((step) => step.status === "running");
+
+			if (i < 0) {
+				return;
+			}
+
+			steps[i] = {...steps[i], status: "ok", detail};
+
+			if (steps[i + 1]) {
+				steps[i + 1].status = "running";
+			}
+
+			onProgress?.(snapshot(false));
+		};
+
+		return new Promise((resolve) => {
+			let done = false;
+			// eslint-disable-next-line prefer-const -- set once finish exists
+			let timer: ReturnType<typeof setTimeout> | undefined;
+
+			const finish = (
+				outcome:
+					| {ok: true; networks: BouncerTestNetwork[]}
+					| {ok: false; message: string; detail?: string}
+			) => {
+				if (done) {
+					return;
+				}
+
+				done = true;
+				clearTimeout(timer);
+
+				let message: string;
+
+				if (outcome.ok) {
+					const count = outcome.networks.length;
+					message = `Signed in. ${count} ${count === 1 ? "network" : "networks"}.`;
+					advance(`${count} ${count === 1 ? "network" : "networks"}`);
+				} else {
+					message = outcome.message;
+
+					for (const step of steps) {
+						if (step.status === "running") {
+							step.status = "fail";
+							step.detail = outcome.detail ?? message;
+						} else if (step.status === "pending") {
+							step.status = "skipped";
+						}
+					}
+				}
+
+				if (registered) {
+					irc.quit("");
+				} else {
+					irc.connection?.end();
+				}
+
+				const result = snapshot(true, {
+					ok: outcome.ok,
+					message,
+					ms: Date.now() - startedAt,
+					...(outcome.ok ? {networks: outcome.networks} : {}),
+				});
+				onProgress?.(result);
+				resolve(result);
+			};
+
+			timer = setTimeout(() => {
+				const seconds = Math.round(timeoutMs / 1000);
+				finish({
+					ok: false,
+					message: registered
+						? `The bouncer didn't list its networks within ${seconds} s.`
+						: `No answer from ${target} within ${seconds} s.`,
+				});
+			}, timeoutMs);
+
+			irc.on("socket connected", () => {
+				advance(this.tls ? "Connected with TLS" : "Connected without TLS");
+			});
+
+			irc.on("sasl failed", (event: {reason?: string; message?: string}) => {
+				const reason = event?.message?.replace(/^SASL authentication failed:?\s*/i, "");
+
+				finish({
+					ok: false,
+					message: reason
+						? `SASL sign-in failed: ${reason}`
+						: event?.reason === "capability_missing"
+							? "The server does not offer SASL. Try PASS."
+							: "SASL sign-in failed.",
+					detail: reason
+						? `${reason} (SASL)`
+						: event?.reason === "capability_missing"
+							? "The server does not offer SASL. Try PASS."
+							: "Rejected (SASL)",
+				});
+			});
+
+			irc.on("irc error", (event: {error?: string; reason?: string}) => {
+				if (event?.error === "password_mismatch" || event?.error === "passwdmismatch") {
+					finish({ok: false, message: event.reason || "Wrong username or password."});
+				} else if (event?.error === "irc" && event.reason) {
+					serverError = event.reason;
+				}
+			});
+
+			// A plain IRC server where the nick is taken would stall sign-in
+			irc.on("nick in use", () => {
+				if (!registered) {
+					irc.changeNick(`${this.username.substring(0, 20)}_${crypto.randomInt(1000)}`);
+				}
+			});
+
+			irc.on("registered", () => {
+				registered = true;
+				advance(`${this.username} with ${this.authMethod === "pass" ? "PASS" : "SASL"}`);
+
+				if (!irc.network.cap.isEnabled(BOUNCER_NETWORKS_CAP)) {
+					finish({
+						ok: false,
+						message: `Not a bouncer this can sync: no ${BOUNCER_NETWORKS_CAP}.`,
+					});
+					return;
+				}
+
+				irc.raw("BOUNCER", "LISTNETWORKS");
+			});
+
+			irc.on(`batch end ${BOUNCER_NETWORKS_CAP}`, (batch: BatchEndEvent) => {
+				const networks: BouncerTestNetwork[] = [];
+
+				for (const cmd of batch.commands ?? []) {
+					if (
+						cmd.command !== "BOUNCER" ||
+						String(cmd.params?.[0] ?? "").toUpperCase() !== "NETWORK" ||
+						isBouncerNetworkDeleted(cmd.params?.[2])
+					) {
+						continue;
+					}
+
+					const attrs = parseBouncerAttrs(cmd.params?.[2] ?? "");
+					networks.push({
+						name: attrs.name || attrs.host || String(cmd.params?.[1] ?? ""),
+						host: attrs.host || undefined,
+						state: attrs.state || undefined,
+					});
+				}
+
+				networks.sort((x, y) => x.name.toLowerCase().localeCompare(y.name.toLowerCase()));
+				finish({ok: true, networks});
+			});
+
+			// irc-framework hands the socket's error to "socket close"
+			irc.on("socket close", (err?: unknown) => {
+				if (err instanceof Error) {
+					socketError = err;
+				}
+
+				finish({
+					ok: false,
+					message: socketError
+						? describeSocketError(socketError, target)
+						: serverError
+							? `Disconnected: ${serverError}`
+							: `${target} closed the connection before sign-in.`,
+				});
+			});
+
+			onProgress?.(snapshot(false));
+			irc.requestCap([BOUNCER_NETWORKS_CAP]);
+			irc.connect();
+		});
 	}
 
 	private bindControlEvents(irc: IRCClient, client: Client): void {
@@ -322,17 +609,48 @@ export class Bouncer {
 
 		irc.on(
 			"standard reply",
-			(reply: {type?: string; command?: string; code?: string; description?: string}) => {
+			(reply: {
+				type?: string;
+				command?: string;
+				code?: string;
+				context?: string[];
+				description?: string;
+			}) => {
 				if (this.destroyed || this.irc !== irc) {
 					return;
 				}
 
-				if (reply?.type === "FAIL" && reply?.command?.toUpperCase() === "BOUNCER") {
+				if (reply?.type !== "FAIL" || reply?.command?.toUpperCase() !== "BOUNCER") {
+					return;
+				}
+
+				const context = Array.isArray(reply.context) ? reply.context.map(String) : [];
+
+				if (context[0]?.toUpperCase() === "CHANGENETWORK") {
+					// Replies come in the order the requests went out
+					const pending = this.pendingChanges.shift();
+
+					if (pending) {
+						clearTimeout(pending.timer);
+					}
+
 					client.emit("bouncer:error", {
 						uuid: this.uuid,
-						message: reply.description || reply.code || "Bouncer command failed.",
+						netId: pending?.netId,
+						message: describeChangeNetworkFailure(
+							this.name,
+							reply.code,
+							context,
+							reply.description
+						),
 					});
+					return;
 				}
+
+				client.emit("bouncer:error", {
+					uuid: this.uuid,
+					message: reply.description || reply.code || "Bouncer command failed.",
+				});
 			}
 		);
 
@@ -433,6 +751,11 @@ export class Bouncer {
 				return;
 			}
 
+			if (subcommand === "CHANGENETWORK") {
+				this.handleChangeConfirmed(client, String(cmd.params[1]));
+				return;
+			}
+
 			if (subcommand !== "NETWORK") {
 				return;
 			}
@@ -508,6 +831,8 @@ export class Bouncer {
 	}
 
 	private teardownIrc(): void {
+		this.clearPendingChanges();
+
 		if (this.irc) {
 			const oldIrc = this.irc;
 			this.irc = null;
@@ -851,6 +1176,14 @@ export class Bouncer {
 
 	handleNetworkUpsert(client: Client, netId: string, attrs: Record<string, string>): void {
 		const merged = {...(this.discovered.get(netId) ?? {}), ...attrs};
+
+		// An attribute without a value has been removed
+		for (const [key, value] of Object.entries(attrs)) {
+			if (value === "") {
+				delete merged[key];
+			}
+		}
+
 		this.discovered.set(netId, merged);
 
 		const existing = this.findChild(client, netId);
@@ -991,6 +1324,148 @@ export class Bouncer {
 		return null;
 	}
 
+	/**
+	 * Sends `BOUNCER CHANGENETWORK` with the attributes that differ from what
+	 * the bouncer last listed. The network keeps its uuid, history and place;
+	 * the bouncer's `BOUNCER NETWORK` update renames it here.
+	 */
+	changeUpstreamNetwork(
+		client: Client,
+		data: Omit<BouncerChangeNetworkData, "bouncerUuid">
+	): string | null {
+		if (this.status !== "connected" || !this.irc?.connected) {
+			return "Bouncer is not connected.";
+		}
+
+		const netId = cleanString(data.netId, 100);
+		const current = this.discovered.get(netId);
+
+		if (!current) {
+			return "Network not found on bouncer.";
+		}
+
+		const wanted: Record<string, string> = {};
+
+		if (typeof data.name === "string") {
+			const name = cleanString(data.name, 100);
+
+			if (!name) {
+				return "You must specify a network name.";
+			}
+
+			wanted.name = name;
+		}
+
+		if (typeof data.host === "string") {
+			const host = cleanString(data.host, 255).toLowerCase();
+
+			if (!host) {
+				return "You must specify a server hostname.";
+			}
+
+			wanted.host = host;
+		}
+
+		if (data.port !== undefined && data.port !== "") {
+			const port = parseInt(String(data.port), 10);
+
+			if (!Number.isInteger(port) || port < 1 || port > 65535) {
+				return "Port must be between 1 and 65535.";
+			}
+
+			wanted.port = String(port);
+		}
+
+		if (typeof data.tls === "boolean") {
+			wanted.tls = data.tls ? "1" : "0";
+		}
+
+		for (const [field, attr, maxLen] of [
+			["nick", "nickname", 100],
+			["username", "username", 100],
+			["realname", "realname", 300],
+		] as const) {
+			if (typeof data[field] === "string") {
+				// Empty clears it, so the bouncer falls back to its default
+				wanted[attr] = cleanString(data[field], maxLen);
+			}
+		}
+
+		if (typeof data.password === "string" && data.password.length > 0) {
+			// The bouncer never lists it, so it always goes out when given
+			wanted.pass = data.password.replace(/[\x00\r\n]/g, "").substring(0, 300);
+		}
+
+		const changed = Object.fromEntries(
+			Object.entries(wanted).filter(
+				([key, value]) => key === "pass" || (current[key] ?? "") !== value
+			)
+		);
+
+		if (Object.keys(changed).length === 0) {
+			client.emit("bouncer:network-changed", {uuid: this.uuid, netId});
+			return null;
+		}
+
+		const timer = setTimeout(() => {
+			const idx = this.pendingChanges.findIndex((p) => p.timer === timer);
+
+			if (idx !== -1) {
+				this.pendingChanges.splice(idx, 1);
+				client.emit("bouncer:error", {
+					uuid: this.uuid,
+					netId,
+					message: `${this.name} didn't answer. Try again.`,
+				});
+			}
+		}, CHANGE_REPLY_TIMEOUT_MS);
+
+		this.pendingChanges.push({netId, attrs: changed, timer});
+		this.irc.raw("BOUNCER", "CHANGENETWORK", netId, serializeBouncerAttrs(changed));
+
+		return null;
+	}
+
+	private handleChangeConfirmed(client: Client, netId: string): void {
+		const idx = this.pendingChanges.findIndex((p) => p.netId === netId);
+
+		if (idx === -1) {
+			return;
+		}
+
+		const [pending] = this.pendingChanges.splice(idx, 1);
+		clearTimeout(pending.timer);
+
+		// soju leaves cleared attributes out of its update instead of sending
+		// them empty, so apply what was asked for
+		const known = this.discovered.get(netId);
+
+		if (known) {
+			for (const [key, value] of Object.entries(pending.attrs)) {
+				if (key === "pass") {
+					continue;
+				}
+
+				if (value === "") {
+					delete known[key];
+				} else {
+					known[key] = value;
+				}
+			}
+		}
+
+		client.emit("bouncer:network-changed", {uuid: this.uuid, netId});
+		client.emitBouncers();
+	}
+
+	private clearPendingChanges(): void {
+		for (const pending of this.pendingChanges) {
+			clearTimeout(pending.timer);
+		}
+
+		this.pendingChanges = [];
+	}
+
 	updateChildNetworks(client: Client): void {
 		const authOptions = buildBouncerAuthOptions({
 			username: this.username,
@@ -1082,6 +1557,11 @@ export class Bouncer {
 						Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535
 							? parsedPort
 							: undefined,
+					// For the edit form; the bouncer never lists the password
+					...(attrs.tls ? {tls: attrs.tls !== "0"} : {}),
+					...(attrs.nickname ? {nick: attrs.nickname} : {}),
+					...(attrs.username ? {username: attrs.username} : {}),
+					...(attrs.realname ? {realname: attrs.realname} : {}),
 					state: attrs.state || undefined,
 					added: attachedNetIds.has(netId),
 				};

@@ -5,9 +5,10 @@ import type {Client as IRCClient} from "irc-framework";
 import Client, {type UserConfig} from "../../server/client.js";
 import ClientManager from "../../server/clientManager.js";
 import Config from "../../server/config.js";
-import Bouncer from "../../server/models/bouncer.js";
+import Bouncer, {describeChangeNetworkFailure} from "../../server/models/bouncer.js";
 import Network from "../../server/models/network.js";
 import {BOUNCER_NETWORKS_CAP} from "../../server/plugins/bouncerAttrs.js";
+import type {BouncerTestResult} from "../../shared/types/bouncer.js";
 
 function createTestClient(userConfig: Partial<UserConfig> = {}) {
 	const manager = new ClientManager();
@@ -45,6 +46,12 @@ function createFakeControlIrc(caps: string[]) {
 		},
 		requestCap() {},
 		connect() {},
+		quit() {
+			ended = true;
+		},
+		changeNick(nick: string) {
+			raw.push(["NICK", nick]);
+		},
 		raw(...args: string[]) {
 			raw.push(args);
 		},
@@ -910,5 +917,400 @@ describe("Bouncer model and reconciliation", function () {
 
 		bouncer.destroy();
 		clock.restore();
+	});
+
+	describe("editing a network on the bouncer", function () {
+		function setup() {
+			const {client, emitted} = createTestClient();
+			const bouncer = new Bouncer({
+				uuid: "b-edit",
+				name: "My Soju",
+				host: "soju.example",
+				username: "alice",
+				password: "pw",
+			});
+			client.bouncers.push(bouncer);
+			sinon.stub(client, "connectToNetwork").callsFake((args) => {
+				const net = client.networkFromConfig(args);
+				net.getLobby().id = client.idChan++;
+				client.networks.push(net);
+			});
+
+			const {irc, raw} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			bouncer.connect(client, () => irc as unknown as IRCClient);
+			irc.emit("registered");
+			irc.connected = true;
+			irc.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+				id: "1",
+				type: BOUNCER_NETWORKS_CAP,
+				commands: [
+					{
+						command: "BOUNCER",
+						params: [
+							"NETWORK",
+							"7",
+							"name=Libera;host=irc.libera.chat;port=6697;tls=1;nickname=alice;username=al;realname=Alice",
+						],
+					},
+					{command: "BOUNCER", params: ["NETWORK", "8", "name=OFTC;host=irc.oftc.net"]},
+				],
+			});
+			raw.length = 0;
+			emitted.length = 0;
+
+			return {client, emitted, bouncer, irc, raw};
+		}
+
+		function errors(emitted: Array<{event: string; data: unknown}>) {
+			return emitted
+				.filter((e) => e.event === "bouncer:error")
+				.map((e) => e.data as {uuid?: string; netId?: string; message: string});
+		}
+
+		it("lists each network's current details for the form, without the password", function () {
+			const {client, bouncer} = setup();
+			const libera = bouncer
+				.getFilteredClone(client)
+				.discoveredNetworks.find((n) => n.netId === "7");
+
+			expect(libera).to.deep.include({
+				name: "Libera",
+				host: "irc.libera.chat",
+				port: 6697,
+				tls: true,
+				nick: "alice",
+				username: "al",
+				realname: "Alice",
+			});
+			expect(libera).to.not.have.property("pass");
+			bouncer.destroy();
+		});
+
+		it("sends only the changed attributes and keeps the network's uuid and place", function () {
+			const {client, emitted, bouncer, irc, raw} = setup();
+			const uuidsBefore = client.networks.map((n) => n.uuid);
+
+			expect(
+				bouncer.changeUpstreamNetwork(client, {
+					netId: "7",
+					name: "Libera Chat",
+					host: "irc.libera.chat",
+					port: "6697",
+					tls: true,
+					nick: "alice2",
+					username: "",
+					realname: "Alice",
+					password: "hunter2",
+				})
+			).to.equal(null);
+			expect(raw).to.deep.equal([
+				[
+					"BOUNCER",
+					"CHANGENETWORK",
+					"7",
+					"name=Libera\\sChat;nickname=alice2;username;pass=hunter2",
+				],
+			]);
+
+			// soju sends the whole network, leaving out what was cleared, then confirms
+			irc.emit("unknown command", {
+				command: "BOUNCER",
+				params: [
+					"NETWORK",
+					"7",
+					"name=Libera\\sChat;host=irc.libera.chat;port=6697;tls=1;nickname=alice2;realname=Alice",
+				],
+			});
+			irc.emit("unknown command", {command: "BOUNCER", params: ["CHANGENETWORK", "7"]});
+
+			expect(client.networks.map((n) => n.uuid)).to.deep.equal(uuidsBefore);
+			expect(client.networks[0].name).to.equal("Libera Chat");
+			expect(
+				emitted.some(
+					(e) =>
+						e.event === "bouncer:network-changed" &&
+						(e.data as {netId: string}).netId === "7"
+				)
+			).to.equal(true);
+
+			const libera = bouncer
+				.getFilteredClone(client)
+				.discoveredNetworks.find((n) => n.netId === "7");
+			expect(libera?.nick).to.equal("alice2");
+			expect(libera?.username).to.equal(undefined);
+			expect(errors(emitted)).to.deep.equal([]);
+			bouncer.destroy();
+		});
+
+		it("confirms at once when nothing changed", function () {
+			const {client, emitted, bouncer, raw} = setup();
+
+			expect(bouncer.changeUpstreamNetwork(client, {netId: "8", name: "OFTC"})).to.equal(
+				null
+			);
+			expect(raw).to.deep.equal([]);
+			expect(emitted.map((e) => e.event)).to.include("bouncer:network-changed");
+			bouncer.destroy();
+		});
+
+		it("rejects bad input before sending anything", function () {
+			const {client, bouncer, raw} = setup();
+
+			expect(bouncer.changeUpstreamNetwork(client, {netId: "7", name: " "})).to.equal(
+				"You must specify a network name."
+			);
+			expect(bouncer.changeUpstreamNetwork(client, {netId: "7", port: "70000"})).to.equal(
+				"Port must be between 1 and 65535."
+			);
+			expect(bouncer.changeUpstreamNetwork(client, {netId: "99", name: "x"})).to.equal(
+				"Network not found on bouncer."
+			);
+			expect(raw).to.deep.equal([]);
+			bouncer.destroy();
+		});
+
+		it("shows FAIL BOUNCER replies readably, for the network they belong to", function () {
+			const {client, emitted, bouncer, irc} = setup();
+
+			bouncer.changeUpstreamNetwork(client, {netId: "7", realname: "A"});
+			bouncer.changeUpstreamNetwork(client, {netId: "8", port: "6698"});
+			bouncer.changeUpstreamNetwork(client, {netId: "8", name: "Other"});
+
+			irc.emit("standard reply", {
+				type: "FAIL",
+				command: "BOUNCER",
+				code: "INVALID_ATTRIBUTE",
+				context: ["CHANGENETWORK", "7", "realname"],
+				description: "Invalid attribute value",
+			});
+			irc.emit("standard reply", {
+				type: "FAIL",
+				command: "BOUNCER",
+				code: "UNKNOWN_ERROR",
+				context: ["CHANGENETWORK"],
+				description: "Failed to update network: failed to parse upstream server URL",
+			});
+
+			expect(errors(emitted)).to.deep.equal([
+				{uuid: "b-edit", netId: "7", message: "My Soju rejected the real name."},
+				{
+					uuid: "b-edit",
+					netId: "8",
+					message: "My Soju: Failed to parse upstream server URL",
+				},
+			]);
+
+			emitted.length = 0;
+			irc.emit("standard reply", {
+				type: "FAIL",
+				command: "BOUNCER",
+				code: "UNKNOWN_ERROR",
+				context: ["CHANGENETWORK"],
+				description: "Failed to update network: a network with the name already exists",
+			});
+			expect(errors(emitted)).to.deep.equal([
+				{
+					uuid: "b-edit",
+					netId: "8",
+					message: "My Soju: A network with the name already exists",
+				},
+			]);
+			bouncer.destroy();
+		});
+
+		it("names the setting a FAIL reply is about", function () {
+			const say = (code: string, context: string[]) =>
+				describeChangeNetworkFailure("Soju", code, context, "ignored");
+
+			expect(say("UNKNOWN_ATTRIBUTE", ["CHANGENETWORK", "foo"])).to.equal(
+				"Soju can't change the foo setting."
+			);
+			expect(say("READ_ONLY_ATTRIBUTE", ["CHANGENETWORK", "3", "nickname"])).to.equal(
+				"Soju can't change the nick."
+			);
+			expect(say("INVALID_NETID", ["CHANGENETWORK", "3"])).to.equal(
+				"Soju no longer has this network."
+			);
+			expect(describeChangeNetworkFailure("Soju", "UNKNOWN_ERROR", [], "")).to.equal(
+				"Soju couldn't change the network."
+			);
+		});
+
+		it("says so when the bouncer never answers", function () {
+			const clock = sinon.useFakeTimers();
+
+			try {
+				const {client, emitted, bouncer} = setup();
+				bouncer.changeUpstreamNetwork(client, {netId: "7", realname: "A"});
+				clock.tick(21_000);
+				expect(errors(emitted)).to.deep.equal([
+					{uuid: "b-edit", netId: "7", message: "My Soju didn't answer. Try again."},
+				]);
+				bouncer.destroy();
+			} finally {
+				clock.restore();
+			}
+		});
+
+		it("refuses while the bouncer is not connected", function () {
+			const {client, bouncer, irc} = setup();
+			irc.connected = false;
+
+			expect(bouncer.changeUpstreamNetwork(client, {netId: "7", name: "x"})).to.equal(
+				"Bouncer is not connected."
+			);
+			bouncer.destroy();
+		});
+	});
+
+	describe("connection test", function () {
+		const probe = () =>
+			new Bouncer({host: "soju.example", port: 6697, username: "alice", password: "pw"});
+		const statuses = (result: BouncerTestResult) =>
+			result.steps.map((step) => `${step.id}:${step.status}`);
+
+		it("reports each step as it goes, then the networks, and hangs up", async function () {
+			const {irc, raw} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			const progress: string[][] = [];
+			const result = probe().test(
+				() => irc as unknown as IRCClient,
+				15000,
+				(p) => progress.push(statuses(p))
+			);
+
+			irc.emit("socket connected");
+			irc.emit("registered");
+			expect(raw).to.deep.include(["BOUNCER", "LISTNETWORKS"]);
+			irc.emit(`batch end ${BOUNCER_NETWORKS_CAP}`, {
+				commands: [
+					{command: "BOUNCER", params: ["NETWORK", "2", "name=oftc;host=irc.oftc.net"]},
+					{
+						command: "BOUNCER",
+						params: [
+							"NETWORK",
+							"1",
+							"name=Libera;host=irc.libera.chat;state=connected",
+						],
+					},
+					{command: "BOUNCER", params: ["NETWORK", "3", "*"]},
+				],
+			});
+
+			const final = await result;
+			expect(progress[0]).to.deep.equal([
+				"connect:running",
+				"signin:pending",
+				"networks:pending",
+			]);
+			expect(progress[1]).to.deep.equal(["connect:ok", "signin:running", "networks:pending"]);
+			expect(final.done).to.equal(true);
+			expect(final.ok).to.equal(true);
+			expect(final.message).to.equal("Signed in. 2 networks.");
+			expect(statuses(final)).to.deep.equal(["connect:ok", "signin:ok", "networks:ok"]);
+			expect(final.steps.map((s) => s.detail)).to.deep.equal([
+				"Connected with TLS",
+				"alice with SASL",
+				"2 networks",
+			]);
+			expect(final.networks).to.deep.equal([
+				{name: "Libera", host: "irc.libera.chat", state: "connected"},
+				{name: "oftc", host: "irc.oftc.net", state: undefined},
+			]);
+			expect(irc.isEnded()).to.equal(true);
+		});
+
+		it("marks the step that failed and skips the rest", async function () {
+			const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			const result = probe().test(() => irc as unknown as IRCClient);
+
+			irc.emit("socket connected");
+			irc.emit("sasl failed", {reason: "fail", message: "Invalid credentials"});
+			irc.emit("socket close");
+
+			const final = await result;
+			expect(final.ok).to.equal(false);
+			expect(final.message).to.equal("SASL sign-in failed: Invalid credentials");
+			expect(statuses(final)).to.deep.equal([
+				"connect:ok",
+				"signin:fail",
+				"networks:skipped",
+			]);
+			expect(final.steps[1].detail).to.equal("Invalid credentials (SASL)");
+		});
+
+		it("reports a server without bouncer-networks, even when the nick is taken", async function () {
+			const {irc, raw} = createFakeControlIrc([]);
+			const result = probe().test(() => irc as unknown as IRCClient);
+
+			irc.emit("socket connected");
+			irc.emit("nick in use", {nick: "alice"});
+			expect(raw[0][0]).to.equal("NICK");
+			expect(raw[0][1]).to.match(/^alice_\d+$/);
+			irc.emit("registered");
+
+			const final = await result;
+			expect(final.ok).to.equal(false);
+			expect(final.message).to.include(BOUNCER_NETWORKS_CAP);
+			expect(statuses(final)).to.deep.equal(["connect:ok", "signin:ok", "networks:fail"]);
+		});
+
+		it("explains why the connection failed", async function () {
+			const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			const result = probe().test(() => irc as unknown as IRCClient);
+
+			irc.emit(
+				"socket close",
+				Object.assign(new Error("connect ECONNREFUSED"), {code: "ECONNREFUSED"})
+			);
+
+			const final = await result;
+			expect(final.message).to.equal("soju.example:6697 refused the connection.");
+			expect(statuses(final)).to.deep.equal([
+				"connect:fail",
+				"signin:skipped",
+				"networks:skipped",
+			]);
+		});
+
+		it("gives up when the bouncer never answers", async function () {
+			const clock = sinon.useFakeTimers();
+			const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			const result = probe().test(() => irc as unknown as IRCClient, 1000);
+
+			clock.tick(1000);
+			const final = await result;
+			expect(final.message).to.equal("No answer from soju.example:6697 within 1 s.");
+			expect(irc.isEnded()).to.equal(true);
+			clock.restore();
+		});
+
+		it("uses the saved password when editing leaves it blank", async function () {
+			const {client} = createTestClient();
+			client.bouncers.push(
+				new Bouncer({
+					uuid: "b1",
+					host: "soju.example",
+					username: "alice",
+					password: "saved",
+				})
+			);
+			const passwords: string[] = [];
+			sinon.stub(Bouncer.prototype, "test").callsFake(function (this: Bouncer) {
+				passwords.push(this.password);
+				return Promise.resolve({done: true, ok: true, message: "", steps: []});
+			});
+
+			await client.testBouncer({uuid: "b1", host: "soju.example", username: "alice"});
+			await client.testBouncer({host: "soju.example", username: "alice", password: "new"});
+			const missing = await client.testBouncer({host: "soju.example", username: "alice"});
+
+			expect(passwords).to.deep.equal(["saved", "new"]);
+			expect(missing).to.deep.equal({
+				done: true,
+				ok: false,
+				message: "You must specify a bouncer password.",
+				steps: [],
+			});
+		});
 	});
 });

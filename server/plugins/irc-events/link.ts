@@ -7,6 +7,11 @@ import Config from "../../config.js";
 import {findLinksWithSchema} from "../../../shared/linkify.js";
 import {cleanIrcMessage} from "../../../shared/irc.js";
 import {clampPreviewsPerMessage} from "../../../shared/settings.js";
+import {
+	compilePreviewBlocklist,
+	previewBlockSettings,
+	PreviewBlockMatcher,
+} from "../../../shared/previewBlocklist.js";
 import {LinkPreview} from "../../../shared/types/msg.js";
 import storage from "../storage.js";
 import Client from "../../client.js";
@@ -17,6 +22,8 @@ import * as youtube from "./youtube.js";
 
 type FetchRequest = {
 	data: Buffer;
+	// Where the response came from, after redirects
+	url?: string;
 	type: string;
 	size: number;
 };
@@ -29,13 +36,19 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 		return;
 	}
 
+	const blocklist = previewBlocklist(client);
+
+	if (blocklist.nick(msg.from?.nick)) {
+		return;
+	}
+
 	const maxPreviews = clampPreviewsPerMessage(client.config.clientSettings.previewsPerMessage);
 
 	msg.previews = findLinksWithSchema(cleanText).reduce((cleanLinks: LinkPreview[], link) => {
 		const url = normalizeURL(link.link);
 
 		// If the URL is invalid and cannot be normalized, don't fetch it
-		if (!url) {
+		if (!url || blocklist.url(url)) {
 			return cleanLinks;
 		}
 
@@ -64,6 +77,29 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 
 		return cleanLinks;
 	}, []);
+}
+
+// The admin's and the user's blocklists together, compiled again only when
+// either changes
+const blocklists = new WeakMap<Client, {key: string; matcher: PreviewBlockMatcher}>();
+
+export function previewBlocklist(client: Client): PreviewBlockMatcher {
+	const admin = Config.values.prefetchBlocklist || {};
+	const settings = client.config.clientSettings;
+	const user = {
+		domains: settings[previewBlockSettings.domains],
+		nicks: settings[previewBlockSettings.nicks],
+	};
+	const key = JSON.stringify([admin, user]);
+	const cached = blocklists.get(client);
+
+	if (cached?.key === key) {
+		return cached.matcher;
+	}
+
+	const matcher = compilePreviewBlocklist(admin, user);
+	blocklists.set(client, {key, matcher});
+	return matcher;
 }
 
 // Previews a client asked for, such as for links in history. These report
@@ -139,8 +175,9 @@ export function fetchRequestedPreview(
 
 	const found = findLinksWithSchema(cleanIrcMessage(msg.text)).some((l) => l.link === link);
 	const url = found ? normalizeURL(link) : null;
+	const blocklist = previewBlocklist(client);
 
-	if (!url) {
+	if (!url || blocklist.url(url) || blocklist.nick(msg.from?.nick)) {
 		return false;
 	}
 
@@ -233,6 +270,12 @@ function previewPage(
 		options
 	)
 		.then((res) => {
+			// Redirected to a blocked domain
+			if (res.url && previewBlocklist(client).url(res.url)) {
+				removePreview(client, chan, msg, preview);
+				return;
+			}
+
 			parse(msg, chan, preview, res, client);
 		})
 		.catch((err) => {
@@ -300,6 +343,10 @@ function fetchThumbnail(
 	thumb: string,
 	client: Client
 ): Promise<FetchRequest | null> {
+	if (previewBlocklist(client).url(thumb)) {
+		return Promise.resolve(null);
+	}
+
 	return fetch(thumb, {language: client.config.browser?.language || ""})
 		.then((resThumb) => {
 			if (
@@ -427,7 +474,7 @@ function parseHtmlMedia(
 					mediaUrl = normalizeURL(mediaUrl, preview.link, true);
 
 					// Make sure media is a valid url
-					if (!mediaUrl) {
+					if (!mediaUrl || previewBlocklist(client).url(mediaUrl)) {
 						return;
 					}
 
@@ -711,6 +758,7 @@ function fetch(uri: string, headers: Record<string, string>, options: OutgoingFe
 
 			outgoingFetch(uri, requestOptions, options)
 				.then(async (response) => {
+					const url = response.url || undefined;
 					contentLength = parseInt(response.headers.get("content-length") || "0", 10);
 					contentType = response.headers.get("content-type") || undefined;
 
@@ -719,6 +767,7 @@ function fetch(uri: string, headers: Record<string, string>, options: OutgoingFe
 						if (contentLength > limit || !Config.values.prefetchStorage) {
 							void response.body?.cancel().catch(() => undefined);
 							resolve({
+								url,
 								data: Buffer.alloc(0),
 								type: contentType,
 								size: contentLength,
@@ -728,7 +777,12 @@ function fetch(uri: string, headers: Record<string, string>, options: OutgoingFe
 					} else if (contentType && mediaTypeRegex.test(contentType)) {
 						// We don't need to download the file any further
 						void response.body?.cancel().catch(() => undefined);
-						resolve({data: Buffer.alloc(0), type: contentType, size: contentLength});
+						resolve({
+							url,
+							data: Buffer.alloc(0),
+							type: contentType,
+							size: contentLength,
+						});
 						return;
 					} else {
 						// if not image, limit download to the max search size
@@ -772,7 +826,7 @@ function fetch(uri: string, headers: Record<string, string>, options: OutgoingFe
 						type = contentType.split(/ *; */).shift() || "";
 					}
 
-					resolve({data: Buffer.concat(chunks, buffered), type, size});
+					resolve({url, data: Buffer.concat(chunks, buffered), type, size});
 				})
 				.catch((e) => reject(e instanceof Error ? e : new Error(String(e))));
 		} catch (e) {

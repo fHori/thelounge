@@ -235,6 +235,25 @@ export default {
 	// This value is set to `5000` milliseconds by default.
 	prefetchTimeout: 5000,
 
+	// ### `prefetchBlocklist`
+	//
+	// Links that never get a preview, for every user. `domains` also covers
+	// their subdomains; `nicks` skips every link that person sends, and may
+	// use `*` and `?` wildcards. Users can add their own in Settings.
+	//
+	// ```js
+	// prefetchBlocklist: {
+	//   domains: ["example.com"],
+	//   nicks: ["somebot", "spam*"],
+	// },
+	// ```
+	//
+	// This value is set to empty lists by default.
+	prefetchBlocklist: {
+		domains: [],
+		nicks: [],
+	},
+
 	// ### `youtubeEmbed`
 	//
 	// When set to `true`, users can play YouTube videos inside link previews
@@ -421,6 +440,22 @@ export default {
 		maxAgeDays: 7,
 		deletionPolicy: "statusOnly",
 	},
+
+	// ### `searchIndex`
+	//
+	// When `sqlite` message storage is enabled, The Lounge maintains an SQLite
+	// FTS5 trigram search index (`messages_fts`, roughly 20% of the `messages`
+	// table size) for fast substring search over message history.
+	//
+	// Set this to `false` to disable the trigram search index and save disk
+	// space (any existing `messages_fts` index is dropped when the database is
+	// opened; run `thelounge storage vacuum` to reclaim the freed space).
+	// Searches will still work by falling back to linear `LIKE` scans, which
+	// are slower on large histories. Turning this back to `true` later recreates
+	// the index and backfills existing history in the background.
+	//
+	// This value is set to `true` by default.
+	searchIndex: true,
 
 	// ### `massEventDetection`
 	//

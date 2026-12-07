@@ -16,6 +16,7 @@ import InlineChannel from "../../components/InlineChannel.vue";
 import Username from "../../components/Username.vue";
 import {ClientMessage, ClientNetwork} from "../types";
 import {MessageType} from "../../../shared/types/msg";
+import {isPreviewBlocked} from "../previewBlocklist";
 
 const emojiModifiersRegex = /[\u{1f3fb}-\u{1f3ff}]|\u{fe0f}/gu;
 
@@ -383,7 +384,9 @@ function parseLine(
 
 		// Wrap these potentially styled fragments with links and channel buttons
 		if (isLinkPart(textPart)) {
+			const blocked = isPreviewBlocked(message, textPart.link);
 			const preview =
+				!blocked &&
 				message &&
 				message.previews &&
 				message.previews.find((p) => p.link === textPart.link);
@@ -403,7 +406,8 @@ function parseLine(
 				// can be asked for
 				if (
 					message?.previews &&
-					(message.type === MessageType.MESSAGE || message.type === MessageType.ACTION)
+					(message.type === MessageType.MESSAGE || message.type === MessageType.ACTION) &&
+					!blocked
 				) {
 					return createElement("span", {dir: "auto"}, [
 						link,

@@ -4,7 +4,7 @@ import socket from "./socket";
 import {store} from "./store";
 import {UploadProviders} from "../../shared/upload-providers";
 
-class Uploader {
+export class Uploader {
 	xhr: XMLHttpRequest | null = null;
 	fileQueue: File[] = [];
 	// Files whose link goes to a callback (e.g. sent right away) instead of the input
@@ -286,7 +286,7 @@ class Uploader {
 	}
 
 	setProgress(value: number) {
-		this.progressValue = Math.min(100, Math.max(0, value));
+		this.progressValue = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
 	}
 
 	// Sizes the outline to the form and finds the bottom-left corner the comet starts from
@@ -506,8 +506,13 @@ class Uploader {
 		this.xhr.upload.addEventListener(
 			"progress",
 			(e) => {
-				const sent = this.batchDone + (e.loaded / e.total) * (this.current?.size ?? 0);
-				this.setProgress(this.batchTotal ? (sent / this.batchTotal) * 100 : 0);
+				const part = e.total ? e.loaded / e.total : 0;
+				const sent = this.batchDone + part * (this.current?.size ?? 0);
+				this.setProgress(
+					this.batchTotal
+						? (sent / this.batchTotal) * 100
+						: ((this.batchFilesDone + part) / Math.max(1, this.batchFiles)) * 100
+				);
 			},
 			false
 		);
@@ -528,7 +533,7 @@ class Uploader {
 					};
 				}
 
-				this.handleResponse(response);
+				this.handleResponse(response, true);
 
 				this.xhr = null;
 
@@ -563,16 +568,25 @@ class Uploader {
 		this.xhr.send(formData);
 	}
 
-	handleResponse(response: {error?: string; url?: string}) {
-		const file = this.current;
-		this.current = null;
+	// `finished` is set for the response to the file being uploaded. Errors
+	// about a file that was never queued leave the upload in progress alone.
+	handleResponse(response: {error?: string; url?: string}, finished = false) {
+		const file = finished ? this.current : null;
+
+		if (finished) {
+			this.current = null;
+		}
 
 		if (file && this.batchActive) {
 			this.batchDone += file.size;
 			this.batchFilesDone++;
 
 			if (this.fileQueue.length > 0) {
-				this.setProgress((this.batchDone / this.batchTotal) * 100);
+				this.setProgress(
+					this.batchTotal
+						? (this.batchDone / this.batchTotal) * 100
+						: (this.batchFilesDone / this.batchFiles) * 100
+				);
 				this.updateFileCount();
 
 				if (!response.error) {
@@ -590,7 +604,7 @@ class Uploader {
 			}
 		}
 
-		if (this.tokenKeepAlive) {
+		if (finished && this.tokenKeepAlive) {
 			clearInterval(this.tokenKeepAlive);
 			this.tokenKeepAlive = null;
 		}

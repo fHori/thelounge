@@ -7,6 +7,7 @@ import {
 	authorizationUrl,
 	callbackClaims,
 	mapClaims,
+	mayLink,
 	redirectUriFor,
 	subjectKey,
 	validateOidcConfig,
@@ -148,6 +149,7 @@ function config(overrides: Partial<OidcConfig> = {}): OidcConfig {
 		scopes: "openid profile",
 		usernameClaim: "preferred_username",
 		createUsers: false,
+		linkExisting: false,
 		groupsClaim: "groups",
 		allowedGroups: [],
 		redirectUri: "",
@@ -422,6 +424,22 @@ describe("OIDC", function () {
 			// The signed ID token wins over userinfo
 			expect(claims.preferred_username).to.equal("bob");
 			expect(mapClaims(cfg, claims)).to.deep.equal({ok: true, name: "bob"});
+		});
+	});
+
+	describe("mayLink", function () {
+		it("keeps a linked user to its own provider account", function () {
+			expect(mayLink(config(), "iss a", "iss a", false)).to.equal(true);
+			expect(mayLink(config({linkExisting: true}), "iss a", "iss b", false)).to.equal(false);
+		});
+
+		it("links an existing user only with linkExisting", function () {
+			expect(mayLink(config(), undefined, "iss a", false)).to.equal(false);
+			expect(mayLink(config({linkExisting: true}), undefined, "iss a", false)).to.equal(true);
+		});
+
+		it("links a user OIDC just created", function () {
+			expect(mayLink(config(), undefined, "iss a", true)).to.equal(true);
 		});
 	});
 });

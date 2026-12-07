@@ -1118,6 +1118,35 @@ describe("Bouncer model and reconciliation", function () {
 			bouncer.destroy();
 		});
 
+		it("matches a FAIL reply to its network after an earlier change timed out", function () {
+			const clock = sinon.useFakeTimers();
+
+			try {
+				const {client, emitted, bouncer, irc} = setup();
+
+				bouncer.changeUpstreamNetwork(client, {netId: "7", realname: "A"});
+				clock.tick(60 * 1000);
+				emitted.length = 0;
+				bouncer.changeUpstreamNetwork(client, {netId: "8", name: "Other"});
+
+				// 7's reply, too late
+				irc.emit("standard reply", {
+					type: "FAIL",
+					command: "BOUNCER",
+					code: "INVALID_ATTRIBUTE",
+					context: ["CHANGENETWORK", "7", "realname"],
+					description: "Invalid attribute value",
+				});
+				expect(errors(emitted)).to.deep.equal([]);
+
+				irc.emit("unknown command", {command: "BOUNCER", params: ["CHANGENETWORK", "8"]});
+				expect(emitted.map((e) => e.event)).to.include("bouncer:network-changed");
+				bouncer.destroy();
+			} finally {
+				clock.restore();
+			}
+		});
+
 		it("names the setting a FAIL reply is about", function () {
 			const say = (code: string, context: string[]) =>
 				describeChangeNetworkFailure("Soju", code, context, "ignored");

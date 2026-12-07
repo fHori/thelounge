@@ -153,6 +153,12 @@ export default {
 		//   provider lets in. When `false`, the user must already exist here.
 		createUsers: false,
 
+		// - `linkExisting`: Set to `true` to let an account that already exists
+		//   here be signed in to by the provider user with the same username.
+		//   It is then linked to that provider account. Only turn this on if
+		//   users can't choose or change that username at the provider.
+		linkExisting: false,
+
 		// - `groupsClaim` and `allowedGroups`: When `allowedGroups` is not
 		//   empty, only users with one of these groups in `groupsClaim` may sign
 		//   in.

@@ -67,6 +67,20 @@ interface ServerToClientEvents {
 	}>;
 	"passkey:register": EventHandler<{success: boolean; error?: string}>;
 
+	"oidc:status": EventHandler<{
+		linked: boolean;
+		confirm: "password" | "passkey" | "none";
+		canUnlink: boolean;
+	}>;
+	"oidc:link": EventHandler<{
+		// Where to send the browser next
+		url?: string;
+		confirm?: PasskeyRequestOptions;
+		error?: "password_incorrect" | "passkey_incorrect" | "throttled" | "unavailable" | "linked";
+		retryAfter?: number;
+	}>;
+	"oidc:unlink": EventHandler<{error: "last"}>;
+
 	commands: EventHandler<string[]>;
 
 	configuration: EventHandler<SharedConfiguration | LockedSharedConfiguration>;
@@ -251,6 +265,10 @@ interface ClientToServerEvents {
 	"passkey:register:options": EventHandler<{password?: string; assertion?: unknown}>;
 	"passkey:register": EventHandler<{response: unknown; name?: string}>;
 	"passkey:remove": EventHandler<{id: string}>;
+
+	"oidc:status": NoPayloadEventHandler;
+	"oidc:link": EventHandler<{password?: string; assertion?: unknown}>;
+	"oidc:unlink": NoPayloadEventHandler;
 
 	"bouncer:list": NoPayloadEventHandler;
 	"bouncer:add": EventHandler<BouncerFormData>;

@@ -118,6 +118,22 @@ export type Claims = Record<string, unknown>;
 
 export type MappedUser = {ok: true; name: string} | {ok: false; reason: string};
 
+// Whether the claims pass the allowedGroups rule
+export function inAllowedGroup(config: OidcConfig, claims: Claims) {
+	if (config.allowedGroups.length === 0) {
+		return true;
+	}
+
+	const raw = claims[config.groupsClaim];
+	const groups = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+	// Keycloak sends "/group" paths when full paths are on
+	const names = groups
+		.filter((g): g is string => typeof g === "string")
+		.map((g) => g.replace(/^\//, ""));
+
+	return config.allowedGroups.some((g) => names.includes(g.replace(/^\//, "")));
+}
+
 // Picks the username out of the claims and applies the group rule
 export function mapClaims(config: OidcConfig, claims: Claims): MappedUser {
 	const name = claims[config.usernameClaim];
@@ -126,17 +142,8 @@ export function mapClaims(config: OidcConfig, claims: Claims): MappedUser {
 		return {ok: false, reason: "username"};
 	}
 
-	if (config.allowedGroups.length > 0) {
-		const raw = claims[config.groupsClaim];
-		const groups = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
-		// Keycloak sends "/group" paths when full paths are on
-		const names = groups
-			.filter((g): g is string => typeof g === "string")
-			.map((g) => g.replace(/^\//, ""));
-
-		if (!config.allowedGroups.some((g) => names.includes(g.replace(/^\//, "")))) {
-			return {ok: false, reason: "group"};
-		}
+	if (!inAllowedGroup(config, claims)) {
+		return {ok: false, reason: "group"};
 	}
 
 	return {ok: true, name};
@@ -170,6 +177,8 @@ type Pending = {
 	verifier: string;
 	browser: string;
 	redirectUri: string;
+	// Set when a signed-in user is linking their account, not signing in
+	link?: string;
 	expires: number;
 };
 
@@ -178,6 +187,7 @@ type Pending = {
 export class OidcState {
 	pending = new Map<string, Pending>();
 	codes = new Map<string, {user: string; expires: number}>();
+	linkTickets = new Map<string, {user: string; expires: number}>();
 	now: () => number;
 
 	constructor(now: () => number = Date.now) {
@@ -187,7 +197,7 @@ export class OidcState {
 	prune() {
 		const now = this.now();
 
-		for (const map of [this.pending, this.codes]) {
+		for (const map of [this.pending, this.codes, this.linkTickets]) {
 			for (const [key, value] of map) {
 				if (value.expires < now || map.size > MAX_PENDING) {
 					map.delete(key);
@@ -196,7 +206,7 @@ export class OidcState {
 		}
 	}
 
-	async begin(redirectUri: string) {
+	async begin(redirectUri: string, link?: string) {
 		this.prune();
 		const state = client.randomState();
 		const verifier = client.randomPKCECodeVerifier();
@@ -206,6 +216,7 @@ export class OidcState {
 			// Ties the callback to the browser that started it (login CSRF)
 			browser: crypto.randomBytes(32).toString("base64url"),
 			redirectUri,
+			link,
 			expires: this.now() + STATE_TTL,
 		};
 		this.pending.set(state, entry);
@@ -245,6 +256,30 @@ export class OidcState {
 		const code = crypto.randomBytes(32).toString("base64url");
 		this.codes.set(code, {user, expires: this.now() + CODE_TTL});
 		return code;
+	}
+
+	// A signed-in user's way into the provider to link their account: the
+	// start URL is a plain page load, which the socket session doesn't reach
+	issueLinkTicket(user: string) {
+		this.prune();
+		const ticket = crypto.randomBytes(32).toString("base64url");
+		this.linkTickets.set(ticket, {user, expires: this.now() + CODE_TTL});
+		return ticket;
+	}
+
+	redeemLinkTicket(ticket: unknown) {
+		if (typeof ticket !== "string") {
+			return null;
+		}
+
+		const entry = this.linkTickets.get(ticket);
+		this.linkTickets.delete(ticket);
+
+		if (!entry || entry.expires < this.now()) {
+			return null;
+		}
+
+		return entry.user;
 	}
 
 	redeemCode(code: unknown) {

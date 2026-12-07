@@ -109,8 +109,28 @@ describe("bouncerAttrs", function () {
 				saslAccount: "",
 				saslPassword: "",
 				username: "alice@thelounge",
-				password: "alice@thelounge:secret:pw",
+				password: "secret:pw",
 			});
+		});
+
+		it("sends the bare password over PASS and keeps the user in USER", function () {
+			expect(
+				buildBouncerAuthOptions({
+					username: "alice@phone",
+					password: "hunter2",
+					authMethod: "pass",
+					clientId: "thelounge",
+				})
+			).to.include({username: "alice@phone", password: "hunter2"});
+
+			expect(
+				buildBouncerAuthOptions({
+					username: " alice ",
+					password: "hunter2",
+					authMethod: "pass",
+					clientId: "",
+				})
+			).to.include({username: "alice", password: "hunter2"});
 		});
 	});
 });

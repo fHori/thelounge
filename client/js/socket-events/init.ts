@@ -5,6 +5,7 @@ import drafts, {DRAFT_PREFIX, draftKey} from "../drafts";
 import {toClientChan, applyReconnectHistory} from "../chan";
 import {router, switchToChannel, navigate} from "../router";
 import {store} from "../store";
+import {oidcLinkResult} from "../oidcFragment";
 import {forgetParents} from "../replyParents";
 import parseIrcUri from "../helpers/parseIrcUri";
 import {ClientNetwork, ClientChan} from "../types";
@@ -77,6 +78,12 @@ socket.on("init", async function (data) {
 
 		if (window.g_TheLoungeRemoveLoading) {
 			window.g_TheLoungeRemoveLoading();
+		}
+
+		// Back from linking the account to single sign-on: show how it went
+		if (oidcLinkResult) {
+			await navigate("Account");
+			return;
 		}
 
 		if (await handleQueryParams()) {

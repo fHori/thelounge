@@ -81,6 +81,8 @@ Register Horizon Lounge at the provider as a confidential web application with t
 How it works:
 
 - The first time someone signs in, their user file is linked to their provider account (issuer and subject). After that, only that provider account can sign in to it, even if a username is renamed or reused at the provider.
+- Signed-in users can link their account under **Settings → Account → Single sign-on**, whatever their username at the provider. Linking asks for their password (or a passkey, with passwords off). They can unlink there too, as long as they still have a password or passkey to sign in with.
+- An OIDC sign-in goes to the account linked to that provider account first. Only when there is none does the username count.
 - An existing local or LDAP user is only linked with `linkExisting: true`: then the provider user with the same username is linked on their first OIDC sign-in, and the local user can still use their password. Turn it on only if users can't choose or change that username at the provider, since whoever has it there gets the account.
 - Users created by OIDC have no password. They can still add passkeys, without being asked for a password.
 - `passkeys.require` doesn't apply to OIDC sign-ins: the provider handles its own factors. To allow only single sign-on, set `passwordSignIn: false` and `passkeys.enable: false`.

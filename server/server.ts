@@ -1115,6 +1115,10 @@ function initializeClient(
 		bindPasskeyAccountEvents(socket, client);
 	}
 
+	if (!Config.values.public) {
+		bindOidcAccountEvents(socket, client);
+	}
+
 	socket.on("open", (data) => {
 		client.open(socket.id, data);
 	});
@@ -1659,6 +1663,7 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 		ldapEnabled: Config.values.ldap.enable,
 		passkeys: passkeysEnabled(),
 		passwordSignIn: passwordSignInEnabled(),
+		oidc: oidcEnabled() ? {name: Config.values.oidc.name || "SSO"} : undefined,
 		isUpdateAvailable: changelog.isUpdateAvailable,
 		applicationServerKey: manager!.webPush.vapidKeys!.publicKey,
 		version: Helper.getVersionNumber(),
@@ -2236,6 +2241,145 @@ function confirmPassword(socket: Socket, client: Client, password: unknown) {
 	});
 }
 
+type ConfirmReply = {
+	confirm?: Awaited<ReturnType<typeof passkeys.authenticationOptions>>;
+	error?: "password_incorrect" | "passkey_incorrect" | "throttled" | "unavailable";
+	retryAfter?: number;
+};
+
+// Resolves true once the user has proved it's them, as confirmMode() asks.
+// Otherwise it sends the reply (an error, or a request to confirm with a
+// passkey) and resolves false.
+async function confirmIdentity(
+	socket: Socket,
+	client: Client,
+	data: unknown,
+	rp: passkeys.RelyingParty | null,
+	reply: (data: ConfirmReply) => void
+): Promise<boolean> {
+	const input = _.isPlainObject(data) ? (data as Record<string, unknown>) : {};
+	const mode = confirmMode(client);
+	const challengeKey = "account:" + socket.id;
+
+	if (mode === "password") {
+		const {ok, retryAfter} = await confirmPassword(socket, client, input.password);
+
+		if (!ok) {
+			reply({error: retryAfter ? "throttled" : "password_incorrect", retryAfter});
+		}
+
+		return ok;
+	}
+
+	if (mode === "passkey") {
+		if (!rp || !passkeysEnabled()) {
+			reply({error: "unavailable"});
+			return false;
+		}
+
+		if (input.assertion === undefined) {
+			const confirmOptions = await passkeys.authenticationOptions(rp, client.config.passkeys);
+			passkeyChallenges.set(challengeKey, "authenticate", confirmOptions.challenge);
+			reply({confirm: confirmOptions});
+			return false;
+		}
+
+		const challenge = passkeyChallenges.take(challengeKey, "authenticate");
+		let verified: Client | null = null;
+
+		if (challenge && passkeys.isAuthenticationResponse(input.assertion)) {
+			verified = await passkeys
+				.verifyAuthentication([client], input.assertion, challenge, rp)
+				.catch(() => null);
+		}
+
+		if (!verified) {
+			reply({error: "passkey_incorrect"});
+			return false;
+		}
+
+		manager!.saveUser(client);
+	}
+
+	return true;
+}
+
+// Whether the user can still sign in once their OIDC link is gone
+function canSignInWithoutOidc(client: Client) {
+	return (
+		(passwordSignInEnabled() && (Config.values.ldap.enable || !!client.config.password)) ||
+		(passkeysEnabled() && !!client.config.passkeys?.length)
+	);
+}
+
+function oidcStatus(client: Client) {
+	return {
+		linked: !!client.config.oidcSubject,
+		confirm: confirmMode(client),
+		canUnlink: canSignInWithoutOidc(client),
+	};
+}
+
+function sendOidcStatus(client: Client) {
+	if (oidcEnabled()) {
+		client.emit("oidc:status", oidcStatus(client));
+	}
+}
+
+// Settings → Account: link the account to the provider, or unlink it. OIDC
+// can be turned on by a config reload, so these are always bound.
+function bindOidcAccountEvents(socket: Socket, client: Client) {
+	socket.on("oidc:status", () => {
+		if (oidcEnabled()) {
+			socket.emit("oidc:status", oidcStatus(client));
+		}
+	});
+
+	// Linking adds a way in, so it asks for the same proof as adding a passkey
+	socket.on("oidc:link", (data) => {
+		if (!oidcEnabled()) {
+			socket.emit("oidc:link", {error: "unavailable"});
+			return;
+		}
+
+		if (client.config.oidcSubject) {
+			socket.emit("oidc:link", {error: "linked"});
+			return;
+		}
+
+		const rp = passkeysEnabled() ? getRelyingParty(socket) : null;
+
+		confirmIdentity(socket, client, data, rp, (reply) => socket.emit("oidc:link", reply))
+			.then((ok) => {
+				if (ok) {
+					const ticket = oidcState.issueLinkTicket(client.name);
+					socket.emit("oidc:link", {url: `auth/oidc/start?link=${ticket}`});
+				}
+			})
+			.catch((err: unknown) => {
+				log.error(`OIDC: could not start linking for ${client.name}: ${String(err)}`);
+				socket.emit("oidc:link", {error: "unavailable"});
+			});
+	});
+
+	socket.on("oidc:unlink", () => {
+		if (!client.config.oidcSubject) {
+			sendOidcStatus(client);
+			return;
+		}
+
+		if (!canSignInWithoutOidc(client)) {
+			socket.emit("oidc:unlink", {error: "last"});
+			return;
+		}
+
+		delete client.config.oidcSubject;
+		manager!.saveUser(client);
+		log.info(`OIDC: ${colors.bold(client.name)} unlinked`);
+		sendOidcStatus(client);
+	});
+}
+
 function bindPasskeyAccountEvents(socket: Socket, client: Client) {
 	const sendList = () =>
 		socket.emit("passkey:list", {
@@ -2248,55 +2392,10 @@ function bindPasskeyAccountEvents(socket: Socket, client: Client) {
 
 	socket.on("passkey:list", sendList);
 
-	// Resolves true once the user has proved it's them. Otherwise it sends the
-	// reply (an error, or a request to confirm with a passkey) and resolves false.
-	const confirm = async (data: unknown, rp: passkeys.RelyingParty): Promise<boolean> => {
-		const input = _.isPlainObject(data) ? (data as Record<string, unknown>) : {};
-		const mode = confirmMode(client);
-
-		if (mode === "password") {
-			const {ok, retryAfter} = await confirmPassword(socket, client, input.password);
-
-			if (!ok) {
-				socket.emit("passkey:register:options", {
-					error: retryAfter ? "throttled" : "password_incorrect",
-					retryAfter,
-				});
-			}
-
-			return ok;
-		}
-
-		if (mode === "passkey") {
-			if (input.assertion === undefined) {
-				const confirmOptions = await passkeys.authenticationOptions(
-					rp,
-					client.config.passkeys
-				);
-				passkeyChallenges.set(challengeKey, "authenticate", confirmOptions.challenge);
-				socket.emit("passkey:register:options", {confirm: confirmOptions});
-				return false;
-			}
-
-			const challenge = passkeyChallenges.take(challengeKey, "authenticate");
-			let verified: Client | null = null;
-
-			if (challenge && passkeys.isAuthenticationResponse(input.assertion)) {
-				verified = await passkeys
-					.verifyAuthentication([client], input.assertion, challenge, rp)
-					.catch(() => null);
-			}
-
-			if (!verified) {
-				socket.emit("passkey:register:options", {error: "passkey_incorrect"});
-				return false;
-			}
-
-			manager!.saveUser(client);
-		}
-
-		return true;
-	};
+	const confirm = (data: unknown, rp: passkeys.RelyingParty) =>
+		confirmIdentity(socket, client, data, rp, (reply) =>
+			socket.emit("passkey:register:options", reply)
+		);
 
 	socket.on("passkey:register:options", (data) => {
 		const rp = getRelyingParty(socket);
@@ -2401,6 +2500,15 @@ function oidcFail(res: Response, reason: string) {
 	res.redirect(302, `../../#oidc-error=${encodeURIComponent(reason)}`);
 }
 
+// The end of linking from Settings, shown there
+function oidcLinkDone(res: Response, result: string) {
+	res.redirect(302, `../../#oidc-link=${encodeURIComponent(result)}`);
+}
+
+function findBySubject(subject: string) {
+	return manager?.clients.find((c) => c.config.oidcSubject === subject);
+}
+
 async function oidcStart(req: Request, res: Response) {
 	if (!oidcEnabled()) {
 		return res.status(404).send("Not found");
@@ -2412,12 +2520,20 @@ async function oidcStart(req: Request, res: Response) {
 		requestOrigin(req.headers, requestIsSecure(req), Config.values.reverseProxy)
 	);
 
+	// From Settings: the signed-in user linking their account
+	const linking = req.query.link !== undefined;
+	const link = linking ? oidcState.redeemLinkTicket(req.query.link) : null;
+
+	if (linking && !link) {
+		return oidcLinkDone(res, "expired");
+	}
+
 	if (!redirectUri) {
-		return oidcFail(res, "unavailable");
+		return linking ? oidcLinkDone(res, "unavailable") : oidcFail(res, "unavailable");
 	}
 
 	try {
-		const start = await oidcState.begin(redirectUri);
+		const start = await oidcState.begin(redirectUri, link ?? undefined);
 		const url = await oidc.authorizationUrl(config, start);
 		const secure = new URL(redirectUri).protocol === "https:" ? "; Secure" : "";
 		res.setHeader(
@@ -2428,7 +2544,7 @@ async function oidcStart(req: Request, res: Response) {
 		res.redirect(302, url.href);
 	} catch (err: unknown) {
 		log.error(`OIDC: could not reach ${config.issuer}: ${oidc.describeError(err)}`);
-		oidcFail(res, "unavailable");
+		return linking ? oidcLinkDone(res, "unavailable") : oidcFail(res, "unavailable");
 	}
 }
 
@@ -2451,9 +2567,12 @@ async function oidcCallback(req: Request, res: Response) {
 		return oidcFail(res, "expired");
 	}
 
+	const fail = (reason: string) =>
+		pending.link ? oidcLinkDone(res, reason) : oidcFail(res, reason);
+
 	if (params.has("error")) {
 		log.warn(`OIDC: provider returned ${params.get("error")} for ${ip}`);
-		return oidcFail(res, "denied");
+		return fail("denied");
 	}
 
 	let claims: oidc.Claims;
@@ -2465,7 +2584,25 @@ async function oidcCallback(req: Request, res: Response) {
 		claims = await oidc.callbackClaims(config, currentUrl, state, pending);
 	} catch (err: unknown) {
 		log.warn(`OIDC: sign-in from ${ip} rejected: ${oidc.describeError(err)}`);
-		return oidcFail(res, "failed");
+		return fail("failed");
+	}
+
+	const subject = oidc.subjectKey(claims);
+
+	if (!oidc.inAllowedGroup(config, claims)) {
+		log.warn(`OIDC: ${String(claims.sub)} from ${ip} refused (not in an allowed group)`);
+		return fail("group");
+	}
+
+	if (pending.link) {
+		return oidcLink(res, pending.link, subject);
+	}
+
+	// An account linked to this provider account, whatever its username
+	const linked = findBySubject(subject);
+
+	if (linked) {
+		return res.redirect(302, `../../#oidc=${oidcState.issueCode(linked.name)}`);
 	}
 
 	const mapped = oidc.mapClaims(config, claims);
@@ -2495,8 +2632,6 @@ async function oidcCallback(req: Request, res: Response) {
 		return oidcFail(res, "unknown");
 	}
 
-	const subject = oidc.subjectKey(claims);
-
 	if (!oidc.mayLink(config, client.config.oidcSubject, subject, created)) {
 		log.warn(
 			client.config.oidcSubject
@@ -2512,6 +2647,33 @@ async function oidcCallback(req: Request, res: Response) {
 	}
 
 	res.redirect(302, `../../#oidc=${oidcState.issueCode(client.name)}`);
+}
+
+function oidcLink(res: Response, userName: string, subject: string) {
+	const client = manager?.findClient(userName);
+
+	if (!client) {
+		return oidcLinkDone(res, "failed");
+	}
+
+	const other = findBySubject(subject);
+
+	if (other && other !== client) {
+		log.warn(
+			`OIDC: ${colors.bold(client.name)} can't link ${subject}, it's linked to ${colors.bold(other.name)}`
+		);
+		return oidcLinkDone(res, "taken");
+	}
+
+	if (client.config.oidcSubject && client.config.oidcSubject !== subject) {
+		return oidcLinkDone(res, "linked");
+	}
+
+	client.config.oidcSubject = subject;
+	manager!.saveUser(client);
+	log.info(`OIDC: ${colors.bold(client.name)} linked to ${subject}`);
+	sendOidcStatus(client);
+	return oidcLinkDone(res, "ok");
 }
 
 function findOrLoadUser(name: string) {

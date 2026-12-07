@@ -6,6 +6,7 @@ import {
 	OidcState,
 	authorizationUrl,
 	callbackClaims,
+	inAllowedGroup,
 	mapClaims,
 	mayLink,
 	redirectUriFor,
@@ -295,6 +296,38 @@ describe("OIDC", function () {
 			const late = store.issueCode("alice");
 			now = 61 * 1000;
 			expect(store.redeemCode(late)).to.equal(null);
+		});
+	});
+
+	describe("linking from Settings", function () {
+		it("hands out single-use link tickets that expire", function () {
+			let now = 0;
+			const store = new OidcState(() => now);
+			const ticket = store.issueLinkTicket("alice");
+
+			expect(store.redeemCode(ticket)).to.equal(null);
+			expect(store.redeemLinkTicket(ticket)).to.equal("alice");
+			expect(store.redeemLinkTicket(ticket)).to.equal(null);
+			expect(store.redeemLinkTicket(undefined)).to.equal(null);
+
+			const late = store.issueLinkTicket("alice");
+			now = 61 * 1000;
+			expect(store.redeemLinkTicket(late)).to.equal(null);
+		});
+
+		it("carries the user being linked through to the callback", async function () {
+			const store = new OidcState();
+			const start = await store.begin("https://x/auth/oidc/callback", "alice");
+
+			expect(store.finish(start.state, start.browser)?.link).to.equal("alice");
+		});
+
+		it("checks groups without needing a username", function () {
+			const cfg = config({allowedGroups: ["irc"]});
+
+			expect(inAllowedGroup(cfg, {groups: ["/irc"]})).to.equal(true);
+			expect(inAllowedGroup(cfg, {groups: ["other"]})).to.equal(false);
+			expect(inAllowedGroup(config(), {})).to.equal(true);
 		});
 	});
 

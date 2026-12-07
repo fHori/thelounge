@@ -79,6 +79,11 @@
 
 		<Passkeys v-if="store.state.serverConfiguration?.passkeys" />
 
+		<SingleSignOn
+			v-if="store.state.serverConfiguration?.oidc"
+			:name="store.state.serverConfiguration.oidc.name"
+		/>
+
 		<SettingCard title="Away">
 			<div class="setting-row" data-setting="awayMessage">
 				<div class="setting-row-text">
@@ -183,6 +188,7 @@ import Session from "../Session.vue";
 import SettingCard from "./SettingCard.vue";
 import SettingHelp from "./SettingHelp.vue";
 import SettingToggle from "./SettingToggle.vue";
+import SingleSignOn from "./SingleSignOn.vue";
 import {computed, defineComponent, onMounted, ref} from "vue";
 import {useStore} from "../../js/store";
 
@@ -195,6 +201,7 @@ export default defineComponent({
 		SettingCard,
 		SettingHelp,
 		SettingToggle,
+		SingleSignOn,
 	},
 	setup() {
 		const store = useStore();

@@ -40,7 +40,13 @@ import {
 } from "../shared/types/storage.js";
 import {SharedChan, ChanType} from "../shared/types/chan.js";
 import {SharedNetwork} from "../shared/types/network.js";
-import {BouncerAddNetworkData, BouncerFormData, BouncerSyncMode} from "../shared/types/bouncer.js";
+import {
+	BouncerAddNetworkData,
+	BouncerChangeNetworkData,
+	BouncerFormData,
+	BouncerSyncMode,
+	BouncerTestResult,
+} from "../shared/types/bouncer.js";
 import {ServerToClientEvents} from "../shared/types/socket-events.js";
 import MassEventAggregator from "./plugins/massEventAggregator.js";
 import UserIdentLookup from "./plugins/userIdentLookup.js";
@@ -1441,6 +1447,16 @@ class Client {
 		return bouncer.attachDiscoveredNetwork(this, netId);
 	}
 
+	changeBouncerNetwork(data: BouncerChangeNetworkData): string | null {
+		const bouncer = this.bouncers.find((b) => b.uuid === data.bouncerUuid);
+
+		if (!bouncer) {
+			return "Bouncer not found.";
+		}
+
+		return bouncer.changeUpstreamNetwork(this, data);
+	}
+
 	detachBouncerNetwork(bouncerUuid: string, netId: string): boolean {
 		const bouncer = this.bouncers.find((b) => b.uuid === bouncerUuid);
 
@@ -1449,6 +1465,36 @@ class Client {
 		}
 
 		return bouncer.detachDiscoveredNetwork(this, netId);
+	}
+
+	// Signs in with the form's settings without saving them. Editing a bouncer
+	// leaves the password blank, so the saved one is used then
+	async testBouncer(
+		data: BouncerFormData,
+		onProgress?: (progress: BouncerTestResult) => void
+	): Promise<BouncerTestResult> {
+		const saved =
+			typeof data.uuid === "string" ? this.bouncers.find((b) => b.uuid === data.uuid) : null;
+		const candidate = new Bouncer({
+			name: data.name,
+			host: data.host,
+			port: data.port !== undefined ? parseInt(String(data.port), 10) : undefined,
+			tls: data.tls !== undefined ? Boolean(data.tls) : true,
+			rejectUnauthorized:
+				data.rejectUnauthorized !== undefined ? Boolean(data.rejectUnauthorized) : true,
+			username: data.username,
+			password: data.password || saved?.password || "",
+			authMethod: data.authMethod === "pass" ? "pass" : "sasl",
+			clientId: data.clientId,
+		});
+
+		const error = candidate.validate();
+
+		if (error) {
+			return {done: true, ok: false, message: error, steps: []};
+		}
+
+		return candidate.test(undefined, undefined, onProgress);
 	}
 
 	editBouncer(data: BouncerFormData & {uuid: string}): string | null {

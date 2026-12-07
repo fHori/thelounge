@@ -947,6 +947,23 @@ function initializeClient(
 			}
 		});
 
+		socket.on("bouncer:test", (data) => {
+			if (!_.isPlainObject(data) || typeof data.id !== "number") {
+				return;
+			}
+
+			const id = data.id;
+
+			void client
+				.testBouncer(data, (progress) => socket.emit("bouncer:test", {id, ...progress}))
+				.then((result) => {
+					// Settings that fail validation never start, so nothing was sent yet
+					if (result.steps.length === 0) {
+						socket.emit("bouncer:test", {id, ...result});
+					}
+				});
+		});
+
 		socket.on("bouncer:remove", (data) => {
 			if (!_.isPlainObject(data) || typeof data.uuid !== "string") {
 				return;
@@ -997,6 +1014,26 @@ function initializeClient(
 			}
 
 			client.detachBouncerNetwork(data.bouncerUuid, data.netId);
+		});
+
+		socket.on("bouncer:change-network", (data) => {
+			if (
+				!_.isPlainObject(data) ||
+				typeof data.bouncerUuid !== "string" ||
+				typeof data.netId !== "string"
+			) {
+				return;
+			}
+
+			const error = client.changeBouncerNetwork(data);
+
+			if (error) {
+				socket.emit("bouncer:error", {
+					uuid: data.bouncerUuid,
+					netId: data.netId,
+					message: error,
+				});
+			}
 		});
 	}
 

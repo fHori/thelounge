@@ -146,16 +146,36 @@
 				You're not signed in anywhere else.
 			</p>
 			<Session
-				v-for="session in otherSessions"
+				v-for="session in shownOtherSessions"
 				v-else
 				:key="session.token"
 				:session="session"
 			/>
+
+			<div v-if="activeSessions.length + otherSessions.length > 1" class="setting-action-row">
+				<button
+					v-if="otherSessions.length > collapsedSessionCount"
+					type="button"
+					class="btn btn-small"
+					@click="showAllSessions = !showAllSessions"
+				>
+					{{ showAllSessions ? "Show fewer" : `Show ${hiddenSessionCount} more` }}
+				</button>
+				<button
+					v-if="activeSessions.length + otherSessions.length > 1"
+					type="button"
+					class="btn btn-small"
+					@click="onSignOutOthersClick"
+				>
+					Sign out all other sessions
+				</button>
+			</div>
 		</SettingCard>
 	</div>
 </template>
 
 <script lang="ts">
+import eventbus from "../../js/eventbus";
 import socket from "../../js/socket";
 import RevealPassword from "../RevealPassword.vue";
 import Passkeys from "./Passkeys.vue";
@@ -206,12 +226,46 @@ export default defineComponent({
 		});
 
 		const otherSessions = computed(() => {
-			return store.state.sessions.filter((item) => !item.current && !item.active);
+			return store.state.sessions
+				.filter((item) => !item.current && !item.active)
+				.sort((a, b) => b.lastUse - a.lastUse);
+		});
+
+		// Long lists bury the sign-out button: show the most recent few by default
+		const collapsedSessionCount = 5;
+		const showAllSessions = ref(false);
+
+		const shownOtherSessions = computed(() => {
+			return showAllSessions.value
+				? otherSessions.value
+				: otherSessions.value.slice(0, collapsedSessionCount);
+		});
+
+		const hiddenSessionCount = computed(() => {
+			return otherSessions.value.length - shownOtherSessions.value.length;
 		});
 
 		onMounted(() => {
 			socket.emit("sessions:get");
 		});
+
+		const onSignOutOthersClick = () => {
+			const count = activeSessions.value.length + otherSessions.value.length;
+
+			eventbus.emit(
+				"confirm-dialog",
+				{
+					title: "Sign out other sessions",
+					text: `Sign out ${count} other ${count === 1 ? "session" : "sessions"}? This browser stays signed in.`,
+					button: "Sign out",
+				},
+				(result: boolean) => {
+					if (result) {
+						socket.emit("sessions:sign-out-others");
+					}
+				}
+			);
+		};
 
 		const awayHelp = ref(false);
 
@@ -268,11 +322,16 @@ export default defineComponent({
 			store,
 			awayHelp,
 			onForceSyncClick,
+			onSignOutOthersClick,
 			passwordChangeStatus,
 			passwordErrors,
 			currentSession,
 			activeSessions,
 			otherSessions,
+			shownOtherSessions,
+			hiddenSessionCount,
+			collapsedSessionCount,
+			showAllSessions,
 			changePassword,
 			old_password,
 			new_password,

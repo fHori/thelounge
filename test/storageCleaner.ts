@@ -119,4 +119,19 @@ describe("Storage cleaner", function () {
 		cleaner.stop();
 		expect(limits).to.have.lengthOf(2);
 	});
+	it("uses a changed policy on its next pass", function () {
+		const cleaner = new StorageCleaner({
+			isEnabled: true,
+			deleteMessages: () => Promise.resolve(0),
+		});
+		const request = () =>
+			(cleaner as unknown as {genDeletionRequest(): DeletionRequest}).genDeletionRequest();
+
+		expect(request()).to.include({olderThanDays: 7});
+		expect(request().messageTypes).to.not.equal(null);
+
+		Config.values.storagePolicy = {enabled: true, maxAgeDays: 30, deletionPolicy: "everything"};
+
+		expect(request()).to.deep.include({olderThanDays: 30, messageTypes: null});
+	});
 });

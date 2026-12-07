@@ -234,16 +234,21 @@ async function migrateUser(manager: ClientManager, user: string) {
 		return;
 	}
 
-	const sqlite = new SqliteMessageStorage(user);
-	await sqlite.enable(); // enable runs migrations
+	const sqlite = new SqliteMessageStorage(user, undefined, {offlineMigration: true});
 
-	// The server would build the search index in the background; there's
-	// no one to keep waiting here, so finish it now
-	if (!sqlite.searchIndexReady) {
-		await sqlite.finishSearchIndex();
+	try {
+		await sqlite.enable(); // enable runs migrations
+
+		// The server would build the search index in the background; there's
+		// no one to keep waiting here, so finish it now
+		if (!sqlite.searchIndexReady) {
+			await sqlite.finishSearchIndex();
+		}
+	} finally {
+		sqlite.restoreJournalMode();
+		await sqlite.close();
 	}
 
-	await sqlite.close();
 	log.info("user", user, "migrated successfully");
 }
 

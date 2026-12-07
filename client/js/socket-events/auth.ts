@@ -79,6 +79,7 @@ socket.on("auth:start", async function (serverHash, options) {
 			openChannel,
 			visible: document.visibilityState === "visible",
 			hasConfig: store.state.serverConfiguration !== null,
+			configGeneration: store.state.serverConfiguration?.generation,
 		});
 	} else {
 		await showSignIn();

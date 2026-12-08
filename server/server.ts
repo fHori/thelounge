@@ -845,7 +845,16 @@ function initializeClient(
 				delete data.storageCursor;
 			}
 
-			const history = await client.more(data);
+			let history: Awaited<ReturnType<typeof client.more>>;
+
+			try {
+				history = await client.more(data);
+			} catch (error) {
+				log.error(
+					`Failed to load more history: ${error instanceof Error ? error.message : String(error)}`
+				);
+				return;
+			}
 
 			if (history !== null) {
 				socket.emit("more", history);
@@ -1165,6 +1174,15 @@ function initializeClient(
 			})
 			.catch((error: Error) => {
 				log.error(`Error while fetching changelog. Error: ${error.message}`);
+				// Reply anyway so the client shows an error instead of waiting
+				socket.emit("changelog", {
+					current: {
+						prerelease: false,
+						version: `v${Helper.getVersionNumber()}`,
+						url: "",
+					},
+					expiresAt: -1,
+				});
 			});
 	});
 

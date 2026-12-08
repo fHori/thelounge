@@ -39,6 +39,8 @@ program
 			});
 		} else {
 			log.info("Upgrading all packages...");
+			// npm and Yarn 4 need the names; Yarn 1 accepts them too
+			argsList.push(...Object.keys(packagesList));
 		}
 
 		if (count === 0 && packages.length) {

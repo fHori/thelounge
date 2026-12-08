@@ -186,7 +186,7 @@ class Utils {
 			args = this.#buildYarn4Args(command, parameters);
 		}
 
-		return new Promise((resolve, reject) => {
+		return new Promise<number | null>((resolve, reject) => {
 			let success = false;
 			const isOutdated = command === "outdated";
 
@@ -194,7 +194,8 @@ class Utils {
 
 			const proc = spawn(executable, args, {
 				env: env,
-				shell: true,
+				// No shell: paths with spaces would split. Windows needs it for npm.cmd
+				shell: process.platform === "win32",
 				cwd: pm.name === "yarn4" ? packagesPath : undefined,
 			});
 
@@ -256,7 +257,7 @@ class Utils {
 					return reject(new Error(`Process exited with code ${code}`));
 				}
 
-				resolve(true);
+				resolve(code);
 			});
 		});
 	}
@@ -288,8 +289,17 @@ class Utils {
 				args.push(...parameters);
 				break;
 			case "upgrade":
-				npmCommand = "update";
-				args.push(...parameters);
+				// `npm update` keeps to the saved range, and packages are saved
+				// exact, so it never upgrades anything. Install @latest instead.
+				npmCommand = "install";
+				args.push("--save-exact");
+
+				for (const param of parameters) {
+					if (!param.startsWith("--")) {
+						args.push(`${param}@latest`);
+					}
+				}
+
 				break;
 			default:
 				args.push(...parameters);
@@ -350,8 +360,9 @@ class Utils {
 				args.push(...parameters);
 				break;
 			case "upgrade":
+				// `yarn up` always goes to latest and has no --latest flag
 				yarnCommand = "up";
-				args.push(...parameters);
+				args.push(...parameters.filter((p) => p !== "--latest"));
 				break;
 			case "outdated":
 				// Yarn 4 has yarn npm audit but no direct outdated equivalent

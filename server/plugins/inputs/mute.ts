@@ -50,8 +50,8 @@ const input: PluginInputHandler = function (network, chan, cmd, args) {
 	const targets = args_to_channels(network, args);
 
 	if (targets.length !== args.length) {
-		const targetNames = targets.map((ch) => ch.name);
-		const missing = args.filter((x) => !targetNames.includes(x));
+		const targetNames = targets.map((ch) => ch.name.toLowerCase());
+		const missing = args.filter((x) => !targetNames.includes(x.toLowerCase()));
 		chan.pushMessage(
 			this,
 			new Msg({

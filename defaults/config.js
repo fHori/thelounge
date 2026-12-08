@@ -584,12 +584,13 @@ export default {
 	//   name has to be exactly this hostname.
 	// - `channels` (optional): the tracker's channels, for when several trackers
 	//   share one IRC network. Omit if the whole network belongs to the tracker.
-	// - `profileUrl` (optional): address of a user's profile, with `{nick}` where
-	//   the nick goes. On trackers whose IRC server shows users as
-	//   `<user id>@<name>.<class>.<tracker>`, use `{ident}` for the user id
-	//   instead: The Lounge asks the IRC server who the user is when the link is
-	//   clicked, without showing that anywhere. Leave `profileUrl` out if
-	//   profiles can be found neither way; no link is offered then.
+	// - `profileUrl` (optional): address of a user's profile, or of the
+	//   tracker's user search, with `{nick}` where the nick goes. On trackers
+	//   whose IRC server shows users as `<user id>@<name>.<class>.<tracker>`,
+	//   use `{ident}` for the user id instead: The Lounge asks the IRC server
+	//   who the user is when the link is clicked, without showing that
+	//   anywhere. Leave `profileUrl` out if profiles can be found neither way;
+	//   no link is offered then.
 	// - `userHost` (optional, for `{ident}` addresses): what the hostname of the
 	//   tracker's users looks like, with `*` for any text. A link is only
 	//   offered for users it matches, which also tells the tracker's users
@@ -763,7 +764,19 @@ export default {
 		MAM: {
 			name: "MyAnonamouse",
 			network: "irc.myanonamouse.net",
-			// Profiles on this tracker can't be found by nick
+			profileUrl:
+				"https://www.myanonamouse.net/n_a/userQuickSearch.php?action=search&SEARCH={nick}",
+		},
+		HDB: {
+			name: "HDBits",
+			network: "irc.p2p-network.net",
+			channels: ["#hdbits"],
+			profileUrl: "https://hdbits.org/users.php?search={nick}",
+		},
+		PTP: {
+			name: "PassThePopcorn",
+			network: "irc.passthepopcorn.me",
+			profileUrl: "https://passthepopcorn.me/user.php?action=search&username={nick}",
 		},
 	},
 

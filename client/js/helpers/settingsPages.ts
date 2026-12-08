@@ -15,6 +15,7 @@ export function settingsPages(): SettingsPage[] {
 	const pages: SettingsPage[] = [
 		{name: "Appearance", path: "", group: "Look", icon: "appearance"},
 		{name: "Messages", path: "messages", group: "Look", icon: "messages"},
+		{name: "Stylesheets", path: "stylesheets", group: "Look", icon: "stylesheets"},
 		{name: "Input and typing", path: "input", group: "Behaviour", icon: "input"},
 		{name: "Notifications", path: "notifications", group: "Behaviour", icon: "notifications"},
 	];
@@ -110,10 +111,10 @@ export const settingsIndex: SettingsEntry[] = [
 		setting: "historyPreviews",
 		words: "link preview history backlog older",
 	},
-	{label: "Custom stylesheet", page: "", setting: "userStyles", words: "css"},
+	{label: "Custom stylesheet", page: "stylesheets", setting: "userStyles", words: "css"},
 	{
 		label: "Network stylesheets",
-		page: "",
+		page: "stylesheets",
 		setting: "networkStyles",
 		words: "css network server per-network",
 	},

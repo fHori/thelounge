@@ -830,6 +830,10 @@ p.upload-note {
 	content: "\f086"; /* comments */
 }
 
+.settings-nav .icon-stylesheets::before {
+	content: "\f1fc"; /* paint brush */
+}
+
 .settings-nav .icon-input::before {
 	content: "\f11c"; /* keyboard */
 }

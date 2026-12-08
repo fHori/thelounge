@@ -21,6 +21,7 @@ const BouncerNetworkEdit = () => import("../components/Windows/BouncerNetworkEdi
 const BouncerEdit = () => import("../components/Windows/BouncerEdit.vue");
 const AppearanceSettings = () => import("../components/Settings/Appearance.vue");
 const MessageSettings = () => import("../components/Settings/Messages.vue");
+const StylesheetSettings = () => import("../components/Settings/Stylesheets.vue");
 const InputSettings = () => import("../components/Settings/Input.vue");
 const UploadSettings = () => import("../components/Settings/Uploads.vue");
 const AccountSettings = () => import("../components/Settings/Account.vue");
@@ -41,6 +42,7 @@ const lazyWindows = [
 	NetworkEdit,
 	AppearanceSettings,
 	MessageSettings,
+	StylesheetSettings,
 	InputSettings,
 	UploadSettings,
 	AccountSettings,
@@ -100,6 +102,11 @@ const router = createRouter({
 					name: "Messages",
 					path: "messages",
 					component: MessageSettings,
+				},
+				{
+					name: "Stylesheets",
+					path: "stylesheets",
+					component: StylesheetSettings,
 				},
 				{
 					name: "Input",

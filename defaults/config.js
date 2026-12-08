@@ -789,6 +789,19 @@ export default {
 			network: "irc.passthepopcorn.me",
 			profileUrl: "https://passthepopcorn.me/user.php?action=search&username={nick}",
 		},
+		PXC: {
+			name: "PixelCove",
+			network: "irc.digitalirc.org",
+			channels: ["#pixelcove"],
+			// Profiles need a search with the user's tracker login: see the
+			// thelounge-tracker-user-lookup package
+		},
+		DC: {
+			name: "DigitalCore",
+			network: "irc.digitalcore.club",
+			// Profiles need a search with the user's tracker login: see the
+			// thelounge-tracker-user-lookup package
+		},
 	},
 
 	// ### `gifs`

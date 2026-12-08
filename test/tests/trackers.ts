@@ -146,6 +146,14 @@ describe("Config trackers", function () {
 			expect(Config.getTrackersForHost("irc.anthelion.me")![0]).to.not.have.property(
 				"profileUrl"
 			);
+			expect(Config.getTrackersForHost("irc.digitalcore.club")![0]).to.include({
+				id: "DC",
+				name: "DigitalCore",
+			});
+			expect(Config.getTrackersForHost("irc.digitalirc.org")![0]).to.deep.include({
+				id: "PXC",
+				channels: ["#pixelcove"],
+			});
 		});
 	});
 

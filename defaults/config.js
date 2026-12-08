@@ -663,6 +663,12 @@ export default {
 			channels: ["#rastastugan"],
 			profileUrl: "https://rastastugan.org/users/{nick}",
 		},
+		BAKA: {
+			name: "BakaBT",
+			network: "irc.rizon.net",
+			channels: ["#bakabt"],
+			profileUrl: "https://bakabt.me/users.php?search={nick}",
+		},
 		LST: {
 			name: "LST",
 			network: "irc.lst.gg",
@@ -715,7 +721,7 @@ export default {
 		},
 		ANT: {
 			name: "Anthelion",
-			network: "irc.nebulance.io",
+			network: "irc.anthelion.me",
 			channels: [
 				"#ant",
 				"#ant-announce",
@@ -772,6 +778,11 @@ export default {
 			network: "irc.p2p-network.net",
 			channels: ["#hdbits"],
 			profileUrl: "https://hdbits.org/users.php?search={nick}",
+		},
+		TL: {
+			name: "TorrentLeech",
+			network: "irc.torrentleech.org",
+			profileUrl: "https://www.torrentleech.org/profile/{nick}/",
 		},
 		PTP: {
 			name: "PassThePopcorn",

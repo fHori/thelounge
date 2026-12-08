@@ -23,4 +23,23 @@ describe("/mute", function () {
 		expect(text).to.include("#nope");
 		expect(text).to.not.include("#Foo");
 	});
+
+	it("matches channels with the server's casemapping", function () {
+		const network = new Network({
+			name: "net",
+			host: "irc.example.com",
+		}) as NetworkWithIrcFramework;
+		network.createIrcFramework({} as Client);
+		const lobby = network.getLobby();
+		const chan = new Chan({name: "#{foo}"});
+		network.channels.push(chan);
+
+		const pushMessage = sinon.stub(lobby, "pushMessage");
+		const client = {emit: sinon.stub(), save: sinon.stub()} as unknown as Client;
+
+		mute.input.call(client, network, lobby, "mute", ["#[FOO]"]);
+
+		expect(pushMessage.called).to.equal(false);
+		expect(chan.muted).to.equal(true);
+	});
 });

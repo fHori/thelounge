@@ -11,19 +11,24 @@ import {ChanType} from "../../../shared/types/chan.js";
 const commands = ["mute", "unmute"];
 const allowDisconnected = true;
 
+// Match with the server's CASEMAPPING (rfc1459 folds []\\ to {}|), plain lowercase before connect
 function args_to_channels(network: Network, args: string[]) {
+	const fold = (s: string) => (network.irc ? network.irc.caseLower(s) : s.toLowerCase());
 	const targets: Chan[] = [];
+	const missing: string[] = [];
 
 	for (const arg of args) {
-		const argLower = arg.toLowerCase();
-		const target = network.channels.find((c) => c.name.toLowerCase() === argLower);
+		const argFolded = fold(arg);
+		const target = network.channels.find((c) => fold(c.name) === argFolded);
 
 		if (target) {
 			targets.push(target);
+		} else {
+			missing.push(arg);
 		}
 	}
 
-	return targets;
+	return {targets, missing};
 }
 
 function change_mute_state(client: Client, target: Chan, valueToSet: boolean) {
@@ -47,11 +52,9 @@ const input: PluginInputHandler = function (network, chan, cmd, args) {
 		return;
 	}
 
-	const targets = args_to_channels(network, args);
+	const {targets, missing} = args_to_channels(network, args);
 
-	if (targets.length !== args.length) {
-		const targetNames = targets.map((ch) => ch.name.toLowerCase());
-		const missing = args.filter((x) => !targetNames.includes(x.toLowerCase()));
+	if (missing.length) {
 		chan.pushMessage(
 			this,
 			new Msg({

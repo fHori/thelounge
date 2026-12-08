@@ -476,17 +476,11 @@ class Uploader {
 				}
 
 				// Apply the configured vanity host for external files.
-				// A baseUrl without a scheme can't be parsed; keep the real host
-				// rather than failing an upload that already succeeded
-				const maskHost =
-					Config.values.maskFileHost && Config.values.fileUpload.baseUrl
-						? URL.canParse(Config.values.fileUpload.baseUrl)
-							? new URL(Config.values.fileUpload.baseUrl).host
-							: undefined
-						: undefined;
-
-				if (maskHost) {
-					url = url.replace(new URL(url).host, maskHost);
+				if (Config.values.maskFileHost && Config.values.fileUpload.baseUrl) {
+					url = url.replace(
+						new URL(url).host,
+						new URL(Config.values.fileUpload.baseUrl).host
+					);
 				}
 
 				completed = true;

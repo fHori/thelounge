@@ -652,8 +652,9 @@ class Config {
 
 				this.merge(userConfig);
 			} catch (error) {
-				log.error(`Failed to load config from ${configPath}:`, String(error));
-				log.warn("Using default configuration...");
+				// Starting with the defaults instead would silently drop auth,
+				// bind and public settings
+				throw new Error(`Failed to load config from ${configPath}: ${String(error)}`);
 			}
 		}
 

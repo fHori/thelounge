@@ -20,7 +20,12 @@ program
 // Parse options from `argv` returning `argv` void of these options.
 const argvWithoutOptions = program.parseOptions(process.argv);
 
-await Config.setHome(process.env.THELOUNGE_HOME || Utils.defaultHome());
+try {
+	await Config.setHome(process.env.THELOUNGE_HOME || Utils.defaultHome());
+} catch (error) {
+	log.error(error instanceof Error ? error.message : String(error));
+	process.exit(1);
+}
 
 // Check config file owner and warn if we're running under a different user
 try {

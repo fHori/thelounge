@@ -2,37 +2,44 @@
 	<div class="active-rules">
 		<div v-for="group in groups" :key="group.label" class="active-rules-group">
 			<span class="active-rules-label">{{ group.label }}</span>
-			<span
-				v-for="(entry, i) in group.entries"
-				:key="entry.source + i + entry.text"
-				:class="['active-rule', 'active-rule-' + entry.source, {off: entry.off}]"
-				:title="titleOf(entry)"
-				>{{ entry.text }}</span
-			>
-			<span v-if="!group.entries.length" class="active-rules-none">None</span>
+			<span class="active-rules-entries">
+				<span
+					v-for="(entry, i) in group.entries"
+					:key="entry.source + i + entry.text"
+					:class="['active-rule', 'active-rule-' + entry.source, {off: entry.off}]"
+					:title="titleOf(entry)"
+					>{{ entry.text }}</span
+				>
+				<span v-if="!group.entries.length" class="active-rules-none">None</span>
+			</span>
 		</div>
 	</div>
 </template>
 
 <style>
+/* Labels share one column so wrapped chips stay beside their label */
 .active-rules {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: var(--space-1) var(--space-3);
+	align-items: baseline;
 	min-width: 0;
 }
 
 .active-rules-group {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--space-1);
+	display: contents;
 }
 
 .active-rules-label {
-	min-width: 72px;
 	color: var(--ui-text-muted);
 	font-size: 0.875em;
+}
+
+.active-rules-entries {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+	min-width: 0;
 }
 
 .active-rules-none {

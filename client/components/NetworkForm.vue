@@ -686,36 +686,6 @@
 							</span>
 							<ActiveRules :groups="activePreviewBlocks" />
 						</div>
-						<div class="connect-row">
-							<label for="connect:previewTest">
-								Test
-								<button
-									type="button"
-									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-									aria-label="Type a link, nick or channel to see whether it gets a preview with the lists above, before saving."
-								>
-									?
-								</button>
-							</label>
-							<div class="input-wrap preview-test">
-								<input
-									id="connect:previewTest"
-									v-model="previewTest"
-									autocomplete="off"
-									class="input"
-									placeholder="Link, nick or #channel"
-								/>
-								<span
-									v-if="previewTestResult"
-									:class="[
-										'preview-test-result',
-										{blocked: previewTestResult.blocked},
-									]"
-									role="status"
-									>{{ previewTestResult.text }}</span
-								>
-							</div>
-						</div>
 					</section>
 
 					<section v-if="hasSection('stylesheet')" v-bind="sectionAttrs('stylesheet')">
@@ -849,21 +819,6 @@
 	padding: var(--space-1) 0;
 }
 
-#connect .preview-test {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-}
-
-#connect .preview-test-result {
-	color: var(--ui-text-muted);
-	font-size: 0.875em;
-}
-
-#connect .preview-test-result.blocked {
-	color: var(--body-color);
-}
-
 #connect .network-form .connect-sasl-external {
 	display: block;
 	color: var(--ui-text-muted);
@@ -927,7 +882,7 @@ import {ClientNetwork} from "../js/types";
 import {dismissDetectedBouncer, isDetectedBouncerDismissed} from "../js/helpers/bouncerDismiss";
 import ActiveRules, {ActiveRule, ActiveRuleGroup, ActiveRuleSource} from "./ActiveRules.vue";
 import {parseBlockEntries} from "../../shared/previewBlocklist";
-import {explainPreview, globalPreviewBlockEntries} from "../js/previewBlocklist";
+import {globalPreviewBlockEntries} from "../js/previewBlocklist";
 import {bouncerNetworkEditLink} from "../js/helpers/bouncerNetworkLink";
 
 export type NetworkFormDefaults = Partial<ClientNetwork> & {
@@ -1148,20 +1103,6 @@ export default defineComponent({
 				},
 			];
 		});
-
-		// Not sent with the form: the input has no name
-		const previewTest = ref("");
-		const previewTestResult = computed(() =>
-			explainPreview(
-				previewTest.value,
-				{
-					channels: props.defaults?.previewBlockChannels,
-					domains: props.defaults?.previewBlockDomains,
-					nicks: props.defaults?.previewBlockNicks,
-				},
-				store.getters.findNetwork(props.defaults?.uuid || "")?.serverOptions.CHANTYPES
-			)
-		);
 
 		const bouncerEditLink = computed(() =>
 			props.defaults?.bouncerManaged
@@ -1395,8 +1336,6 @@ export default defineComponent({
 			onInvalid,
 			activeHighlights,
 			activePreviewBlocks,
-			previewTest,
-			previewTestResult,
 			parentBouncerName,
 			bouncerEditLink,
 			bouncerPrefillQuery,

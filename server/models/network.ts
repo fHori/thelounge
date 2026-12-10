@@ -607,6 +607,9 @@ class Network {
 		this.getLobby().name = this.name;
 
 		if (!this.validate(client)) {
+			// validate() set the nick through setNick(), which also rebuilt the
+			// highlight regex and the irc-framework nick
+			this.setNick(previous.nick);
 			Object.assign(this, previous);
 			this.getLobby().name = this.name;
 			return;

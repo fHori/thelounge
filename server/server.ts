@@ -853,6 +853,15 @@ function initializeClient(
 				log.error(
 					`Failed to load more history: ${error instanceof Error ? error.message : String(error)}`
 				);
+
+				// Clears the client's "Loading…". No more history, or the
+				// auto-loader would ask again every second while it fails
+				socket.emit("more", {
+					chan: data.target,
+					messages: [],
+					totalMessages: 0,
+					hasMore: false,
+				});
 				return;
 			}
 

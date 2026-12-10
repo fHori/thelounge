@@ -199,7 +199,10 @@ class Utils {
 				cwd: pm.name === "yarn4" ? packagesPath : undefined,
 			});
 
+			let stdout = "";
+
 			proc.stdout.on("data", (data) => {
+				stdout += data.toString();
 				const output = data.toString().trim();
 
 				if (output) {
@@ -249,8 +252,9 @@ class Utils {
 				if (code === 0) {
 					success = true;
 				} else if (isOutdated && code === 1) {
-					// outdated commands return 1 when packages are outdated
-					success = true;
+					// outdated commands return 1 when packages are outdated. npm
+					// also returns 1 when the check fails, its JSON tells them apart
+					success = pm.name !== "npm" || Utils.#npmListsOutdated(stdout);
 				}
 
 				if (!success) {
@@ -260,6 +264,15 @@ class Utils {
 				resolve(code);
 			});
 		});
+	}
+
+	static #npmListsOutdated(stdout: string): boolean {
+		try {
+			const result: unknown = JSON.parse(stdout);
+			return _.isPlainObject(result) && !("error" in (result as object));
+		} catch {
+			return false;
+		}
 	}
 
 	static #buildNpmArgs(
@@ -300,6 +313,9 @@ class Utils {
 					}
 				}
 
+				break;
+			case "outdated":
+				args.push("--json", ...parameters);
 				break;
 			default:
 				args.push(...parameters);

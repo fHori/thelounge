@@ -164,6 +164,7 @@ describe("Network", function () {
 				highlights: "foo",
 			}) as NetworkWithIrcFramework;
 			network.validate({} as Client);
+			network.createIrcFramework({} as Client);
 
 			const client = {emit: sinon.stub(), save: sinon.stub()} as unknown as Client;
 			network.edit(client, {
@@ -177,6 +178,9 @@ describe("Network", function () {
 			expect(network.getLobby().name).to.equal("Libera");
 			expect(network.host).to.equal("irc.libera.chat");
 			expect(network.nick).to.equal("alice");
+			expect(network.highlightRegex?.test("hi alice")).to.equal(true);
+			expect(network.highlightRegex?.test("hi bob")).to.equal(false);
+			expect(network.irc.options.nick).to.equal("alice");
 			expect(network.highlights).to.equal("foo");
 			expect(network.customHighlightRegex?.test("bar")).to.not.equal(true);
 		});

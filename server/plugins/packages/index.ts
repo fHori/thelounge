@@ -362,10 +362,16 @@ async function outdated(cacheTimeout = TIME_TO_LIVE) {
 
 	// npm outdated returns exit code 1 when packages are outdated, 0 when all up to date
 	// executeYarnCommand resolves with the exit code for both
-	// A failed check is not reported as outdated packages
+	// A failed check is not reported as outdated packages; the CLI says it failed
 	await Utils.executeYarnCommand("outdated")
 		.then((code) => updateOutdated(code === 1))
-		.catch(() => updateOutdated(false));
+		.catch((error) => {
+			updateOutdated(false);
+
+			if (!cacheTimeout) {
+				throw error;
+			}
+		});
 
 	if (cacheTimeout > 0) {
 		setTimeout(() => {

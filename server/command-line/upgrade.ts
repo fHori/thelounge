@@ -5,6 +5,7 @@ import Config from "../config.js";
 import Utils from "./utils.js";
 import fs from "node:fs";
 import path from "node:path";
+import semver from "semver";
 
 const program = new Command("upgrade");
 program
@@ -19,6 +20,19 @@ program
 
 		let count = 0;
 
+		// A package from a folder, git or a URL has no newer version in the
+		// registry to go to: npm would look up `name@latest` and fail
+		const fromRegistry = (name: string) => {
+			const spec = String(packagesList[name]);
+
+			if (semver.validRange(spec)) {
+				return true;
+			}
+
+			log.warn(`${colors.green(name)} was installed from ${spec}, skipping.`);
+			return false;
+		};
+
 		if (!Object.entries(packagesList).length) {
 			log.warn("There are no packages installed.");
 			return;
@@ -30,20 +44,26 @@ program
 			packages.forEach((p) => {
 				log.info(`- ${colors.green(p)}`);
 
-				if (Object.prototype.hasOwnProperty.call(packagesList, p)) {
+				if (!Object.prototype.hasOwnProperty.call(packagesList, p)) {
+					log.error(`${colors.green(p)} is not installed.`);
+				} else if (fromRegistry(p)) {
 					argsList.push(p);
 					count++;
-				} else {
-					log.error(`${colors.green(p)} is not installed.`);
 				}
 			});
 		} else {
 			log.info("Upgrading all packages...");
+
 			// npm and Yarn 4 need the names; Yarn 1 accepts them too
-			argsList.push(...Object.keys(packagesList));
+			for (const name of Object.keys(packagesList)) {
+				if (fromRegistry(name)) {
+					argsList.push(name);
+					count++;
+				}
+			}
 		}
 
-		if (count === 0 && packages.length) {
+		if (count === 0) {
 			log.warn("There are not any packages to upgrade.");
 			return;
 		}

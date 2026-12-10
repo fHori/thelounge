@@ -17,6 +17,7 @@ import storage from "../storage.js";
 import Client from "../../client.js";
 import Chan from "../../models/chan.js";
 import Msg from "../../models/msg.js";
+import Network from "../../models/network.js";
 import outgoingFetch, {OutgoingFetchOptions} from "../outgoingFetch.js";
 import * as youtube from "./youtube.js";
 
@@ -36,6 +37,14 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 		return;
 	}
 
+	const links = findLinksWithSchema(cleanText);
+
+	// Most messages have no links: skip the blocklists for them
+	if (!links.length) {
+		msg.previews = [];
+		return;
+	}
+
 	const blocklist = previewBlocklist(client, chan);
 
 	if (blocklist.channel(chan.name) || blocklist.nick(msg.from?.nick)) {
@@ -44,7 +53,7 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 
 	const maxPreviews = clampPreviewsPerMessage(client.config.clientSettings.previewsPerMessage);
 
-	msg.previews = findLinksWithSchema(cleanText).reduce((cleanLinks: LinkPreview[], link) => {
+	msg.previews = links.reduce((cleanLinks: LinkPreview[], link) => {
 		const url = normalizeURL(link.link);
 
 		// If the URL is invalid and cannot be normalized, don't fetch it
@@ -82,34 +91,54 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 // The admin's, the user's and the channel's network's blocklists together,
 // compiled again only when one of them changes. Kept per network, or per
 // client for a channel that is on none.
-const blocklists = new WeakMap<object, {key: string; matcher: PreviewBlockMatcher}>();
+type CachedBlocklist = {sources: unknown[]; matcher: PreviewBlockMatcher};
+const blocklists = new WeakMap<object, CachedBlocklist>();
+
+// A channel never moves to another network
+const networkOfChan = new WeakMap<Chan, Network | null>();
+
+function findNetwork(client: Client, chan: Chan): Network | null {
+	let network = networkOfChan.get(chan);
+
+	if (network === undefined) {
+		// Test doubles of the client may have no networks
+		network = client.networks?.find((n) => n.channels.includes(chan)) || null;
+
+		// Not cached when missing: the channel may not be added yet
+		if (network) {
+			networkOfChan.set(chan, network);
+		}
+	}
+
+	return network;
+}
 
 export function previewBlocklist(client: Client, chan?: Chan): PreviewBlockMatcher {
-	const admin = Config.values.prefetchBlocklist || {};
 	const settings = client.config.clientSettings;
-	const user = {
-		domains: settings[previewBlockSettings.domains],
-		nicks: settings[previewBlockSettings.nicks],
-	};
-	// Test doubles of the client may have no networks
-	const network = chan ? client.networks?.find((n) => n.channels.includes(chan)) : undefined;
-	const own = network
-		? {
-				channels: network.previewBlockChannels,
-				domains: network.previewBlockDomains,
-				nicks: network.previewBlockNicks,
-			}
-		: {};
-	const key = JSON.stringify([admin, user, own]);
+	const network = chan ? findNetwork(client, chan) : null;
+	// Compared one by one, so an unchanged list costs no copying: the admin's
+	// object is replaced on a config reload, the rest are strings
+	const sources = [
+		Config.values.prefetchBlocklist,
+		settings[previewBlockSettings.domains],
+		settings[previewBlockSettings.nicks],
+		network?.previewBlockChannels,
+		network?.previewBlockDomains,
+		network?.previewBlockNicks,
+	];
 	const owner = network || client;
 	const cached = blocklists.get(owner);
 
-	if (cached?.key === key) {
+	if (cached && cached.sources.every((source, i) => source === sources[i])) {
 		return cached.matcher;
 	}
 
-	const matcher = compilePreviewBlocklist(admin, user, own);
-	blocklists.set(owner, {key, matcher});
+	const matcher = compilePreviewBlocklist(
+		Config.values.prefetchBlocklist || {},
+		{domains: sources[1], nicks: sources[2]},
+		{channels: sources[3], domains: sources[4], nicks: sources[5]}
+	);
+	blocklists.set(owner, {sources, matcher});
 	return matcher;
 }
 

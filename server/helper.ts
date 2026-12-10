@@ -23,6 +23,7 @@ const Helper = {
 	getVersionNumber,
 	getGitCommit,
 	ip2hex,
+	clientIp,
 	parseHostmask,
 	compareHostmask,
 	compareWithWildcard,
@@ -81,6 +82,29 @@ function getGitCommit() {
 		_gitCommit = null;
 		return null;
 	}
+}
+
+// The address a browser connects from. Behind a reverse proxy, the last
+// X-Forwarded-For address is the one the proxy in front of us added; earlier
+// ones come from the client and can be anything.
+function clientIp(
+	address: string | undefined,
+	forwardedFor: string | string[] | undefined,
+	trustProxy: boolean
+): string {
+	let ip = address || "127.0.0.1";
+
+	if (trustProxy) {
+		const header = Array.isArray(forwardedFor) ? forwardedFor.join(",") : forwardedFor || "";
+		const forwarded = header.split(/\s*,\s*/).filter(Boolean);
+		const last = forwarded[forwarded.length - 1];
+
+		if (last && net.isIP(last)) {
+			ip = last;
+		}
+	}
+
+	return ip.replace(/^::ffff:/, "");
 }
 
 function ip2hex(address: string) {

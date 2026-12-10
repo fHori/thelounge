@@ -18,6 +18,7 @@ import Client from "../../client.js";
 import Chan from "../../models/chan.js";
 import Msg from "../../models/msg.js";
 import outgoingFetch, {OutgoingFetchOptions} from "../outgoingFetch.js";
+import {NonPublicAddressError} from "../publicAddress.js";
 import * as youtube from "./youtube.js";
 
 type FetchRequest = {
@@ -722,9 +723,29 @@ function getRequestHeaders(headers: Record<string, string>): HeadersInit {
 	return formattedHeaders;
 }
 
-// We know link prefetch can be used for SSRF, see https://github.com/thelounge/thelounge/issues/1990
-// This feature is disabled by default, do not report this as a security vulnerability.
-function fetch(uri: string, headers: Record<string, string>, options: OutgoingFetchOptions = {}) {
+// Links that resolve to loopback, private or other non-public addresses are
+// refused (unless prefetchAllowPrivateIPs is set), so previews can't be used to
+// read services on the network The Lounge runs in.
+function fetchError(e: unknown) {
+	const cause = e instanceof Error ? e.cause : undefined;
+
+	if (e instanceof NonPublicAddressError) {
+		return e;
+	}
+
+	if (cause instanceof NonPublicAddressError) {
+		return cause;
+	}
+
+	return e instanceof Error ? e : new Error(String(e));
+}
+
+// Exported for tests
+export function fetch(
+	uri: string,
+	headers: Record<string, string>,
+	options: OutgoingFetchOptions = {}
+) {
 	// Stringify the object otherwise the objects won't compute to the same value
 	const cacheKey = JSON.stringify([uri, headers, options]);
 	let promise = currentFetchPromises.get(cacheKey);
@@ -756,7 +777,10 @@ function fetch(uri: string, headers: Record<string, string>, options: OutgoingFe
 				signal: AbortSignal.timeout(prefetchTimeout || 5000),
 			};
 
-			outgoingFetch(uri, requestOptions, options)
+			outgoingFetch(uri, requestOptions, {
+				...options,
+				publicOnly: !Config.values.prefetchAllowPrivateIPs,
+			})
 				.then(async (response) => {
 					const url = response.url || undefined;
 					contentLength = parseInt(response.headers.get("content-length") || "0", 10);
@@ -828,9 +852,9 @@ function fetch(uri: string, headers: Record<string, string>, options: OutgoingFe
 
 					resolve({url, data: Buffer.concat(chunks, buffered), type, size});
 				})
-				.catch((e) => reject(e instanceof Error ? e : new Error(String(e))));
+				.catch((e) => reject(fetchError(e)));
 		} catch (e) {
-			return reject(e instanceof Error ? e : new Error(String(e)));
+			return reject(fetchError(e));
 		}
 	});
 

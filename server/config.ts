@@ -119,6 +119,7 @@ export type ConfigType = {
 	prefetchMaxImageSize: number;
 	prefetchMaxSearchSize: number;
 	prefetchTimeout: number;
+	prefetchAllowPrivateIPs: boolean;
 	prefetchBlocklist?: {domains?: string[] | string; nicks?: string[] | string};
 	youtubeEmbed: boolean;
 	fileUpload: FileUpload;

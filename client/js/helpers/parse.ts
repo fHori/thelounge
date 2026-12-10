@@ -25,6 +25,10 @@ export type ParseOptions = {
 	code?: boolean;
 	// Colour the code in blocks that name their language
 	highlight?: boolean;
+	// False in a channel with link previews turned off
+	previews?: boolean;
+	// The network whose lists of links without previews apply
+	previewNetwork?: ClientNetwork;
 };
 
 type CodePart = {start: number; end: number; ticks: number};
@@ -384,7 +388,9 @@ function parseLine(
 
 		// Wrap these potentially styled fragments with links and channel buttons
 		if (isLinkPart(textPart)) {
-			const blocked = isPreviewBlocked(message, textPart.link);
+			const blocked =
+				options.previews === false ||
+				isPreviewBlocked(message, textPart.link, options.previewNetwork || network);
 			const preview =
 				!blocked &&
 				message &&

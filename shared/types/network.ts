@@ -51,6 +51,10 @@ export type SharedNetwork = {
 	serverOptions: SharedServerOptions;
 	status: SharedNetworkStatus;
 	channels: SharedNetworkChan[];
+	// Links that get no preview on this network: comma separated lists
+	previewBlockChannels: string;
+	previewBlockDomains: string;
+	previewBlockNicks: string;
 	// Trackers whose users chat on this network, if any
 	trackers?: TrackerInfo[];
 	bouncerUuid?: string;

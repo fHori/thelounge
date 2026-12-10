@@ -131,6 +131,12 @@ interface ServerToClientEvents {
 	"network:status": EventHandler<{network: string; connected: boolean; secure: boolean}>;
 	"network:info": EventHandler<{uuid: string}>;
 	"network:name": EventHandler<{uuid: string; name: string}>;
+	"network:previews": EventHandler<{
+		uuid: string;
+		previewBlockChannels: string;
+		previewBlockDomains: string;
+		previewBlockNicks: string;
+	}>;
 	"network:trackers": EventHandler<{
 		network: string;
 		trackerKey: string;

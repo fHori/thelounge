@@ -1,6 +1,7 @@
-// Link previews to skip: links to some domains, and links sent by some nicks.
-// The admin's list (`prefetchBlocklist` in config.js) and the user's own
-// (two synced settings) both apply.
+// Link previews to skip: links to some domains, links sent by some nicks, and
+// links in some channels. The admin's list (`prefetchBlocklist` in config.js),
+// the user's own (two synced settings) and each network's (saved with the
+// network) all apply.
 
 export const previewBlockSettings = {
 	domains: "previewBlockDomains",
@@ -12,9 +13,17 @@ export const previewBlockMaxLength = 4096;
 
 export type PreviewBlocklist = {domains: string[]; nicks: string[]};
 
+// The network fields that hold its lists, as the edit form names them
+export const networkPreviewBlockFields = {
+	channels: "previewBlockChannels",
+	domains: "previewBlockDomains",
+	nicks: "previewBlockNicks",
+} as const;
+
 export type PreviewBlockMatcher = {
 	url(link: string): boolean;
 	nick(nick: string | undefined): boolean;
+	channel(name: string | undefined): boolean;
 	readonly empty: boolean;
 };
 
@@ -78,11 +87,13 @@ function hostOf(link: string): string | null {
 }
 
 export function compilePreviewBlocklist(
-	...lists: {domains?: unknown; nicks?: unknown}[]
+	...lists: {domains?: unknown; nicks?: unknown; channels?: unknown}[]
 ): PreviewBlockMatcher {
 	const domains = new Set<string>();
 	const nickNames = new Set<string>();
 	const nickRegexes: RegExp[] = [];
+	const chanNames = new Set<string>();
+	const chanRegexes: RegExp[] = [];
 
 	for (const list of lists) {
 		for (const entry of parseBlockEntries(list.domains)) {
@@ -102,10 +113,25 @@ export function compilePreviewBlocklist(
 				nickRegexes.push(pattern);
 			}
 		}
+
+		for (const entry of parseBlockEntries(list.channels)) {
+			const pattern = nickPattern(entry);
+
+			if (typeof pattern === "string") {
+				chanNames.add(pattern);
+			} else {
+				chanRegexes.push(pattern);
+			}
+		}
 	}
 
 	return {
-		empty: !domains.size && !nickNames.size && !nickRegexes.length,
+		empty:
+			!domains.size &&
+			!nickNames.size &&
+			!nickRegexes.length &&
+			!chanNames.size &&
+			!chanRegexes.length,
 		url(link) {
 			if (!domains.size) {
 				return false;
@@ -133,6 +159,14 @@ export function compilePreviewBlocklist(
 
 			const lower = ircLower(nick);
 			return nickNames.has(lower) || nickRegexes.some((rx) => rx.test(lower));
+		},
+		channel(name) {
+			if (!name) {
+				return false;
+			}
+
+			const lower = ircLower(name);
+			return chanNames.has(lower) || chanRegexes.some((rx) => rx.test(lower));
 		},
 	};
 }

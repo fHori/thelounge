@@ -21,6 +21,7 @@ class MockClient extends EventEmitter {
 		browser: BrowserConfig;
 		clientSettings: Record<string, unknown>;
 	};
+	networks: Network[] = [];
 
 	constructor() {
 		super();

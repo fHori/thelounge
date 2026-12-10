@@ -9,6 +9,7 @@ import Config, {WebIRC} from "../config.js";
 import STSPolicies from "../plugins/sts.js";
 import TypingRefusals from "../plugins/typingRefusals.js";
 import {compileHighlightRegex} from "../highlights.js";
+import {previewBlockMaxLength} from "../../shared/previewBlocklist.js";
 import ClientCertificate, {ClientCertificateType} from "../plugins/clientCertificate.js";
 import Client from "../client.js";
 import {MessageType} from "../../shared/types/msg.js";
@@ -90,6 +91,9 @@ export type NetworkConfig = {
 	proxyPassword: string;
 	proxyEnabled: boolean;
 	highlightRegex?: string;
+	previewBlockChannels?: string;
+	previewBlockDomains?: string;
+	previewBlockNicks?: string;
 	ignoreList: IgnoreListItem[];
 	bouncerUuid?: string;
 	bouncerNetId?: string;
@@ -114,6 +118,9 @@ export type NetworkFormData = {
 	highlights?: string;
 	highlightExceptions?: string;
 	ignoreGlobalHighlights?: boolean | string;
+	previewBlockChannels?: string;
+	previewBlockDomains?: string;
+	previewBlockNicks?: string;
 	sasl?: string;
 	saslAccount?: string;
 	saslPassword?: string;
@@ -151,6 +158,11 @@ class Network {
 	highlightExceptions!: string;
 	// Skip the user's global custom highlights here (global exceptions still apply)
 	ignoreGlobalHighlights!: boolean;
+	// Links that get no preview on this network, on top of the user's and
+	// the admin's lists: comma separated channels, domains and nicks
+	previewBlockChannels!: string;
+	previewBlockDomains!: string;
+	previewBlockNicks!: string;
 	sasl!: string;
 	saslAccount!: string;
 	saslPassword!: string;
@@ -221,6 +233,9 @@ class Network {
 			highlights: "",
 			highlightExceptions: "",
 			ignoreGlobalHighlights: false,
+			previewBlockChannels: "",
+			previewBlockDomains: "",
+			previewBlockNicks: "",
 			sasl: "",
 			saslAccount: "",
 			saslPassword: "",
@@ -292,6 +307,11 @@ class Network {
 		const cleanHighlights = (str: unknown) =>
 			typeof str === "string" ? str.replace(/[\x00\r\n]/g, " ").substring(0, 2000) : "";
 
+		const cleanBlockList = (str: unknown) =>
+			typeof str === "string"
+				? str.replace(/[\x00\r\n]/g, " ").substring(0, previewBlockMaxLength)
+				: "";
+
 		this.setNick(cleanNick(String(this.nick || Config.getDefaultNick())));
 
 		if (!this.username) {
@@ -305,6 +325,9 @@ class Network {
 		this.highlights = cleanHighlights(this.highlights);
 		this.highlightExceptions = cleanHighlights(this.highlightExceptions);
 		this.ignoreGlobalHighlights = !!this.ignoreGlobalHighlights;
+		this.previewBlockChannels = cleanBlockList(this.previewBlockChannels);
+		this.previewBlockDomains = cleanBlockList(this.previewBlockDomains);
+		this.previewBlockNicks = cleanBlockList(this.previewBlockNicks);
 		this.customHighlightRegex = compileHighlightRegex(this.highlights);
 		this.customHighlightExceptionRegex = compileHighlightRegex(this.highlightExceptions);
 		this.password = cleanString(this.password);
@@ -551,6 +574,9 @@ class Network {
 		this.highlights = String(args.highlights ?? "");
 		this.highlightExceptions = String(args.highlightExceptions ?? "");
 		this.ignoreGlobalHighlights = !!args.ignoreGlobalHighlights;
+		this.previewBlockChannels = String(args.previewBlockChannels ?? "");
+		this.previewBlockDomains = String(args.previewBlockDomains ?? "");
+		this.previewBlockNicks = String(args.previewBlockNicks ?? "");
 		this.sasl = String(args.sasl ?? "");
 		this.saslAccount = String(args.saslAccount ?? "");
 		this.saslPassword = String(args.saslPassword ?? "");
@@ -583,6 +609,11 @@ class Network {
 
 		// The host or the login (which picks a bouncer's network) may have changed
 		this.emitTrackerInfo(client);
+
+		client.emit("network:previews", {
+			uuid: this.uuid,
+			...this.getPreviewBlocklist(),
+		});
 
 		if (this.name !== oldNetworkName) {
 			// Send updated network name to all connected clients
@@ -664,6 +695,15 @@ class Network {
 		}
 	}
 
+	// This network's lists of links that get no preview
+	getPreviewBlocklist() {
+		return {
+			previewBlockChannels: this.previewBlockChannels,
+			previewBlockDomains: this.previewBlockDomains,
+			previewBlockNicks: this.previewBlockNicks,
+		};
+	}
+
 	getFilteredClone(lastActiveChannel?: number, lastMessage?: number): SharedNetwork {
 		const clone: SharedNetwork = {
 			uuid: this.uuid,
@@ -675,6 +715,7 @@ class Network {
 			channels: this.channels.map((channel) =>
 				channel.getFilteredClone(lastActiveChannel, lastMessage)
 			),
+			...this.getPreviewBlocklist(),
 		};
 
 		if (this.bouncerUuid && this.bouncerNetId) {
@@ -788,6 +829,9 @@ class Network {
 			"highlights",
 			"highlightExceptions",
 			"ignoreGlobalHighlights",
+			"previewBlockChannels",
+			"previewBlockDomains",
+			"previewBlockNicks",
 			"commands",
 
 			"proxyEnabled",
@@ -846,6 +890,9 @@ class Network {
 			"highlights",
 			"highlightExceptions",
 			"ignoreGlobalHighlights",
+			"previewBlockChannels",
+			"previewBlockDomains",
+			"previewBlockNicks",
 			"sasl",
 			"saslAccount",
 			"saslPassword",

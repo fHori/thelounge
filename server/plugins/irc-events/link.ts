@@ -36,9 +36,9 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 		return;
 	}
 
-	const blocklist = previewBlocklist(client);
+	const blocklist = previewBlocklist(client, chan);
 
-	if (blocklist.nick(msg.from?.nick)) {
+	if (blocklist.channel(chan.name) || blocklist.nick(msg.from?.nick)) {
 		return;
 	}
 
@@ -79,26 +79,37 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 	}, []);
 }
 
-// The admin's and the user's blocklists together, compiled again only when
-// either changes
-const blocklists = new WeakMap<Client, {key: string; matcher: PreviewBlockMatcher}>();
+// The admin's, the user's and the channel's network's blocklists together,
+// compiled again only when one of them changes. Kept per network, or per
+// client for a channel that is on none.
+const blocklists = new WeakMap<object, {key: string; matcher: PreviewBlockMatcher}>();
 
-export function previewBlocklist(client: Client): PreviewBlockMatcher {
+export function previewBlocklist(client: Client, chan?: Chan): PreviewBlockMatcher {
 	const admin = Config.values.prefetchBlocklist || {};
 	const settings = client.config.clientSettings;
 	const user = {
 		domains: settings[previewBlockSettings.domains],
 		nicks: settings[previewBlockSettings.nicks],
 	};
-	const key = JSON.stringify([admin, user]);
-	const cached = blocklists.get(client);
+	// Test doubles of the client may have no networks
+	const network = chan ? client.networks?.find((n) => n.channels.includes(chan)) : undefined;
+	const own = network
+		? {
+				channels: network.previewBlockChannels,
+				domains: network.previewBlockDomains,
+				nicks: network.previewBlockNicks,
+			}
+		: {};
+	const key = JSON.stringify([admin, user, own]);
+	const owner = network || client;
+	const cached = blocklists.get(owner);
 
 	if (cached?.key === key) {
 		return cached.matcher;
 	}
 
-	const matcher = compilePreviewBlocklist(admin, user);
-	blocklists.set(client, {key, matcher});
+	const matcher = compilePreviewBlocklist(admin, user, own);
+	blocklists.set(owner, {key, matcher});
 	return matcher;
 }
 
@@ -175,9 +186,14 @@ export function fetchRequestedPreview(
 
 	const found = findLinksWithSchema(cleanIrcMessage(msg.text)).some((l) => l.link === link);
 	const url = found ? normalizeURL(link) : null;
-	const blocklist = previewBlocklist(client);
+	const blocklist = previewBlocklist(client, chan);
 
-	if (!url || blocklist.url(url) || blocklist.nick(msg.from?.nick)) {
+	if (
+		!url ||
+		blocklist.channel(chan.name) ||
+		blocklist.url(url) ||
+		blocklist.nick(msg.from?.nick)
+	) {
 		return false;
 	}
 
@@ -271,7 +287,7 @@ function previewPage(
 	)
 		.then((res) => {
 			// Redirected to a blocked domain
-			if (res.url && previewBlocklist(client).url(res.url)) {
+			if (res.url && previewBlocklist(client, chan).url(res.url)) {
 				removePreview(client, chan, msg, preview);
 				return;
 			}
@@ -327,7 +343,7 @@ function previewYouTube(
 			const thumb =
 				normalizeURL(video.thumbnail, undefined, true) || youtube.getThumbnailUrl(videoId);
 
-			return fetchThumbnail(preview, thumb, client).then((resThumb) =>
+			return fetchThumbnail(preview, thumb, client, chan).then((resThumb) =>
 				handlePreview(client, chan, msg, preview, resThumb)
 			);
 		})
@@ -341,9 +357,10 @@ function previewYouTube(
 function fetchThumbnail(
 	preview: LinkPreview,
 	thumb: string,
-	client: Client
+	client: Client,
+	chan: Chan
 ): Promise<FetchRequest | null> {
-	if (previewBlocklist(client).url(thumb)) {
+	if (previewBlocklist(client, chan).url(thumb)) {
 		return Promise.resolve(null);
 	}
 
@@ -362,13 +379,13 @@ function fetchThumbnail(
 		.catch(() => null);
 }
 
-function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client) {
+function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client, chan: Chan) {
 	// TODO:
 	// eslint-disable-next-line @typescript-eslint/no-misused-promises
 	return new Promise((resolve: (preview: FetchRequest | null) => void) => {
 		const $ = cheerio.load(res.data);
 
-		return parseHtmlMedia($, preview, client)
+		return parseHtmlMedia($, preview, client, chan)
 			.then((newRes) => resolve(newRes))
 			.catch(() => {
 				preview.type = "link";
@@ -416,7 +433,7 @@ function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client) {
 
 				// Verify that thumbnail pic exists and is under allowed size
 				if (thumb.length) {
-					void fetchThumbnail(preview, thumb, client).then(resolve);
+					void fetchThumbnail(preview, thumb, client, chan).then(resolve);
 				} else {
 					resolve(res);
 				}
@@ -427,7 +444,8 @@ function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client) {
 function parseHtmlMedia(
 	$: ReturnType<typeof cheerio.load>,
 	preview: LinkPreview,
-	client: Client
+	client: Client,
+	chan: Chan
 ): Promise<FetchRequest> {
 	return new Promise((resolve, reject) => {
 		if (Config.values.disableMediaPreview) {
@@ -474,7 +492,7 @@ function parseHtmlMedia(
 					mediaUrl = normalizeURL(mediaUrl, preview.link, true);
 
 					// Make sure media is a valid url
-					if (!mediaUrl || previewBlocklist(client).url(mediaUrl)) {
+					if (!mediaUrl || previewBlocklist(client, chan).url(mediaUrl)) {
 						return;
 					}
 
@@ -519,7 +537,7 @@ function parse(msg: Msg, chan: Chan, preview: LinkPreview, res: FetchRequest, cl
 	switch (res.type) {
 		case "text/html":
 			preview.size = -1;
-			promise = parseHtml(preview, res, client);
+			promise = parseHtml(preview, res, client, chan);
 			break;
 
 		case "text/plain":

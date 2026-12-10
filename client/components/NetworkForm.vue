@@ -618,6 +618,73 @@
 						</div>
 					</section>
 
+					<section v-if="hasSection('previews')" v-bind="sectionAttrs('previews')">
+						<h2>{{ heading("previews") }}</h2>
+						<div class="connect-row">
+							<label for="connect:previewBlockChannels">
+								Channels
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Links in these channels get no preview. Separate with commas; * and ? are wildcards."
+								>
+									?
+								</button>
+							</label>
+							<input
+								id="connect:previewBlockChannels"
+								v-model="defaults.previewBlockChannels"
+								autocomplete="off"
+								class="input"
+								name="previewBlockChannels"
+								maxlength="4096"
+								placeholder="#offtopic, #bots*"
+							/>
+						</div>
+						<div class="connect-row">
+							<label for="connect:previewBlockDomains">
+								Sites
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Links to these domains and their subdomains get no preview here. Separate with commas. Adds to Settings → Appearance."
+								>
+									?
+								</button>
+							</label>
+							<input
+								id="connect:previewBlockDomains"
+								v-model="defaults.previewBlockDomains"
+								autocomplete="off"
+								class="input"
+								name="previewBlockDomains"
+								maxlength="4096"
+								placeholder="example.com"
+							/>
+						</div>
+						<div class="connect-row">
+							<label for="connect:previewBlockNicks">
+								People
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Links from these nicks get no preview here. Separate with commas; * and ? are wildcards. Adds to Settings → Appearance."
+								>
+									?
+								</button>
+							</label>
+							<input
+								id="connect:previewBlockNicks"
+								v-model="defaults.previewBlockNicks"
+								autocomplete="off"
+								class="input"
+								name="previewBlockNicks"
+								maxlength="4096"
+								placeholder="somebot, spam*"
+							/>
+						</div>
+					</section>
+
 					<section v-if="hasSection('stylesheet')" v-bind="sectionAttrs('stylesheet')">
 						<h2>{{ heading("stylesheet") }}</h2>
 						<NetworkStyles :network="defaults.uuid" />
@@ -659,6 +726,10 @@
 
 #connect .network-section-highlights::before {
 	content: "\f1fa"; /* at */
+}
+
+#connect .network-section-previews::before {
+	content: "\f03e"; /* image */
 }
 
 #connect .network-section-stylesheet::before {
@@ -825,6 +896,9 @@ export type NetworkFormDefaults = Partial<ClientNetwork> & {
 	highlights?: string;
 	highlightExceptions?: string;
 	ignoreGlobalHighlights?: boolean;
+	previewBlockChannels?: string;
+	previewBlockDomains?: string;
+	previewBlockNicks?: string;
 	realname?: string;
 	proxyEnabled?: boolean;
 	proxyHost?: string;
@@ -897,6 +971,12 @@ export default defineComponent({
 				group: "Customisation",
 			},
 			{
+				id: "previews",
+				name: "Link previews",
+				connectName: "Link previews",
+				group: "Customisation",
+			},
+			{
 				id: "stylesheet",
 				name: "Stylesheet",
 				connectName: "Stylesheet",
@@ -915,6 +995,12 @@ export default defineComponent({
 				case "highlights":
 				case "stylesheet":
 					return sectioned.value && !!props.defaults?.uuid;
+				case "previews":
+					return (
+						sectioned.value &&
+						!!props.defaults?.uuid &&
+						!!store.state.serverConfiguration?.prefetch
+					);
 				default:
 					return true;
 			}

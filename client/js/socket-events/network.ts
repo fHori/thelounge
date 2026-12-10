@@ -78,6 +78,16 @@ socket.on("network:info", function (data) {
 	}
 });
 
+socket.on("network:previews", function (data) {
+	const network = store.getters.findNetwork(data.uuid);
+
+	if (network) {
+		network.previewBlockChannels = data.previewBlockChannels;
+		network.previewBlockDomains = data.previewBlockDomains;
+		network.previewBlockNicks = data.previewBlockNicks;
+	}
+});
+
 socket.on("network:name", function (data) {
 	const network = store.getters.findNetwork(data.uuid);
 

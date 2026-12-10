@@ -68,4 +68,14 @@ describe("previewBlocklist", function () {
 		expect(block.empty).to.equal(false);
 		expect(compilePreviewBlocklist({}, {domains: " , "}).empty).to.equal(true);
 	});
+
+	it("matches channels without case, with wildcards", function () {
+		const block = compilePreviewBlocklist({channels: "#OffTopic, #bots*"});
+
+		expect(block.channel("#offtopic")).to.equal(true);
+		expect(block.channel("#bots-feed")).to.equal(true);
+		expect(block.channel("#lounge")).to.equal(false);
+		expect(block.channel(undefined)).to.equal(false);
+		expect(block.empty).to.equal(false);
+	});
 });

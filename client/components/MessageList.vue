@@ -884,7 +884,11 @@ export default defineComponent({
 					store.state.settings.historyPreviews &&
 					store.state.serverConfiguration?.prefetch
 				) {
-					requestHistoryPreviews(props.channel, store.state.settings.previewsPerMessage);
+					requestHistoryPreviews(
+						props.channel,
+						store.state.settings.previewsPerMessage,
+						props.network
+					);
 				}
 			},
 			{immediate: true}

@@ -612,7 +612,7 @@
 						<h2>{{ heading("previews") }}</h2>
 						<div class="connect-row">
 							<label for="connect:previewBlockChannels">
-								Channels
+								Blocked channels
 								<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
@@ -633,7 +633,7 @@
 						</div>
 						<div class="connect-row">
 							<label for="connect:previewBlockDomains">
-								Sites
+								Blocked sites
 								<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
@@ -654,7 +654,7 @@
 						</div>
 						<div class="connect-row">
 							<label for="connect:previewBlockNicks">
-								People
+								Blocked people
 								<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
@@ -978,8 +978,8 @@ export default defineComponent({
 			},
 			{
 				id: "previews",
-				name: "Link previews",
-				connectName: "Link previews",
+				name: "Preview blocklist",
+				connectName: "Preview blocklist",
 				group: "Customisation",
 			},
 			{

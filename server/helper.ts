@@ -96,7 +96,10 @@ function clientIp(
 
 	if (trustProxy) {
 		const header = Array.isArray(forwardedFor) ? forwardedFor.join(",") : forwardedFor || "";
-		const forwarded = header.split(/\s*,\s*/).filter(Boolean);
+		const forwarded = header
+			.split(",")
+			.map((part) => part.trim())
+			.filter(Boolean);
 		const last = forwarded[forwarded.length - 1];
 
 		if (last && net.isIP(last)) {

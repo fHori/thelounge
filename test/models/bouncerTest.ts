@@ -1379,6 +1379,13 @@ describe("Bouncer model and reconciliation", function () {
 				await client.testBouncer({...base, host: "evil.example", port: 6697, tls: true}),
 				await client.testBouncer({...base, host: "soju.example", port: 6667, tls: true}),
 				await client.testBouncer({...base, host: "soju.example", port: 6697, tls: false}),
+				await client.testBouncer({
+					...base,
+					host: "soju.example",
+					port: 6697,
+					tls: true,
+					rejectUnauthorized: false,
+				}),
 			];
 
 			for (const result of results) {

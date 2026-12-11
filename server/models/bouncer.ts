@@ -283,11 +283,19 @@ export class Bouncer {
 	}
 
 	// Same host, port and TLS, so the saved password may be sent there
-	sameAddress(other: {host: string; port: number; tls: boolean}): boolean {
+	// Also false when certificate checks were turned off: the saved password
+	// would then go to whoever answers on that address
+	sameAddress(other: {
+		host: string;
+		port: number;
+		tls: boolean;
+		rejectUnauthorized: boolean;
+	}): boolean {
 		return (
 			this.host === other.host.toLowerCase() &&
 			this.port === other.port &&
-			this.tls === other.tls
+			this.tls === other.tls &&
+			(other.rejectUnauthorized || !this.rejectUnauthorized)
 		);
 	}
 

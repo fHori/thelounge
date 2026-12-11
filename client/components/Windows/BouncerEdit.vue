@@ -640,7 +640,8 @@ export default defineComponent({
 				!b ||
 				form.host.toLowerCase() !== b.host ||
 				form.port !== b.port ||
-				form.tls !== b.tls
+				form.tls !== b.tls ||
+				(b.rejectUnauthorized && !form.rejectUnauthorized)
 			);
 		});
 

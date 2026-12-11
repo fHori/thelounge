@@ -244,6 +244,7 @@ import {
 	type SearchFilter,
 	type SearchFilterKey,
 } from "../js/helpers/searchQuery";
+import {endsInQuote} from "../../shared/searchTerms";
 import SearchDatePicker from "./SearchDatePicker.vue";
 
 type Suggestion =
@@ -348,11 +349,11 @@ export default defineComponent({
 			}
 
 			const word = currentWord.value;
-			const typed = /^(from|has):(.*)$/i.exec(word);
+			const typed = /^(from|has):("?)(.*)$/i.exec(word);
 
 			if (typed) {
 				const key = typed[1].toLowerCase() as SearchFilterKey;
-				const partial = typed[2].toLowerCase();
+				const partial = typed[3].toLowerCase();
 
 				if (key === "has") {
 					return hasValues
@@ -412,7 +413,8 @@ export default defineComponent({
 
 		// A finished "from:carol " turns into a chip
 		const onInput = () => {
-			if (!text.value.endsWith(" ")) {
+			// A space inside quotes is part of the phrase
+			if (!text.value.endsWith(" ") || endsInQuote(text.value)) {
 				return;
 			}
 

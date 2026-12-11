@@ -9,6 +9,8 @@ With SQLite history enabled (the default), Horizon Lounge searches across all of
 ![Search filter chips and calendar date picker](/screenshots/search-filters.png)
 
 - **Filter chips**: Narrow results with `from:nick`, `has:link`, `on:`, `before:`, and `after:`. Filters turn into chips as you type: `from:` suggests nicks in the channel, and date filters open a calendar (use arrow keys and Enter to pick a day). Press Backspace in an empty box to turn the last chip back into text.
+- **Search operators**: Words match anywhere in a message, in any order. `"a phrase"` matches whole words only, and `-word` or `-"a phrase"` leaves messages out. `-from:nick` and `-has:link` exclude.
+- **Exact names in lists**: In the user list, the DM filter and Jump to, `"nick"` in quotes matches that name only and `-nick` hides names containing it. Several names show any of them.
 - **Jump to context**: Click any search result or mention to jump straight to that moment in chat, loading older history around it automatically.
 - **Background indexing**: When migrating an older database, Horizon Lounge opens right away and builds the search index in the background. Search still works while it finishes and resumes if you restart.
 

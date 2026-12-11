@@ -1593,7 +1593,7 @@ describe("SQLite background search index", function () {
 
 		expect(indexed(store, "line")).to.equal(left);
 		expect(await search(store, "brand new")).to.deep.equal(["a brand new line"]);
-		expect(await search(store, "line 12")).to.deep.equal([]);
+		expect(await search(store, '"line 1234"')).to.deep.equal([]);
 		store.database.exec("INSERT INTO messages_fts(messages_fts) VALUES('integrity-check')");
 	});
 
@@ -2259,6 +2259,9 @@ describe("SQLite Message Storage", function () {
 		// counted by character, not by UTF-16 unit
 		expect(trigramQuery("a😀b")).to.equal('"a😀b"');
 		expect(trigramQuery("😀b")).to.equal(null);
+		// Every word's trigrams; short words add none
+		expect(trigramQuery(["abc", "de", "xyz"])).to.equal('"abc" AND "xyz"');
+		expect(trigramQuery(["ab", "c"])).to.equal(null);
 	});
 
 	// The tests below share these messages and run in order
@@ -2377,7 +2380,13 @@ describe("SQLite Message Storage", function () {
 			"quick quick quick",
 		]);
 		expect(await findEveryWay("QUICK BROWN")).to.deep.equal(["The quick brown fox"]);
-		expect(await findEveryWay('"quick"')).to.deep.equal(['she said "quick" twice']);
+		// Quoted: the whole word, wherever it's quoted or not
+		expect(await findEveryWay('"quick"')).to.deep.equal([
+			"The quick brown fox",
+			"quick thinking saves the day",
+			'she said "quick" twice',
+			"quick quick quick",
+		]);
 		expect(await findEveryWay("München")).to.deep.equal(["Grüße aus München"]);
 		expect(await findEveryWay("100%")).to.deep.equal(["100% sure_thing @home"]);
 		expect(await findEveryWay("sure_thing @h")).to.deep.equal(["100% sure_thing @home"]);
@@ -2443,6 +2452,63 @@ describe("SQLite Message Storage", function () {
 			.join(" | ");
 		expect(plan).to.include("msg_from_nick_time");
 		expect(plan).to.not.include("TEMP B-TREE");
+	});
+
+	it("should read words, phrases and exclusions like a web search", async function () {
+		const opsChan = {name: "#ops"};
+		const said = [
+			["hori", "the cat sat on the mat"],
+			["Hori_", "concatenate the category list"],
+			["hori|away", "a cat, a dog and a bird"],
+			["horizon", "dog days of summer https://example.com"],
+			["bob", "the mat sat on the cat"],
+		] as const;
+
+		for (const [i, [nick, text]] of said.entries()) {
+			await store.index(
+				ftsNet,
+				opsChan as Channel,
+				new Msg({time: new Date(8000 + i), text, from: {nick, mode: ""}})
+			);
+		}
+
+		const ops = (term: string) => findEveryWay(term, opsChan.name);
+
+		// Words anywhere, in any order, inside other words too
+		expect(await ops("cat mat")).to.deep.equal([
+			"the cat sat on the mat",
+			"the mat sat on the cat",
+		]);
+		expect(await ops("cat")).to.have.lengthOf(4);
+		// Quoted: whole words, as a phrase
+		expect(await ops('"cat"')).to.deep.equal([
+			"the cat sat on the mat",
+			"a cat, a dog and a bird",
+			"the mat sat on the cat",
+		]);
+		expect(await ops('"cat sat"')).to.deep.equal(["the cat sat on the mat"]);
+		expect(await ops('"CAT SAT" mat')).to.deep.equal(["the cat sat on the mat"]);
+		// Left out
+		expect(await ops("cat -dog -mat")).to.deep.equal(["concatenate the category list"]);
+		expect(await ops('cat -"cat"')).to.deep.equal(["concatenate the category list"]);
+		expect(await ops("-cat")).to.deep.equal(["dog days of summer https://example.com"]);
+		expect(await ops("dog -has:link")).to.deep.equal(["a cat, a dog and a bird"]);
+		// from: is that nick, quoted or not
+		expect(await ops("from:HORI cat")).to.deep.equal(["the cat sat on the mat"]);
+		expect(await ops('from:"hori_"')).to.deep.equal(["concatenate the category list"]);
+		expect(await ops("from:hor")).to.deep.equal([]);
+		expect(await ops('cat -from:"hori" -from:hori|away')).to.deep.equal([
+			"concatenate the category list",
+			"the mat sat on the cat",
+		]);
+		expect(await ops("-from:hori -from:horizon")).to.deep.equal([
+			"concatenate the category list",
+			"a cat, a dog and a bird",
+			"the mat sat on the cat",
+		]);
+		// A quote, a minus or a colon on its own is just searched for
+		expect(await ops("-")).to.deep.equal([]);
+		expect(await ops('""')).to.have.lengthOf(5);
 	});
 
 	it("should only index plain messages", async function () {

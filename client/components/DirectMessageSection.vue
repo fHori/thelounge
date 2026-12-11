@@ -206,7 +206,7 @@
 <script lang="ts">
 import storage from "../js/localStorage";
 import {computed, defineComponent, PropType, ref} from "vue";
-import {filter as fuzzyFilter} from "fuzzy";
+import {filterByName} from "../js/helpers/nameFilter";
 import Draggable from "./Draggable.vue";
 import Channel from "./Channel.vue";
 import socket from "../js/socket";
@@ -271,7 +271,7 @@ export default defineComponent({
 				return props.queries;
 			}
 
-			const results = fuzzyFilter(filterText.value, props.queries, {
+			const results = filterByName(filterText.value, props.queries, {
 				extract: (q) => q.name,
 			});
 

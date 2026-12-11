@@ -1,7 +1,10 @@
 // The search box shows filters as chips, but the query sent to the server
 // stays plain text ("from:nick has:link datebefore:… words"), which the
 // server's storage parses the same way: the first of each filter counts, a
-// later one is just a search word.
+// later one is just a search word. Quotes and a leading minus mean the same
+// on both sides too: see shared/searchTerms.ts.
+
+import {splitSearchWords} from "../../../shared/searchTerms";
 
 export type SearchFilterKey = "from" | "has" | "before" | "after" | "on";
 
@@ -58,6 +61,12 @@ export function filterFromWord(word: string): SearchFilter | null {
 		return valid ? {key, value: date[1]} : null;
 	}
 
+	// from: is always that nick; from:"nick" is the same, once closed
+	if (key === "from" && value.startsWith('"')) {
+		const nick = /^"([^"\s]+)"$/.exec(value);
+		return nick ? {key, value: nick[1]} : null;
+	}
+
 	return {key, value};
 }
 
@@ -65,7 +74,7 @@ export function parseSearch(query: string): {filters: SearchFilter[]; text: stri
 	const filters: SearchFilter[] = [];
 	const words: string[] = [];
 
-	for (const word of query.split(" ")) {
+	for (const word of splitSearchWords(query)) {
 		const filter = filterFromWord(word);
 
 		if (filter && !filters.some((f) => f.key === filter.key)) {

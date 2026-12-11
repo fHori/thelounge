@@ -97,7 +97,7 @@
 </style>
 
 <script lang="ts">
-import fuzzyFilter from "../js/helpers/fuzzyFilter.js";
+import {filterByName} from "../js/helpers/nameFilter";
 import {
 	computed,
 	defineComponent,
@@ -157,7 +157,11 @@ export default defineComponent({
 				return;
 			}
 
-			return fuzzyFilter(userSearchInput.value, props.channel.users, (u) => u.nick);
+			return filterByName(userSearchInput.value, props.channel.users, {
+				pre: "<b>",
+				post: "</b>",
+				extract: (u) => u.nick,
+			});
 		});
 
 		// Get CSS-safe group name

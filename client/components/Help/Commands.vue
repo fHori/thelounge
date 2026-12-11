@@ -349,6 +349,10 @@
 					<code>on:2026-11-01</code>, <code>before:2026-11-01</code> and
 					<code>after:2026-11-01</code>.
 				</p>
+				<p>
+					<code>"exact words"</code> for whole words, <code>-word</code> or
+					<code>-from:nick</code> to leave out.
+				</p>
 			</div>
 		</div>
 

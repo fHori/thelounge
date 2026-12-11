@@ -80,6 +80,8 @@ interface ServerToClientEvents {
 		retryAfter?: number;
 	}>;
 	"oidc:unlink": EventHandler<{error: "last"}>;
+	// How linking went, after the browser sent back the code from the callback
+	"oidc:link:finish": EventHandler<{result: "ok" | "expired" | "taken" | "linked"}>;
 
 	commands: EventHandler<string[]>;
 
@@ -275,6 +277,7 @@ interface ClientToServerEvents {
 	"oidc:status": NoPayloadEventHandler;
 	"oidc:link": EventHandler<{password?: string; assertion?: unknown}>;
 	"oidc:unlink": NoPayloadEventHandler;
+	"oidc:link:finish": EventHandler<{code: string}>;
 
 	"bouncer:list": NoPayloadEventHandler;
 	"bouncer:add": EventHandler<BouncerFormData>;

@@ -287,15 +287,32 @@ describe("OIDC", function () {
 		it("issues one-time codes that expire", function () {
 			let now = 0;
 			const store = new OidcState(() => now);
-			const code = store.issueCode("alice");
+			const {code, browser} = store.issueCode("alice");
 
-			expect(store.redeemCode(code)).to.equal("alice");
-			expect(store.redeemCode(code)).to.equal(null);
-			expect(store.redeemCode(42)).to.equal(null);
+			expect(store.redeemCode(code, browser)).to.equal("alice");
+			expect(store.redeemCode(code, browser)).to.equal(null);
+			expect(store.redeemCode(42, browser)).to.equal(null);
 
 			const late = store.issueCode("alice");
 			now = 61 * 1000;
-			expect(store.redeemCode(late)).to.equal(null);
+			expect(store.redeemCode(late.code, late.browser)).to.equal(null);
+		});
+
+		it("only lets the browser the code was sent to sign in with it", function () {
+			const store = new OidcState();
+			const sent = store.issueCode("attacker");
+			const other = store.issueCode("attacker");
+
+			// A code opened in another browser, which lacks the cookie
+			expect(store.redeemCode(sent.code, undefined)).to.equal(null);
+			// The failed try used it up
+			expect(store.redeemCode(sent.code, sent.browser)).to.equal(null);
+
+			const again = store.issueCode("attacker");
+			expect(store.redeemCode(again.code, other.browser)).to.equal(null);
+			expect(store.redeemCode(again.code, "é".repeat(43))).to.equal(null);
+
+			expect(store.redeemCode(other.code, other.browser)).to.equal("attacker");
 		});
 	});
 
@@ -305,7 +322,7 @@ describe("OIDC", function () {
 			const store = new OidcState(() => now);
 			const ticket = store.issueLinkTicket("alice");
 
-			expect(store.redeemCode(ticket)).to.equal(null);
+			expect(store.redeemCode(ticket, undefined)).to.equal(null);
 			expect(store.redeemLinkTicket(ticket)).to.equal("alice");
 			expect(store.redeemLinkTicket(ticket)).to.equal(null);
 			expect(store.redeemLinkTicket(undefined)).to.equal(null);
@@ -313,6 +330,28 @@ describe("OIDC", function () {
 			const late = store.issueLinkTicket("alice");
 			now = 61 * 1000;
 			expect(store.redeemLinkTicket(late)).to.equal(null);
+		});
+
+		it("links only for the signed-in user who started it", function () {
+			let now = 0;
+			const store = new OidcState(() => now);
+			const code = store.issueLinkCode("attacker", "https://idp victim");
+
+			// The victim's browser opened the attacker's link and sends the code back
+			expect(store.redeemLinkCode(code, "victim")).to.equal(null);
+			// The failed try used it up
+			expect(store.redeemLinkCode(code, "attacker")).to.equal(null);
+
+			const own = store.issueLinkCode("alice", "https://idp alice");
+			// Not a sign-in code
+			expect(store.redeemCode(own, undefined)).to.equal(null);
+			expect(store.redeemLinkCode(undefined, "alice")).to.equal(null);
+			expect(store.redeemLinkCode(own, "alice")).to.equal("https://idp alice");
+			expect(store.redeemLinkCode(own, "alice")).to.equal(null);
+
+			const late = store.issueLinkCode("alice", "https://idp alice");
+			now = 61 * 1000;
+			expect(store.redeemLinkCode(late, "alice")).to.equal(null);
 		});
 
 		it("carries the user being linked through to the callback", async function () {

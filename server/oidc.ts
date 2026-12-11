@@ -186,8 +186,9 @@ type Pending = {
 // one-time codes handed to the browser after a successful callback.
 export class OidcState {
 	pending = new Map<string, Pending>();
-	codes = new Map<string, {user: string; expires: number}>();
+	codes = new Map<string, {user: string; browser: string; expires: number}>();
 	linkTickets = new Map<string, {user: string; expires: number}>();
+	linkCodes = new Map<string, {user: string; subject: string; expires: number}>();
 	now: () => number;
 
 	constructor(now: () => number = Date.now) {
@@ -197,7 +198,7 @@ export class OidcState {
 	prune() {
 		const now = this.now();
 
-		for (const map of [this.pending, this.codes, this.linkTickets]) {
+		for (const map of [this.pending, this.codes, this.linkTickets, this.linkCodes]) {
 			for (const [key, value] of map) {
 				if (value.expires < now || map.size > MAX_PENDING) {
 					map.delete(key);
@@ -240,22 +241,21 @@ export class OidcState {
 			return null;
 		}
 
-		if (
-			typeof browser !== "string" ||
-			browser.length !== entry.browser.length ||
-			!crypto.timingSafeEqual(Buffer.from(browser), Buffer.from(entry.browser))
-		) {
+		if (!sameSecret(browser, entry.browser)) {
 			return null;
 		}
 
 		return entry;
 	}
 
+	// The sign-in code goes in the URL, the browser secret in a cookie: a
+	// code sent to someone else's browser can't sign them in (login CSRF)
 	issueCode(user: string) {
 		this.prune();
 		const code = crypto.randomBytes(32).toString("base64url");
-		this.codes.set(code, {user, expires: this.now() + CODE_TTL});
-		return code;
+		const browser = crypto.randomBytes(32).toString("base64url");
+		this.codes.set(code, {user, browser, expires: this.now() + CODE_TTL});
+		return {code, browser};
 	}
 
 	// A signed-in user's way into the provider to link their account: the
@@ -282,7 +282,7 @@ export class OidcState {
 		return entry.user;
 	}
 
-	redeemCode(code: unknown) {
+	redeemCode(code: unknown, browser: unknown) {
 		if (typeof code !== "string") {
 			return null;
 		}
@@ -290,12 +290,48 @@ export class OidcState {
 		const entry = this.codes.get(code);
 		this.codes.delete(code);
 
-		if (!entry || entry.expires < this.now()) {
+		if (!entry || entry.expires < this.now() || !sameSecret(browser, entry.browser)) {
 			return null;
 		}
 
 		return entry.user;
 	}
+
+	// The provider account a link from Settings ended on. The callback doesn't
+	// link it: the signed-in browser hands this code back over its own socket,
+	// so a link URL sent to someone else can't link their provider account
+	issueLinkCode(user: string, subject: string) {
+		this.prune();
+		const code = crypto.randomBytes(32).toString("base64url");
+		this.linkCodes.set(code, {user, subject, expires: this.now() + CODE_TTL});
+		return code;
+	}
+
+	// The subject to link, if the code was issued for this user
+	redeemLinkCode(code: unknown, user: string) {
+		if (typeof code !== "string") {
+			return null;
+		}
+
+		const entry = this.linkCodes.get(code);
+		this.linkCodes.delete(code);
+
+		if (!entry || entry.expires < this.now() || entry.user !== user) {
+			return null;
+		}
+
+		return entry.subject;
+	}
+}
+
+function sameSecret(given: unknown, expected: string) {
+	if (typeof given !== "string") {
+		return false;
+	}
+
+	const a = Buffer.from(given);
+	const b = Buffer.from(expected);
+	return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 // client_secret_basic with plain form encoding. openid-client also escapes

@@ -65,7 +65,7 @@ import {startAuthentication} from "@simplewebauthn/browser";
 import {defineComponent, onBeforeUnmount, onMounted, ref} from "vue";
 import socket from "../../js/socket";
 import eventbus from "../../js/eventbus";
-import {oidcLinkResult} from "../../js/oidcFragment";
+import {oidcLink} from "../../js/oidcFragment";
 import RevealPassword from "../RevealPassword.vue";
 import SettingCard from "./SettingCard.vue";
 import type {PasskeyRequestOptions} from "../../../shared/types/passkey";
@@ -77,9 +77,6 @@ type LinkReply = {
 	error?: string;
 	retryAfter?: number;
 };
-
-// How linking went, shown once after coming back from the provider
-let linkResult = oidcLinkResult;
 
 export default defineComponent({
 	name: "SingleSignOn",
@@ -106,12 +103,13 @@ export default defineComponent({
 			unavailable: `Can't reach ${props.name}`,
 		};
 
-		if (linkResult) {
+		// How linking went, shown once after coming back from the provider
+		if (oidcLink.result) {
 			feedback.value = {
-				ok: linkResult === "ok",
-				text: results[linkResult] || "Couldn't link",
+				ok: oidcLink.result === "ok",
+				text: results[oidcLink.result] || "Couldn't link",
 			};
-			linkResult = null;
+			oidcLink.result = null;
 		}
 
 		const fail = (text: string) => {

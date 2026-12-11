@@ -19,6 +19,7 @@ import {SharedMention} from "../shared/types/mention.js";
 
 import inputs from "./plugins/inputs/index.js";
 import PublicClient from "./plugins/packages/publicClient.js";
+import {isAllowedPushEndpoint} from "./plugins/webpush.js";
 import ThreadedSqliteMessageStorage from "./plugins/messageStorage/sqliteThread.js";
 import TextFileMessageStorage from "./plugins/messageStorage/text.js";
 import Network, {
@@ -611,6 +612,25 @@ class Client {
 
 	calculateTokenHash(token: string) {
 		return crypto.createHash("sha512").update(token).digest("hex");
+	}
+
+	// Takes the sessions from the user file, as after a password reset on disk,
+	// and signs out every browser whose session is no longer in it
+	replaceSessions(sessions: UserConfig["sessions"]) {
+		this.config.sessions = sessions;
+
+		_.forOwn(this.attachedClients, ({token}, socketId) => {
+			if (Object.prototype.hasOwnProperty.call(sessions, token)) {
+				return;
+			}
+
+			const socket = this.manager.sockets.of("/").sockets.get(socketId);
+
+			if (socket) {
+				socket.emit("sign-out");
+				socket.disconnect();
+			}
+		});
 	}
 
 	updateSession(
@@ -1664,7 +1684,7 @@ class Client {
 		if (
 			!_.isPlainObject(subscription) ||
 			typeof subscription.endpoint !== "string" ||
-			!/^https?:\/\//.test(subscription.endpoint) ||
+			!isAllowedPushEndpoint(subscription.endpoint) ||
 			!_.isPlainObject(subscription.keys) ||
 			!subscription.keys || // TS compiler doesn't understand isPlainObject
 			typeof subscription.keys.p256dh !== "string" ||
@@ -1692,6 +1712,10 @@ class Client {
 	}
 
 	unregisterPushSubscription(token: string) {
+		if (!Object.prototype.hasOwnProperty.call(this.config.sessions, token)) {
+			return;
+		}
+
 		this.config.sessions[token].pushSubscription = undefined;
 		this.save();
 	}

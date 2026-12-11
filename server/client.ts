@@ -162,7 +162,8 @@ class Client {
 	massEventAggregator!: MassEventAggregator;
 	userIdentLookup = new UserIdentLookup();
 
-	fileHash!: string;
+	// The user file as last written, to skip saves that change nothing
+	savedData!: string;
 	// Whether settings saved under an old name were moved to the new one on
 	// load, so the user file still has to be written with the new names
 	private settingsRenamed = false;
@@ -352,14 +353,14 @@ class Client {
 				connectNetworks();
 			}
 
-			this.fileHash = this.manager.getDataToSave(this).newHash;
+			this.savedData = this.manager.getDataToSave(this).newUser;
 
 			// The hash above already sees the renamed settings, so it doesn't
 			// match the file on disk, which still has the old names. Without
 			// this, saving would find nothing changed and skip the write.
 			if (this.settingsRenamed) {
 				this.settingsRenamed = false;
-				this.fileHash = "";
+				this.savedData = "";
 				this.save();
 			}
 		}

@@ -1,8 +1,8 @@
 import _ from "lodash";
 import {WebSocketServer as wsServer} from "ws";
 import express, {NextFunction, Request, Response} from "express";
+import {rateLimit, ipKeyGenerator} from "express-rate-limit";
 import fs from "fs";
-import path from "path";
 import {Server as ioServer, Socket as ioSocket} from "socket.io";
 import dns from "dns";
 import colors from "./colors.js";
@@ -244,23 +244,53 @@ export default async function (
 		return res.sendFile(theme.filename);
 	});
 
-	app.get("/packages/:package/:filename", (req, res) => {
-		const packageName = req.params.package;
-		const fileName = req.params.filename;
-		const packageFile = packages.getPackage(packageName);
+	// Generous: a page load asks for each package file once
+	const packageFileLimit = rateLimit({
+		windowMs: 60 * 1000,
+		limit: 600,
+		standardHeaders: "draft-8",
+		legacyHeaders: false,
+		keyGenerator: (req) => ipKeyGenerator(requestClientIp(req)),
+		validate: {xForwardedForHeader: false},
+	});
 
-		if (!packageFile || !packages.getFiles().includes(`${packageName}/${fileName}`)) {
+	app.get("/packages/:package/:filename", packageFileLimit, (req, res) => {
+		const wanted = `${String(req.params.package)}/${String(req.params.filename)}`;
+		// The path comes from the loaded packages' own file list, not the URL
+		const entry = packages.getFiles().find((file) => file === wanted);
+
+		if (!entry) {
 			return res.status(404).send("Not found");
 		}
 
-		const packagePath = Config.getPackageModulePath(packageName);
-		return res.sendFile(path.join(packagePath, fileName));
+		const slash = entry.lastIndexOf("/");
+		const packageName = entry.slice(0, slash);
+
+		if (!packages.getPackage(packageName)) {
+			return res.status(404).send("Not found");
+		}
+
+		// root keeps the file inside the package folder
+		return res.sendFile(entry.slice(slash + 1), {
+			root: Config.getPackageModulePath(packageName),
+		});
 	});
 
 	checkSignInConfig();
 
-	app.get("/auth/oidc/start", oidcStart);
-	app.get("/auth/oidc/callback", oidcCallback);
+	// Each start holds a pending sign-in, and the number held is capped, so a
+	// flood of starts would push out other people's sign-ins in progress
+	const oidcLimit = rateLimit({
+		windowMs: 60 * 1000,
+		limit: 30,
+		standardHeaders: "draft-8",
+		legacyHeaders: false,
+		keyGenerator: (req) => ipKeyGenerator(requestClientIp(req)),
+		validate: {xForwardedForHeader: false},
+	});
+
+	app.get("/auth/oidc/start", oidcLimit, oidcStart);
+	app.get("/auth/oidc/callback", oidcLimit, oidcCallback);
 
 	if (Config.values.public && (Config.values.ldap || {}).enable) {
 		log.warn(
@@ -577,6 +607,15 @@ function getClientLanguage(socket: Socket): string | undefined {
 	}
 
 	return undefined;
+}
+
+// The same address the rest of the server uses, behind a proxy too
+function requestClientIp(req: Request): string {
+	return Helper.clientIp(
+		req.socket.remoteAddress,
+		req.headers["x-forwarded-for"],
+		Config.values.reverseProxy
+	);
 }
 
 function getClientIp(socket: Socket): string {

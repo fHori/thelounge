@@ -116,8 +116,14 @@
 									v-model="form.password"
 									class="input"
 									:type="slotProps.isVisible ? 'text' : 'password'"
-									:placeholder="isNew ? '' : 'Unchanged'"
-									:required="isNew"
+									:placeholder="
+										isNew
+											? ''
+											: needsPassword
+												? 'Required for new address'
+												: 'Unchanged'
+									"
+									:required="needsPassword"
 									maxlength="300"
 								/>
 							</RevealPassword>
@@ -626,6 +632,18 @@ export default defineComponent({
 			testResult.value = result;
 		};
 
+		// The saved password is only used with the saved address
+		const needsPassword = computed(() => {
+			const b = bouncer.value;
+
+			return (
+				!b ||
+				form.host.toLowerCase() !== b.host ||
+				form.port !== b.port ||
+				form.tls !== b.tls
+			);
+		});
+
 		const testTarget = ref("");
 		const testName = ref("");
 		const stateLabel = (state: string) =>
@@ -761,6 +779,7 @@ export default defineComponent({
 			config,
 			sections,
 			isNew,
+			needsPassword,
 			bouncer,
 			crumbs,
 			form,

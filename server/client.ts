@@ -55,6 +55,7 @@ import {sendReadMarker} from "./plugins/readMarker.js";
 
 // At most this often per channel, browsers are told its user list changed
 const USERS_NOTICE_MS = 500;
+const PASSWORD_FOR_NEW_ADDRESS = "Enter the password again for the new address.";
 
 const events = [
 	"away",
@@ -148,6 +149,7 @@ class Client {
 	name!: string;
 	networks!: Network[];
 	bouncers!: Bouncer[];
+	private bouncerTest: AbortController | null = null;
 	mentions!: SharedMention[];
 	manager!: ClientManager;
 	messageStorage!: MessageStorage[];
@@ -1493,9 +1495,29 @@ class Client {
 	}
 
 	// Signs in with the form's settings without saving them. Editing a bouncer
-	// leaves the password blank, so the saved one is used then
+	// leaves the password blank, so the saved one is used then, but only for
+	// the saved address: it must never go to a host the form names instead.
+	// One test runs at a time; a new one cancels the last
 	async testBouncer(
 		data: BouncerFormData,
+		onProgress?: (progress: BouncerTestResult) => void
+	): Promise<BouncerTestResult> {
+		this.bouncerTest?.abort();
+		const controller = new AbortController();
+		this.bouncerTest = controller;
+
+		try {
+			return await this.runBouncerTest(data, controller.signal, onProgress);
+		} finally {
+			if (this.bouncerTest === controller) {
+				this.bouncerTest = null;
+			}
+		}
+	}
+
+	private async runBouncerTest(
+		data: BouncerFormData,
+		signal: AbortSignal,
 		onProgress?: (progress: BouncerTestResult) => void
 	): Promise<BouncerTestResult> {
 		const saved =
@@ -1508,10 +1530,18 @@ class Client {
 			rejectUnauthorized:
 				data.rejectUnauthorized !== undefined ? Boolean(data.rejectUnauthorized) : true,
 			username: data.username,
-			password: data.password || saved?.password || "",
+			password: data.password || "",
 			authMethod: data.authMethod === "pass" ? "pass" : "sasl",
 			clientId: data.clientId,
 		});
+
+		if (!candidate.password && saved) {
+			if (!saved.sameAddress(candidate)) {
+				return {done: true, ok: false, message: PASSWORD_FOR_NEW_ADDRESS, steps: []};
+			}
+
+			candidate.password = saved.password;
+		}
 
 		const error = candidate.validate();
 
@@ -1519,7 +1549,7 @@ class Client {
 			return {done: true, ok: false, message: error, steps: []};
 		}
 
-		return candidate.test(undefined, undefined, onProgress);
+		return candidate.test(undefined, undefined, onProgress, signal);
 	}
 
 	editBouncer(data: BouncerFormData & {uuid: string}): string | null {
@@ -1553,11 +1583,20 @@ class Client {
 					? Boolean(data.rejectUnauthorized)
 					: prev.rejectUnauthorized,
 			username: data.username !== undefined ? data.username : prev.username,
-			password: data.password ? data.password : prev.password,
+			password: data.password || "",
 			authMethod: data.authMethod !== undefined ? data.authMethod : prev.authMethod,
 			clientId: data.clientId !== undefined ? data.clientId : prev.clientId,
 			syncMode: nextSyncMode,
 		});
+
+		// The saved password stays with the saved address
+		if (!candidate.password) {
+			if (!bouncer.sameAddress(candidate)) {
+				return PASSWORD_FOR_NEW_ADDRESS;
+			}
+
+			candidate.password = prev.password;
+		}
 
 		const error = candidate.validate();
 

@@ -1,14 +1,14 @@
 <template>
 	<div v-if="networks.length" class="network-styles" @change.stop>
-		<div class="setting-row" data-setting="networkStyles">
+		<div v-if="!network" class="setting-row" data-setting="networkStyles">
 			<div class="setting-row-text">
 				<label for="network-styles-network" class="setting-row-label">Network</label
 				><SettingHelp :text="help" :open="helpOpen" @toggle="helpOpen = !helpOpen" />
 				<div v-if="helpOpen" class="setting-row-description">{{ help }}</div>
 			</div>
 			<select id="network-styles-network" v-model="selected" class="input">
-				<option v-for="network in networks" :key="network.uuid" :value="network.uuid">
-					{{ network.name }}{{ styles[network.uuid] ? " •" : "" }}
+				<option v-for="n in networks" :key="n.uuid" :value="n.uuid">
+					{{ n.name }}{{ styles[n.uuid] ? " •" : "" }}
 				</option>
 			</select>
 		</div>
@@ -43,7 +43,11 @@ import SettingToggle from "./SettingToggle.vue";
 export default defineComponent({
 	name: "NetworkStyles",
 	components: {SettingHelp, SettingToggle},
-	setup() {
+	props: {
+		// Fixed to one network (the edit-network window); without it, a picker
+		network: {type: String, default: ""},
+	},
+	setup(props) {
 		const store = useStore();
 		const helpOpen = ref(false);
 		const help =
@@ -56,11 +60,23 @@ export default defineComponent({
 
 		// Start on the network that's open
 		const selected = ref(
-			store.state.activeChannel?.network.uuid ?? store.state.networks[0]?.uuid ?? ""
+			props.network ||
+				store.state.activeChannel?.network.uuid ||
+				store.state.networks[0]?.uuid ||
+				""
+		);
+
+		watch(
+			() => props.network,
+			(uuid) => {
+				if (uuid) {
+					selected.value = uuid;
+				}
+			}
 		);
 
 		watch(networks, (list) => {
-			if (!list.some((network) => network.uuid === selected.value)) {
+			if (!props.network && !list.some((network) => network.uuid === selected.value)) {
 				selected.value = list[0]?.uuid ?? "";
 			}
 		});

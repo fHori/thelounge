@@ -143,9 +143,17 @@ describe("Config trackers", function () {
 			expect(Config.getTrackersForHost("irc.gazellegames.net")![0].profileUrl).to.equal(
 				"https://gazellegames.net/user.php?id={ident}"
 			);
-			expect(Config.getTrackersForHost("irc.nebulance.io")![0]).to.not.have.property(
+			expect(Config.getTrackersForHost("irc.anthelion.me")![0]).to.not.have.property(
 				"profileUrl"
 			);
+			expect(Config.getTrackersForHost("irc.digitalcore.club")![0]).to.include({
+				id: "DC",
+				name: "DigitalCore",
+			});
+			expect(Config.getTrackersForHost("irc.digitalirc.org")![0]).to.deep.include({
+				id: "PXC",
+				channels: ["#pixelcove"],
+			});
 		});
 	});
 

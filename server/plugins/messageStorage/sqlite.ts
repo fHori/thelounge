@@ -1170,12 +1170,13 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		//
 		// Offline migrations (`thelounge storage migrate`) use DELETE mode so
 		// new indexes are written straight into the database file instead of
-		// through the WAL file first.
+		// through the WAL file first. NORMAL is only crash-safe with WAL, so
+		// the rollback journal gets FULL.
 		const targetMode = this.offlineMigration ? "DELETE" : "WAL";
 		this.journalMode = String(
 			this.database.pragma(`journal_mode = ${targetMode}`, {simple: true})
 		).toLowerCase();
-		this.database.pragma("synchronous = NORMAL");
+		this.database.pragma(`synchronous = ${this.journalMode === "wal" ? "NORMAL" : "FULL"}`);
 	}
 
 	restoreJournalMode() {
@@ -1186,6 +1187,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		this.journalMode = String(
 			this.database.pragma("journal_mode = WAL", {simple: true})
 		).toLowerCase();
+		this.database.pragma(`synchronous = ${this.journalMode === "wal" ? "NORMAL" : "FULL"}`);
 	}
 
 	private checkpointWal() {

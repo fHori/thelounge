@@ -285,6 +285,13 @@ router.beforeEach((to) => {
 		return false;
 	}
 
+	// Discover asks every network for its channel list, so not with it turned
+	// off (a bookmark, or going back after turning it off). At page load the
+	// settings already hold the last known value from local storage.
+	if (to.name === "Discover" && !store.state.settings.discoverChannels) {
+		return false;
+	}
+
 	return true;
 });
 

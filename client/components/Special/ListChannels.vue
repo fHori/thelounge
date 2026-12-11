@@ -74,17 +74,23 @@
 						<button
 							type="button"
 							class="channel-browser-join"
-							:class="{pending: pending.has(chan.key)}"
+							:class="{pending: pending.has(network.uuid, chan.key)}"
 							:aria-pressed="chan.joined ? 'true' : 'false'"
 							:aria-label="
 								chan.joined ? `Joined ${chan.channel}` : `Join ${chan.channel}`
 							"
 							:title="chan.joined ? 'Joined' : 'Join'"
-							:disabled="(!chan.joined && pending.has(chan.key)) || undefined"
+							:disabled="
+								(!chan.joined && pending.has(network.uuid, chan.key)) || undefined
+							"
 							@click="chan.joined ? open(chan.channel) : join(chan.channel, false)"
 						>
 							{{
-								chan.joined ? "Joined" : pending.has(chan.key) ? "Joining…" : "Join"
+								chan.joined
+									? "Joined"
+									: pending.has(network.uuid, chan.key)
+										? "Joining…"
+										: "Join"
 							}}
 						</button>
 					</li>
@@ -105,6 +111,7 @@ import {ClientChan, ClientNetwork} from "../../js/types";
 import socket from "../../js/socket";
 import {switchToChannel} from "../../js/router";
 import {joinQuietly} from "../../js/quietJoins";
+import {usePendingJoins} from "../../js/pendingJoins";
 import ParsedMessage from "../ParsedMessage.vue";
 import {useStore} from "../../js/store";
 
@@ -123,7 +130,7 @@ export default defineComponent({
 		const store = useStore();
 		const search = ref("");
 		const sort = ref<"users" | "name">("users");
-		const pending = reactive(new Set<string>());
+		const pending = usePendingJoins();
 
 		// The server sends {text} while loading, then the list
 		const channels = computed<ListedChannel[] | null>(() =>
@@ -144,10 +151,8 @@ export default defineComponent({
 		);
 
 		watch(joinedNames, (names) => {
-			for (const key of pending) {
-				if (names.has(key)) {
-					pending.delete(key);
-				}
+			for (const name of names) {
+				pending.done(props.network.uuid, name);
 			}
 		});
 
@@ -179,10 +184,14 @@ export default defineComponent({
 			{id: "other", label: "Other channels", items: shown.value.filter((c) => !inJoined(c))},
 		]);
 
-		watch(channels, () => joinedHere.clear());
+		// A new list starts over: also drops joins that never got an answer
+		watch(channels, () => {
+			joinedHere.clear();
+			pending.clear();
+		});
 
 		const join = (name: string, andOpen: boolean) => {
-			pending.add(name.toLowerCase());
+			pending.add(props.network.uuid, name);
 			joinedHere.add(name.toLowerCase());
 
 			if (!andOpen) {
@@ -203,7 +212,10 @@ export default defineComponent({
 			}
 		};
 
-		const refresh = () => socket.emit("input", {target: props.channel.id, text: "/list"});
+		const refresh = () => {
+			pending.clear();
+			socket.emit("input", {target: props.channel.id, text: "/list"});
+		};
 
 		// Only worth it with more than one network to search
 		const allNetworksShown = computed(

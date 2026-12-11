@@ -618,6 +618,11 @@
 						</div>
 					</section>
 
+					<section v-if="hasSection('stylesheet')" v-bind="sectionAttrs('stylesheet')">
+						<h2>{{ heading("stylesheet") }}</h2>
+						<NetworkStyles :network="defaults.uuid" />
+					</section>
+
 					<p v-if="errorMessage" class="error network-form-error" role="alert">
 						{{ errorMessage }}
 					</p>
@@ -654,6 +659,10 @@
 
 #connect .network-section-highlights::before {
 	content: "\f1fa"; /* at */
+}
+
+#connect .network-section-stylesheet::before {
+	content: "\f1fc"; /* paint brush, as on Settings → Stylesheets */
 }
 
 @media screen and (width > 768px) {
@@ -782,6 +791,7 @@
 </style>
 
 <script lang="ts">
+import NetworkStyles from "./Settings/NetworkStyles.vue";
 import RevealPassword from "./RevealPassword.vue";
 import SidebarToggle from "./SidebarToggle.vue";
 import {
@@ -831,6 +841,7 @@ export type NetworkFormDefaults = Partial<ClientNetwork> & {
 export default defineComponent({
 	name: "NetworkForm",
 	components: {
+		NetworkStyles,
 		RevealPassword,
 		SidebarToggle,
 	},
@@ -885,6 +896,12 @@ export default defineComponent({
 				connectName: "Highlights",
 				group: "Customisation",
 			},
+			{
+				id: "stylesheet",
+				name: "Stylesheet",
+				connectName: "Stylesheet",
+				group: "Customisation",
+			},
 		];
 
 		const hasSection = (id: string) => {
@@ -896,6 +913,7 @@ export default defineComponent({
 						!props.defaults?.bouncerManaged
 					);
 				case "highlights":
+				case "stylesheet":
 					return sectioned.value && !!props.defaults?.uuid;
 				default:
 					return true;
@@ -1147,7 +1165,10 @@ export default defineComponent({
 			const data: Partial<ClientNetwork> = {};
 
 			formData.forEach((value, key) => {
-				data[key] = value;
+				// The stylesheet section saves to settings as you go, not with the network
+				if (key !== "networkStylesReplace") {
+					data[key] = value;
+				}
 			});
 
 			props.handleSubmit(data as ClientNetwork);

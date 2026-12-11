@@ -188,6 +188,8 @@ declare module "irc-framework" {
 
 		ping(message?: string): void;
 
+		caseLower(str: string): string;
+
 		changeNick(nick: string): void;
 
 		sendMessage(

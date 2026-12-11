@@ -73,6 +73,7 @@ import {
 	previewBlockMaxLength,
 	previewBlockSettings,
 } from "../shared/previewBlocklist.js";
+import {isValidNetworkStyles, isValidUserStyles} from "../shared/customStyles.js";
 
 type ServerOptions = {
 	dev: boolean;
@@ -1345,6 +1346,13 @@ function initializeClient(
 				newSetting.name === userTrackersSetting &&
 				(typeof newSetting.value !== "string" ||
 					newSetting.value.length > userTrackerLimits.storedLength)
+			) {
+				return;
+			}
+
+			if (
+				(newSetting.name === "userStyles" && !isValidUserStyles(newSetting.value)) ||
+				(newSetting.name === "networkStyles" && !isValidNetworkStyles(newSetting.value))
 			) {
 				return;
 			}

@@ -1044,6 +1044,8 @@ describe("SQLite databases from other builds", function () {
 			expect(
 				String(store.database.pragma("journal_mode", {simple: true})).toLowerCase()
 			).to.equal("delete");
+			// 2 = FULL, needed for crash safety without WAL
+			expect(store.database.pragma("synchronous", {simple: true})).to.equal(2);
 			expect(fs.existsSync(`${file}-wal`)).to.equal(false);
 
 			if (!store.searchIndexReady) {
@@ -1056,6 +1058,8 @@ describe("SQLite databases from other builds", function () {
 			expect(
 				String(store.database.pragma("journal_mode", {simple: true})).toLowerCase()
 			).to.equal("wal");
+			// 1 = NORMAL
+			expect(store.database.pragma("synchronous", {simple: true})).to.equal(1);
 		} finally {
 			await store.close();
 		}

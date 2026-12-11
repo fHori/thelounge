@@ -255,7 +255,7 @@ export default async function (
 	});
 
 	app.get("/packages/:package/:filename", packageFileLimit, (req, res) => {
-		const wanted = `${req.params.package}/${req.params.filename}`;
+		const wanted = `${String(req.params.package)}/${String(req.params.filename)}`;
 		// The path comes from the loaded packages' own file list, not the URL
 		const entry = packages.getFiles().find((file) => file === wanted);
 

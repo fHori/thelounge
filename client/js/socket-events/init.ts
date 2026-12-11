@@ -5,6 +5,7 @@ import drafts, {DRAFT_PREFIX, draftKey} from "../drafts";
 import {toClientChan, applyReconnectHistory} from "../chan";
 import {router, switchToChannel, navigate} from "../router";
 import {store} from "../store";
+import {oidcLink, oidcLinkCode} from "../oidcFragment";
 import {forgetParents} from "../replyParents";
 import parseIrcUri from "../helpers/parseIrcUri";
 import {ClientNetwork, ClientChan} from "../types";
@@ -77,6 +78,22 @@ socket.on("init", async function (data) {
 
 		if (window.g_TheLoungeRemoveLoading) {
 			window.g_TheLoungeRemoveLoading();
+		}
+
+		// Back from linking the account to single sign-on: finish it over
+		// this socket, which only works for the user who started it
+		if (oidcLinkCode) {
+			const code = oidcLinkCode;
+			oidcLink.result = await new Promise<string>((resolve) => {
+				socket.once("oidc:link:finish", (reply) => resolve(reply.result));
+				socket.emit("oidc:link:finish", {code});
+			});
+		}
+
+		// Show how linking went
+		if (oidcLink.result) {
+			await navigate("Account");
+			return;
 		}
 
 		if (await handleQueryParams()) {

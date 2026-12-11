@@ -10,6 +10,10 @@ export default defineComponent({
 		text: String,
 		message: {type: Object as PropType<ClientMessage | string>, required: false},
 		network: {type: Object as PropType<ClientNetwork>, required: false},
+		// In a channel with link previews turned off
+		noPreviews: {type: Boolean, default: false},
+		// Whose lists of links without previews apply
+		previewNetwork: {type: Object as PropType<ClientNetwork>, required: false},
 	},
 	render(context) {
 		return parse(
@@ -19,6 +23,8 @@ export default defineComponent({
 			{
 				code: context.$store?.state.settings.codeFormatting !== false,
 				highlight: context.$store?.state.settings.codeHighlighting !== false,
+				previews: !context.noPreviews,
+				previewNetwork: context.previewNetwork || context.network,
 			}
 		);
 	},

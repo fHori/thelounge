@@ -4,6 +4,8 @@ import type Client from "../../../server/client.js";
 import Chan from "../../../server/models/chan.js";
 import Config from "../../../server/config.js";
 import Network from "../../../server/models/network.js";
+import User from "../../../server/models/user.js";
+import Prefix from "../../../server/models/prefix.js";
 import message from "../../../server/plugins/irc-events/message.js";
 import {compileHighlightRegex} from "../../../server/highlights.js";
 import {ChanState, ChanType} from "../../../shared/types/chan.js";
@@ -339,5 +341,41 @@ describe("message event msgid", function () {
 
 		expect(chan.messages[1].replyTo).to.equal("parent");
 		expect(chan.messages[1].replyToText).to.equal("the question");
+	});
+});
+
+describe("message event channel-context", function () {
+	// Which window each message was shown in
+	const whisper = (context: ReturnType<typeof setup>) => {
+		const shownIn: string[] = [];
+		const push = vi.spyOn(Chan.prototype, "pushMessage").mockImplementation(function (
+			this: Chan
+		) {
+			shownIn.push(this.name);
+		});
+
+		try {
+			context.irc.emit("privmsg", {
+				nick: "bob",
+				target: "me",
+				message: "psst",
+				tags: {"+channel-context": "#test"},
+			});
+		} finally {
+			push.mockRestore();
+		}
+
+		return shownIn;
+	};
+
+	it("shows the message in the channel when the sender is in it", function () {
+		const context = setup();
+		context.chan.setUser(new User({nick: "bob"}, new Prefix([])));
+
+		expect(whisper(context)).to.deep.equal(["#test"]);
+	});
+
+	it("keeps the message in a query when the sender is not in the channel", function () {
+		expect(whisper(setup())).to.deep.equal(["bob"]);
 	});
 });

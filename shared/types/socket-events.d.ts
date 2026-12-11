@@ -69,6 +69,22 @@ interface ServerToClientEvents {
 	}>;
 	"passkey:register": EventHandler<{success: boolean; error?: string}>;
 
+	"oidc:status": EventHandler<{
+		linked: boolean;
+		confirm: "password" | "passkey" | "none";
+		canUnlink: boolean;
+	}>;
+	"oidc:link": EventHandler<{
+		// Where to send the browser next
+		url?: string;
+		confirm?: PasskeyRequestOptions;
+		error?: "password_incorrect" | "passkey_incorrect" | "throttled" | "unavailable" | "linked";
+		retryAfter?: number;
+	}>;
+	"oidc:unlink": EventHandler<{error: "last"}>;
+	// How linking went, after the browser sent back the code from the callback
+	"oidc:link:finish": EventHandler<{result: "ok" | "expired" | "taken" | "linked"}>;
+
 	commands: EventHandler<string[]>;
 
 	configuration: EventHandler<SharedConfiguration | LockedSharedConfiguration>;
@@ -122,6 +138,12 @@ interface ServerToClientEvents {
 	"network:status": EventHandler<{network: string; connected: boolean; secure: boolean}>;
 	"network:info": EventHandler<{uuid: string}>;
 	"network:name": EventHandler<{uuid: string; name: string}>;
+	"network:previews": EventHandler<{
+		uuid: string;
+		previewBlockChannels: string;
+		previewBlockDomains: string;
+		previewBlockNicks: string;
+	}>;
 	"network:trackers": EventHandler<{
 		network: string;
 		trackerKey: string;
@@ -274,6 +296,11 @@ interface ClientToServerEvents {
 	"passkey:register:options": EventHandler<{password?: string; assertion?: unknown}>;
 	"passkey:register": EventHandler<{response: unknown; name?: string}>;
 	"passkey:remove": EventHandler<{id: string}>;
+
+	"oidc:status": NoPayloadEventHandler;
+	"oidc:link": EventHandler<{password?: string; assertion?: unknown}>;
+	"oidc:unlink": NoPayloadEventHandler;
+	"oidc:link:finish": EventHandler<{code: string}>;
 
 	"bouncer:list": NoPayloadEventHandler;
 	"bouncer:add": EventHandler<BouncerFormData>;

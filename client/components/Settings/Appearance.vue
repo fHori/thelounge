@@ -221,23 +221,6 @@
 				</button>
 			</div>
 		</SettingCard>
-
-		<SettingCard title="Custom stylesheet">
-			<div class="setting-block" data-setting="userStyles">
-				<label for="user-specified-css-input" class="sr-only">Custom stylesheet</label>
-				<textarea
-					id="user-specified-css-input"
-					:value="store.state.settings.userStyles"
-					class="input"
-					name="userStyles"
-					placeholder="/* CSS for this device */"
-				/>
-			</div>
-		</SettingCard>
-
-		<SettingCard v-if="store.state.networks.length" title="Network stylesheets">
-			<NetworkStyles />
-		</SettingCard>
 	</div>
 </template>
 
@@ -245,7 +228,6 @@
 import {computed, defineComponent, onMounted, ref} from "vue";
 import {useStore} from "../../js/store";
 import {BeforeInstallPromptEvent} from "../../js/types";
-import NetworkStyles from "./NetworkStyles.vue";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice from "./SettingChoice.vue";
 import SettingHelp from "./SettingHelp.vue";
@@ -298,7 +280,6 @@ window.addEventListener("beforeinstallprompt", (e) => {
 export default defineComponent({
 	name: "AppearanceSettings",
 	components: {
-		NetworkStyles,
 		SettingCard,
 		SettingChoice,
 		SettingHelp,

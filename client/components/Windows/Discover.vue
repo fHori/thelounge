@@ -96,9 +96,7 @@
 												type="button"
 												class="channel-browser-join"
 												:class="{
-													pending: pending.has(
-														row.network.uuid + row.key
-													),
+													pending: pending.has(row.network.uuid, row.key),
 												}"
 												:aria-pressed="row.joined ? 'true' : 'false'"
 												:aria-label="
@@ -134,11 +132,12 @@
 </template>
 
 <script lang="ts">
-import {computed, defineComponent, onMounted, reactive, ref} from "vue";
+import {computed, defineComponent, onMounted, ref, watch} from "vue";
 import {useStore} from "../../js/store";
 import socket from "../../js/socket";
 import {switchToChannel} from "../../js/router";
 import {joinQuietly} from "../../js/quietJoins";
+import {usePendingJoins} from "../../js/pendingJoins";
 import {ChanState, ChanType, SpecialChanType} from "../../../shared/types/chan";
 import type {ClientNetwork} from "../../js/types";
 import SidebarToggle from "../SidebarToggle.vue";
@@ -157,7 +156,7 @@ export default defineComponent({
 		const store = useStore();
 		const search = ref("");
 		const sort = ref<"users" | "name">("users");
-		const pending = reactive(new Set<string>());
+		const pending = usePendingJoins();
 
 		const connected = computed(() => store.state.networks.filter((n) => n.status.connected));
 
@@ -223,10 +222,21 @@ export default defineComponent({
 			socket.emit("input", {target: network.channels[0].id, text: "/list"});
 		};
 
-		const refresh = () => connected.value.forEach(requestList);
+		const refresh = () => {
+			pending.clear();
+			connected.value.forEach(requestList);
+		};
+
+		watch(rows, (list) => {
+			for (const row of list) {
+				if (row.joined) {
+					pending.done(row.network.uuid, row.key);
+				}
+			}
+		});
 
 		const join = (row: {network: ClientNetwork; channel: string; key: string}) => {
-			pending.add(row.network.uuid + row.key);
+			pending.add(row.network.uuid, row.channel);
 			joinQuietly(row.network.uuid, row.channel);
 			socket.emit("input", {
 				target: row.network.channels[0].id,

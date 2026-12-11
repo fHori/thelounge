@@ -1,5 +1,8 @@
-import {type SharedMsg} from "../../../../../shared/types/msg";
-import {type MessageEdit} from "./parser";
+import type {SharedMsg} from "../../types/msg";
+import type {MessageEdit} from "./parser";
+
+// What matchers look at, in the client's messages and the server's alike
+export type BridgeMessage = Pick<SharedMsg, "text" | "from">;
 
 interface BaseMatcher {
 	type: "basic" | "advanced";
@@ -19,7 +22,7 @@ interface BaseMatcher {
 	 * any network, would be shown as whoever they claim to be.
 	 */
 	disabled?: boolean;
-	transform: (message: SharedMsg) => MessageEdit | undefined;
+	transform: (message: BridgeMessage) => MessageEdit | undefined;
 }
 
 interface BasicMatcher extends BaseMatcher {

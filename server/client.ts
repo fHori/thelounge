@@ -19,6 +19,7 @@ import {SharedMention} from "../shared/types/mention.js";
 
 import inputs from "./plugins/inputs/index.js";
 import PublicClient from "./plugins/packages/publicClient.js";
+import {isAllowedPushEndpoint} from "./plugins/webpush.js";
 import ThreadedSqliteMessageStorage from "./plugins/messageStorage/sqliteThread.js";
 import TextFileMessageStorage from "./plugins/messageStorage/text.js";
 import Network, {
@@ -54,6 +55,7 @@ import {sendReadMarker} from "./plugins/readMarker.js";
 
 // At most this often per channel, browsers are told its user list changed
 const USERS_NOTICE_MS = 500;
+const PASSWORD_FOR_NEW_ADDRESS = "Enter the password again for the new address.";
 
 const events = [
 	"away",
@@ -149,6 +151,7 @@ class Client {
 	name!: string;
 	networks!: Network[];
 	bouncers!: Bouncer[];
+	private bouncerTest: AbortController | null = null;
 	mentions!: SharedMention[];
 	manager!: ClientManager;
 	messageStorage!: MessageStorage[];
@@ -161,7 +164,8 @@ class Client {
 	massEventAggregator!: MassEventAggregator;
 	userIdentLookup = new UserIdentLookup();
 
-	fileHash!: string;
+	// The user file as last written, to skip saves that change nothing
+	savedData!: string;
 	// Whether settings saved under an old name were moved to the new one on
 	// load, so the user file still has to be written with the new names
 	private settingsRenamed = false;
@@ -351,14 +355,14 @@ class Client {
 				connectNetworks();
 			}
 
-			this.fileHash = this.manager.getDataToSave(this).newHash;
+			this.savedData = this.manager.getDataToSave(this).newUser;
 
 			// The hash above already sees the renamed settings, so it doesn't
 			// match the file on disk, which still has the old names. Without
 			// this, saving would find nothing changed and skip the write.
 			if (this.settingsRenamed) {
 				this.settingsRenamed = false;
-				this.fileHash = "";
+				this.savedData = "";
 				this.save();
 			}
 		}
@@ -534,6 +538,9 @@ class Client {
 			highlights: args.highlights || "",
 			highlightExceptions: args.highlightExceptions || "",
 			ignoreGlobalHighlights: !!args.ignoreGlobalHighlights,
+			previewBlockChannels: args.previewBlockChannels || "",
+			previewBlockDomains: args.previewBlockDomains || "",
+			previewBlockNicks: args.previewBlockNicks || "",
 			sasl: args.sasl || "",
 			saslAccount: args.saslAccount || "",
 			saslPassword: args.saslPassword || "",
@@ -613,6 +620,25 @@ class Client {
 
 	calculateTokenHash(token: string) {
 		return crypto.createHash("sha512").update(token).digest("hex");
+	}
+
+	// Takes the sessions from the user file, as after a password reset on disk,
+	// and signs out every browser whose session is no longer in it
+	replaceSessions(sessions: UserConfig["sessions"]) {
+		this.config.sessions = sessions;
+
+		_.forOwn(this.attachedClients, ({token}, socketId) => {
+			if (Object.prototype.hasOwnProperty.call(sessions, token)) {
+				return;
+			}
+
+			const socket = this.manager.sockets.of("/").sockets.get(socketId);
+
+			if (socket) {
+				socket.emit("sign-out");
+				socket.disconnect();
+			}
+		});
 	}
 
 	updateSession(
@@ -1472,9 +1498,29 @@ class Client {
 	}
 
 	// Signs in with the form's settings without saving them. Editing a bouncer
-	// leaves the password blank, so the saved one is used then
+	// leaves the password blank, so the saved one is used then, but only for
+	// the saved address: it must never go to a host the form names instead.
+	// One test runs at a time; a new one cancels the last
 	async testBouncer(
 		data: BouncerFormData,
+		onProgress?: (progress: BouncerTestResult) => void
+	): Promise<BouncerTestResult> {
+		this.bouncerTest?.abort();
+		const controller = new AbortController();
+		this.bouncerTest = controller;
+
+		try {
+			return await this.runBouncerTest(data, controller.signal, onProgress);
+		} finally {
+			if (this.bouncerTest === controller) {
+				this.bouncerTest = null;
+			}
+		}
+	}
+
+	private async runBouncerTest(
+		data: BouncerFormData,
+		signal: AbortSignal,
 		onProgress?: (progress: BouncerTestResult) => void
 	): Promise<BouncerTestResult> {
 		const saved =
@@ -1487,10 +1533,18 @@ class Client {
 			rejectUnauthorized:
 				data.rejectUnauthorized !== undefined ? Boolean(data.rejectUnauthorized) : true,
 			username: data.username,
-			password: data.password || saved?.password || "",
+			password: data.password || "",
 			authMethod: data.authMethod === "pass" ? "pass" : "sasl",
 			clientId: data.clientId,
 		});
+
+		if (!candidate.password && saved) {
+			if (!saved.sameAddress(candidate)) {
+				return {done: true, ok: false, message: PASSWORD_FOR_NEW_ADDRESS, steps: []};
+			}
+
+			candidate.password = saved.password;
+		}
 
 		const error = candidate.validate();
 
@@ -1498,7 +1552,7 @@ class Client {
 			return {done: true, ok: false, message: error, steps: []};
 		}
 
-		return candidate.test(undefined, undefined, onProgress);
+		return candidate.test(undefined, undefined, onProgress, signal);
 	}
 
 	editBouncer(data: BouncerFormData & {uuid: string}): string | null {
@@ -1532,11 +1586,20 @@ class Client {
 					? Boolean(data.rejectUnauthorized)
 					: prev.rejectUnauthorized,
 			username: data.username !== undefined ? data.username : prev.username,
-			password: data.password ? data.password : prev.password,
+			password: data.password || "",
 			authMethod: data.authMethod !== undefined ? data.authMethod : prev.authMethod,
 			clientId: data.clientId !== undefined ? data.clientId : prev.clientId,
 			syncMode: nextSyncMode,
 		});
+
+		// The saved password stays with the saved address
+		if (!candidate.password) {
+			if (!bouncer.sameAddress(candidate)) {
+				return PASSWORD_FOR_NEW_ADDRESS;
+			}
+
+			candidate.password = prev.password;
+		}
 
 		const error = candidate.validate();
 
@@ -1666,7 +1729,7 @@ class Client {
 		if (
 			!_.isPlainObject(subscription) ||
 			typeof subscription.endpoint !== "string" ||
-			!/^https?:\/\//.test(subscription.endpoint) ||
+			!isAllowedPushEndpoint(subscription.endpoint) ||
 			!_.isPlainObject(subscription.keys) ||
 			!subscription.keys || // TS compiler doesn't understand isPlainObject
 			typeof subscription.keys.p256dh !== "string" ||
@@ -1694,6 +1757,10 @@ class Client {
 	}
 
 	unregisterPushSubscription(token: string) {
+		if (!Object.prototype.hasOwnProperty.call(this.config.sessions, token)) {
+			return;
+		}
+
 		this.config.sessions[token].pushSubscription = undefined;
 		this.save();
 	}

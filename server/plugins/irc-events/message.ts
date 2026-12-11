@@ -128,7 +128,13 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 			if (data.channelContext && target === data.nick) {
 				const contextChan = network.getChannel(data.channelContext);
 
-				if (contextChan && contextChan.type === ChanType.CHANNEL) {
+				// Only from someone in that channel, so a stranger can't make a
+				// private message look like it was said there
+				if (
+					contextChan &&
+					contextChan.type === ChanType.CHANNEL &&
+					contextChan.findUser(data.nick)
+				) {
 					chan = contextChan;
 				}
 			}

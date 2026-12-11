@@ -20,7 +20,12 @@ program
 // Parse options from `argv` returning `argv` void of these options.
 const argvWithoutOptions = program.parseOptions(process.argv);
 
-await Config.setHome(process.env.THELOUNGE_HOME || Utils.defaultHome());
+try {
+	await Config.setHome(process.env.THELOUNGE_HOME || Utils.defaultHome());
+} catch (error) {
+	log.error(error instanceof Error ? error.message : String(error));
+	process.exit(1);
+}
 
 // Check config file owner and warn if we're running under a different user
 try {
@@ -67,7 +72,7 @@ if (!Config.values.public) {
 // This is done by giving it the updated `argv` that `parseOptions` returned,
 // except it returns an object with `operands`/`unknown`, so we need to concat them.
 // See https://github.com/tj/commander.js/blob/fefda77f463292/index.js#L686-L763
-program.parse(argvWithoutOptions.operands.concat(argvWithoutOptions.unknown));
+await program.parseAsync(argvWithoutOptions.operands.concat(argvWithoutOptions.unknown));
 
 function createPackagesFolder() {
 	const packagesPath = Config.getPackagesPath();

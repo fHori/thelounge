@@ -1,11 +1,15 @@
 import {EventEmitter} from "events";
+import nodeNet from "net";
 import {expect, vi} from "vitest";
 import sinon from "sinon";
 import type {Client as IRCClient} from "irc-framework";
 import Client, {type UserConfig} from "../../server/client.js";
 import ClientManager from "../../server/clientManager.js";
 import Config from "../../server/config.js";
-import Bouncer, {describeChangeNetworkFailure} from "../../server/models/bouncer.js";
+import Bouncer, {
+	describeChangeNetworkFailure,
+	TEST_QUIT_GRACE_MS,
+} from "../../server/models/bouncer.js";
 import Network from "../../server/models/network.js";
 import {BOUNCER_NETWORKS_CAP} from "../../server/plugins/bouncerAttrs.js";
 import type {BouncerTestResult} from "../../shared/types/bouncer.js";
@@ -31,6 +35,7 @@ function createTestClient(userConfig: Partial<UserConfig> = {}) {
 function createFakeControlIrc(caps: string[]) {
 	const raw: string[][] = [];
 	let ended = false;
+	let disposed = false;
 	const irc = Object.assign(new EventEmitter(), {
 		connected: false,
 		options: {},
@@ -43,11 +48,17 @@ function createFakeControlIrc(caps: string[]) {
 			end() {
 				ended = true;
 			},
+			transport: {
+				disposeSocket() {
+					disposed = true;
+				},
+			},
 		},
 		requestCap() {},
 		connect() {},
 		quit() {
 			ended = true;
+			raw.push(["QUIT"]);
 		},
 		changeNick(nick: string) {
 			raw.push(["NICK", nick]);
@@ -57,6 +68,9 @@ function createFakeControlIrc(caps: string[]) {
 		},
 		isEnded() {
 			return ended;
+		},
+		isDisposed() {
+			return disposed;
 		},
 	});
 
@@ -1118,6 +1132,35 @@ describe("Bouncer model and reconciliation", function () {
 			bouncer.destroy();
 		});
 
+		it("matches a FAIL reply to its network after an earlier change timed out", function () {
+			const clock = sinon.useFakeTimers();
+
+			try {
+				const {client, emitted, bouncer, irc} = setup();
+
+				bouncer.changeUpstreamNetwork(client, {netId: "7", realname: "A"});
+				clock.tick(60 * 1000);
+				emitted.length = 0;
+				bouncer.changeUpstreamNetwork(client, {netId: "8", name: "Other"});
+
+				// 7's reply, too late
+				irc.emit("standard reply", {
+					type: "FAIL",
+					command: "BOUNCER",
+					code: "INVALID_ATTRIBUTE",
+					context: ["CHANGENETWORK", "7", "realname"],
+					description: "Invalid attribute value",
+				});
+				expect(errors(emitted)).to.deep.equal([]);
+
+				irc.emit("unknown command", {command: "BOUNCER", params: ["CHANGENETWORK", "8"]});
+				expect(emitted.map((e) => e.event)).to.include("bouncer:network-changed");
+				bouncer.destroy();
+			} finally {
+				clock.restore();
+			}
+		});
+
 		it("names the setting a FAIL reply is about", function () {
 			const say = (code: string, context: string[]) =>
 				describeChangeNetworkFailure("Soju", code, context, "ignored");
@@ -1311,6 +1354,204 @@ describe("Bouncer model and reconciliation", function () {
 				message: "You must specify a bouncer password.",
 				steps: [],
 			});
+		});
+
+		it("never sends the saved password to a different address", async function () {
+			const {client} = createTestClient();
+			client.bouncers.push(
+				new Bouncer({
+					uuid: "b1",
+					host: "soju.example",
+					port: 6697,
+					tls: true,
+					username: "alice",
+					password: "saved",
+				})
+			);
+			const passwords: string[] = [];
+			sinon.stub(Bouncer.prototype, "test").callsFake(function (this: Bouncer) {
+				passwords.push(this.password);
+				return Promise.resolve({done: true, ok: true, message: "", steps: []});
+			});
+			const base = {uuid: "b1", username: "alice"};
+
+			const results = [
+				await client.testBouncer({...base, host: "evil.example", port: 6697, tls: true}),
+				await client.testBouncer({...base, host: "soju.example", port: 6667, tls: true}),
+				await client.testBouncer({...base, host: "soju.example", port: 6697, tls: false}),
+				await client.testBouncer({
+					...base,
+					host: "soju.example",
+					port: 6697,
+					tls: true,
+					rejectUnauthorized: false,
+				}),
+			];
+
+			for (const result of results) {
+				expect(result.ok).to.equal(false);
+				expect(result.message).to.equal("Enter the password again for the new address.");
+			}
+
+			expect(passwords).to.deep.equal([]);
+
+			await client.testBouncer({...base, host: "SOJU.example", port: 6697, tls: true});
+			await client.testBouncer({
+				...base,
+				host: "evil.example",
+				port: 6697,
+				tls: true,
+				password: "typed",
+			});
+			expect(passwords).to.deep.equal(["saved", "typed"]);
+		});
+
+		it("cancels a running test when another one starts", async function () {
+			const {client} = createTestClient();
+			const signals: AbortSignal[] = [];
+			sinon
+				.stub(Bouncer.prototype, "test")
+				.callsFake((_factory, _timeout, _progress, signal?: AbortSignal) => {
+					signals.push(signal as AbortSignal);
+					return new Promise((resolve) => {
+						signal?.addEventListener("abort", () =>
+							resolve({done: true, ok: false, message: "Test cancelled.", steps: []})
+						);
+					});
+				});
+			const form = {host: "soju.example", username: "alice", password: "pw"};
+
+			const first = client.testBouncer(form);
+			void client.testBouncer(form);
+			await Promise.resolve();
+
+			expect(signals).to.have.length(2);
+			expect((await first).message).to.equal("Test cancelled.");
+			expect(signals[0].aborted).to.equal(true);
+			expect(signals[1].aborted).to.equal(false);
+		});
+
+		it("drops the socket at once when the test ends before sign-in", async function () {
+			const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			const result = probe().test(() => irc as unknown as IRCClient);
+
+			irc.emit("socket connected");
+			irc.emit("irc error", {error: "password_mismatch"});
+			await result;
+
+			expect(irc.isDisposed()).to.equal(true);
+			expect(irc.listenerCount("socket close")).to.equal(0);
+		});
+
+		it("drops the socket shortly after QUIT once signed in", async function () {
+			const clock = sinon.useFakeTimers();
+			const {irc, raw} = createFakeControlIrc([]);
+			const result = probe().test(() => irc as unknown as IRCClient);
+
+			irc.emit("socket connected");
+			irc.emit("registered");
+			await result;
+
+			expect(raw).to.deep.include(["QUIT"]);
+			expect(irc.isDisposed()).to.equal(false);
+			clock.tick(TEST_QUIT_GRACE_MS);
+			expect(irc.isDisposed()).to.equal(true);
+			expect(irc.listenerCount("registered")).to.equal(0);
+			clock.restore();
+		});
+
+		it("stops when cancelled", async function () {
+			const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			const controller = new AbortController();
+			const result = probe().test(
+				() => irc as unknown as IRCClient,
+				15000,
+				undefined,
+				controller.signal
+			);
+
+			irc.emit("socket connected");
+			controller.abort();
+
+			const final = await result;
+			expect(final.message).to.equal("Test cancelled.");
+			expect(irc.isDisposed()).to.equal(true);
+		});
+		it("closes a real socket to a host that never answers", async function () {
+			const server = nodeNet.createServer({allowHalfOpen: true}, (s) => s.resume());
+			await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+			const {port} = server.address() as nodeNet.AddressInfo;
+			const sockets: nodeNet.Socket[] = [];
+			const connect = nodeNet.connect.bind(nodeNet);
+			sinon
+				.stub(nodeNet, "connect")
+				.callsFake((...args: Parameters<typeof nodeNet.connect>) => {
+					const socket = connect(...args);
+					sockets.push(socket);
+					return socket;
+				});
+
+			try {
+				const final = await new Bouncer({
+					host: "127.0.0.1",
+					port,
+					tls: false,
+					username: "alice",
+					password: "pw",
+				}).test(undefined, 300);
+
+				expect(final.message).to.include("No answer");
+				expect(sockets).to.have.length(1);
+				expect(sockets[0].destroyed).to.equal(true);
+			} finally {
+				server.close();
+			}
+		});
+	});
+
+	describe("editing the bouncer's address", function () {
+		const setup = () => {
+			const {client} = createTestClient();
+			const bouncer = new Bouncer({
+				uuid: "b1",
+				host: "soju.example",
+				port: 6697,
+				tls: true,
+				username: "alice",
+				password: "saved",
+			});
+			client.bouncers.push(bouncer);
+			sinon.stub(Bouncer.prototype, "connect");
+			return {client, bouncer};
+		};
+
+		it("asks for the password again when the address changes", function () {
+			const {client, bouncer} = setup();
+
+			expect(client.editBouncer({uuid: "b1", host: "evil.example"})).to.equal(
+				"Enter the password again for the new address."
+			);
+			expect(client.editBouncer({uuid: "b1", tls: false})).to.equal(
+				"Enter the password again for the new address."
+			);
+			expect(bouncer.host).to.equal("soju.example");
+			expect(bouncer.tls).to.equal(true);
+
+			expect(
+				client.editBouncer({uuid: "b1", host: "other.example", password: "typed"})
+			).to.equal(null);
+			expect(bouncer.host).to.equal("other.example");
+			expect(bouncer.password).to.equal("typed");
+		});
+
+		it("keeps the saved password when the address stays", function () {
+			const {client, bouncer} = setup();
+
+			expect(
+				client.editBouncer({uuid: "b1", host: "Soju.Example", port: 6697, name: "Home"})
+			).to.equal(null);
+			expect(bouncer.name).to.equal("Home");
+			expect(bouncer.password).to.equal("saved");
 		});
 	});
 });

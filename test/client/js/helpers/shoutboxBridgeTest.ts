@@ -1,6 +1,6 @@
 import {expect} from "chai";
 import {parser} from "../../../../client/js/helpers/shoutbox-bridge/parser.js";
-import {matchers} from "../../../../client/js/helpers/shoutbox-bridge/matchers.js";
+import {matchers} from "../../../../shared/shoutbox-bridge/matchers.js";
 import {ChanType} from "../../../../shared/types/chan.js";
 import {MessageType, type SharedMsg} from "../../../../shared/types/msg.js";
 import type {TrackerInfo} from "../../../../shared/types/network.js";

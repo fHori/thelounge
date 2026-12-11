@@ -1,6 +1,7 @@
-// Link previews to skip: links to some domains, and links sent by some nicks.
-// The admin's list (`prefetchBlocklist` in config.js) and the user's own
-// (two synced settings) both apply.
+// Link previews to skip: links to some domains, links sent by some nicks, and
+// links in some channels. The admin's list (`prefetchBlocklist` in config.js),
+// the user's own (two synced settings) and each network's (saved with the
+// network) all apply.
 
 export const previewBlockSettings = {
 	domains: "previewBlockDomains",
@@ -12,9 +13,17 @@ export const previewBlockMaxLength = 4096;
 
 export type PreviewBlocklist = {domains: string[]; nicks: string[]};
 
+// The network fields that hold its lists, as the edit form names them
+export const networkPreviewBlockFields = {
+	channels: "previewBlockChannels",
+	domains: "previewBlockDomains",
+	nicks: "previewBlockNicks",
+} as const;
+
 export type PreviewBlockMatcher = {
 	url(link: string): boolean;
 	nick(nick: string | undefined): boolean;
+	channel(name: string | undefined): boolean;
 	readonly empty: boolean;
 };
 
@@ -30,9 +39,11 @@ export function parseBlockEntries(value: unknown): string[] {
 }
 
 /**
- * The host an entry names, lower case: "*.example.com", ".example.com",
- * "https://example.com/path" and "example.com." all mean example.com and its
- * subdomains.
+ * The host an entry names, lower case and in the ASCII form a URL's host has:
+ * "*.example.com", ".example.com", "https://example.com/path" and
+ * "example.com." all mean example.com and its subdomains, and "bücher.de"
+ * means xn--bcher-kva.de. An IPv6 address may be written with or without
+ * brackets, and with a port only in brackets: "[::1]:8080" is ::1.
  */
 export function normalizeDomain(entry: string): string {
 	let host = entry.trim().toLowerCase();
@@ -40,11 +51,53 @@ export function normalizeDomain(entry: string): string {
 	host = host.replace(/^[a-z][a-z0-9+.-]*:\/\//, "");
 	host = host.replace(/[/?#].*$/, "");
 	host = host.replace(/^.*@/, "");
+
+	const bracketed = /^\[([^\]]*)\](?::\d*)?$/.exec(host);
+
+	// A bare IPv6 address has two colons or more, and so no port
+	if (bracketed || (host.match(/:/g) || []).length >= 2) {
+		return ipv6(bracketed ? bracketed[1] : host);
+	}
+
 	host = host.replace(/:\d+$/, "");
 	host = host.replace(/^(\*\.|\.)+/, "");
 	host = host.replace(/\.+$/, "");
 
-	return host;
+	return asciiHost(host);
+}
+
+// The host as a URL has it: punycode, and IPv4 in its usual form. The URL
+// parser does this in Node and in browsers alike.
+function asciiHost(host: string): string {
+	if (!host) {
+		return host;
+	}
+
+	try {
+		return new URL(`http://${host}/`).hostname || host;
+	} catch {
+		return host;
+	}
+}
+
+// An IPv6 address in the short form a URL has, without brackets
+function ipv6(address: string): string {
+	if (!address) {
+		return address;
+	}
+
+	try {
+		return new URL(`http://[${address}]/`).hostname.slice(1, -1);
+	} catch {
+		return address;
+	}
+}
+
+const ipv4Regex = /^\d+\.\d+\.\d+\.\d+$/;
+
+// IP addresses name one host, they have no subdomains
+function isIpAddress(host: string): boolean {
+	return host.includes(":") || ipv4Regex.test(host);
 }
 
 // rfc1459 case mapping, which most IRC servers use: []\~ are the capitals of {}|^
@@ -71,18 +124,22 @@ function nickPattern(entry: string): RegExp | string {
 
 function hostOf(link: string): string | null {
 	try {
-		return normalizeDomain(new URL(link).hostname.replace(/^\[|\]$/g, ""));
+		const host = new URL(link).hostname;
+
+		return host.startsWith("[") ? host.slice(1, -1) : normalizeDomain(host);
 	} catch {
 		return null;
 	}
 }
 
 export function compilePreviewBlocklist(
-	...lists: {domains?: unknown; nicks?: unknown}[]
+	...lists: {domains?: unknown; nicks?: unknown; channels?: unknown}[]
 ): PreviewBlockMatcher {
 	const domains = new Set<string>();
 	const nickNames = new Set<string>();
 	const nickRegexes: RegExp[] = [];
+	const chanNames = new Set<string>();
+	const chanRegexes: RegExp[] = [];
 
 	for (const list of lists) {
 		for (const entry of parseBlockEntries(list.domains)) {
@@ -102,10 +159,25 @@ export function compilePreviewBlocklist(
 				nickRegexes.push(pattern);
 			}
 		}
+
+		for (const entry of parseBlockEntries(list.channels)) {
+			const pattern = nickPattern(entry);
+
+			if (typeof pattern === "string") {
+				chanNames.add(pattern);
+			} else {
+				chanRegexes.push(pattern);
+			}
+		}
 	}
 
 	return {
-		empty: !domains.size && !nickNames.size && !nickRegexes.length,
+		empty:
+			!domains.size &&
+			!nickNames.size &&
+			!nickRegexes.length &&
+			!chanNames.size &&
+			!chanRegexes.length,
 		url(link) {
 			if (!domains.size) {
 				return false;
@@ -115,6 +187,10 @@ export function compilePreviewBlocklist(
 
 			if (!host) {
 				return false;
+			}
+
+			if (isIpAddress(host)) {
+				return domains.has(host);
 			}
 
 			// The host itself or any domain it is under
@@ -133,6 +209,14 @@ export function compilePreviewBlocklist(
 
 			const lower = ircLower(nick);
 			return nickNames.has(lower) || nickRegexes.some((rx) => rx.test(lower));
+		},
+		channel(name) {
+			if (!name) {
+				return false;
+			}
+
+			const lower = ircLower(name);
+			return chanNames.has(lower) || chanRegexes.some((rx) => rx.test(lower));
 		},
 	};
 }

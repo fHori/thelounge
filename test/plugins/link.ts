@@ -4,12 +4,15 @@ import {expect} from "vitest";
 import util from "../util.js";
 import Config from "../../server/config.js";
 import link, {
+	fetch as fetchLink,
 	fetchRequestedPreview,
 	previewAccept,
 	requestLimits,
 } from "../../server/plugins/irc-events/link.js";
+import Chan from "../../server/models/chan.js";
 import Msg from "../../server/models/msg.js";
-import {LinkPreview} from "../../shared/types/msg.js";
+import {exemptAddresses} from "../../server/plugins/publicAddress.js";
+import {LinkPreview, MessageType} from "../../shared/types/msg.js";
 
 // Requests to YouTube are sent to the test server instead (see "YouTube links")
 const youtubeRedirect = vi.hoisted(() => ({
@@ -1069,6 +1072,106 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 		});
 	});
 
+	describe("a network's own blocklist", function () {
+		beforeEach(function () {
+			irc.networks = [network];
+		});
+
+		afterEach(function () {
+			irc.networks = [];
+			network.previewBlockChannels = "";
+			network.previewBlockDomains = "";
+			network.previewBlockNicks = "";
+		});
+
+		const previewsIn = (chan: Chan, text: string, nick = "someone"): Msg => {
+			const message: Msg = irc.createMessage({text, from: {nick}});
+			link(irc, chan, message, message.text);
+			return message;
+		};
+
+		it("fetches nothing in a listed channel", function () {
+			const chan = network.channels[0];
+			network.previewBlockChannels = chan.name.toUpperCase();
+
+			expect(previewsIn(chan, _makeUrl("real-test-image.png")).previews).toEqual([]);
+		});
+
+		it("skips the network's domains and nicks", function () {
+			const chan = network.channels[0];
+			network.previewBlockDomains = host;
+			network.previewBlockNicks = "spam*";
+
+			expect(previewsIn(chan, _makeUrl("real-test-image.png")).previews).toEqual([]);
+			expect(previewsIn(chan, "https://a.test/", "SpamBot").previews).toEqual([]);
+			expect(previewsIn(chan, "https://a.test/").previews).toHaveLength(1);
+		});
+
+		it("refuses requested previews in a listed channel", function () {
+			const chan = network.channels[0];
+			network.previewBlockChannels = chan.name;
+			const url = _makeUrl("real-test-image.png");
+			const message = irc.createMessage({text: url, from: {nick: "someone"}});
+
+			expect(fetchRequestedPreview(irc, chan, message, url)).toBe(false);
+		});
+	});
+
+	describe("links relayed by a shoutbox bridge", function () {
+		beforeEach(function () {
+			irc.networks = [network];
+			Config.values.trackers = {DP: {name: "DarkPeers", network: "example.com"}};
+		});
+
+		afterEach(function () {
+			irc.networks = [];
+			irc.config.clientSettings.previewBlockNicks = "";
+			network.previewBlockNicks = "";
+			Config.values.trackers = null;
+		});
+
+		// The lobby comes first, then the network's channel
+		const channel = () => (network.channels as Chan[]).find((c) => c.name === "#test-channel")!;
+
+		const relayed = (text: string, type = MessageType.MESSAGE): Msg => {
+			const message: Msg = irc.createMessage({text, type, from: {nick: "dp"}});
+			link(irc, channel(), message, message.text);
+			return message;
+		};
+
+		it("skips links of a blocked user the bridge names", function () {
+			irc.config.clientSettings.previewBlockNicks = "Spammer";
+
+			expect(relayed("[spammer] https://a.test/").previews).toEqual([]);
+			expect(relayed("[friend] https://a.test/").previews).toHaveLength(1);
+		});
+
+		it("checks the network's list too, and actions", function () {
+			network.previewBlockNicks = "spam*";
+
+			expect(relayed("[spammer] https://a.test/", MessageType.ACTION).previews).toEqual([]);
+		});
+
+		it("reads no bridge on a network that isn't the tracker's", function () {
+			irc.config.clientSettings.previewBlockNicks = "spammer";
+			Config.values.trackers = {DP: {name: "DarkPeers", network: "other.test"}};
+
+			expect(relayed("[spammer] https://a.test/").previews).toHaveLength(1);
+		});
+
+		it("refuses requested previews of a blocked bridged user", function () {
+			irc.config.clientSettings.previewBlockNicks = "spammer";
+			const url = _makeUrl("real-test-image.png");
+			const message = irc.createMessage({
+				text: `[spammer] ${url}`,
+				type: MessageType.MESSAGE,
+				from: {nick: "dp"},
+			});
+
+			expect(fetchRequestedPreview(irc, channel(), message, url)).toBe(false);
+		});
+	});
+
 	describe("previews asked for by hand", function () {
 		const historyMessage = (text: string) =>
 			new Msg({text, time: new Date("2026-01-02T03:04:05.000Z")});
@@ -1380,6 +1483,134 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			expect(data.thumb).to.equal("");
 			expect(data.embed).to.equal(undefined);
 			expect(requested()).to.have.length(1);
+		});
+	});
+	describe("non-public addresses", function () {
+		const blockedMessage = "Link points to a non-public address and was not fetched.";
+		let hits: number;
+
+		beforeEach(function () {
+			hits = 0;
+			app.get("/internal", function (req, res) {
+				hits++;
+				res.send("<title>internal service</title>");
+			});
+			Config.values.prefetchAllowPrivateIPs = false;
+		});
+
+		afterEach(function () {
+			Config.values.prefetchAllowPrivateIPs = true;
+			exemptAddresses.clear();
+		});
+
+		const expectBlocked = async (url: string) => {
+			const message = irc.createMessage({text: url});
+			link(irc, network.channels[0], message, message.text);
+
+			await vi.waitFor(() =>
+				expect(message.previews[0]).toMatchObject({
+					type: "error",
+					error: "message",
+					message: blockedMessage,
+				})
+			);
+			expect(hits).to.equal(0);
+		};
+
+		// Bracketed IPv6 literals are not detected as links in message text, but
+		// can still be reached through redirects and page metadata
+		const expectFetchBlocked = async (url: string) => {
+			await expect(fetchLink(url, {})).rejects.toThrow(blockedMessage);
+			expect(hits).to.equal(0);
+		};
+
+		it("should not fetch a loopback IP address", function () {
+			return expectBlocked(`http://127.0.0.1:${port}/internal`);
+		});
+
+		it("should not fetch a hostname that resolves to a loopback address", function () {
+			return expectBlocked(`http://localhost:${port}/internal`);
+		});
+
+		it("should not fetch a loopback address written in decimal notation", function () {
+			return expectBlocked(`http://2130706433:${port}/internal`);
+		});
+
+		it("should not fetch the unspecified address", function () {
+			return expectBlocked(`http://0.0.0.0:${port}/internal`);
+		});
+
+		it("should not fetch a non-public address through a bound agent", function () {
+			Config.values.bind = "127.0.0.1";
+			return expectBlocked(`http://127.0.0.1:${port}/internal`);
+		});
+
+		for (const ip of [
+			"::1",
+			"::ffff:127.0.0.1",
+			"::",
+			"fd00::1",
+			"fe80::1",
+			"64:ff9b::7f00:1",
+		]) {
+			it(`should not fetch [${ip}]`, function () {
+				return expectFetchBlocked(`http://[${ip}]:${port}/internal`);
+			});
+		}
+
+		describe("redirects", function () {
+			let redirectHits: number;
+
+			beforeEach(function () {
+				redirectHits = 0;
+				// The first hop has to be the local test server; everything it
+				// redirects to is still checked
+				exemptAddresses.add("127.0.0.1");
+			});
+
+			const expectRedirectBlocked = async (target: string) => {
+				app.get("/redirect", function (req, res) {
+					redirectHits++;
+					res.redirect(target);
+				});
+
+				await expectBlocked(`http://127.0.0.1:${port}/redirect`);
+
+				// The redirect itself was followed, only its target was refused
+				expect(redirectHits).to.equal(1);
+			};
+
+			it("should not follow a redirect to another loopback address", function () {
+				return expectRedirectBlocked(`http://127.0.0.2:${port}/internal`);
+			});
+
+			it("should not follow a redirect to a link-local address", function () {
+				return expectRedirectBlocked("http://169.254.169.254/latest/meta-data/");
+			});
+
+			it("should not follow a redirect to an IPv6 loopback address", function () {
+				return expectRedirectBlocked(`http://[::1]:${port}/internal`);
+			});
+
+			it("should not follow a redirect to an IPv4-mapped loopback address", function () {
+				return expectRedirectBlocked(`http://[::ffff:127.0.0.1]:${port}/internal`);
+			});
+
+			it("should not follow a redirect to a name that resolves to loopback", function () {
+				return expectRedirectBlocked(`http://localhost:${port}/internal`);
+			});
+		});
+
+		it("should fetch non-public addresses when prefetchAllowPrivateIPs is enabled", async function () {
+			Config.values.prefetchAllowPrivateIPs = true;
+
+			const message = irc.createMessage({text: `http://127.0.0.1:${port}/internal`});
+			link(irc, network.channels[0], message, message.text);
+
+			await vi.waitFor(() =>
+				expect(message.previews[0]).toMatchObject({head: "internal service"})
+			);
+			expect(hits).to.equal(1);
 		});
 	});
 });

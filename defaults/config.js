@@ -44,7 +44,9 @@ export default {
 	// ### `reverseProxy`
 	//
 	// When set to `true`, The Lounge is marked as served behind a reverse proxy
-	// and will honor the `X-Forwarded-For` header.
+	// and will honor the `X-Forwarded-For` header. The last address in that
+	// header is used, i.e. the one added by the proxy directly in front of
+	// The Lounge.
 	//
 	// This value is set to `false` by default.
 	reverseProxy: false,
@@ -152,6 +154,12 @@ export default {
 		// - `createUsers`: Set to `true` to create an account for anyone the
 		//   provider lets in. When `false`, the user must already exist here.
 		createUsers: false,
+
+		// - `linkExisting`: Set to `true` to let an account that already exists
+		//   here be signed in to by the provider user with the same username.
+		//   It is then linked to that provider account. Only turn this on if
+		//   users can't choose or change that username at the provider.
+		linkExisting: false,
 
 		// - `groupsClaim` and `allowedGroups`: When `allowedGroups` is not
 		//   empty, only users with one of these groups in `groupsClaim` may sign
@@ -287,6 +295,19 @@ export default {
 	//
 	// This value is set to `5000` milliseconds by default.
 	prefetchTimeout: 5000,
+
+	// ### `prefetchAllowPrivateIPs`
+	//
+	// When `prefetch` is enabled, The Lounge refuses to fetch links that resolve
+	// to loopback, private, link-local or other non-public IP addresses. This
+	// stops users from using link previews to read services on the internal
+	// network The Lounge runs in.
+	//
+	// Set this to `true` only if you trust every user of this instance and want
+	// previews for links to hosts on your local network.
+	//
+	// This value is set to `false` by default.
+	prefetchAllowPrivateIPs: false,
 
 	// ### `prefetchBlocklist`
 	//
@@ -578,12 +599,13 @@ export default {
 	//   name has to be exactly this hostname.
 	// - `channels` (optional): the tracker's channels, for when several trackers
 	//   share one IRC network. Omit if the whole network belongs to the tracker.
-	// - `profileUrl` (optional): address of a user's profile, with `{nick}` where
-	//   the nick goes. On trackers whose IRC server shows users as
-	//   `<user id>@<name>.<class>.<tracker>`, use `{ident}` for the user id
-	//   instead: The Lounge asks the IRC server who the user is when the link is
-	//   clicked, without showing that anywhere. Leave `profileUrl` out if
-	//   profiles can be found neither way; no link is offered then.
+	// - `profileUrl` (optional): address of a user's profile, or of the
+	//   tracker's user search, with `{nick}` where the nick goes. On trackers
+	//   whose IRC server shows users as `<user id>@<name>.<class>.<tracker>`,
+	//   use `{ident}` for the user id instead: The Lounge asks the IRC server
+	//   who the user is when the link is clicked, without showing that
+	//   anywhere. Leave `profileUrl` out if profiles can be found neither way;
+	//   no link is offered then.
 	// - `userHost` (optional, for `{ident}` addresses): what the hostname of the
 	//   tracker's users looks like, with `*` for any text. A link is only
 	//   offered for users it matches, which also tells the tracker's users
@@ -656,6 +678,12 @@ export default {
 			channels: ["#rastastugan"],
 			profileUrl: "https://rastastugan.org/users/{nick}",
 		},
+		BAKA: {
+			name: "BakaBT",
+			network: "irc.rizon.net",
+			channels: ["#bakabt"],
+			profileUrl: "https://bakabt.me/users.php?search={nick}",
+		},
 		LST: {
 			name: "LST",
 			network: "irc.lst.gg",
@@ -708,7 +736,7 @@ export default {
 		},
 		ANT: {
 			name: "Anthelion",
-			network: "irc.nebulance.io",
+			network: "irc.anthelion.me",
 			channels: [
 				"#ant",
 				"#ant-announce",
@@ -757,7 +785,36 @@ export default {
 		MAM: {
 			name: "MyAnonamouse",
 			network: "irc.myanonamouse.net",
-			// Profiles on this tracker can't be found by nick
+			profileUrl: "https://www.myanonamouse.net/u/{nick}",
+		},
+		HDB: {
+			name: "HDBits",
+			network: "irc.p2p-network.net",
+			channels: ["#hdbits"],
+			profileUrl: "https://hdbits.org/users.php?search={nick}",
+		},
+		TL: {
+			name: "TorrentLeech",
+			network: "irc.torrentleech.org",
+			profileUrl: "https://www.torrentleech.org/profile/{nick}/",
+		},
+		PTP: {
+			name: "PassThePopcorn",
+			network: "irc.passthepopcorn.me",
+			profileUrl: "https://passthepopcorn.me/user.php?action=search&username={nick}",
+		},
+		PXC: {
+			name: "PixelCove",
+			network: "irc.digitalirc.org",
+			channels: ["#pixelcove"],
+			// Profiles need a search with the user's tracker login: see the
+			// thelounge-tracker-user-lookup package
+		},
+		DC: {
+			name: "DigitalCore",
+			network: "irc.digitalcore.club",
+			// Profiles need a search with the user's tracker login: see the
+			// thelounge-tracker-user-lookup package
 		},
 	},
 

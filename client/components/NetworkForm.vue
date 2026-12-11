@@ -579,29 +579,6 @@
 								maxlength="2000"
 							/>
 						</div>
-						<div class="connect-row">
-							<label for="connect:globalHighlights">
-								Global
-								<button
-									type="button"
-									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-									aria-label="Your highlights from Settings → Notifications. Global exceptions always apply."
-								>
-									?
-								</button>
-							</label>
-							<input
-								id="connect:globalHighlights"
-								:class="[
-									'input',
-									'global-highlights',
-									{ignored: defaults.ignoreGlobalHighlights},
-								]"
-								:value="globalHighlights"
-								placeholder="None"
-								readonly
-							/>
-						</div>
 						<div class="connect-row connect-toggle">
 							<label for="connect:ignoreGlobalHighlights"
 								>Ignore global highlights</label
@@ -617,6 +594,104 @@
 								<div class="toggle-track"><div class="toggle-thumb" /></div>
 							</div>
 						</div>
+						<div class="connect-row connect-active">
+							<span class="connect-row-label">
+								Active
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Filled: this network. Outlined: global."
+								>
+									?
+								</button>
+							</span>
+							<ActiveRules :groups="activeHighlights" />
+						</div>
+					</section>
+
+					<section v-if="hasSection('previews')" v-bind="sectionAttrs('previews')">
+						<h2>{{ heading("previews") }}</h2>
+						<div class="connect-row">
+							<label for="connect:previewBlockChannels">
+								Channels
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Comma-separated. * and ? are wildcards."
+								>
+									?
+								</button>
+							</label>
+							<input
+								id="connect:previewBlockChannels"
+								v-model="defaults.previewBlockChannels"
+								autocomplete="off"
+								class="input"
+								name="previewBlockChannels"
+								maxlength="4096"
+								placeholder="#offtopic, #bots*"
+							/>
+						</div>
+						<div class="connect-row">
+							<label for="connect:previewBlockDomains">
+								Sites
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Comma-separated. Includes subdomains."
+								>
+									?
+								</button>
+							</label>
+							<input
+								id="connect:previewBlockDomains"
+								v-model="defaults.previewBlockDomains"
+								autocomplete="off"
+								class="input"
+								name="previewBlockDomains"
+								maxlength="4096"
+								placeholder="example.com"
+							/>
+						</div>
+						<div class="connect-row">
+							<label for="connect:previewBlockNicks">
+								People
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Nicks, comma-separated. * and ? are wildcards."
+								>
+									?
+								</button>
+							</label>
+							<input
+								id="connect:previewBlockNicks"
+								v-model="defaults.previewBlockNicks"
+								autocomplete="off"
+								class="input"
+								name="previewBlockNicks"
+								maxlength="4096"
+								placeholder="somebot, spam*"
+							/>
+						</div>
+						<div class="connect-row connect-active">
+							<span class="connect-row-label">
+								Active
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Filled: this network. Outlined: global. Dashed: server."
+								>
+									?
+								</button>
+							</span>
+							<ActiveRules :groups="activePreviewBlocks" />
+						</div>
+					</section>
+
+					<section v-if="hasSection('stylesheet')" v-bind="sectionAttrs('stylesheet')">
+						<h2>{{ heading("stylesheet") }}</h2>
+						<NetworkStyles :network="defaults.uuid" />
 					</section>
 
 					<!-- Pages themes and packages add (api.networkPages); they save as you change them -->
@@ -666,6 +741,14 @@
 
 #connect .network-section-highlights::before {
 	content: "\f1fa"; /* at */
+}
+
+#connect .network-section-previews::before {
+	content: "\f03e"; /* image */
+}
+
+#connect .network-section-stylesheet::before {
+	content: "\f1fc"; /* paint brush, as on Settings → Stylesheets */
 }
 
 #connect .network-menu [class*="network-section-ext-"]::before {
@@ -743,14 +826,13 @@
 	white-space: nowrap;
 }
 
-#connect .global-highlights {
-	color: var(--ui-text-muted);
-	background: transparent;
-	cursor: default;
+#connect .network-form .connect-active {
+	align-items: flex-start;
 }
 
-#connect .global-highlights.ignored {
-	text-decoration: line-through;
+#connect .network-form .connect-active > .active-rules {
+	flex: 1;
+	padding: var(--space-1) 0;
 }
 
 #connect .network-form .connect-sasl-external {
@@ -798,6 +880,7 @@
 </style>
 
 <script lang="ts">
+import NetworkStyles from "./Settings/NetworkStyles.vue";
 import RevealPassword from "./RevealPassword.vue";
 import SidebarToggle from "./SidebarToggle.vue";
 import ThemeSlot from "./ThemeSlot.vue";
@@ -815,6 +898,9 @@ import {useStore} from "../js/store";
 import {networkPages} from "../js/themeModules";
 import {ClientNetwork} from "../js/types";
 import {dismissDetectedBouncer, isDetectedBouncerDismissed} from "../js/helpers/bouncerDismiss";
+import ActiveRules, {ActiveRule, ActiveRuleGroup, ActiveRuleSource} from "./ActiveRules.vue";
+import {parseBlockEntries} from "../../shared/previewBlocklist";
+import {globalPreviewBlockEntries} from "../js/previewBlocklist";
 import {bouncerNetworkEditLink} from "../js/helpers/bouncerNetworkLink";
 
 export type NetworkFormDefaults = Partial<ClientNetwork> & {
@@ -833,6 +919,9 @@ export type NetworkFormDefaults = Partial<ClientNetwork> & {
 	highlights?: string;
 	highlightExceptions?: string;
 	ignoreGlobalHighlights?: boolean;
+	previewBlockChannels?: string;
+	previewBlockDomains?: string;
+	previewBlockNicks?: string;
 	realname?: string;
 	proxyEnabled?: boolean;
 	proxyHost?: string;
@@ -849,6 +938,8 @@ export type NetworkFormDefaults = Partial<ClientNetwork> & {
 export default defineComponent({
 	name: "NetworkForm",
 	components: {
+		ActiveRules,
+		NetworkStyles,
 		RevealPassword,
 		SidebarToggle,
 		ThemeSlot,
@@ -904,6 +995,18 @@ export default defineComponent({
 				connectName: "Highlights",
 				group: "Customisation",
 			},
+			{
+				id: "previews",
+				name: "Preview blocklist",
+				connectName: "Preview blocklist",
+				group: "Customisation",
+			},
+			{
+				id: "stylesheet",
+				name: "Stylesheet",
+				connectName: "Stylesheet",
+				group: "Customisation",
+			},
 		];
 
 		// Extension pages: only when editing a network, on the sectioned pages
@@ -934,7 +1037,14 @@ export default defineComponent({
 						!props.defaults?.bouncerManaged
 					);
 				case "highlights":
+				case "stylesheet":
 					return sectioned.value && !!props.defaults?.uuid;
+				case "previews":
+					return (
+						sectioned.value &&
+						!!props.defaults?.uuid &&
+						!!store.state.serverConfiguration?.prefetch
+					);
 				default:
 					return true;
 			}
@@ -969,13 +1079,68 @@ export default defineComponent({
 			},
 		});
 
-		const globalHighlights = computed(() =>
-			String(store.state.settings.highlights || "")
+		const words = (value: unknown) =>
+			(typeof value === "string" ? value : "")
 				.split(",")
 				.map((word) => word.trim())
-				.filter(Boolean)
-				.join(", ")
-		);
+				.filter(Boolean);
+		const rules = (list: string[], source: ActiveRuleSource, off = false): ActiveRule[] =>
+			list.map((text) => ({text, source, off}));
+
+		// What highlights on this network with the form as it is now
+		const activeHighlights = computed((): ActiveRuleGroup[] => {
+			const ignoreGlobal = !!props.defaults?.ignoreGlobalHighlights;
+
+			return [
+				{
+					label: "Highlight",
+					entries: [
+						...rules(props.defaults?.nick ? [props.defaults.nick] : [], "nick"),
+						...rules(words(props.defaults?.highlights), "network"),
+						...rules(words(store.state.settings.highlights), "global", ignoreGlobal),
+					],
+				},
+				{
+					label: "Never",
+					entries: [
+						...rules(words(props.defaults?.highlightExceptions), "network"),
+						// Global exceptions apply even when global highlights are ignored
+						...rules(words(store.state.settings.highlightExceptions), "global"),
+					],
+				},
+			];
+		});
+
+		// What gets no link preview on this network with the form as it is now
+		const activePreviewBlocks = computed((): ActiveRuleGroup[] => {
+			const {admin, user} = globalPreviewBlockEntries();
+
+			return [
+				{
+					label: "Channels",
+					entries: rules(
+						parseBlockEntries(props.defaults?.previewBlockChannels),
+						"network"
+					),
+				},
+				{
+					label: "Sites",
+					entries: [
+						...rules(parseBlockEntries(props.defaults?.previewBlockDomains), "network"),
+						...rules(user.domains, "global"),
+						...rules(admin.domains, "server"),
+					],
+				},
+				{
+					label: "People",
+					entries: [
+						...rules(parseBlockEntries(props.defaults?.previewBlockNicks), "network"),
+						...rules(user.nicks, "global"),
+						...rules(admin.nicks, "server"),
+					],
+				},
+			];
+		});
 
 		const bouncerEditLink = computed(() =>
 			props.defaults?.bouncerManaged
@@ -1185,7 +1350,10 @@ export default defineComponent({
 			const data: Partial<ClientNetwork> = {};
 
 			formData.forEach((value, key) => {
-				data[key] = value;
+				// The stylesheet section saves to settings as you go, not with the network
+				if (key !== "networkStylesReplace") {
+					data[key] = value;
+				}
 			});
 
 			props.handleSubmit(data as ClientNetwork);
@@ -1207,7 +1375,8 @@ export default defineComponent({
 			extensionPages,
 			extensionNetwork,
 			onInvalid,
-			globalHighlights,
+			activeHighlights,
+			activePreviewBlocks,
 			parentBouncerName,
 			bouncerEditLink,
 			bouncerPrefillQuery,

@@ -1,6 +1,5 @@
 import _ from "lodash";
 import colors from "./colors.js";
-import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
@@ -179,7 +178,8 @@ class ClientManager {
 				 * @see https://github.com/thelounge/thelounge/issues/598
 				 */
 				client.config.password = userConfig.password;
-				client.fileHash = "";
+				client.replaceSessions(userConfig.sessions || {});
+				client.savedData = "";
 				log.info(`Password for user ${colors.bold(name)} was reset.`);
 			}
 		} else {
@@ -270,16 +270,15 @@ class ClientManager {
 			bouncers: client.bouncers.map((b) => b.export()),
 		});
 		const newUser = JSON.stringify(json, null, "\t");
-		const newHash = crypto.createHash("sha256").update(newUser).digest("hex");
 
-		return {newUser, newHash};
+		return {newUser};
 	}
 
 	saveUser(client: Client, callback?: (err?: Error) => void) {
-		const {newUser, newHash} = this.getDataToSave(client);
+		const {newUser} = this.getDataToSave(client);
 
 		// Do not write to disk if the exported data hasn't actually changed
-		if (client.fileHash === newHash) {
+		if (client.savedData === newUser) {
 			return callback?.();
 		}
 
@@ -293,7 +292,7 @@ class ClientManager {
 				mode: 0o600,
 			});
 			fs.renameSync(pathTemp, pathReal);
-			client.fileHash = newHash;
+			client.savedData = newUser;
 
 			return callback ? callback() : true;
 		} catch (e) {

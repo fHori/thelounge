@@ -186,7 +186,7 @@ class Utils {
 			args = this.#buildYarn4Args(command, parameters);
 		}
 
-		return new Promise((resolve, reject) => {
+		return new Promise<number | null>((resolve, reject) => {
 			let success = false;
 			const isOutdated = command === "outdated";
 
@@ -194,11 +194,15 @@ class Utils {
 
 			const proc = spawn(executable, args, {
 				env: env,
-				shell: true,
+				// No shell: paths with spaces would split. Windows needs it for npm.cmd
+				shell: process.platform === "win32",
 				cwd: pm.name === "yarn4" ? packagesPath : undefined,
 			});
 
+			let stdout = "";
+
 			proc.stdout.on("data", (data) => {
+				stdout += data.toString();
 				const output = data.toString().trim();
 
 				if (output) {
@@ -248,17 +252,27 @@ class Utils {
 				if (code === 0) {
 					success = true;
 				} else if (isOutdated && code === 1) {
-					// outdated commands return 1 when packages are outdated
-					success = true;
+					// outdated commands return 1 when packages are outdated. npm
+					// also returns 1 when the check fails, its JSON tells them apart
+					success = pm.name !== "npm" || Utils.#npmListsOutdated(stdout);
 				}
 
 				if (!success) {
 					return reject(new Error(`Process exited with code ${code}`));
 				}
 
-				resolve(true);
+				resolve(code);
 			});
 		});
+	}
+
+	static #npmListsOutdated(stdout: string): boolean {
+		try {
+			const result: unknown = JSON.parse(stdout);
+			return _.isPlainObject(result) && !("error" in (result as object));
+		} catch {
+			return false;
+		}
 	}
 
 	static #buildNpmArgs(
@@ -288,8 +302,20 @@ class Utils {
 				args.push(...parameters);
 				break;
 			case "upgrade":
-				npmCommand = "update";
-				args.push(...parameters);
+				// `npm update` keeps to the saved range, and packages are saved
+				// exact, so it never upgrades anything. Install @latest instead.
+				npmCommand = "install";
+				args.push("--save-exact");
+
+				for (const param of parameters) {
+					if (!param.startsWith("--")) {
+						args.push(`${param}@latest`);
+					}
+				}
+
+				break;
+			case "outdated":
+				args.push("--json", ...parameters);
 				break;
 			default:
 				args.push(...parameters);
@@ -350,8 +376,9 @@ class Utils {
 				args.push(...parameters);
 				break;
 			case "upgrade":
+				// `yarn up` always goes to latest and has no --latest flag
 				yarnCommand = "up";
-				args.push(...parameters);
+				args.push(...parameters.filter((p) => p !== "--latest"));
 				break;
 			case "outdated":
 				// Yarn 4 has yarn npm audit but no direct outdated equivalent

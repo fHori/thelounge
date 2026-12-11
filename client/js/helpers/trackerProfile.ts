@@ -2,7 +2,9 @@ import type {ClientChan, ClientNetwork} from "../types";
 import {ChanType} from "../../../shared/types/chan";
 import type {TrackerInfo} from "../../../shared/types/network";
 import {
+	findTracker,
 	isUsableProfileUrl,
+	trackerAppliesTo,
 	trackerIdentPlaceholder,
 	trackerNickPlaceholder,
 	type UserTracker,
@@ -10,36 +12,6 @@ import {
 
 type Network = Pick<ClientNetwork, "trackers">;
 type Channel = Pick<ClientChan, "type" | "name"> | undefined;
-
-/**
- * Whether a tracker on this network (see `trackers` in config.js) applies in
- * `channel`. A tracker with a channel list only applies in those channels;
- * one without applies everywhere on the network.
- */
-export function trackerAppliesTo(tracker: Pick<TrackerInfo, "channels">, channel: Channel) {
-	if (!tracker.channels || tracker.channels.length === 0) {
-		return true;
-	}
-
-	if (channel?.type !== ChanType.CHANNEL) {
-		return false;
-	}
-
-	const channelName = channel.name.toLowerCase();
-	return tracker.channels.some((c) => c.toLowerCase() === channelName);
-}
-
-/**
- * The tracker with this id (case-insensitive), if it is on this network and
- * applies in `channel`.
- */
-export function findTracker(network: Network, channel: Channel, id: string) {
-	const wanted = id.toLowerCase();
-
-	return network.trackers?.find(
-		(t) => t.id.toLowerCase() === wanted && trackerAppliesTo(t, channel)
-	);
-}
 
 /**
  * The trackers to build profile links from on this network: the server's

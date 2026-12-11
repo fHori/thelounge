@@ -12,12 +12,15 @@ import {
 	previewBlockSettings,
 	PreviewBlockMatcher,
 } from "../../../shared/previewBlocklist.js";
-import {LinkPreview} from "../../../shared/types/msg.js";
+import {bridgedSender} from "../../../shared/shoutbox-bridge/sender.js";
+import {LinkPreview, MessageType} from "../../../shared/types/msg.js";
 import storage from "../storage.js";
 import Client from "../../client.js";
 import Chan from "../../models/chan.js";
 import Msg from "../../models/msg.js";
+import Network from "../../models/network.js";
 import outgoingFetch, {OutgoingFetchOptions} from "../outgoingFetch.js";
+import {NonPublicAddressError} from "../publicAddress.js";
 import * as youtube from "./youtube.js";
 
 type FetchRequest = {
@@ -42,15 +45,23 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 		return;
 	}
 
-	const blocklist = previewBlocklist(client);
+	const links = findLinksWithSchema(cleanText);
 
-	if (blocklist.nick(msg.from?.nick)) {
+	// Most messages have no links: skip the blocklists for them
+	if (!links.length) {
+		msg.previews = [];
+		return;
+	}
+
+	const blocklist = previewBlocklist(client, chan);
+
+	if (blocklist.channel(chan.name) || senderBlocked(client, chan, msg, blocklist)) {
 		return;
 	}
 
 	const maxPreviews = clampPreviewsPerMessage(client.config.clientSettings.previewsPerMessage);
 
-	msg.previews = findLinksWithSchema(cleanText).reduce((cleanLinks: LinkPreview[], link) => {
+	msg.previews = links.reduce((cleanLinks: LinkPreview[], link) => {
 		const url = normalizeURL(link.link);
 
 		// If the URL is invalid and cannot be normalized, don't fetch it
@@ -85,27 +96,83 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 	}, []);
 }
 
-// The admin's and the user's blocklists together, compiled again only when
-// either changes
-const blocklists = new WeakMap<Client, {key: string; matcher: PreviewBlockMatcher}>();
+// The admin's, the user's and the channel's network's blocklists together,
+// compiled again only when one of them changes. Kept per network, or per
+// client for a channel that is on none.
+type CachedBlocklist = {sources: unknown[]; matcher: PreviewBlockMatcher};
+const blocklists = new WeakMap<object, CachedBlocklist>();
 
-export function previewBlocklist(client: Client): PreviewBlockMatcher {
-	const admin = Config.values.prefetchBlocklist || {};
+// A channel never moves to another network
+const networkOfChan = new WeakMap<Chan, Network | null>();
+
+function findNetwork(client: Client, chan: Chan): Network | null {
+	let network = networkOfChan.get(chan);
+
+	if (network === undefined) {
+		// Test doubles of the client may have no networks
+		network = client.networks?.find((n) => n.channels.includes(chan)) || null;
+
+		// Not cached when missing: the channel may not be added yet
+		if (network) {
+			networkOfChan.set(chan, network);
+		}
+	}
+
+	return network;
+}
+
+export function previewBlocklist(client: Client, chan?: Chan): PreviewBlockMatcher {
 	const settings = client.config.clientSettings;
-	const user = {
-		domains: settings[previewBlockSettings.domains],
-		nicks: settings[previewBlockSettings.nicks],
-	};
-	const key = JSON.stringify([admin, user]);
-	const cached = blocklists.get(client);
+	const network = chan ? findNetwork(client, chan) : null;
+	// Compared one by one, so an unchanged list costs no copying: the admin's
+	// object is replaced on a config reload, the rest are strings
+	const sources = [
+		Config.values.prefetchBlocklist,
+		settings[previewBlockSettings.domains],
+		settings[previewBlockSettings.nicks],
+		network?.previewBlockChannels,
+		network?.previewBlockDomains,
+		network?.previewBlockNicks,
+	];
+	const owner = network || client;
+	const cached = blocklists.get(owner);
 
-	if (cached?.key === key) {
+	if (cached && cached.sources.every((source, i) => source === sources[i])) {
 		return cached.matcher;
 	}
 
-	const matcher = compilePreviewBlocklist(admin, user);
-	blocklists.set(client, {key, matcher});
+	const matcher = compilePreviewBlocklist(
+		Config.values.prefetchBlocklist || {},
+		{domains: sources[1], nicks: sources[2]},
+		{channels: sources[3], domains: sources[4], nicks: sources[5]}
+	);
+	blocklists.set(owner, {sources, matcher});
 	return matcher;
+}
+
+/**
+ * Whether the message's sender is on the blocklist. A message a shoutbox
+ * bridge relayed is also checked against the user it names, who the client
+ * shows as its sender (see bridgedSender).
+ */
+function senderBlocked(client: Client, chan: Chan, msg: Msg, blocklist: PreviewBlockMatcher) {
+	if (blocklist.nick(msg.from?.nick)) {
+		return true;
+	}
+
+	// The client only reads these two as bridged
+	if (msg.type !== MessageType.MESSAGE && msg.type !== MessageType.ACTION) {
+		return false;
+	}
+
+	const network = findNetwork(client, chan);
+
+	if (!network) {
+		return false;
+	}
+
+	const bridged = bridgedSender(msg, network.getTrackerInfo(), chan);
+	return !!bridged && blocklist.nick(bridged.nick);
 }
 
 // Previews a client asked for, such as for links in history. These report
@@ -181,9 +248,14 @@ export function fetchRequestedPreview(
 
 	const found = findLinksWithSchema(cleanIrcMessage(msg.text)).some((l) => l.link === link);
 	const url = found ? normalizeURL(link) : null;
-	const blocklist = previewBlocklist(client);
+	const blocklist = previewBlocklist(client, chan);
 
-	if (!url || blocklist.url(url) || blocklist.nick(msg.from?.nick)) {
+	if (
+		!url ||
+		blocklist.channel(chan.name) ||
+		blocklist.url(url) ||
+		senderBlocked(client, chan, msg, blocklist)
+	) {
 		return false;
 	}
 
@@ -277,7 +349,7 @@ function previewPage(
 	)
 		.then((res) => {
 			// Redirected to a blocked domain
-			if (res.url && previewBlocklist(client).url(res.url)) {
+			if (res.url && previewBlocklist(client, chan).url(res.url)) {
 				removePreview(client, chan, msg, preview);
 				return;
 			}
@@ -333,7 +405,7 @@ function previewYouTube(
 			const thumb =
 				normalizeURL(video.thumbnail, undefined, true) || youtube.getThumbnailUrl(videoId);
 
-			return fetchThumbnail(preview, thumb, client).then((resThumb) =>
+			return fetchThumbnail(preview, thumb, client, chan).then((resThumb) =>
 				handlePreview(client, chan, msg, preview, resThumb)
 			);
 		})
@@ -347,9 +419,10 @@ function previewYouTube(
 function fetchThumbnail(
 	preview: LinkPreview,
 	thumb: string,
-	client: Client
+	client: Client,
+	chan: Chan
 ): Promise<FetchRequest | null> {
-	if (previewBlocklist(client).url(thumb)) {
+	if (previewBlocklist(client, chan).url(thumb)) {
 		return Promise.resolve(null);
 	}
 
@@ -368,13 +441,13 @@ function fetchThumbnail(
 		.catch(() => null);
 }
 
-function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client) {
+function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client, chan: Chan) {
 	// TODO:
 	// eslint-disable-next-line @typescript-eslint/no-misused-promises
 	return new Promise((resolve: (preview: FetchRequest | null) => void) => {
 		const $ = cheerio.load(res.data);
 
-		return parseHtmlMedia($, preview, client)
+		return parseHtmlMedia($, preview, client, chan)
 			.then((newRes) => resolve(newRes))
 			.catch(() => {
 				preview.type = "link";
@@ -422,7 +495,7 @@ function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client) {
 
 				// Verify that thumbnail pic exists and is under allowed size
 				if (thumb.length) {
-					void fetchThumbnail(preview, thumb, client).then(resolve);
+					void fetchThumbnail(preview, thumb, client, chan).then(resolve);
 				} else {
 					resolve(res);
 				}
@@ -433,7 +506,8 @@ function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client) {
 function parseHtmlMedia(
 	$: ReturnType<typeof cheerio.load>,
 	preview: LinkPreview,
-	client: Client
+	client: Client,
+	chan: Chan
 ): Promise<FetchRequest> {
 	return new Promise((resolve, reject) => {
 		if (Config.values.disableMediaPreview) {
@@ -480,7 +554,7 @@ function parseHtmlMedia(
 					mediaUrl = normalizeURL(mediaUrl, preview.link, true);
 
 					// Make sure media is a valid url
-					if (!mediaUrl || previewBlocklist(client).url(mediaUrl)) {
+					if (!mediaUrl || previewBlocklist(client, chan).url(mediaUrl)) {
 						return;
 					}
 
@@ -525,7 +599,7 @@ function parse(msg: Msg, chan: Chan, preview: LinkPreview, res: FetchRequest, cl
 	switch (res.type) {
 		case "text/html":
 			preview.size = -1;
-			promise = parseHtml(preview, res, client);
+			promise = parseHtml(preview, res, client, chan);
 			break;
 
 		case "text/plain":
@@ -742,9 +816,29 @@ function getRequestHeaders(headers: Record<string, string>): HeadersInit {
 	return formattedHeaders;
 }
 
-// We know link prefetch can be used for SSRF, see https://github.com/thelounge/thelounge/issues/1990
-// This feature is disabled by default, do not report this as a security vulnerability.
-function fetch(uri: string, headers: Record<string, string>, options: OutgoingFetchOptions = {}) {
+// Links that resolve to loopback, private or other non-public addresses are
+// refused (unless prefetchAllowPrivateIPs is set), so previews can't be used to
+// read services on the network The Lounge runs in.
+function fetchError(e: unknown) {
+	const cause = e instanceof Error ? e.cause : undefined;
+
+	if (e instanceof NonPublicAddressError) {
+		return e;
+	}
+
+	if (cause instanceof NonPublicAddressError) {
+		return cause;
+	}
+
+	return e instanceof Error ? e : new Error(String(e));
+}
+
+// Exported for tests
+export function fetch(
+	uri: string,
+	headers: Record<string, string>,
+	options: OutgoingFetchOptions = {}
+) {
 	// Stringify the object otherwise the objects won't compute to the same value
 	const cacheKey = JSON.stringify([uri, headers, options]);
 	let promise = currentFetchPromises.get(cacheKey);
@@ -776,7 +870,10 @@ function fetch(uri: string, headers: Record<string, string>, options: OutgoingFe
 				signal: AbortSignal.timeout(prefetchTimeout || 5000),
 			};
 
-			outgoingFetch(uri, requestOptions, options)
+			outgoingFetch(uri, requestOptions, {
+				...options,
+				publicOnly: !Config.values.prefetchAllowPrivateIPs,
+			})
 				.then(async (response) => {
 					const url = response.url || undefined;
 					contentLength = parseInt(response.headers.get("content-length") || "0", 10);
@@ -848,9 +945,9 @@ function fetch(uri: string, headers: Record<string, string>, options: OutgoingFe
 
 					resolve({url, data: Buffer.concat(chunks, buffered), type, size});
 				})
-				.catch((e) => reject(e instanceof Error ? e : new Error(String(e))));
+				.catch((e) => reject(fetchError(e)));
 		} catch (e) {
-			return reject(e instanceof Error ? e : new Error(String(e)));
+			return reject(fetchError(e));
 		}
 	});
 

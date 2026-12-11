@@ -10,6 +10,7 @@ export type OidcConfig = {
 	scopes: string;
 	usernameClaim: string;
 	createUsers: boolean;
+	linkExisting: boolean;
 	groupsClaim: string;
 	allowedGroups: string[];
 	redirectUri: string;
@@ -117,6 +118,22 @@ export type Claims = Record<string, unknown>;
 
 export type MappedUser = {ok: true; name: string} | {ok: false; reason: string};
 
+// Whether the claims pass the allowedGroups rule
+export function inAllowedGroup(config: OidcConfig, claims: Claims) {
+	if (config.allowedGroups.length === 0) {
+		return true;
+	}
+
+	const raw = claims[config.groupsClaim];
+	const groups = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+	// Keycloak sends "/group" paths when full paths are on
+	const names = groups
+		.filter((g): g is string => typeof g === "string")
+		.map((g) => g.replace(/^\//, ""));
+
+	return config.allowedGroups.some((g) => names.includes(g.replace(/^\//, "")));
+}
+
 // Picks the username out of the claims and applies the group rule
 export function mapClaims(config: OidcConfig, claims: Claims): MappedUser {
 	const name = claims[config.usernameClaim];
@@ -125,17 +142,8 @@ export function mapClaims(config: OidcConfig, claims: Claims): MappedUser {
 		return {ok: false, reason: "username"};
 	}
 
-	if (config.allowedGroups.length > 0) {
-		const raw = claims[config.groupsClaim];
-		const groups = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
-		// Keycloak sends "/group" paths when full paths are on
-		const names = groups
-			.filter((g): g is string => typeof g === "string")
-			.map((g) => g.replace(/^\//, ""));
-
-		if (!config.allowedGroups.some((g) => names.includes(g.replace(/^\//, "")))) {
-			return {ok: false, reason: "group"};
-		}
+	if (!inAllowedGroup(config, claims)) {
+		return {ok: false, reason: "group"};
 	}
 
 	return {ok: true, name};
@@ -147,11 +155,30 @@ export function subjectKey(claims: Claims) {
 	return `${String(claims.iss)} ${String(claims.sub)}`;
 }
 
+// Whether a provider account may sign in to a user. A user linked to another
+// provider account never; an unlinked one only when OIDC just created it, or
+// with `linkExisting`, since a username alone doesn't prove it's the same
+// person: many providers let users pick theirs.
+export function mayLink(
+	config: Pick<OidcConfig, "linkExisting">,
+	linked: string | undefined,
+	subject: string,
+	created: boolean
+) {
+	if (linked) {
+		return linked === subject;
+	}
+
+	return created || config.linkExisting === true;
+}
+
 type Pending = {
 	nonce: string;
 	verifier: string;
 	browser: string;
 	redirectUri: string;
+	// Set when a signed-in user is linking their account, not signing in
+	link?: string;
 	expires: number;
 };
 
@@ -159,7 +186,9 @@ type Pending = {
 // one-time codes handed to the browser after a successful callback.
 export class OidcState {
 	pending = new Map<string, Pending>();
-	codes = new Map<string, {user: string; expires: number}>();
+	codes = new Map<string, {user: string; browser: string; expires: number}>();
+	linkTickets = new Map<string, {user: string; expires: number}>();
+	linkCodes = new Map<string, {user: string; subject: string; expires: number}>();
 	now: () => number;
 
 	constructor(now: () => number = Date.now) {
@@ -169,7 +198,7 @@ export class OidcState {
 	prune() {
 		const now = this.now();
 
-		for (const map of [this.pending, this.codes]) {
+		for (const map of [this.pending, this.codes, this.linkTickets, this.linkCodes]) {
 			for (const [key, value] of map) {
 				if (value.expires < now || map.size > MAX_PENDING) {
 					map.delete(key);
@@ -178,7 +207,7 @@ export class OidcState {
 		}
 	}
 
-	async begin(redirectUri: string) {
+	async begin(redirectUri: string, link?: string) {
 		this.prune();
 		const state = client.randomState();
 		const verifier = client.randomPKCECodeVerifier();
@@ -188,6 +217,7 @@ export class OidcState {
 			// Ties the callback to the browser that started it (login CSRF)
 			browser: crypto.randomBytes(32).toString("base64url"),
 			redirectUri,
+			link,
 			expires: this.now() + STATE_TTL,
 		};
 		this.pending.set(state, entry);
@@ -211,31 +241,39 @@ export class OidcState {
 			return null;
 		}
 
-		if (
-			typeof browser !== "string" ||
-			browser.length !== entry.browser.length ||
-			!crypto.timingSafeEqual(Buffer.from(browser), Buffer.from(entry.browser))
-		) {
+		if (!sameSecret(browser, entry.browser)) {
 			return null;
 		}
 
 		return entry;
 	}
 
+	// The sign-in code goes in the URL, the browser secret in a cookie: a
+	// code sent to someone else's browser can't sign them in (login CSRF)
 	issueCode(user: string) {
 		this.prune();
 		const code = crypto.randomBytes(32).toString("base64url");
-		this.codes.set(code, {user, expires: this.now() + CODE_TTL});
-		return code;
+		const browser = crypto.randomBytes(32).toString("base64url");
+		this.codes.set(code, {user, browser, expires: this.now() + CODE_TTL});
+		return {code, browser};
 	}
 
-	redeemCode(code: unknown) {
-		if (typeof code !== "string") {
+	// A signed-in user's way into the provider to link their account: the
+	// start URL is a plain page load, which the socket session doesn't reach
+	issueLinkTicket(user: string) {
+		this.prune();
+		const ticket = crypto.randomBytes(32).toString("base64url");
+		this.linkTickets.set(ticket, {user, expires: this.now() + CODE_TTL});
+		return ticket;
+	}
+
+	redeemLinkTicket(ticket: unknown) {
+		if (typeof ticket !== "string") {
 			return null;
 		}
 
-		const entry = this.codes.get(code);
-		this.codes.delete(code);
+		const entry = this.linkTickets.get(ticket);
+		this.linkTickets.delete(ticket);
 
 		if (!entry || entry.expires < this.now()) {
 			return null;
@@ -243,6 +281,57 @@ export class OidcState {
 
 		return entry.user;
 	}
+
+	redeemCode(code: unknown, browser: unknown) {
+		if (typeof code !== "string") {
+			return null;
+		}
+
+		const entry = this.codes.get(code);
+		this.codes.delete(code);
+
+		if (!entry || entry.expires < this.now() || !sameSecret(browser, entry.browser)) {
+			return null;
+		}
+
+		return entry.user;
+	}
+
+	// The provider account a link from Settings ended on. The callback doesn't
+	// link it: the signed-in browser hands this code back over its own socket,
+	// so a link URL sent to someone else can't link their provider account
+	issueLinkCode(user: string, subject: string) {
+		this.prune();
+		const code = crypto.randomBytes(32).toString("base64url");
+		this.linkCodes.set(code, {user, subject, expires: this.now() + CODE_TTL});
+		return code;
+	}
+
+	// The subject to link, if the code was issued for this user
+	redeemLinkCode(code: unknown, user: string) {
+		if (typeof code !== "string") {
+			return null;
+		}
+
+		const entry = this.linkCodes.get(code);
+		this.linkCodes.delete(code);
+
+		if (!entry || entry.expires < this.now() || entry.user !== user) {
+			return null;
+		}
+
+		return entry.subject;
+	}
+}
+
+function sameSecret(given: unknown, expected: string) {
+	if (typeof given !== "string") {
+		return false;
+	}
+
+	const a = Buffer.from(given);
+	const b = Buffer.from(expected);
+	return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 // client_secret_basic with plain form encoding. openid-client also escapes

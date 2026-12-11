@@ -1,8 +1,8 @@
 import _ from "lodash";
 import {WebSocketServer as wsServer} from "ws";
 import express, {NextFunction, Request, Response} from "express";
+import {rateLimit, ipKeyGenerator} from "express-rate-limit";
 import fs from "fs";
-import path from "path";
 import {Server as ioServer, Socket as ioSocket} from "socket.io";
 import dns from "dns";
 import colors from "./colors.js";
@@ -87,6 +87,7 @@ import {
 	previewBlockMaxLength,
 	previewBlockSettings,
 } from "../shared/previewBlocklist.js";
+import {isValidNetworkStyles, isValidUserStyles} from "../shared/customStyles.js";
 
 type ServerOptions = {
 	dev: boolean;
@@ -118,6 +119,8 @@ let loginThrottle: LoginThrottle | null = null;
 const passkeyChallenges = new passkeys.ChallengeStore();
 const oidcState = new oidc.OidcState();
 const OIDC_COOKIE = "thelounge_oidc";
+// Ties the one-time sign-in code to the browser the callback sent it to
+const OIDC_CODE_COOKIE = "thelounge_oidc_code";
 
 function oidcEnabled() {
 	return !Config.values.public && Config.values.oidc.enable;
@@ -142,8 +145,37 @@ function passkeyRequired() {
 }
 
 // Whether the user can still get in after removing their last passkey
-function hasOtherSignIn(client: Client) {
-	return passwordSignInEnabled() || (oidcEnabled() && !!client.config.oidcSubject);
+export function hasOtherSignIn(client: Client) {
+	return (
+		(passwordSignInEnabled() && (Config.values.ldap.enable || !!client.config.password)) ||
+		(oidcEnabled() && !!client.config.oidcSubject)
+	);
+}
+
+// Turns off sign-in methods whose settings don't work, and keeps password
+// sign-in on when nothing else is left. Runs at startup and after each config
+// reload, which takes these settings from config.js again.
+export function checkSignInConfig() {
+	if (passkeysEnabled()) {
+		for (const problem of passkeys.validatePasskeyConfig(Config.values.passkeys)) {
+			log.warn(`${problem}. Passkeys are turned off.`);
+			Config.values.passkeys.enable = false;
+		}
+	}
+
+	if (oidcEnabled()) {
+		for (const problem of oidc.validateOidcConfig(Config.values.oidc)) {
+			log.warn(`${problem}. OIDC sign-in is turned off.`);
+			Config.values.oidc.enable = false;
+		}
+	}
+
+	if (!Config.values.public && !passwordSignInEnabled() && !passkeysEnabled() && !oidcEnabled()) {
+		log.warn(
+			"passwordSignIn is false, but there is no other way to sign in. Password sign-in stays on."
+		);
+		Config.values.passwordSignIn = true;
+	}
 }
 
 function signInOptions(): SignInOptions {
@@ -244,42 +276,53 @@ export default async function (
 		return route.handler(req, res, route.rest);
 	});
 
-	app.get("/packages/:package/:filename", (req, res) => {
-		const packageName = req.params.package;
-		const fileName = req.params.filename;
-		const packageFile = packages.getPackage(packageName);
+	// Generous: a page load asks for each package file once
+	const packageFileLimit = rateLimit({
+		windowMs: 60 * 1000,
+		limit: 600,
+		standardHeaders: "draft-8",
+		legacyHeaders: false,
+		keyGenerator: (req) => ipKeyGenerator(requestClientIp(req)),
+		validate: {xForwardedForHeader: false},
+	});
 
-		if (!packageFile || !packages.getFiles().includes(`${packageName}/${fileName}`)) {
+	app.get("/packages/:package/:filename", packageFileLimit, (req, res) => {
+		const wanted = `${String(req.params.package)}/${String(req.params.filename)}`;
+		// The path comes from the loaded packages' own file list, not the URL
+		const entry = packages.getFiles().find((file) => file === wanted);
+
+		if (!entry) {
 			return res.status(404).send("Not found");
 		}
 
-		const packagePath = Config.getPackageModulePath(packageName);
-		return res.sendFile(path.join(packagePath, fileName));
+		const slash = entry.lastIndexOf("/");
+		const packageName = entry.slice(0, slash);
+
+		if (!packages.getPackage(packageName)) {
+			return res.status(404).send("Not found");
+		}
+
+		// root keeps the file inside the package folder
+		return res.sendFile(entry.slice(slash + 1), {
+			root: Config.getPackageModulePath(packageName),
+		});
 	});
 
-	if (passkeysEnabled()) {
-		for (const problem of passkeys.validatePasskeyConfig(Config.values.passkeys)) {
-			log.warn(`${problem}. Passkeys are turned off.`);
-			Config.values.passkeys.enable = false;
-		}
-	}
+	checkSignInConfig();
 
-	if (oidcEnabled()) {
-		for (const problem of oidc.validateOidcConfig(Config.values.oidc)) {
-			log.warn(`${problem}. OIDC sign-in is turned off.`);
-			Config.values.oidc.enable = false;
-		}
-	}
+	// Each start holds a pending sign-in, and the number held is capped, so a
+	// flood of starts would push out other people's sign-ins in progress
+	const oidcLimit = rateLimit({
+		windowMs: 60 * 1000,
+		limit: 30,
+		standardHeaders: "draft-8",
+		legacyHeaders: false,
+		keyGenerator: (req) => ipKeyGenerator(requestClientIp(req)),
+		validate: {xForwardedForHeader: false},
+	});
 
-	app.get("/auth/oidc/start", oidcStart);
-	app.get("/auth/oidc/callback", oidcCallback);
-
-	if (!Config.values.public && !passwordSignInEnabled() && !passkeysEnabled() && !oidcEnabled()) {
-		log.warn(
-			"passwordSignIn is false, but there is no other way to sign in. Password sign-in stays on."
-		);
-		Config.values.passwordSignIn = true;
-	}
+	app.get("/auth/oidc/start", oidcLimit, oidcStart);
+	app.get("/auth/oidc/callback", oidcLimit, oidcCallback);
 
 	if (Config.values.public && (Config.values.ldap || {}).enable) {
 		log.warn(
@@ -388,6 +431,18 @@ export default async function (
 						threshold: 1024,
 					},
 				});
+
+				// The sign-in code's cookie is read from this handshake, then
+				// it has done its job
+				sockets.engine.on(
+					"initial_headers",
+					(headers: Record<string, string>, req: {headers: {cookie?: string}}) => {
+						if (readCookie(req, OIDC_CODE_COOKIE) !== undefined) {
+							headers["Set-Cookie"] =
+								`${OIDC_CODE_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`;
+						}
+					}
+				);
 
 				sockets.on("connect", (socket) => {
 					catchHandlerErrors(socket);
@@ -596,20 +651,21 @@ function getClientLanguage(socket: Socket): string | undefined {
 	return undefined;
 }
 
+// The same address the rest of the server uses, behind a proxy too
+function requestClientIp(req: Request): string {
+	return Helper.clientIp(
+		req.socket.remoteAddress,
+		req.headers["x-forwarded-for"],
+		Config.values.reverseProxy
+	);
+}
+
 function getClientIp(socket: Socket): string {
-	let ip = socket.handshake.address || "127.0.0.1";
-
-	if (Config.values.reverseProxy) {
-		const forwarded = String(socket.handshake.headers["x-forwarded-for"])
-			.split(/\s*,\s*/)
-			.filter(Boolean);
-
-		if (forwarded.length && net.isIP(forwarded[0])) {
-			ip = forwarded[0];
-		}
-	}
-
-	return ip.replace(/^::ffff:/, "");
+	return Helper.clientIp(
+		socket.handshake.address,
+		socket.handshake.headers["x-forwarded-for"],
+		Config.values.reverseProxy
+	);
 }
 
 function getClientSecure(socket: Socket) {
@@ -1071,7 +1127,25 @@ function initializeClient(
 				delete data.storageCursor;
 			}
 
-			const history = await client.more(data);
+			let history: Awaited<ReturnType<typeof client.more>>;
+
+			try {
+				history = await client.more(data);
+			} catch (error) {
+				log.error(
+					`Failed to load more history: ${error instanceof Error ? error.message : String(error)}`
+				);
+
+				// Clears the client's "Loading…". No more history, or the
+				// auto-loader would ask again every second while it fails
+				socket.emit("more", {
+					chan: data.target,
+					messages: [],
+					totalMessages: 0,
+					hasMore: false,
+				});
+				return;
+			}
 
 			if (history !== null) {
 				socket.emit("more", history);
@@ -1341,6 +1415,10 @@ function initializeClient(
 		bindPasskeyAccountEvents(socket, client);
 	}
 
+	if (!Config.values.public) {
+		bindOidcAccountEvents(socket, client);
+	}
+
 	socket.on("open", (data) => {
 		client.open(socket.id, data);
 	});
@@ -1387,6 +1465,15 @@ function initializeClient(
 			})
 			.catch((error: Error) => {
 				log.error(`Error while fetching changelog. Error: ${error.message}`);
+				// Reply anyway so the client shows an error instead of waiting
+				socket.emit("changelog", {
+					current: {
+						prerelease: false,
+						version: `v${Helper.getVersionNumber()}`,
+						url: "",
+					},
+					expiresAt: -1,
+				});
 			});
 	});
 
@@ -1564,6 +1651,13 @@ function initializeClient(
 				}
 
 				newSetting.value = clean;
+			}
+
+			if (
+				(newSetting.name === "userStyles" && !isValidUserStyles(newSetting.value)) ||
+				(newSetting.name === "networkStyles" && !isValidNetworkStyles(newSetting.value))
+			) {
+				return;
 			}
 
 			if (
@@ -1924,6 +2018,10 @@ function applyConfigReload(result: ReloadResult) {
 		return;
 	}
 
+	if (["passkeys", "oidc", "passwordSignIn"].some((key) => result.changed.includes(key))) {
+		checkSignInConfig();
+	}
+
 	if (result.changed.includes("theme")) {
 		const theme = themes.getByName(Config.values.theme);
 		Config.values.themeColor = theme?.themeColor || Config.getManifestThemeColor();
@@ -1955,6 +2053,7 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 		ldapEnabled: Config.values.ldap.enable,
 		passkeys: passkeysEnabled(),
 		passwordSignIn: passwordSignInEnabled(),
+		oidc: oidcEnabled() ? {name: Config.values.oidc.name || "SSO"} : undefined,
 		isUpdateAvailable: changelog.isUpdateAvailable,
 		applicationServerKey: manager!.webPush.vapidKeys!.publicKey,
 		version: Helper.getVersionNumber(),
@@ -2544,6 +2643,160 @@ function confirmPassword(socket: Socket, client: Client, password: unknown) {
 	});
 }
 
+type ConfirmReply = {
+	confirm?: Awaited<ReturnType<typeof passkeys.authenticationOptions>>;
+	error?: "password_incorrect" | "passkey_incorrect" | "throttled" | "unavailable";
+	retryAfter?: number;
+};
+
+// Resolves true once the user has proved it's them, as confirmMode() asks.
+// Otherwise it sends the reply (an error, or a request to confirm with a
+// passkey) and resolves false.
+async function confirmIdentity(
+	socket: Socket,
+	client: Client,
+	data: unknown,
+	rp: passkeys.RelyingParty | null,
+	reply: (data: ConfirmReply) => void
+): Promise<boolean> {
+	const input = _.isPlainObject(data) ? (data as Record<string, unknown>) : {};
+	const mode = confirmMode(client);
+	const challengeKey = "account:" + socket.id;
+
+	if (mode === "password") {
+		const {ok, retryAfter} = await confirmPassword(socket, client, input.password);
+
+		if (!ok) {
+			reply({error: retryAfter ? "throttled" : "password_incorrect", retryAfter});
+		}
+
+		return ok;
+	}
+
+	if (mode === "passkey") {
+		if (!rp || !passkeysEnabled()) {
+			reply({error: "unavailable"});
+			return false;
+		}
+
+		if (input.assertion === undefined) {
+			const confirmOptions = await passkeys.authenticationOptions(rp, client.config.passkeys);
+			passkeyChallenges.set(challengeKey, "authenticate", confirmOptions.challenge);
+			reply({confirm: confirmOptions});
+			return false;
+		}
+
+		const challenge = passkeyChallenges.take(challengeKey, "authenticate");
+		let verified: Client | null = null;
+
+		if (challenge && passkeys.isAuthenticationResponse(input.assertion)) {
+			verified = await passkeys
+				.verifyAuthentication([client], input.assertion, challenge, rp)
+				.catch(() => null);
+		}
+
+		if (!verified) {
+			reply({error: "passkey_incorrect"});
+			return false;
+		}
+
+		manager!.saveUser(client);
+	}
+
+	return true;
+}
+
+// Whether the user can still sign in once their OIDC link is gone
+function canSignInWithoutOidc(client: Client) {
+	return (
+		(passwordSignInEnabled() && (Config.values.ldap.enable || !!client.config.password)) ||
+		(passkeysEnabled() && !!client.config.passkeys?.length)
+	);
+}
+
+function oidcStatus(client: Client) {
+	return {
+		linked: !!client.config.oidcSubject,
+		confirm: confirmMode(client),
+		canUnlink: canSignInWithoutOidc(client),
+	};
+}
+
+function sendOidcStatus(client: Client) {
+	if (oidcEnabled()) {
+		client.emit("oidc:status", oidcStatus(client));
+	}
+}
+
+// Settings → Account: link the account to the provider, or unlink it. OIDC
+// can be turned on by a config reload, so these are always bound.
+function bindOidcAccountEvents(socket: Socket, client: Client) {
+	socket.on("oidc:status", () => {
+		if (oidcEnabled()) {
+			socket.emit("oidc:status", oidcStatus(client));
+		}
+	});
+
+	// Linking adds a way in, so it asks for the same proof as adding a passkey
+	socket.on("oidc:link", (data) => {
+		if (!oidcEnabled()) {
+			socket.emit("oidc:link", {error: "unavailable"});
+			return;
+		}
+
+		if (client.config.oidcSubject) {
+			socket.emit("oidc:link", {error: "linked"});
+			return;
+		}
+
+		const rp = passkeysEnabled() ? getRelyingParty(socket) : null;
+
+		confirmIdentity(socket, client, data, rp, (reply) => socket.emit("oidc:link", reply))
+			.then((ok) => {
+				if (ok) {
+					const ticket = oidcState.issueLinkTicket(client.name);
+					socket.emit("oidc:link", {url: `auth/oidc/start?link=${ticket}`});
+				}
+			})
+			.catch((err: unknown) => {
+				log.error(`OIDC: could not start linking for ${client.name}: ${String(err)}`);
+				socket.emit("oidc:link", {error: "unavailable"});
+			});
+	});
+
+	// Back from the provider: the code says which provider account it was
+	socket.on("oidc:link:finish", (data) => {
+		const subject = oidcEnabled()
+			? oidcState.redeemLinkCode(_.isPlainObject(data) ? data.code : undefined, client.name)
+			: null;
+
+		if (!subject) {
+			log.warn(`OIDC: ${colors.bold(client.name)} sent an invalid or expired link code`);
+			socket.emit("oidc:link:finish", {result: "expired"});
+			return;
+		}
+
+		socket.emit("oidc:link:finish", {result: linkSubject(client, subject)});
+	});
+
+	socket.on("oidc:unlink", () => {
+		if (!client.config.oidcSubject) {
+			sendOidcStatus(client);
+			return;
+		}
+
+		if (!canSignInWithoutOidc(client)) {
+			socket.emit("oidc:unlink", {error: "last"});
+			return;
+		}
+
+		delete client.config.oidcSubject;
+		manager!.saveUser(client);
+		log.info(`OIDC: ${colors.bold(client.name)} unlinked`);
+		sendOidcStatus(client);
+	});
+}
+
 function bindPasskeyAccountEvents(socket: Socket, client: Client) {
 	const sendList = () =>
 		socket.emit("passkey:list", {
@@ -2556,55 +2809,10 @@ function bindPasskeyAccountEvents(socket: Socket, client: Client) {
 
 	socket.on("passkey:list", sendList);
 
-	// Resolves true once the user has proved it's them. Otherwise it sends the
-	// reply (an error, or a request to confirm with a passkey) and resolves false.
-	const confirm = async (data: unknown, rp: passkeys.RelyingParty): Promise<boolean> => {
-		const input = _.isPlainObject(data) ? (data as Record<string, unknown>) : {};
-		const mode = confirmMode(client);
-
-		if (mode === "password") {
-			const {ok, retryAfter} = await confirmPassword(socket, client, input.password);
-
-			if (!ok) {
-				socket.emit("passkey:register:options", {
-					error: retryAfter ? "throttled" : "password_incorrect",
-					retryAfter,
-				});
-			}
-
-			return ok;
-		}
-
-		if (mode === "passkey") {
-			if (input.assertion === undefined) {
-				const confirmOptions = await passkeys.authenticationOptions(
-					rp,
-					client.config.passkeys
-				);
-				passkeyChallenges.set(challengeKey, "authenticate", confirmOptions.challenge);
-				socket.emit("passkey:register:options", {confirm: confirmOptions});
-				return false;
-			}
-
-			const challenge = passkeyChallenges.take(challengeKey, "authenticate");
-			let verified: Client | null = null;
-
-			if (challenge && passkeys.isAuthenticationResponse(input.assertion)) {
-				verified = await passkeys
-					.verifyAuthentication([client], input.assertion, challenge, rp)
-					.catch(() => null);
-			}
-
-			if (!verified) {
-				socket.emit("passkey:register:options", {error: "passkey_incorrect"});
-				return false;
-			}
-
-			manager!.saveUser(client);
-		}
-
-		return true;
-	};
+	const confirm = (data: unknown, rp: passkeys.RelyingParty) =>
+		confirmIdentity(socket, client, data, rp, (reply) =>
+			socket.emit("passkey:register:options", reply)
+		);
 
 	socket.on("passkey:register:options", (data) => {
 		const rp = getRelyingParty(socket);
@@ -2691,7 +2899,7 @@ function requestIsSecure(req: Request) {
 	);
 }
 
-function readCookie(req: Request, name: string) {
+function readCookie(req: {headers: {cookie?: string}}, name: string) {
 	for (const part of (req.headers.cookie || "").split(";")) {
 		const [key, ...value] = part.trim().split("=");
 
@@ -2709,6 +2917,15 @@ function oidcFail(res: Response, reason: string) {
 	res.redirect(302, `../../#oidc-error=${encodeURIComponent(reason)}`);
 }
 
+// The end of linking from Settings, shown there
+function oidcLinkDone(res: Response, result: string) {
+	res.redirect(302, `../../#oidc-link=${encodeURIComponent(result)}`);
+}
+
+function findBySubject(subject: string) {
+	return manager?.clients.find((c) => c.config.oidcSubject === subject);
+}
+
 async function oidcStart(req: Request, res: Response) {
 	if (!oidcEnabled()) {
 		return res.status(404).send("Not found");
@@ -2720,12 +2937,20 @@ async function oidcStart(req: Request, res: Response) {
 		requestOrigin(req.headers, requestIsSecure(req), Config.values.reverseProxy)
 	);
 
+	// From Settings: the signed-in user linking their account
+	const linking = req.query.link !== undefined;
+	const link = linking ? oidcState.redeemLinkTicket(req.query.link) : null;
+
+	if (linking && !link) {
+		return oidcLinkDone(res, "expired");
+	}
+
 	if (!redirectUri) {
-		return oidcFail(res, "unavailable");
+		return linking ? oidcLinkDone(res, "unavailable") : oidcFail(res, "unavailable");
 	}
 
 	try {
-		const start = await oidcState.begin(redirectUri);
+		const start = await oidcState.begin(redirectUri, link ?? undefined);
 		const url = await oidc.authorizationUrl(config, start);
 		const secure = new URL(redirectUri).protocol === "https:" ? "; Secure" : "";
 		res.setHeader(
@@ -2736,7 +2961,7 @@ async function oidcStart(req: Request, res: Response) {
 		res.redirect(302, url.href);
 	} catch (err: unknown) {
 		log.error(`OIDC: could not reach ${config.issuer}: ${oidc.describeError(err)}`);
-		oidcFail(res, "unavailable");
+		return linking ? oidcLinkDone(res, "unavailable") : oidcFail(res, "unavailable");
 	}
 }
 
@@ -2749,7 +2974,11 @@ async function oidcCallback(req: Request, res: Response) {
 	res.setHeader("Set-Cookie", `${OIDC_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
 
 	const config = Config.values.oidc;
-	const ip = req.ip || "";
+	const ip = Helper.clientIp(
+		req.socket.remoteAddress,
+		req.headers["x-forwarded-for"],
+		Config.values.reverseProxy
+	);
 	const params = new URLSearchParams(req.originalUrl.split("?")[1] || "");
 	const state = params.get("state");
 	const pending = oidcState.finish(state, readCookie(req, OIDC_COOKIE));
@@ -2759,9 +2988,12 @@ async function oidcCallback(req: Request, res: Response) {
 		return oidcFail(res, "expired");
 	}
 
+	const fail = (reason: string) =>
+		pending.link ? oidcLinkDone(res, reason) : oidcFail(res, reason);
+
 	if (params.has("error")) {
 		log.warn(`OIDC: provider returned ${params.get("error")} for ${ip}`);
-		return oidcFail(res, "denied");
+		return fail("denied");
 	}
 
 	let claims: oidc.Claims;
@@ -2773,7 +3005,37 @@ async function oidcCallback(req: Request, res: Response) {
 		claims = await oidc.callbackClaims(config, currentUrl, state, pending);
 	} catch (err: unknown) {
 		log.warn(`OIDC: sign-in from ${ip} rejected: ${oidc.describeError(err)}`);
-		return oidcFail(res, "failed");
+		return fail("failed");
+	}
+
+	const subject = oidc.subjectKey(claims);
+
+	if (!oidc.inAllowedGroup(config, claims)) {
+		log.warn(`OIDC: ${String(claims.sub)} from ${ip} refused (not in an allowed group)`);
+		return fail("group");
+	}
+
+	// Linking happens once the signed-in Settings page sends this back
+	if (pending.link) {
+		const code = oidcState.issueLinkCode(pending.link, subject);
+		return res.redirect(302, `../../#oidc-link-code=${code}`);
+	}
+
+	const signIn = (user: string) => {
+		const {code, browser} = oidcState.issueCode(user);
+		const secure = new URL(pending.redirectUri).protocol === "https:" ? "; Secure" : "";
+		res.setHeader("Set-Cookie", [
+			`${OIDC_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
+			`${OIDC_CODE_COOKIE}=${browser}; Path=/; Max-Age=60; HttpOnly; SameSite=Lax${secure}`,
+		]);
+		res.redirect(302, `../../#oidc=${code}`);
+	};
+
+	// An account linked to this provider account, whatever its username
+	const linked = findBySubject(subject);
+
+	if (linked) {
+		return signIn(linked.name);
 	}
 
 	const mapped = oidc.mapClaims(config, claims);
@@ -2788,11 +3050,13 @@ async function oidcCallback(req: Request, res: Response) {
 	}
 
 	let client = findOrLoadUser(mapped.name);
+	let created = false;
 
 	if (!client && config.createUsers) {
 		if (manager.addUser(mapped.name, null)) {
 			log.info(`OIDC: created user ${colors.bold(mapped.name)}`);
 			client = manager.loadUser(mapped.name);
+			created = true;
 		}
 	}
 
@@ -2801,11 +3065,11 @@ async function oidcCallback(req: Request, res: Response) {
 		return oidcFail(res, "unknown");
 	}
 
-	const subject = oidc.subjectKey(claims);
-
-	if (client.config.oidcSubject && client.config.oidcSubject !== subject) {
+	if (!oidc.mayLink(config, client.config.oidcSubject, subject, created)) {
 		log.warn(
-			`OIDC: ${colors.bold(client.name)} is linked to another provider account, refused ${subject}`
+			client.config.oidcSubject
+				? `OIDC: ${colors.bold(client.name)} is linked to another provider account, refused ${subject}`
+				: `OIDC: ${colors.bold(client.name)} exists but isn't linked to ${subject}, refused (see oidc.linkExisting)`
 		);
 		return oidcFail(res, "unknown");
 	}
@@ -2815,7 +3079,28 @@ async function oidcCallback(req: Request, res: Response) {
 		manager.saveUser(client);
 	}
 
-	res.redirect(302, `../../#oidc=${oidcState.issueCode(client.name)}`);
+	signIn(client.name);
+}
+
+function linkSubject(client: Client, subject: string) {
+	const other = findBySubject(subject);
+
+	if (other && other !== client) {
+		log.warn(
+			`OIDC: ${colors.bold(client.name)} can't link ${subject}, it's linked to ${colors.bold(other.name)}`
+		);
+		return "taken";
+	}
+
+	if (client.config.oidcSubject && client.config.oidcSubject !== subject) {
+		return "linked";
+	}
+
+	client.config.oidcSubject = subject;
+	manager!.saveUser(client);
+	log.info(`OIDC: ${colors.bold(client.name)} linked to ${subject}`);
+	sendOidcStatus(client);
+	return "ok";
 }
 
 function findOrLoadUser(name: string) {
@@ -2845,7 +3130,9 @@ function oidcAuthentication(socket: Socket, code: unknown): Client | null {
 		return null;
 	}
 
-	const name = oidcEnabled() ? oidcState.redeemCode(code) : null;
+	// The code only works in the browser it was sent to
+	const browser = readCookie(socket.handshake, OIDC_CODE_COOKIE);
+	const name = oidcEnabled() ? oidcState.redeemCode(code, browser) : null;
 	const client = name ? manager?.findClient(name) : undefined;
 
 	if (!client) {

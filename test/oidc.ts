@@ -6,7 +6,9 @@ import {
 	OidcState,
 	authorizationUrl,
 	callbackClaims,
+	inAllowedGroup,
 	mapClaims,
+	mayLink,
 	redirectUriFor,
 	subjectKey,
 	validateOidcConfig,
@@ -148,6 +150,7 @@ function config(overrides: Partial<OidcConfig> = {}): OidcConfig {
 		scopes: "openid profile",
 		usernameClaim: "preferred_username",
 		createUsers: false,
+		linkExisting: false,
 		groupsClaim: "groups",
 		allowedGroups: [],
 		redirectUri: "",
@@ -284,15 +287,86 @@ describe("OIDC", function () {
 		it("issues one-time codes that expire", function () {
 			let now = 0;
 			const store = new OidcState(() => now);
-			const code = store.issueCode("alice");
+			const {code, browser} = store.issueCode("alice");
 
-			expect(store.redeemCode(code)).to.equal("alice");
-			expect(store.redeemCode(code)).to.equal(null);
-			expect(store.redeemCode(42)).to.equal(null);
+			expect(store.redeemCode(code, browser)).to.equal("alice");
+			expect(store.redeemCode(code, browser)).to.equal(null);
+			expect(store.redeemCode(42, browser)).to.equal(null);
 
 			const late = store.issueCode("alice");
 			now = 61 * 1000;
-			expect(store.redeemCode(late)).to.equal(null);
+			expect(store.redeemCode(late.code, late.browser)).to.equal(null);
+		});
+
+		it("only lets the browser the code was sent to sign in with it", function () {
+			const store = new OidcState();
+			const sent = store.issueCode("attacker");
+			const other = store.issueCode("attacker");
+
+			// A code opened in another browser, which lacks the cookie
+			expect(store.redeemCode(sent.code, undefined)).to.equal(null);
+			// The failed try used it up
+			expect(store.redeemCode(sent.code, sent.browser)).to.equal(null);
+
+			const again = store.issueCode("attacker");
+			expect(store.redeemCode(again.code, other.browser)).to.equal(null);
+			expect(store.redeemCode(again.code, "é".repeat(43))).to.equal(null);
+
+			expect(store.redeemCode(other.code, other.browser)).to.equal("attacker");
+		});
+	});
+
+	describe("linking from Settings", function () {
+		it("hands out single-use link tickets that expire", function () {
+			let now = 0;
+			const store = new OidcState(() => now);
+			const ticket = store.issueLinkTicket("alice");
+
+			expect(store.redeemCode(ticket, undefined)).to.equal(null);
+			expect(store.redeemLinkTicket(ticket)).to.equal("alice");
+			expect(store.redeemLinkTicket(ticket)).to.equal(null);
+			expect(store.redeemLinkTicket(undefined)).to.equal(null);
+
+			const late = store.issueLinkTicket("alice");
+			now = 61 * 1000;
+			expect(store.redeemLinkTicket(late)).to.equal(null);
+		});
+
+		it("links only for the signed-in user who started it", function () {
+			let now = 0;
+			const store = new OidcState(() => now);
+			const code = store.issueLinkCode("attacker", "https://idp victim");
+
+			// The victim's browser opened the attacker's link and sends the code back
+			expect(store.redeemLinkCode(code, "victim")).to.equal(null);
+			// The failed try used it up
+			expect(store.redeemLinkCode(code, "attacker")).to.equal(null);
+
+			const own = store.issueLinkCode("alice", "https://idp alice");
+			// Not a sign-in code
+			expect(store.redeemCode(own, undefined)).to.equal(null);
+			expect(store.redeemLinkCode(undefined, "alice")).to.equal(null);
+			expect(store.redeemLinkCode(own, "alice")).to.equal("https://idp alice");
+			expect(store.redeemLinkCode(own, "alice")).to.equal(null);
+
+			const late = store.issueLinkCode("alice", "https://idp alice");
+			now = 61 * 1000;
+			expect(store.redeemLinkCode(late, "alice")).to.equal(null);
+		});
+
+		it("carries the user being linked through to the callback", async function () {
+			const store = new OidcState();
+			const start = await store.begin("https://x/auth/oidc/callback", "alice");
+
+			expect(store.finish(start.state, start.browser)?.link).to.equal("alice");
+		});
+
+		it("checks groups without needing a username", function () {
+			const cfg = config({allowedGroups: ["irc"]});
+
+			expect(inAllowedGroup(cfg, {groups: ["/irc"]})).to.equal(true);
+			expect(inAllowedGroup(cfg, {groups: ["other"]})).to.equal(false);
+			expect(inAllowedGroup(config(), {})).to.equal(true);
 		});
 	});
 
@@ -422,6 +496,22 @@ describe("OIDC", function () {
 			// The signed ID token wins over userinfo
 			expect(claims.preferred_username).to.equal("bob");
 			expect(mapClaims(cfg, claims)).to.deep.equal({ok: true, name: "bob"});
+		});
+	});
+
+	describe("mayLink", function () {
+		it("keeps a linked user to its own provider account", function () {
+			expect(mayLink(config(), "iss a", "iss a", false)).to.equal(true);
+			expect(mayLink(config({linkExisting: true}), "iss a", "iss b", false)).to.equal(false);
+		});
+
+		it("links an existing user only with linkExisting", function () {
+			expect(mayLink(config(), undefined, "iss a", false)).to.equal(false);
+			expect(mayLink(config({linkExisting: true}), undefined, "iss a", false)).to.equal(true);
+		});
+
+		it("links a user OIDC just created", function () {
+			expect(mayLink(config(), undefined, "iss a", true)).to.equal(true);
 		});
 	});
 });

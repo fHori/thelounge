@@ -102,7 +102,7 @@
 </style>
 
 <script lang="ts">
-import {filter as fuzzyFilter} from "fuzzy";
+import {filterByName} from "../js/helpers/nameFilter";
 import {
 	computed,
 	defineComponent,
@@ -162,7 +162,7 @@ export default defineComponent({
 				return;
 			}
 
-			return fuzzyFilter(userSearchInput.value, props.channel.users, {
+			return filterByName(userSearchInput.value, props.channel.users, {
 				pre: "<b>",
 				post: "</b>",
 				extract: (u) => u.nick,

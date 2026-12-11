@@ -40,6 +40,8 @@ type SharedConfigurationBase = {
 	ldapEnabled: boolean;
 	passkeys: boolean;
 	passwordSignIn: boolean;
+	// Single sign-on, with the name on its button
+	oidc?: {name: string};
 	isUpdateAvailable: boolean;
 	applicationServerKey: string;
 	version: string;

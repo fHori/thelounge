@@ -22,6 +22,7 @@ const BouncerNetworkEdit = () => import("../components/Windows/BouncerNetworkEdi
 const BouncerEdit = () => import("../components/Windows/BouncerEdit.vue");
 const AppearanceSettings = () => import("../components/Settings/Appearance.vue");
 const MessageSettings = () => import("../components/Settings/Messages.vue");
+const StylesheetSettings = () => import("../components/Settings/Stylesheets.vue");
 const InputSettings = () => import("../components/Settings/Input.vue");
 const UploadSettings = () => import("../components/Settings/Uploads.vue");
 const AccountSettings = () => import("../components/Settings/Account.vue");
@@ -42,6 +43,7 @@ const lazyWindows = [
 	NetworkEdit,
 	AppearanceSettings,
 	MessageSettings,
+	StylesheetSettings,
 	InputSettings,
 	UploadSettings,
 	AccountSettings,
@@ -101,6 +103,11 @@ const router = createRouter({
 					name: "Messages",
 					path: "messages",
 					component: MessageSettings,
+				},
+				{
+					name: "Stylesheets",
+					path: "stylesheets",
+					component: StylesheetSettings,
 				},
 				{
 					name: "Input",
@@ -281,6 +288,13 @@ router.beforeEach((to) => {
 
 	// Disallow navigating to invalid networks
 	if (to.name === "NetworkEdit" && !store.getters.findNetwork(String(to.params.uuid))) {
+		return false;
+	}
+
+	// Discover asks every network for its channel list, so not with it turned
+	// off (a bookmark, or going back after turning it off). At page load the
+	// settings already hold the last known value from local storage.
+	if (to.name === "Discover" && !store.state.settings.discoverChannels) {
 		return false;
 	}
 

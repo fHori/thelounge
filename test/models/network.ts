@@ -126,6 +126,9 @@ describe("Network", function () {
 				highlights: "",
 				highlightExceptions: "",
 				ignoreGlobalHighlights: false,
+				previewBlockChannels: "",
+				previewBlockDomains: "",
+				previewBlockNicks: "",
 				sasl: "plain",
 				saslAccount: "testaccount",
 				saslPassword: "testpassword",
@@ -152,6 +155,37 @@ describe("Network", function () {
 				],
 				ignoreList: [],
 			});
+		});
+	});
+
+	describe("#edit()", function () {
+		it("keeps the old settings when the edit fails validation", function () {
+			const network = new Network({
+				name: "Libera",
+				host: "irc.libera.chat",
+				nick: "alice",
+				highlights: "foo",
+			}) as NetworkWithIrcFramework;
+			network.validate({} as Client);
+			network.createIrcFramework({} as Client);
+
+			const client = {emit: sinon.stub(), save: sinon.stub()} as unknown as Client;
+			network.edit(client, {
+				name: "Changed",
+				host: "",
+				nick: "bob",
+				highlights: "bar",
+			});
+
+			expect(network.name).to.equal("Libera");
+			expect(network.getLobby().name).to.equal("Libera");
+			expect(network.host).to.equal("irc.libera.chat");
+			expect(network.nick).to.equal("alice");
+			expect(network.highlightRegex?.test("hi alice")).to.equal(true);
+			expect(network.highlightRegex?.test("hi bob")).to.equal(false);
+			expect(network.irc.options.nick).to.equal("alice");
+			expect(network.highlights).to.equal("foo");
+			expect(network.customHighlightRegex?.test("bar")).to.not.equal(true);
 		});
 	});
 
@@ -423,6 +457,9 @@ describe("Network", function () {
 				highlights: "deploy, oncall",
 				highlightExceptions: 1234,
 				ignoreGlobalHighlights: "true",
+				previewBlockChannels: "#offtopic\r\n#bots*",
+				previewBlockDomains: 42,
+				previewBlockNicks: "spam*",
 				ip: "newIp",
 				hostname: "newHostname",
 				uuid: "newuuid",
@@ -459,6 +496,9 @@ describe("Network", function () {
 			expect(network.highlights).to.equal("deploy, oncall");
 			expect(network.highlightExceptions).to.equal("1234");
 			expect(network.ignoreGlobalHighlights).to.equal(true);
+			expect(network.previewBlockChannels).to.equal("#offtopic  #bots*");
+			expect(network.previewBlockDomains).to.equal("42");
+			expect(network.previewBlockNicks).to.equal("spam*");
 			expect("oncall: hi").to.match(network.customHighlightRegex!);
 			expect("1234 go").to.match(network.customHighlightExceptionRegex!);
 		});
@@ -490,7 +530,10 @@ describe("Network", function () {
 					"name",
 					"serverOptions",
 					"uuid",
-					"trackers"
+					"trackers",
+					"previewBlockChannels",
+					"previewBlockDomains",
+					"previewBlockNicks"
 				);
 
 			expect(clone.status).to.be.an("object").that.has.all.keys("connected", "secure");

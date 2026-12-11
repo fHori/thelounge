@@ -167,8 +167,14 @@ class WebPush {
 				);
 			}
 		} catch (error: any) {
-			// A redirect is as wrong as a missing subscription
-			if (error.statusCode >= 300 && error.statusCode < 500) {
+			// A redirect is as wrong as a missing subscription. 408 and 429 mean
+			// "try later", so the subscription is kept.
+			if (
+				error.statusCode >= 300 &&
+				error.statusCode < 500 &&
+				error.statusCode !== 408 &&
+				error.statusCode !== 429
+			) {
 				log.warn(
 					`WebPush subscription for ${client.name} returned an error (${String(
 						error.statusCode

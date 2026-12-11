@@ -67,6 +67,10 @@ describe("WebPush.pushSingle", function () {
 
 				if (req.url === "/redirect") {
 					res.writeHead(302, {Location: "/target"});
+				} else if (req.url === "/gone") {
+					res.writeHead(410);
+				} else if (req.url === "/busy") {
+					res.writeHead(429);
 				}
 
 				res.end();
@@ -151,6 +155,21 @@ describe("WebPush.pushSingle", function () {
 
 		expect(requests).to.deep.equal(["/redirect"]);
 		expect(unregistered).to.deep.equal(["token"]);
+	});
+
+	it("drops a subscription the push service says is gone", async function () {
+		exemptAddresses.add("127.0.0.1");
+		const unregistered = await push("/gone");
+
+		expect(unregistered).to.deep.equal(["token"]);
+	});
+
+	it("keeps the subscription when the push service is rate limiting", async function () {
+		exemptAddresses.add("127.0.0.1");
+		const unregistered = await push("/busy");
+
+		expect(requests).to.deep.equal(["/busy"]);
+		expect(unregistered).to.be.empty;
 	});
 
 	it("does not connect to a private address", async function () {

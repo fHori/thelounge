@@ -785,8 +785,7 @@ export default {
 		MAM: {
 			name: "MyAnonamouse",
 			network: "irc.myanonamouse.net",
-			profileUrl:
-				"https://www.myanonamouse.net/n_a/userQuickSearch.php?action=search&SEARCH={nick}",
+			profileUrl: "https://www.myanonamouse.net/u/{nick}",
 		},
 		HDB: {
 			name: "HDBits",

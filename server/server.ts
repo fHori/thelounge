@@ -104,6 +104,8 @@ let loginThrottle: LoginThrottle | null = null;
 const passkeyChallenges = new passkeys.ChallengeStore();
 const oidcState = new oidc.OidcState();
 const OIDC_COOKIE = "thelounge_oidc";
+// Ties the one-time sign-in code to the browser the callback sent it to
+const OIDC_CODE_COOKIE = "thelounge_oidc_code";
 
 function oidcEnabled() {
 	return !Config.values.public && Config.values.oidc.enable;
@@ -128,8 +130,11 @@ function passkeyRequired() {
 }
 
 // Whether the user can still get in after removing their last passkey
-function hasOtherSignIn(client: Client) {
-	return passwordSignInEnabled() || (oidcEnabled() && !!client.config.oidcSubject);
+export function hasOtherSignIn(client: Client) {
+	return (
+		(passwordSignInEnabled() && (Config.values.ldap.enable || !!client.config.password)) ||
+		(oidcEnabled() && !!client.config.oidcSubject)
+	);
 }
 
 // Turns off sign-in methods whose settings don't work, and keeps password
@@ -363,6 +368,18 @@ export default async function (
 						threshold: 1024,
 					},
 				});
+
+				// The sign-in code's cookie is read from this handshake, then
+				// it has done its job
+				sockets.engine.on(
+					"initial_headers",
+					(headers: Record<string, string>, req: {headers: {cookie?: string}}) => {
+						if (readCookie(req, OIDC_CODE_COOKIE) !== undefined) {
+							headers["Set-Cookie"] =
+								`${OIDC_CODE_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`;
+						}
+					}
+				);
 
 				sockets.on("connect", (socket) => {
 					catchHandlerErrors(socket);
@@ -2381,6 +2398,21 @@ function bindOidcAccountEvents(socket: Socket, client: Client) {
 			});
 	});
 
+	// Back from the provider: the code says which provider account it was
+	socket.on("oidc:link:finish", (data) => {
+		const subject = oidcEnabled()
+			? oidcState.redeemLinkCode(_.isPlainObject(data) ? data.code : undefined, client.name)
+			: null;
+
+		if (!subject) {
+			log.warn(`OIDC: ${colors.bold(client.name)} sent an invalid or expired link code`);
+			socket.emit("oidc:link:finish", {result: "expired"});
+			return;
+		}
+
+		socket.emit("oidc:link:finish", {result: linkSubject(client, subject)});
+	});
+
 	socket.on("oidc:unlink", () => {
 		if (!client.config.oidcSubject) {
 			sendOidcStatus(client);
@@ -2501,7 +2533,7 @@ function requestIsSecure(req: Request) {
 	);
 }
 
-function readCookie(req: Request, name: string) {
+function readCookie(req: {headers: {cookie?: string}}, name: string) {
 	for (const part of (req.headers.cookie || "").split(";")) {
 		const [key, ...value] = part.trim().split("=");
 
@@ -2617,15 +2649,27 @@ async function oidcCallback(req: Request, res: Response) {
 		return fail("group");
 	}
 
+	// Linking happens once the signed-in Settings page sends this back
 	if (pending.link) {
-		return oidcLink(res, pending.link, subject);
+		const code = oidcState.issueLinkCode(pending.link, subject);
+		return res.redirect(302, `../../#oidc-link-code=${code}`);
 	}
+
+	const signIn = (user: string) => {
+		const {code, browser} = oidcState.issueCode(user);
+		const secure = new URL(pending.redirectUri).protocol === "https:" ? "; Secure" : "";
+		res.setHeader("Set-Cookie", [
+			`${OIDC_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
+			`${OIDC_CODE_COOKIE}=${browser}; Path=/; Max-Age=60; HttpOnly; SameSite=Lax${secure}`,
+		]);
+		res.redirect(302, `../../#oidc=${code}`);
+	};
 
 	// An account linked to this provider account, whatever its username
 	const linked = findBySubject(subject);
 
 	if (linked) {
-		return res.redirect(302, `../../#oidc=${oidcState.issueCode(linked.name)}`);
+		return signIn(linked.name);
 	}
 
 	const mapped = oidc.mapClaims(config, claims);
@@ -2669,34 +2713,28 @@ async function oidcCallback(req: Request, res: Response) {
 		manager.saveUser(client);
 	}
 
-	res.redirect(302, `../../#oidc=${oidcState.issueCode(client.name)}`);
+	signIn(client.name);
 }
 
-function oidcLink(res: Response, userName: string, subject: string) {
-	const client = manager?.findClient(userName);
-
-	if (!client) {
-		return oidcLinkDone(res, "failed");
-	}
-
+function linkSubject(client: Client, subject: string) {
 	const other = findBySubject(subject);
 
 	if (other && other !== client) {
 		log.warn(
 			`OIDC: ${colors.bold(client.name)} can't link ${subject}, it's linked to ${colors.bold(other.name)}`
 		);
-		return oidcLinkDone(res, "taken");
+		return "taken";
 	}
 
 	if (client.config.oidcSubject && client.config.oidcSubject !== subject) {
-		return oidcLinkDone(res, "linked");
+		return "linked";
 	}
 
 	client.config.oidcSubject = subject;
 	manager!.saveUser(client);
 	log.info(`OIDC: ${colors.bold(client.name)} linked to ${subject}`);
 	sendOidcStatus(client);
-	return oidcLinkDone(res, "ok");
+	return "ok";
 }
 
 function findOrLoadUser(name: string) {
@@ -2726,7 +2764,9 @@ function oidcAuthentication(socket: Socket, code: unknown): Client | null {
 		return null;
 	}
 
-	const name = oidcEnabled() ? oidcState.redeemCode(code) : null;
+	// The code only works in the browser it was sent to
+	const browser = readCookie(socket.handshake, OIDC_CODE_COOKIE);
+	const name = oidcEnabled() ? oidcState.redeemCode(code, browser) : null;
 	const client = name ? manager?.findClient(name) : undefined;
 
 	if (!client) {

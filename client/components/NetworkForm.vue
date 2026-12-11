@@ -599,7 +599,7 @@
 								<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-									aria-label="What applies on this network as you edit: filled are this network's, outlined are global from Settings → Notifications."
+									aria-label="Filled: this network. Outlined: global."
 								>
 									?
 								</button>
@@ -616,7 +616,7 @@
 								<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-									aria-label="Links in these channels get no preview. Separate with commas; * and ? are wildcards."
+									aria-label="Comma-separated. * and ? are wildcards."
 								>
 									?
 								</button>
@@ -637,7 +637,7 @@
 								<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-									aria-label="Links to these domains and their subdomains get no preview here. Separate with commas. Adds to Settings → Appearance."
+									aria-label="Comma-separated. Includes subdomains."
 								>
 									?
 								</button>
@@ -658,7 +658,7 @@
 								<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-									aria-label="Links from these nicks get no preview here. Separate with commas; * and ? are wildcards. Adds to Settings → Appearance."
+									aria-label="Nicks, comma-separated. * and ? are wildcards."
 								>
 									?
 								</button>
@@ -679,7 +679,7 @@
 								<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-									aria-label="What applies on this network as you edit: filled are this network's, outlined are global from Settings → Appearance, dashed are set by the server."
+									aria-label="Filled: this network. Outlined: global. Dashed: server."
 								>
 									?
 								</button>

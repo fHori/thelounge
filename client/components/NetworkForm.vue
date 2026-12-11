@@ -612,7 +612,7 @@
 						<h2>{{ heading("previews") }}</h2>
 						<div class="connect-row">
 							<label for="connect:previewBlockChannels">
-								Blocked channels
+								Channels
 								<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
@@ -633,7 +633,7 @@
 						</div>
 						<div class="connect-row">
 							<label for="connect:previewBlockDomains">
-								Blocked sites
+								Sites
 								<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
@@ -654,7 +654,7 @@
 						</div>
 						<div class="connect-row">
 							<label for="connect:previewBlockNicks">
-								Blocked people
+								People
 								<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"

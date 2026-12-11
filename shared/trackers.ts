@@ -1,3 +1,11 @@
+import {ChanType} from "./types/chan.js";
+import type {TrackerInfo} from "./types/network";
+
+// Where a tracker may apply: a network with the trackers whose users chat
+// there, and the channel (none for the network itself)
+export type TrackerNetwork = {trackers?: TrackerInfo[]};
+export type TrackerChannel = {type: ChanType; name: string} | undefined;
+
 // Placeholder in a tracker's `profileUrl` that the nick is put in place of
 export const trackerNickPlaceholder = "{nick}";
 // Placeholder for the user's ident, on trackers where that is their user id
@@ -162,4 +170,34 @@ export function parseUserTrackers(stored: unknown): UserTracker[] {
 
 export function serializeUserTrackers(entries: UserTracker[]) {
 	return entries.length > 0 ? JSON.stringify(entries.slice(0, userTrackerLimits.entries)) : "";
+}
+
+/**
+ * Whether a tracker on this network (see `trackers` in config.js) applies in
+ * `channel`. A tracker with a channel list only applies in those channels;
+ * one without applies everywhere on the network.
+ */
+export function trackerAppliesTo(tracker: Pick<TrackerInfo, "channels">, channel: TrackerChannel) {
+	if (!tracker.channels || tracker.channels.length === 0) {
+		return true;
+	}
+
+	if (channel?.type !== ChanType.CHANNEL) {
+		return false;
+	}
+
+	const channelName = channel.name.toLowerCase();
+	return tracker.channels.some((c) => c.toLowerCase() === channelName);
+}
+
+/**
+ * The tracker with this id (case-insensitive), if it is on this network and
+ * applies in `channel`.
+ */
+export function findTracker(network: TrackerNetwork, channel: TrackerChannel, id: string) {
+	const wanted = id.toLowerCase();
+
+	return network.trackers?.find(
+		(t) => t.id.toLowerCase() === wanted && trackerAppliesTo(t, channel)
+	);
 }

@@ -39,9 +39,11 @@ export function parseBlockEntries(value: unknown): string[] {
 }
 
 /**
- * The host an entry names, lower case: "*.example.com", ".example.com",
- * "https://example.com/path" and "example.com." all mean example.com and its
- * subdomains.
+ * The host an entry names, lower case and in the ASCII form a URL's host has:
+ * "*.example.com", ".example.com", "https://example.com/path" and
+ * "example.com." all mean example.com and its subdomains, and "bücher.de"
+ * means xn--bcher-kva.de. An IPv6 address may be written with or without
+ * brackets, and with a port only in brackets: "[::1]:8080" is ::1.
  */
 export function normalizeDomain(entry: string): string {
 	let host = entry.trim().toLowerCase();
@@ -49,11 +51,53 @@ export function normalizeDomain(entry: string): string {
 	host = host.replace(/^[a-z][a-z0-9+.-]*:\/\//, "");
 	host = host.replace(/[/?#].*$/, "");
 	host = host.replace(/^.*@/, "");
+
+	const bracketed = /^\[([^\]]*)\](?::\d*)?$/.exec(host);
+
+	// A bare IPv6 address has two colons or more, and so no port
+	if (bracketed || (host.match(/:/g) || []).length >= 2) {
+		return ipv6(bracketed ? bracketed[1] : host);
+	}
+
 	host = host.replace(/:\d+$/, "");
 	host = host.replace(/^(\*\.|\.)+/, "");
 	host = host.replace(/\.+$/, "");
 
-	return host;
+	return asciiHost(host);
+}
+
+// The host as a URL has it: punycode, and IPv4 in its usual form. The URL
+// parser does this in Node and in browsers alike.
+function asciiHost(host: string): string {
+	if (!host) {
+		return host;
+	}
+
+	try {
+		return new URL(`http://${host}/`).hostname || host;
+	} catch {
+		return host;
+	}
+}
+
+// An IPv6 address in the short form a URL has, without brackets
+function ipv6(address: string): string {
+	if (!address) {
+		return address;
+	}
+
+	try {
+		return new URL(`http://[${address}]/`).hostname.slice(1, -1);
+	} catch {
+		return address;
+	}
+}
+
+const ipv4Regex = /^\d+\.\d+\.\d+\.\d+$/;
+
+// IP addresses name one host, they have no subdomains
+function isIpAddress(host: string): boolean {
+	return host.includes(":") || ipv4Regex.test(host);
 }
 
 // rfc1459 case mapping, which most IRC servers use: []\~ are the capitals of {}|^
@@ -80,7 +124,9 @@ function nickPattern(entry: string): RegExp | string {
 
 function hostOf(link: string): string | null {
 	try {
-		return normalizeDomain(new URL(link).hostname.replace(/^\[|\]$/g, ""));
+		const host = new URL(link).hostname;
+
+		return host.startsWith("[") ? host.slice(1, -1) : normalizeDomain(host);
 	} catch {
 		return null;
 	}
@@ -141,6 +187,10 @@ export function compilePreviewBlocklist(
 
 			if (!host) {
 				return false;
+			}
+
+			if (isIpAddress(host)) {
+				return domains.has(host);
 			}
 
 			// The host itself or any domain it is under

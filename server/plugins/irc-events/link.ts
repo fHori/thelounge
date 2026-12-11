@@ -12,7 +12,8 @@ import {
 	previewBlockSettings,
 	PreviewBlockMatcher,
 } from "../../../shared/previewBlocklist.js";
-import {LinkPreview} from "../../../shared/types/msg.js";
+import {bridgedSender} from "../../../shared/shoutbox-bridge/sender.js";
+import {LinkPreview, MessageType} from "../../../shared/types/msg.js";
 import storage from "../storage.js";
 import Client from "../../client.js";
 import Chan from "../../models/chan.js";
@@ -48,7 +49,7 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 
 	const blocklist = previewBlocklist(client, chan);
 
-	if (blocklist.channel(chan.name) || blocklist.nick(msg.from?.nick)) {
+	if (blocklist.channel(chan.name) || senderBlocked(client, chan, msg, blocklist)) {
 		return;
 	}
 
@@ -143,6 +144,31 @@ export function previewBlocklist(client: Client, chan?: Chan): PreviewBlockMatch
 	return matcher;
 }
 
+/**
+ * Whether the message's sender is on the blocklist. A message a shoutbox
+ * bridge relayed is also checked against the user it names, who the client
+ * shows as its sender (see bridgedSender).
+ */
+function senderBlocked(client: Client, chan: Chan, msg: Msg, blocklist: PreviewBlockMatcher) {
+	if (blocklist.nick(msg.from?.nick)) {
+		return true;
+	}
+
+	// The client only reads these two as bridged
+	if (msg.type !== MessageType.MESSAGE && msg.type !== MessageType.ACTION) {
+		return false;
+	}
+
+	const network = findNetwork(client, chan);
+
+	if (!network) {
+		return false;
+	}
+
+	const bridged = bridgedSender(msg, network.getTrackerInfo(), chan);
+	return !!bridged && blocklist.nick(bridged.nick);
+}
+
 // Previews a client asked for, such as for links in history. These report
 // back even when there turns out to be nothing to show, so the client stops
 // waiting: as an error when asked by hand, as "none" when asked quietly (the
@@ -222,7 +248,7 @@ export function fetchRequestedPreview(
 		!url ||
 		blocklist.channel(chan.name) ||
 		blocklist.url(url) ||
-		blocklist.nick(msg.from?.nick)
+		senderBlocked(client, chan, msg, blocklist)
 	) {
 		return false;
 	}

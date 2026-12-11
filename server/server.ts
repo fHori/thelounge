@@ -244,7 +244,17 @@ export default async function (
 		return res.sendFile(theme.filename);
 	});
 
-	app.get("/packages/:package/:filename", (req, res) => {
+	// Generous: a page load asks for each package file once
+	const packageFileLimit = rateLimit({
+		windowMs: 60 * 1000,
+		limit: 600,
+		standardHeaders: "draft-8",
+		legacyHeaders: false,
+		keyGenerator: (req) => ipKeyGenerator(requestClientIp(req)),
+		validate: {xForwardedForHeader: false},
+	});
+
+	app.get("/packages/:package/:filename", packageFileLimit, (req, res) => {
 		const wanted = `${req.params.package}/${req.params.filename}`;
 		// The path comes from the loaded packages' own file list, not the URL
 		const entry = packages.getFiles().find((file) => file === wanted);
@@ -275,15 +285,7 @@ export default async function (
 		limit: 30,
 		standardHeaders: "draft-8",
 		legacyHeaders: false,
-		// The same address the rest of the server uses, behind a proxy too
-		keyGenerator: (req) =>
-			ipKeyGenerator(
-				Helper.clientIp(
-					req.socket.remoteAddress,
-					req.headers["x-forwarded-for"],
-					Config.values.reverseProxy
-				)
-			),
+		keyGenerator: (req) => ipKeyGenerator(requestClientIp(req)),
 		validate: {xForwardedForHeader: false},
 	});
 
@@ -605,6 +607,15 @@ function getClientLanguage(socket: Socket): string | undefined {
 	}
 
 	return undefined;
+}
+
+// The same address the rest of the server uses, behind a proxy too
+function requestClientIp(req: Request): string {
+	return Helper.clientIp(
+		req.socket.remoteAddress,
+		req.headers["x-forwarded-for"],
+		Config.values.reverseProxy
+	);
 }
 
 function getClientIp(socket: Socket): string {

@@ -562,19 +562,11 @@ function getClientLanguage(socket: Socket): string | undefined {
 }
 
 function getClientIp(socket: Socket): string {
-	let ip = socket.handshake.address || "127.0.0.1";
-
-	if (Config.values.reverseProxy) {
-		const forwarded = String(socket.handshake.headers["x-forwarded-for"])
-			.split(/\s*,\s*/)
-			.filter(Boolean);
-
-		if (forwarded.length && net.isIP(forwarded[0])) {
-			ip = forwarded[0];
-		}
-	}
-
-	return ip.replace(/^::ffff:/, "");
+	return Helper.clientIp(
+		socket.handshake.address,
+		socket.handshake.headers["x-forwarded-for"],
+		Config.values.reverseProxy
+	);
 }
 
 function getClientSecure(socket: Socket) {
@@ -845,7 +837,25 @@ function initializeClient(
 				delete data.storageCursor;
 			}
 
-			const history = await client.more(data);
+			let history: Awaited<ReturnType<typeof client.more>>;
+
+			try {
+				history = await client.more(data);
+			} catch (error) {
+				log.error(
+					`Failed to load more history: ${error instanceof Error ? error.message : String(error)}`
+				);
+
+				// Clears the client's "Loading…". No more history, or the
+				// auto-loader would ask again every second while it fails
+				socket.emit("more", {
+					chan: data.target,
+					messages: [],
+					totalMessages: 0,
+					hasMore: false,
+				});
+				return;
+			}
 
 			if (history !== null) {
 				socket.emit("more", history);
@@ -1165,6 +1175,15 @@ function initializeClient(
 			})
 			.catch((error: Error) => {
 				log.error(`Error while fetching changelog. Error: ${error.message}`);
+				// Reply anyway so the client shows an error instead of waiting
+				socket.emit("changelog", {
+					current: {
+						prerelease: false,
+						version: `v${Helper.getVersionNumber()}`,
+						url: "",
+					},
+					expiresAt: -1,
+				});
 			});
 	});
 
@@ -2557,7 +2576,11 @@ async function oidcCallback(req: Request, res: Response) {
 	res.setHeader("Set-Cookie", `${OIDC_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
 
 	const config = Config.values.oidc;
-	const ip = req.ip || "";
+	const ip = Helper.clientIp(
+		req.socket.remoteAddress,
+		req.headers["x-forwarded-for"],
+		Config.values.reverseProxy
+	);
 	const params = new URLSearchParams(req.originalUrl.split("?")[1] || "");
 	const state = params.get("state");
 	const pending = oidcState.finish(state, readCookie(req, OIDC_COOKIE));

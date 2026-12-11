@@ -361,3 +361,122 @@ describe("Client#input", function () {
 		expect(sendLines("one\n//two")).toEqual(["one", "//two"]);
 	});
 });
+
+describe("Client sessions", function () {
+	const session = {lastUse: 0, ip: "127.0.0.1", agent: "test"};
+
+	function fakeSocket() {
+		const events: string[] = [];
+
+		return {
+			events,
+			emit: (event: string) => events.push(event),
+			disconnect: () => events.push("disconnect"),
+		};
+	}
+
+	function setup(name = "test") {
+		const manager = new ClientManager();
+		const client = new Client(manager, name, {
+			log: false,
+			password: "old-hash",
+			sessions: {keep: {...session}, drop: {...session}},
+			clientSettings: {},
+			networks: [],
+		});
+		const sockets = {keepSocket: fakeSocket(), dropSocket: fakeSocket()};
+
+		client.attachedClients = {
+			keepSocket: {token: "keep", openChannel: 0},
+			dropSocket: {token: "drop", openChannel: 0},
+		};
+		manager.sockets = {
+			of: () => ({sockets: new Map(Object.entries(sockets))}),
+		} as any;
+		manager.clients.push(client);
+
+		return {manager, client, sockets};
+	}
+
+	it("signs out attached clients whose session was removed", function () {
+		const {client, sockets} = setup();
+
+		client.replaceSessions({keep: {...session}});
+
+		expect(Object.keys(client.config.sessions)).to.deep.equal(["keep"]);
+		expect(sockets.keepSocket.events).to.be.empty;
+		expect(sockets.dropSocket.events).to.deep.equal(["sign-out", "disconnect"]);
+	});
+
+	it("drops every session when the password is reset on disk", function () {
+		const name = "reset-test-user";
+		const {manager, client, sockets} = setup(name);
+		const userPath = Config.getUserConfigPath(name);
+
+		fs.mkdirSync(Config.getUsersPath(), {recursive: true});
+		fs.writeFileSync(
+			userPath,
+			JSON.stringify({...client.config, password: "new-hash", sessions: {}})
+		);
+
+		try {
+			manager.loadUser(name);
+		} finally {
+			fs.rmSync(userPath);
+		}
+
+		expect(client.config.password).to.equal("new-hash");
+		expect(client.config.sessions).to.deep.equal({});
+		expect(sockets.keepSocket.events).to.deep.equal(["sign-out", "disconnect"]);
+		expect(sockets.dropSocket.events).to.deep.equal(["sign-out", "disconnect"]);
+	});
+});
+
+describe("Client push subscriptions", function () {
+	const keys = {p256dh: "p256dh", auth: "auth"};
+
+	function createClient() {
+		return new Client(new ClientManager(), "test", {
+			log: false,
+			password: "foo",
+			sessions: {token: {pushSubscription: undefined}},
+			clientSettings: {},
+			networks: [],
+		} as any);
+	}
+
+	it("stores a subscription with a public https endpoint", function () {
+		const client = createClient();
+		const session: any = {};
+		const subscription = {endpoint: "https://push.example.com/abc", keys};
+
+		expect(client.registerPushSubscription(session, subscription, true)).to.deep.equal(
+			subscription
+		);
+		expect(session.pushSubscription).to.deep.equal(subscription);
+	});
+
+	it("rejects endpoints that are not public https", function () {
+		const client = createClient();
+
+		for (const endpoint of [
+			"http://push.example.com/abc",
+			"https://localhost/abc",
+			"https://127.0.0.1/abc",
+			"https://[::1]/abc",
+		]) {
+			const session: any = {pushSubscription: {endpoint: "https://old.example.com", keys}};
+
+			expect(client.registerPushSubscription(session, {endpoint, keys}, true), endpoint).to.be
+				.undefined;
+			expect(session.pushSubscription, endpoint).to.be.undefined;
+		}
+	});
+
+	it("ignores unregister for an unknown session token", function () {
+		const client = createClient();
+
+		expect(() => client.unregisterPushSubscription("nope")).to.not.throw();
+		expect(() => client.unregisterPushSubscription(undefined as any)).to.not.throw();
+	});
+});

@@ -56,6 +56,18 @@ function isConnectionError(err: unknown): boolean {
 	return false;
 }
 
+// ldapts waits forever by default, which would hang a login on a dead server
+const LDAP_TIMEOUT = 10 * 1000;
+
+function newClient() {
+	return new Client({
+		url: Config.values.ldap.url,
+		tlsOptions: Config.values.ldap.tlsOptions,
+		timeout: LDAP_TIMEOUT,
+		connectTimeout: LDAP_TIMEOUT,
+	});
+}
+
 async function safeUnbind(client: Client) {
 	try {
 		await client.unbind();
@@ -70,12 +82,7 @@ async function ldapAuthCommon(
 	password: string,
 	callback: (success: boolean) => void
 ) {
-	const config = Config.values;
-
-	const ldapclient = new Client({
-		url: config.ldap.url,
-		tlsOptions: config.ldap.tlsOptions,
-	});
+	const ldapclient = newClient();
 
 	let success = false;
 	let caughtError: unknown;
@@ -135,10 +142,7 @@ function advancedLdapAuth(user: string, password: string, callback: (success: bo
 	const userDN = user.replace(/([,\\/#+<>;"= ])/g, "\\$1");
 
 	void (async () => {
-		const ldapclient = new Client({
-			url: config.ldap.url,
-			tlsOptions: config.ldap.tlsOptions,
-		});
+		const ldapclient = newClient();
 
 		const base = config.ldap.searchDN.base;
 		const searchOptions: SearchOptions = {
@@ -201,7 +205,13 @@ const ldapAuth: AuthHandler = (manager, client, user, password, callback) => {
 	// auth plugin API
 	function callbackWrapper(valid: boolean) {
 		if (valid && !client) {
-			manager.addUser(user, null, true);
+			try {
+				manager.addUser(user, null, true);
+			} catch (err) {
+				// Without this the login would never get an answer
+				log.error(`Could not create user ${colors.bold(user)}: ${errorToString(err)}`);
+				valid = false;
+			}
 		}
 
 		callback(valid);
@@ -227,10 +237,7 @@ function advancedLdapLoadUsers(users: string[], callbackLoadUser) {
 	const config = Config.values;
 
 	void (async () => {
-		const ldapclient = new Client({
-			url: config.ldap.url,
-			tlsOptions: config.ldap.tlsOptions,
-		});
+		const ldapclient = newClient();
 
 		try {
 			await ldapclient.bind(config.ldap.searchDN.rootDN, config.ldap.searchDN.rootPassword);
@@ -247,7 +254,8 @@ function advancedLdapLoadUsers(users: string[], callbackLoadUser) {
 			return;
 		}
 
-		const remainingUsers = new Set(users);
+		// User files are lowercase; the directory may return any case
+		const remainingUsers = new Map(users.map((u) => [u.toLowerCase(), u]));
 		const base = config.ldap.searchDN.base;
 
 		const searchOptions: SearchOptions = {
@@ -279,9 +287,11 @@ function advancedLdapLoadUsers(users: string[], callbackLoadUser) {
 			const user = Array.isArray(userAttr) ? userAttr[0] : userAttr;
 			const userStr = typeof user === "string" ? user : String(user);
 
-			if (remainingUsers.has(userStr)) {
-				remainingUsers.delete(userStr);
-				callbackLoadUser(userStr);
+			const known = remainingUsers.get(userStr.toLowerCase());
+
+			if (known !== undefined) {
+				remainingUsers.delete(userStr.toLowerCase());
+				callbackLoadUser(known);
 			}
 		}
 

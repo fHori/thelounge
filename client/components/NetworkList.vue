@@ -218,7 +218,7 @@ import {computed, watch, defineComponent, nextTick, onBeforeUnmount, onMounted, 
 
 import Mousetrap from "mousetrap";
 import Draggable from "./Draggable.vue";
-import {filter as fuzzyFilter} from "fuzzy";
+import {filterByName} from "../js/helpers/nameFilter";
 import NetworkLobby from "./NetworkLobby.vue";
 import Channel from "./Channel.vue";
 import JoinChannel from "./JoinChannel.vue";
@@ -283,7 +283,7 @@ export default defineComponent({
 		});
 
 		const results = computed(() => {
-			const newResults = fuzzyFilter(searchText.value, items.value, {
+			const newResults = filterByName(searchText.value, items.value, {
 				extract: (item) => item.channel.name,
 			}).map((item) => item.original);
 

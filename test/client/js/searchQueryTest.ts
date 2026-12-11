@@ -42,6 +42,15 @@ describe("Search query", function () {
 		});
 	});
 
+	it("keeps quoted words together and quoted nicks as typed", function () {
+		expect(parseSearch('"see from:bob later" from:"carol" -from:dave -x')).toEqual({
+			filters: [{key: "from", value: "carol"}],
+			text: '"see from:bob later" -from:dave -x',
+		});
+		expect(filterFromWord('from:"carol')).toBe(null);
+		expect(filterFromWord('from:""')).toBe(null);
+	});
+
 	it("leaves words that aren't valid filters alone", function () {
 		expect(parseSearch("from: datebefore:soon has:image http://x")).toEqual({
 			filters: [],

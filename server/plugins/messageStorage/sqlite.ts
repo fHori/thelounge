@@ -18,6 +18,7 @@ import type {
 	StorageWriteStatus,
 } from "../../../shared/types/storage.js";
 import {MessageType} from "../../../shared/types/msg.js";
+import {hasWholePhrase, parseSearchTerms, type SearchText} from "../../../shared/searchTerms.js";
 
 // A migration step is a statement, or a function for what SQL can't say on
 // its own (such as "add this column unless it's there").
@@ -720,6 +721,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		try {
 			this.database = new Database(connection_string);
+			addSearchFunctions(this.database);
 			await this.run_pragmas(); // must be done outside of a transaction
 			await this.run_migrations();
 			this.syncSearchIndex();
@@ -998,6 +1000,7 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 
 		try {
 			this.database = new Database(sqlitePath, {fileMustExist: true});
+			addSearchFunctions(this.database);
 			await this.run_pragmas();
 		} finally {
 			this.initDone.resolve();
@@ -2019,9 +2022,9 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		// and a lookup cursor means nothing to a scan
 		const plan =
 			query.cursor === null
-				? this.searchPlan(filter.term, filter.nick)
+				? this.searchPlan(filter.match, filter.nick)
 				: query.cursor.kind === "lookup"
-					? {match: trigramQuery(filter.term)}
+					? {match: filter.match}
 					: {match: null};
 
 		if (plan.match !== null) {
@@ -2108,117 +2111,120 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	}
 
 	/**
-	 * The term without its filters (from:, datebefore:, dateafter:, on:,
-	 * has:link), and the
-	 * condition every result has to meet, the text match included. All ways
-	 * of searching check this against the stored row, so they find exactly
-	 * the same messages.
+	 * What every result has to meet, read from the query (see
+	 * shared/searchTerms.ts): its words, phrases, exclusions and filters.
+	 * All ways of searching check this against the stored row, so they find
+	 * exactly the same messages. Also the search index query for the words,
+	 * and the from: nick.
 	 */
 	private searchFilter(
 		query: Pick<SearchBatchQuery, "searchTerm" | "networkUuid" | "channelName">
 	) {
-		const searchTermParts = query.searchTerm.split(" ");
+		// A whole day from its start: "on:2026-11-01T00:00:00+01:00" is that
+		// day where the searcher lives. The browser also sends when the next
+		// day starts ("…/2026-11-02T00:00:00+00:00"), as a day the clocks
+		// change on is 23 or 25 hours long.
+		const readDay = (value: string) => {
+			const [startText, endText] = value.split("/");
+			const start = new Date(startText).getTime();
+			const next = endText === undefined ? null : new Date(endText).getTime();
+			return Number.isNaN(start) || (next !== null && !(next > start))
+				? null
+				: {start, end: next === null ? start + 24 * 60 * 60 * 1000 - 1 : next - 1};
+		};
 
-		let userFilter: string | null = null;
-		let dateEndFilter: number | null = null;
-		let dateStartFilter: number | null = null;
-		let dayFilter: number | null = null;
-		let dayEndFilter: number | null = null;
-		let linkFilter = false;
+		const readDate = (value: string) => {
+			const time = new Date(value).getTime();
+			return Number.isNaN(time) ? null : time;
+		};
 
-		for (const part of [...searchTermParts]) {
-			if (part.toLowerCase() === "has:link" && !linkFilter) {
-				linkFilter = true;
-				searchTermParts.splice(searchTermParts.indexOf(part), 1);
-			}
+		const terms = parseSearchTerms(query.searchTerm, (key, value) =>
+			key === "on" ? readDay(value) !== null : readDate(value) !== null
+		);
 
-			// A whole day from its start: "on:2026-11-01T00:00:00+01:00" is
-			// that day where the searcher lives. The browser also sends when
-			// the next day starts ("…/2026-11-02T00:00:00+00:00"), as a day
-			// the clocks change on is 23 or 25 hours long.
-			if (part.startsWith("on:") && dayFilter === null) {
-				const [startText, endText] = part.slice(3).split("/");
-				const date = new Date(startText);
-				const next = endText === undefined ? null : new Date(endText);
+		let dateEndFilter = terms.dates.datebefore ? readDate(terms.dates.datebefore) : null;
+		let dateStartFilter = terms.dates.dateafter ? readDate(terms.dates.dateafter) : null;
+		const day = terms.dates.on ? readDay(terms.dates.on) : null;
 
-				if (
-					!Number.isNaN(date.getTime()) &&
-					(next === null || next.getTime() > date.getTime())
-				) {
-					dayFilter = date.getTime();
-					dayEndFilter = next === null ? null : next.getTime() - 1;
-					searchTermParts.splice(searchTermParts.indexOf(part), 1);
-				}
-			}
-
-			if (part.startsWith("from:") && userFilter === null) {
-				userFilter = part.slice(5);
-				searchTermParts.splice(searchTermParts.indexOf(part), 1);
-			}
-
-			if (part.startsWith("datebefore:") && dateEndFilter === null) {
-				const date = new Date(part.slice(11));
-
-				if (!Number.isNaN(date.getTime())) {
-					dateEndFilter = date.getTime();
-					searchTermParts.splice(searchTermParts.indexOf(part), 1);
-				}
-			}
-
-			if (part.startsWith("dateafter:") && dateStartFilter === null) {
-				const date = new Date(part.slice(10));
-
-				if (!Number.isNaN(date.getTime())) {
-					dateStartFilter = date.getTime();
-					searchTermParts.splice(searchTermParts.indexOf(part), 1);
-				}
-			}
+		if (day) {
+			dateStartFilter = Math.max(dateStartFilter ?? day.start, day.start);
+			dateEndFilter = Math.min(dateEndFilter ?? day.end, day.end);
 		}
 
-		if (dayFilter !== null) {
-			const dayEnd = dayEndFilter ?? dayFilter + 24 * 60 * 60 * 1000 - 1;
-			dateStartFilter = Math.max(dateStartFilter ?? dayFilter, dayFilter);
-			dateEndFilter = Math.min(dateEndFilter ?? dayEnd, dayEnd);
-		}
-
-		const term = searchTermParts.join(" ");
-
+		const textExpr = "json_extract(m.msg, '$.text')";
 		// Using the '@' character to escape '%' and '_' in patterns.
-		const pattern = `%${term.replace(/([%_@])/g, "@$1")}%`;
+		const like = (s: string) => `%${s.replace(/([%_@])/g, "@$1")}%`;
+		// A word anywhere, or a phrase as whole words: LIKE first, which
+		// also lets the index's hits through cheaply
+		const textMatch = (t: SearchText) =>
+			t.exact
+				? {
+						sql: `(${textExpr} LIKE ? ESCAPE '@' AND search_phrase(${textExpr}, ?))`,
+						params: [like(t.text), t.text],
+					}
+				: {sql: `${textExpr} LIKE ? ESCAPE '@'`, params: [like(t.text)]};
 
-		let where = "m.type = 'message' AND json_extract(m.msg, '$.text') LIKE ? ESCAPE '@'";
-		const params: unknown[] = [pattern];
+		// A nick, exactly (ignoring case); quotes around it change nothing
+		const nickMatch = (t: SearchText) => ({
+			sql: `${nickExpr} = ?`,
+			params: [t.text.toLowerCase()],
+		});
+
+		let where = "m.type = 'message'";
+		const params: unknown[] = [];
+
+		const add = (sql: string, values: unknown[] = []) => {
+			where += ` AND ${sql}`;
+			params.push(...values);
+		};
+
+		for (const t of terms.include) {
+			const m = textMatch(t);
+			add(m.sql, m.params);
+		}
+
+		for (const t of terms.exclude) {
+			const m = textMatch(t);
+			add(`NOT coalesce(${m.sql}, 0)`, m.params);
+		}
 
 		if (query.networkUuid) {
-			where += " AND m.network = ?";
-			params.push(query.networkUuid);
+			add("m.network = ?", [query.networkUuid]);
 		}
 
 		if (query.channelName) {
-			where += " AND m.channel = ?";
-			params.push(query.channelName.toLowerCase());
+			add("m.channel = ?", [query.channelName.toLowerCase()]);
 		}
 
-		if (userFilter !== null) {
-			where += ` AND ${nickExpr} = ?`;
-			params.push(userFilter.toLowerCase());
+		if (terms.from) {
+			const m = nickMatch(terms.from);
+			add(m.sql, m.params);
 		}
 
-		if (linkFilter) {
-			where +=
-				" AND (json_extract(m.msg, '$.text') LIKE '%http://%'" +
-				" OR json_extract(m.msg, '$.text') LIKE '%https://%'" +
-				" OR json_extract(m.msg, '$.text') LIKE '%www.%')";
+		for (const t of terms.notFrom) {
+			const m = nickMatch(t);
+			add(`NOT coalesce(${m.sql}, 0)`, m.params);
+		}
+
+		const link =
+			`(${textExpr} LIKE '%http://%'` +
+			` OR ${textExpr} LIKE '%https://%'` +
+			` OR ${textExpr} LIKE '%www.%')`;
+
+		if (terms.link) {
+			add(link);
+		}
+
+		if (terms.noLink) {
+			add(`NOT coalesce(${link}, 0)`);
 		}
 
 		if (dateEndFilter !== null) {
-			where += " AND m.time <= ?";
-			params.push(dateEndFilter);
+			add("m.time <= ?", [dateEndFilter]);
 		}
 
 		if (dateStartFilter !== null) {
-			where += " AND m.time >= ?";
-			params.push(dateStartFilter);
+			add("m.time >= ?", [dateStartFilter]);
 		}
 
 		// Cleared channels whose rows aren't all deleted yet
@@ -2227,23 +2233,30 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 				(!query.networkUuid || query.networkUuid === clear.network) &&
 				(!query.channelName || query.channelName.toLowerCase() === clear.channel)
 			) {
-				where += " AND NOT (m.network = ? AND m.channel = ? AND m.id <= ?)";
-				params.push(clear.network, clear.channel, clear.upto);
+				add("NOT (m.network = ? AND m.channel = ? AND m.id <= ?)", [
+					clear.network,
+					clear.channel,
+					clear.upto,
+				]);
 			}
 		}
 
-		const nick = userFilter === null ? null : userFilter.toLowerCase();
-
-		return {term, where, params, after: dateStartFilter, nick};
+		return {
+			match: trigramQuery(terms.include.map((t) => t.text)),
+			where,
+			params,
+			after: dateStartFilter,
+			nick: terms.from ? terms.from.text.toLowerCase() : null,
+		};
 	}
 
 	/**
-	 * The search index query for `term`, or null when the index can't say
-	 * where it is: until every message is in the index, it can't say where
-	 * a term isn't, and a term under 3 characters has no trigram.
+	 * The search index query for the words (`match`, from trigramQuery), or
+	 * null when the index can't say where they are: until every message is
+	 * in the index, it can't say where a word isn't.
 	 */
-	private searchPlan(term: string, nick: string | null): {match: string | null} {
-		const match = this.searchIndexReady ? trigramQuery(term) : null;
+	private searchPlan(terms: string | null, nick: string | null): {match: string | null} {
+		const match = this.searchIndexReady ? terms : null;
 
 		// With from: as well, whichever has fewer rows: the nick's messages
 		// (walked by the scan) or the term's index hits. A common word with
@@ -2534,34 +2547,47 @@ export function sortNewestFirst<T extends {time: Date | number | string; id?: nu
 }
 
 /**
- * FTS5 query matching every row whose text contains all trigrams of `term`.
+ * FTS5 query matching every row whose text contains all trigrams of the
+ * terms.
  *
  * With detail=none the index can't do phrase queries, which is what handing
- * it the raw term would be, so the term is cut into trigrams here and each
- * one is passed as its own quoted token. Returns null for terms too short to
- * have a trigram.
+ * it a raw term would be, so each term is cut into trigrams here and each
+ * one is passed as its own quoted token. Returns null when no term is long
+ * enough to have a trigram.
  */
-export function trigramQuery(term: string): string | null {
-	// By code point, the same way the tokenizer counts characters
-	const chars = Array.from(term);
-
-	// NUL can't be part of a query string, let the plain scan deal with it
-	if (chars.length < 3 || term.includes("\0")) {
-		return null;
-	}
-
+export function trigramQuery(terms: string | string[]): string | null {
 	const trigrams = new Set<string>();
 
-	for (let i = 0; i + 3 <= chars.length; i++) {
-		trigrams.add(
-			`"${chars
-				.slice(i, i + 3)
-				.join("")
-				.replace(/"/g, '""')}"`
-		);
+	for (const term of typeof terms === "string" ? [terms] : terms) {
+		// By code point, the same way the tokenizer counts characters
+		const chars = Array.from(term);
+
+		// NUL can't be part of a query string; a word under 3 characters
+		// has no trigram, and the other words narrow it down
+		if (term.includes("\0")) {
+			return null;
+		}
+
+		for (let i = 0; i + 3 <= chars.length; i++) {
+			trigrams.add(
+				`"${chars
+					.slice(i, i + 3)
+					.join("")
+					.replace(/"/g, '""')}"`
+			);
+		}
 	}
 
-	return Array.from(trigrams).join(" AND ");
+	return trigrams.size ? Array.from(trigrams).join(" AND ") : null;
+}
+
+// What searches call in SQL: a quoted phrase as whole words
+function addSearchFunctions(db: Database.Database) {
+	db.function("search_phrase", {deterministic: true}, (text: unknown, phrase: unknown) =>
+		typeof text === "string" && typeof phrase === "string" && hasWholePhrase(text, phrase)
+			? 1
+			: 0
+	);
 }
 
 // Turns a `SELECT id, msg, type, time, msgid` row back into a message. Search

@@ -62,7 +62,17 @@ program
 
 function add(manager, name, password, enableLog) {
 	const hash = Helper.password.hashSync(password);
-	manager.addUser(name, hash, enableLog);
+
+	try {
+		if (manager.addUser(name, hash, enableLog) === false) {
+			process.exitCode = 1;
+			return;
+		}
+	} catch (e) {
+		log.error(e instanceof Error ? e.message : String(e));
+		process.exitCode = 1;
+		return;
+	}
 
 	log.info(`User ${colors.bold(name)} created.`);
 	log.info(`User file located at ${colors.green(Config.getUserConfigPath(name))}.`);

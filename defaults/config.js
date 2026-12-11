@@ -44,7 +44,9 @@ export default {
 	// ### `reverseProxy`
 	//
 	// When set to `true`, The Lounge is marked as served behind a reverse proxy
-	// and will honor the `X-Forwarded-For` header.
+	// and will honor the `X-Forwarded-For` header. The last address in that
+	// header is used, i.e. the one added by the proxy directly in front of
+	// The Lounge.
 	//
 	// This value is set to `false` by default.
 	reverseProxy: false,
@@ -293,6 +295,19 @@ export default {
 	//
 	// This value is set to `5000` milliseconds by default.
 	prefetchTimeout: 5000,
+
+	// ### `prefetchAllowPrivateIPs`
+	//
+	// When `prefetch` is enabled, The Lounge refuses to fetch links that resolve
+	// to loopback, private, link-local or other non-public IP addresses. This
+	// stops users from using link previews to read services on the internal
+	// network The Lounge runs in.
+	//
+	// Set this to `true` only if you trust every user of this instance and want
+	// previews for links to hosts on your local network.
+	//
+	// This value is set to `false` by default.
+	prefetchAllowPrivateIPs: false,
 
 	// ### `prefetchBlocklist`
 	//

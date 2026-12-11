@@ -158,6 +158,37 @@ describe("Network", function () {
 		});
 	});
 
+	describe("#edit()", function () {
+		it("keeps the old settings when the edit fails validation", function () {
+			const network = new Network({
+				name: "Libera",
+				host: "irc.libera.chat",
+				nick: "alice",
+				highlights: "foo",
+			}) as NetworkWithIrcFramework;
+			network.validate({} as Client);
+			network.createIrcFramework({} as Client);
+
+			const client = {emit: sinon.stub(), save: sinon.stub()} as unknown as Client;
+			network.edit(client, {
+				name: "Changed",
+				host: "",
+				nick: "bob",
+				highlights: "bar",
+			});
+
+			expect(network.name).to.equal("Libera");
+			expect(network.getLobby().name).to.equal("Libera");
+			expect(network.host).to.equal("irc.libera.chat");
+			expect(network.nick).to.equal("alice");
+			expect(network.highlightRegex?.test("hi alice")).to.equal(true);
+			expect(network.highlightRegex?.test("hi bob")).to.equal(false);
+			expect(network.irc.options.nick).to.equal("alice");
+			expect(network.highlights).to.equal("foo");
+			expect(network.customHighlightRegex?.test("bar")).to.not.equal(true);
+		});
+	});
+
 	describe("#validate()", function () {
 		it("should set correct defaults", function () {
 			Config.values.defaults.nick = "";

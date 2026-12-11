@@ -3007,6 +3007,15 @@ textarea.input {
 	pointer-events: none;
 }
 
+/* Discover reuses the message layout but isn't a message */
+#chat .discover .msg:hover {
+	background-color: transparent;
+}
+
+#chat .discover .msg:hover::after {
+	content: none;
+}
+
 /* Over the mention border instead of beside it */
 #chat .chat-view[data-type="channel"] .msg.highlight::after,
 #chat .chat-view[data-type="channel"] .msg.is-focused::after {

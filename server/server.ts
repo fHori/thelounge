@@ -1,8 +1,8 @@
 import _ from "lodash";
 import {WebSocketServer as wsServer} from "ws";
 import express, {NextFunction, Request, Response} from "express";
+import {rateLimit, ipKeyGenerator} from "express-rate-limit";
 import fs from "fs";
-import path from "path";
 import {Server as ioServer, Socket as ioSocket} from "socket.io";
 import dns from "dns";
 import colors from "./colors.js";
@@ -253,14 +253,33 @@ export default async function (
 			return res.status(404).send("Not found");
 		}
 
-		const packagePath = Config.getPackageModulePath(packageName);
-		return res.sendFile(path.join(packagePath, fileName));
+		// root keeps the file inside the package folder
+		return res.sendFile(fileName, {root: Config.getPackageModulePath(packageName)});
 	});
 
 	checkSignInConfig();
 
-	app.get("/auth/oidc/start", oidcStart);
-	app.get("/auth/oidc/callback", oidcCallback);
+	// Each start holds a pending sign-in, and the number held is capped, so a
+	// flood of starts would push out other people's sign-ins in progress
+	const oidcLimit = rateLimit({
+		windowMs: 60 * 1000,
+		limit: 30,
+		standardHeaders: "draft-8",
+		legacyHeaders: false,
+		// The same address the rest of the server uses, behind a proxy too
+		keyGenerator: (req) =>
+			ipKeyGenerator(
+				Helper.clientIp(
+					req.socket.remoteAddress,
+					req.headers["x-forwarded-for"],
+					Config.values.reverseProxy
+				)
+			),
+		validate: {xForwardedForHeader: false},
+	});
+
+	app.get("/auth/oidc/start", oidcLimit, oidcStart);
+	app.get("/auth/oidc/callback", oidcLimit, oidcCallback);
 
 	if (Config.values.public && (Config.values.ldap || {}).enable) {
 		log.warn(

@@ -75,6 +75,26 @@ describe("Server", function () {
 				/^application\/manifest\+json(?:;\s*charset=utf-8)?$/
 			);
 		});
+
+		it("should not serve package files outside the package list", async () => {
+			const response = await fetch(
+				webURL() + "packages/thelounge-theme-x/..%2F..%2Fconfig.js"
+			);
+
+			expect(response.status).to.equal(404);
+		});
+
+		it("should rate limit single sign-on requests", async () => {
+			const statuses: number[] = [];
+
+			for (let i = 0; i < 31; i++) {
+				statuses.push((await fetch(webURL() + "auth/oidc/start")).status);
+			}
+
+			// Single sign-on is off here, so each answer below the limit is a 404
+			expect(statuses.slice(0, 30).every((status) => status === 404)).to.equal(true);
+			expect(statuses[30]).to.equal(429);
+		});
 	});
 
 	describe("WebSockets", function () {

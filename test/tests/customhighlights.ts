@@ -16,7 +16,6 @@ describe("Custom highlights", function () {
 			getDataToSave() {
 				return {
 					newUser: "",
-					newHash: "",
 				};
 			},
 		} as unknown as ClientManager,

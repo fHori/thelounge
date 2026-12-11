@@ -171,6 +171,27 @@ function cleanString(value: unknown, maxLen = 300): string {
 		: "";
 }
 
+// How long a test waits after QUIT before dropping the socket
+export const TEST_QUIT_GRACE_MS = 1500;
+
+// Ends a test connection for good. irc-framework only half-closes a connected
+// socket and stops its ping timeout, so a host that never answers would keep
+// it open; the socket is destroyed right away, or shortly after QUIT
+function hangUp(irc: IRCClient, registered: boolean): void {
+	const destroy = () => {
+		irc.removeAllListeners();
+		irc.connection?.end();
+		irc.connection?.transport?.disposeSocket?.();
+	};
+
+	if (registered) {
+		irc.quit("");
+		setTimeout(destroy, TEST_QUIT_GRACE_MS).unref?.();
+	} else {
+		destroy();
+	}
+}
+
 function describeSocketError(err: Error & {code?: string}, target: string): string {
 	switch (err.code) {
 		case "ENOTFOUND":
@@ -259,6 +280,23 @@ export class Bouncer {
 		this.disabledNetIds = idSet(attr.disabledNetIds);
 		this.removedNetworks = removedMap(attr.removedNetworks);
 		this.name = cleanString(attr.name, 100) || this.host;
+	}
+
+	// Same host, port and TLS, so the saved password may be sent there
+	// Also false when certificate checks were turned off: the saved password
+	// would then go to whoever answers on that address
+	sameAddress(other: {
+		host: string;
+		port: number;
+		tls: boolean;
+		rejectUnauthorized: boolean;
+	}): boolean {
+		return (
+			this.host === other.host.toLowerCase() &&
+			this.port === other.port &&
+			this.tls === other.tls &&
+			(other.rejectUnauthorized || !this.rejectUnauthorized)
+		);
 	}
 
 	validate(): string | null {
@@ -370,7 +408,8 @@ export class Bouncer {
 	test(
 		ircFactory?: () => IRCClient,
 		timeoutMs = 15000,
-		onProgress?: (progress: BouncerTestResult) => void
+		onProgress?: (progress: BouncerTestResult) => void,
+		signal?: AbortSignal
 	): Promise<BouncerTestResult> {
 		const irc = this.createIrc(ircFactory);
 		const target = `${this.host}:${this.port}`;
@@ -413,6 +452,8 @@ export class Bouncer {
 			let done = false;
 			// eslint-disable-next-line prefer-const -- set once finish exists
 			let timer: ReturnType<typeof setTimeout> | undefined;
+			// eslint-disable-next-line prefer-const -- set once finish exists
+			let onAbort: () => void;
 
 			const finish = (
 				outcome:
@@ -445,11 +486,8 @@ export class Bouncer {
 					}
 				}
 
-				if (registered) {
-					irc.quit("");
-				} else {
-					irc.connection?.end();
-				}
+				signal?.removeEventListener("abort", onAbort);
+				hangUp(irc, registered);
 
 				const result = snapshot(true, {
 					ok: outcome.ok,
@@ -563,6 +601,14 @@ export class Bouncer {
 				});
 			});
 
+			onAbort = () => finish({ok: false, message: "Test cancelled."});
+
+			if (signal?.aborted) {
+				onAbort();
+				return;
+			}
+
+			signal?.addEventListener("abort", onAbort);
 			onProgress?.(snapshot(false));
 			irc.requestCap([BOUNCER_NETWORKS_CAP]);
 			irc.connect();

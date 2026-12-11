@@ -28,7 +28,10 @@
 				</label>
 			</div>
 			<ThemeColors />
+			<ThemeOptions />
 		</SettingCard>
+
+		<ThemeOptionGroups />
 
 		<SettingCard title="Layout">
 			<SettingToggle
@@ -65,12 +68,15 @@
 				:model-value="store.state.settings.dmSort"
 				@select="(value) => save('dmSort', value)"
 			/>
-			<SettingToggle
-				name="discoverChannels"
-				label="Discover channels"
-				description="A button in the sidebar footer to browse channels on all your networks at once"
-				:checked="store.state.settings.discoverChannels"
-			/>
+			<!-- Saved as a feature choice too, so it wins over the theme's default -->
+			<div @change.stop="onDiscoverChange">
+				<SettingToggle
+					name="discoverChannels"
+					label="Discover channels"
+					description="A button in the sidebar footer to browse channels on all your networks at once"
+					:checked="discoverOn"
+				/>
+			</div>
 			<SettingToggle
 				name="disableMutedUnread"
 				label="Hide unread counts on muted channels"
@@ -163,6 +169,8 @@
 			</div>
 		</SettingCard>
 
+		<FeatureSettings />
+
 		<SettingCard title="Names and status">
 			<SettingToggle
 				name="coloredNicks"
@@ -226,16 +234,25 @@ import SettingHelp from "./SettingHelp.vue";
 import SettingRange from "./SettingRange.vue";
 import SettingToggle from "./SettingToggle.vue";
 import ThemeColors from "./ThemeColors.vue";
-import {parseThemeCustom} from "../../js/themeColors";
+import {parseThemeCustom, supportedThemeColors} from "../../js/themeColors";
+import ThemeOptions from "./ThemeOptions.vue";
+import ThemeOptionGroups from "./ThemeOptionGroups.vue";
+import FeatureSettings from "./Features.vue";
+import {feature, setFeature} from "../../js/features";
 import {previewsPerMessage} from "../../../shared/settings";
 import {dmSortOptions} from "../../js/helpers/dmSort";
 
-type ThemeInfo = {name: string; themeColor: string | null};
+type ThemeInfo = {
+	name: string;
+	themeColor: string | null;
+	preview?: Palette;
+	customColors?: string[];
+};
 type Palette = {side: string; window: string; line: string; accent: string};
 
-// Colours for the preview tiles. Themes only say what colour they give the
-// browser's toolbar, so the built-in ones are spelled out and the rest
-// show that colour on a light window.
+// Colours for the preview tiles. The built-in ones are spelled out, package
+// themes can give theirs ("preview"), and the rest show their toolbar colour
+// on a light window.
 const builtInPalettes: Record<string, Palette> = {
 	default: {side: "#415364", window: "#ffffff", line: "#dde2e6", accent: "#84ce88"},
 	morning: {side: "#415364", window: "#303e4a", line: "#52616e", accent: "#84ce88"},
@@ -269,12 +286,18 @@ export default defineComponent({
 		SettingRange,
 		SettingToggle,
 		ThemeColors,
+		ThemeOptions,
+		ThemeOptionGroups,
+		FeatureSettings,
 	},
 	setup() {
 		const store = useStore();
 		const canRegisterProtocol = ref(false);
 		// The setting whose ? help is open
 		const help = ref("");
+		const discoverOn = computed(() => feature("discover"));
+		const onDiscoverChange = (event: Event) =>
+			setFeature("discover", (event.target as HTMLInputElement).checked);
 		const hasInstallPromptEvent = ref(installPromptEvent !== null);
 
 		onMounted(() => {
@@ -285,13 +308,17 @@ export default defineComponent({
 
 		// The user's own colours show on their theme's tile
 		const palette = (theme: ThemeInfo): Palette => {
-			const base = builtInPalettes[theme.name] ?? {
-				side: theme.themeColor || "#415364",
-				window: "#ffffff",
-				line: "#dde2e6",
-				accent: "#84ce88",
-			};
-			const custom = parseThemeCustom(store.state.settings.themeCustom)[theme.name] ?? {};
+			const base = builtInPalettes[theme.name] ??
+				theme.preview ?? {
+					side: theme.themeColor || "#415364",
+					window: "#ffffff",
+					line: "#dde2e6",
+					accent: "#84ce88",
+				};
+			const custom = supportedThemeColors(
+				parseThemeCustom(store.state.settings.themeCustom)[theme.name],
+				theme.customColors
+			);
 			return {
 				side: custom.sidebar ?? base.side,
 				window: custom.window ?? base.window,
@@ -351,6 +378,8 @@ export default defineComponent({
 			setStatusDots,
 			canRegisterProtocol,
 			help,
+			discoverOn,
+			onDiscoverChange,
 			hasInstallPromptEvent,
 			nativeInstallPrompt,
 			registerProtocol,

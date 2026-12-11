@@ -4,6 +4,7 @@ import {createRouter, createWebHashHistory, type RouteParamsRawGeneric} from "vu
 import SignIn from "../components/Windows/SignIn.vue";
 import Connect from "../components/Windows/Connect.vue";
 import SearchResults from "../components/Windows/SearchResults.vue";
+import ConversationDetails from "../components/Windows/ConversationDetails.vue";
 import Discover from "../components/Windows/Discover.vue";
 import RoutedChat from "../components/RoutedChat.vue";
 import {store} from "./store";
@@ -250,6 +251,11 @@ const router = createRouter({
 			name: "Discover",
 			path: "/discover",
 			component: Discover,
+		},
+		{
+			name: "ConversationDetails",
+			path: "/chan-:id/details",
+			component: ConversationDetails,
 		},
 	],
 });

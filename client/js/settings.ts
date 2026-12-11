@@ -1,10 +1,12 @@
 import socket from "./socket";
 import type {TypedStore} from "./store";
+import {applyThemeOptions} from "./themeOptions";
 import {
 	applyThemeColors,
 	applyThemeStyleOff,
 	parseThemeCustom,
 	parseThemeStyleOff,
+	supportedThemeColors,
 } from "./themeColors";
 import {previewsPerMessage} from "../../shared/settings";
 import {applyNetworkStyles} from "./networkStyles";
@@ -13,7 +15,13 @@ import {applyNetworkStyles} from "./networkStyles";
 export const applyCurrentThemeColors = (store: TypedStore) => {
 	const theme = store.state.settings.theme ?? "";
 	applyThemeStyleOff(parseThemeStyleOff(store.state.settings.themeStyleOff)[theme]);
-	applyThemeColors(parseThemeCustom(store.state.settings.themeCustom)[theme]);
+	const info = store.state.serverConfiguration?.themes.find((t) => t.name === theme);
+	applyThemeColors(
+		supportedThemeColors(
+			parseThemeCustom(store.state.settings.themeCustom)[theme],
+			info?.customColors
+		)
+	);
 };
 
 // The main Custom stylesheet and the active network's own
@@ -30,6 +38,8 @@ export const applyCurrentNetworkStyles = (store: TypedStore) => {
 let initialThemeColor: string | null = null;
 
 const defaultSettingConfig = {
+	// Whether a theme can set it for as long as it's selected ("coreSettings")
+	themeable: false,
 	apply() {},
 	default: null,
 	sync: null,
@@ -56,6 +66,7 @@ const defaultConfig = {
 		default: "",
 	},
 	coloredNicks: {
+		themeable: true,
 		default: true,
 	},
 	statusIndicators: {
@@ -69,6 +80,7 @@ const defaultConfig = {
 	// "dots": green online, grey away, red offline. "away": nothing for
 	// online, a small zzz for away, a quiet ring for offline
 	statusStyle: {
+		themeable: true,
 		default: "dots",
 	},
 	desktopNotifications: {
@@ -172,7 +184,7 @@ const defaultConfig = {
 	},
 	theme: {
 		default: document.getElementById("theme")?.dataset.serverTheme,
-		apply(store: TypedStore, value: string) {
+		apply(store: TypedStore, value: string, auto = false) {
 			const themeEl = document.getElementById("theme");
 			const themeUrl = `themes/${value}.css`;
 
@@ -186,12 +198,19 @@ const defaultConfig = {
 				throw new Error("theme is missing href attribute");
 			}
 
+			// The theme's client module, if any (see themeModules.ts)
+			void import("./themeModules").then((m) => m.loadThemeModule(!auto));
+
+			void store.dispatch("settings/ownByTheme");
+
 			if (hrefAttr.value === themeUrl) {
+				applyThemeOptions(store);
 				applyCurrentThemeColors(store);
 				return;
 			}
 
 			hrefAttr.value = themeUrl;
+			applyThemeOptions(store);
 			// The accent is derived from the theme's colours, so wait for them
 			themeEl.addEventListener("load", () => applyCurrentThemeColors(store), {once: true});
 			applyCurrentThemeColors(store);
@@ -226,6 +245,17 @@ const defaultConfig = {
 		default: "",
 		apply(store: TypedStore) {
 			applyCurrentThemeColors(store);
+		},
+	},
+	// The user's choices of optional features, as JSON (see shared/features.ts)
+	features: {
+		default: "",
+	},
+	// Options of each theme, as JSON (see shared/themeOptions.ts)
+	themeOptions: {
+		default: "",
+		apply(store: TypedStore) {
+			applyThemeOptions(store);
 		},
 	},
 	media: {
@@ -268,12 +298,15 @@ const defaultConfig = {
 		sync: "server",
 	},
 	jumpToEnabled: {
+		themeable: true,
 		default: true,
 	},
 	filterDmsEnabled: {
+		themeable: true,
 		default: true,
 	},
 	showAllDMs: {
+		themeable: true,
 		default: false,
 	},
 	// recent, name or unread
@@ -281,12 +314,15 @@ const defaultConfig = {
 		default: "recent",
 	},
 	showInputNick: {
+		themeable: true,
 		default: true,
 	},
 	disableMutedUnread: {
+		themeable: true,
 		default: false,
 	},
 	compactSidebar: {
+		themeable: true,
 		default: false,
 	},
 	beautifyBridgedMessages: {
@@ -296,9 +332,11 @@ const defaultConfig = {
 		default: "parentheses",
 	},
 	enhancedUserListEnabled: {
+		themeable: true,
 		default: true,
 	},
 	enhancedContextMenuEnabled: {
+		themeable: true,
 		default: true,
 	},
 	enableRainbowHotkey: {

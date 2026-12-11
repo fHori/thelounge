@@ -818,6 +818,22 @@ export default {
 		},
 	},
 
+	// ### `packageConfig`
+	//
+	// Settings of installed packages, by package name. Each package documents
+	// its own; for example:
+	//
+	// ```js
+	// packageConfig: {
+	// 	"thelounge-tracker-avatars": {ratePerMinute: 5},
+	// },
+	// ```
+	//
+	// Packages that run server code with the advanced package API only do so
+	// once allowed: `thelounge packages allow <name>` (you are asked when
+	// installing them).
+	packageConfig: {},
+
 	// ### `gifs`
 	//
 	// GIF search for the message box's GIF picker. The server does the

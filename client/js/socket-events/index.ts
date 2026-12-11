@@ -30,4 +30,5 @@ import "./search";
 import "./mute_changed";
 import "./pin_changed";
 import "./channel_groups";
+import "../initials";
 import "./typing";

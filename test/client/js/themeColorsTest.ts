@@ -11,8 +11,10 @@ import {
 	parseThemeStyleOff,
 	serializeThemeStyleOff,
 	serializeThemeCustom,
+	supportedThemeColors,
 	themeColorsCss,
 } from "../../../client/js/themeColors";
+import {themeColorKeys} from "../../../shared/themeOptions";
 
 const darkBase = {
 	window: "#0e1217",
@@ -107,6 +109,23 @@ describe("Theme colours", function () {
 		expect(parseThemeStyleOff("{")).toEqual({});
 		expect(serializeThemeStyleOff({a: [], b: ["layout"]})).toBe('{"b":["layout"]}');
 		expect(serializeThemeStyleOff({a: []})).toBe("");
+	});
+
+	it("has the same colour keys as the theme manifest's customColors", function () {
+		expect([accentField, ...customFields].map((field) => field.key)).toEqual([
+			...themeColorKeys,
+		]);
+	});
+
+	it("keeps only the colours a theme supports", function () {
+		const colors = {accent: "#ff0000", window: "#000000", border: "#111111"};
+		expect(supportedThemeColors(colors, undefined)).toEqual(colors);
+		expect(supportedThemeColors(colors, ["accent", "window"])).toEqual({
+			accent: "#ff0000",
+			window: "#000000",
+		});
+		expect(supportedThemeColors(colors, [])).toEqual({});
+		expect(supportedThemeColors(undefined, ["accent"])).toEqual({});
 	});
 
 	it("starts opt-in groups off and others on", function () {

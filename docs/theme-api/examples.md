@@ -67,9 +67,11 @@ api.hooks.on("message.groupWith", (prev, msg) => {
 - **Favicon fallback**: On `network:added`, the server uses `ctx.fetch` to grab the network's site favicon and saves it via `ctx.assets.put`.
 - **Rail**: `sidebar.rail` renders clickable network icons calling `api.store.openChannel(...)`.
 
-### 4. WHOIS profile card (`irc.whois` + `nick.click` + `app.overlay`)
+### 4. Profile popout (`nick.click` + `chat.overlay` + `ProfileCard`)
 
-- Clicking a nick triggers `nick.click`, calls a server RPC wrapping `ctx.irc.whois(call.user, network, nick)`, and renders a floating profile popover inside `app.overlay`.
+- `nick.click` takes a left-click on a name and keeps the nick and the name's position; right-click still opens the menu.
+- A `chat.overlay` component shows `api.components.ProfileCard` next to the name, with a message box in the card's slot that calls `api.actions.openConversation`.
+- The theme's CSS colours the card from `--profile-color`, the avatar's main colour.
 
 ---
 
@@ -91,15 +93,21 @@ Themes can declare simple `boolean`, `select`, `color`, and `range` options dire
       "choices": { "compact": "Compact", "cozy": "Cozy" },
       "css": { "cozy": "cozy.css" }
     },
-    "accent": {
-      "type": "color",
-      "label": "Accent colour",
-      "default": "#5865f2",
-      "cssVar": "--dc-brand"
+    "messageGap": {
+      "type": "range",
+      "label": "Space between messages",
+      "default": 4,
+      "min": 0,
+      "max": 16,
+      "unit": "px",
+      "cssVar": "--dc-message-gap"
     }
-  }
+  },
+  "styles": ["font", "rounded"]
 }
 ```
+
+Don't declare an accent option: core's Accent setting writes `--button-color`, so the theme reads `var(--button-color)` and sets its own default there. `styles` lists the [style switches](./css.md#style-switches) the theme supports.
 
 Core renders the UI under **Settings → Appearance**, syncs selections across devices via `themeOptions`, sets `data-theme-<key>` attributes on `<html>`, updates `cssVar` custom properties, and loads per-option stylesheets automatically.
 

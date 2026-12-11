@@ -12,6 +12,7 @@
 			</button>
 			<span class="title">Help</span>
 		</div>
+		<ThemeSlot name="help.top" />
 		<div class="settings-shell" :class="{'show-menu': showMenu}">
 			<Navigation
 				:pages="pages"
@@ -34,12 +35,14 @@ import {useRoute} from "vue-router";
 import SidebarToggle from "../SidebarToggle.vue";
 import Navigation from "../Settings/Navigation.vue";
 import {helpPages} from "../../js/helpers/helpPages";
+import ThemeSlot from "../ThemeSlot.vue";
 
 export default defineComponent({
 	name: "Help",
 	components: {
 		SidebarToggle,
 		Navigation,
+		ThemeSlot,
 	},
 	setup() {
 		const route = useRoute();

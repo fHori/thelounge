@@ -24,6 +24,7 @@
 				<kbd v-if="!query" aria-hidden="true">/</kbd>
 			</div>
 		</div>
+		<ThemeSlot name="settings.top" />
 		<div class="settings-shell" :class="{'show-menu': showMenu && !query}">
 			<Navigation
 				:pages="pages"
@@ -70,6 +71,7 @@ import {useRoute, useRouter} from "vue-router";
 import SidebarToggle from "../SidebarToggle.vue";
 import Navigation from "../Settings/Navigation.vue";
 import {useStore} from "../../js/store";
+import ThemeSlot from "../ThemeSlot.vue";
 import {searchSettings, settingsPages, type SettingsEntry} from "../../js/helpers/settingsPages";
 
 export default defineComponent({
@@ -77,6 +79,7 @@ export default defineComponent({
 	components: {
 		SidebarToggle,
 		Navigation,
+		ThemeSlot,
 	},
 	setup() {
 		const store = useStore();

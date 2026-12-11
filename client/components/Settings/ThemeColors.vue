@@ -1,6 +1,6 @@
 <template>
 	<div class="theme-colors">
-		<div class="setting-row theme-color-row" data-setting="themeAccent">
+		<div v-if="showAccent" class="setting-row theme-color-row" data-setting="themeAccent">
 			<div class="setting-row-text">
 				<label for="theme-color-accent" class="setting-row-label">Accent</label
 				><SettingHelp
@@ -48,7 +48,11 @@
 			</div>
 		</div>
 
-		<div class="setting-row theme-color-row" data-setting="themeCustomColors">
+		<div
+			v-if="fields.length"
+			class="setting-row theme-color-row"
+			data-setting="themeCustomColors"
+		>
 			<div class="setting-row-text">
 				<button
 					type="button"
@@ -71,9 +75,9 @@
 			</button>
 		</div>
 
-		<div v-if="open" id="theme-colors-custom" class="theme-colors-grid">
+		<div v-if="open && fields.length" id="theme-colors-custom" class="theme-colors-grid">
 			<div
-				v-for="field in customFields"
+				v-for="field in fields"
 				:key="field.key"
 				class="theme-color-cell"
 				:data-field="field.key"
@@ -240,6 +244,7 @@ import {
 	serializeThemeStyleOff,
 	isStyleOn,
 	styleGroups,
+	supportedThemeColors,
 	type StyleGroup,
 	type ThemeColors,
 } from "../../js/themeColors";
@@ -257,8 +262,21 @@ export default defineComponent({
 		const previewColors = ref<ThemeColors | null>(null);
 
 		const theme = computed(() => store.state.settings.theme ?? "");
+		const themeInfo = computed(() =>
+			store.state.serverConfiguration?.themes.find((t) => t.name === theme.value)
+		);
+		// The colours this theme supports (all, unless it lists them)
+		const supported = computed<readonly string[] | undefined>(
+			() => themeInfo.value?.customColors
+		);
+		const showAccent = computed(() => !supported.value || supported.value.includes("accent"));
+		const fields = computed(() =>
+			customFields.filter((field) => !supported.value || supported.value.includes(field.key))
+		);
 		const custom = computed(() => parseThemeCustom(store.state.settings.themeCustom));
-		const colors = computed<ThemeColors>(() => custom.value[theme.value] ?? {});
+		const colors = computed<ThemeColors>(() =>
+			supportedThemeColors(custom.value[theme.value], supported.value)
+		);
 		const effective = computed<Record<string, string>>(() => ({
 			...base.value,
 			...(colors.value as Record<string, string>),
@@ -267,7 +285,7 @@ export default defineComponent({
 
 		const changedCount = computed(() => Object.keys(colors.value).length);
 		const customCount = computed(
-			() => customFields.filter((field) => colors.value[field.key]).length
+			() => fields.value.filter((field) => colors.value[field.key]).length
 		);
 
 		const issues = computed(() => {
@@ -341,12 +359,9 @@ export default defineComponent({
 		};
 
 		// Only the groups the current theme says it changes
-		const styleGroupsForTheme = computed(() => {
-			const info = store.state.serverConfiguration?.themes.find(
-				(t) => t.name === theme.value
-			);
-			return styleGroups.filter((group) => info?.styles?.includes(group.key));
-		});
+		const styleGroupsForTheme = computed(() =>
+			styleGroups.filter((group) => themeInfo.value?.styles?.includes(group.key))
+		);
 
 		const allStyleOff = computed(() => parseThemeStyleOff(store.state.settings.themeStyleOff));
 		const styleOff = computed<StyleGroup[]>(() => allStyleOff.value[theme.value] ?? []);
@@ -376,7 +391,8 @@ export default defineComponent({
 			colors,
 			effective,
 			issues,
-			customFields,
+			showAccent,
+			fields,
 			changedCount,
 			customCount,
 			preview,

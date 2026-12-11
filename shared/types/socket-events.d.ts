@@ -16,6 +16,8 @@ import {
 } from "./bouncer";
 import {PasskeyCreationOptions, PasskeyInfo, PasskeyRequestOptions, SignInOptions} from "./passkey";
 
+import type {PackageStorageReply} from "../packageStorage";
+
 type Session = {
 	current: boolean;
 	active: number;
@@ -96,6 +98,9 @@ interface ServerToClientEvents {
 
 	"setting:new": EventHandler<{name: string; value: unknown}>;
 	"setting:all": EventHandler<{[key: string]: unknown}>;
+	"package:storage:all": EventHandler<Record<string, Record<string, unknown>>>;
+	"package:storage:changed": EventHandler<{pkg: string; key: string; value: unknown}>;
+	"network:favicon": EventHandler<{uuid: string; dataUrl: string | null}>;
 
 	"history:clear": EventHandler<{target: number}>;
 
@@ -155,6 +160,24 @@ interface ServerToClientEvents {
 	}>;
 
 	nick: EventHandler<{network: string; nick: string}>;
+
+	// Profiles and conversation details
+	"profile:info": EventHandler<{
+		target: number;
+		nick: string;
+		profile: import("./profile").UserProfile | null;
+	}>;
+	"details:links": EventHandler<{
+		target: number;
+		offset: number;
+		items: import("./profile").ConversationLink[];
+		more: boolean;
+	}>;
+	"details:preview": EventHandler<{url: string; preview: import("./msg").LinkPreview | null}>;
+
+	// Packages with the advanced API (see server/plugins/packages/advanced.ts)
+	"package:push": EventHandler<{pkg: string; event: string; data: unknown}>;
+	"package:rpc:result": EventHandler<{pkg: string; id: string; result?: unknown; error?: string}>;
 
 	open: (id: number) => void;
 
@@ -313,6 +336,14 @@ interface ClientToServerEvents {
 	"pin:change": EventHandler<{target: number; setPinnedTo: boolean}>;
 	"tracker:user": EventHandler<{target: number; nick: string}>;
 
+	"package:asset:ticket": (
+		data: {pkg: string; path: string},
+		ack: (token: string | null) => void
+	) => void;
+	"package:rpc": EventHandler<{pkg: string; id: string; method: string; args?: unknown}>;
+	"profile:get": EventHandler<{target: number; nick: string}>;
+	"details:links": EventHandler<{target: number; offset: number}>;
+	"details:preview": EventHandler<{url: string}>;
 	"gifs:search": EventHandler<{
 		id: string;
 		q: string;
@@ -327,6 +358,12 @@ interface ClientToServerEvents {
 
 	"setting:get": NoPayloadEventHandler;
 	"setting:set": EventHandler<{name: string; value: unknown}>;
+	"package:storage:get": NoPayloadEventHandler;
+	"package:storage:set": (
+		data: {pkg: string; key: string; value: unknown},
+		ack?: (reply: PackageStorageReply) => void
+	) => void;
+	"network:favicon": EventHandler<{uuid: string}>;
 
 	"sessions:get": NoPayloadEventHandler;
 

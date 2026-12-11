@@ -1,5 +1,5 @@
 <template>
-	<div class="setting-row" :data-setting="name">
+	<div v-if="!themeOwnsSetting(name)" class="setting-row" :data-setting="name">
 		<div class="setting-row-text">
 			<label :for="'setting-' + name" class="setting-row-label">{{
 				label
@@ -35,6 +35,7 @@
 <script lang="ts">
 import {computed, defineComponent, ref, watch} from "vue";
 import SettingHelp from "./SettingHelp.vue";
+import {themeOwnsSetting} from "../../js/store-settings";
 
 // A slider for a whole number. It has no name, so the settings form's change
 // handler (which saves strings) leaves it alone; the page saves the number
@@ -76,7 +77,7 @@ export default defineComponent({
 			emit("select", current.value);
 		};
 
-		return {current, fill, steps, onInput, onChange, helpOpen: ref(false)};
+		return {current, fill, steps, onInput, onChange, helpOpen: ref(false), themeOwnsSetting};
 	},
 });
 </script>

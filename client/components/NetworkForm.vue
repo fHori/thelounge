@@ -4,6 +4,7 @@
 			<SidebarToggle />
 			<span class="title">{{ defaults.uuid ? "Edit network" : "Connect" }}</span>
 		</div>
+		<ThemeSlot name="connect.top" :network="defaults.uuid ? extensionNetwork : null" />
 		<div class="settings-shell">
 			<nav v-if="sectioned" class="settings-nav network-menu" aria-label="Network sections">
 				<ul>
@@ -693,11 +694,22 @@
 						<NetworkStyles :network="defaults.uuid" />
 					</section>
 
+					<!-- Pages themes and packages add (api.networkPages); they save as you change them -->
+					<section
+						v-for="page in extensionPages"
+						:key="page.id"
+						v-bind="sectionAttrs('ext-' + page.id)"
+						class="network-extension"
+					>
+						<h2>{{ heading("ext-" + page.id) }}</h2>
+						<component :is="page.component" :network="extensionNetwork" />
+					</section>
+
 					<p v-if="errorMessage" class="error network-form-error" role="alert">
 						{{ errorMessage }}
 					</p>
 
-					<div class="network-form-actions">
+					<div v-if="activeGroup !== 'Extensions'" class="network-form-actions">
 						<button type="submit" class="btn" :disabled="disabled ? true : false">
 							<template v-if="defaults.uuid">Save</template>
 							<template v-else-if="viaBouncer">Add to {{ viaBouncerName }}</template>
@@ -737,6 +749,10 @@
 
 #connect .network-section-stylesheet::before {
 	content: "\f1fc"; /* paint brush, as on Settings → Stylesheets */
+}
+
+#connect .network-menu [class*="network-section-ext-"]::before {
+	content: "\f12e"; /* puzzle-piece */
 }
 
 @media screen and (width > 768px) {
@@ -867,6 +883,7 @@
 import NetworkStyles from "./Settings/NetworkStyles.vue";
 import RevealPassword from "./RevealPassword.vue";
 import SidebarToggle from "./SidebarToggle.vue";
+import ThemeSlot from "./ThemeSlot.vue";
 import {
 	computed,
 	defineComponent,
@@ -878,6 +895,7 @@ import {
 	watch,
 } from "vue";
 import {useStore} from "../js/store";
+import {networkPages} from "../js/themeModules";
 import {ClientNetwork} from "../js/types";
 import {dismissDetectedBouncer, isDetectedBouncerDismissed} from "../js/helpers/bouncerDismiss";
 import ActiveRules, {ActiveRule, ActiveRuleGroup, ActiveRuleSource} from "./ActiveRules.vue";
@@ -924,6 +942,7 @@ export default defineComponent({
 		NetworkStyles,
 		RevealPassword,
 		SidebarToggle,
+		ThemeSlot,
 	},
 	props: {
 		handleSubmit: {
@@ -956,7 +975,7 @@ export default defineComponent({
 		// The edit and connect pages get a menu that jumps between sections
 		const sectioned = computed(() => !store.state.serverConfiguration?.public);
 
-		const allSections = [
+		const coreSections = [
 			{
 				id: "connection",
 				name: "Server",
@@ -990,6 +1009,25 @@ export default defineComponent({
 			},
 		];
 
+		// Extension pages: only when editing a network, on the sectioned pages
+		const extensionPages = computed(() =>
+			sectioned.value && props.defaults?.uuid ? networkPages : []
+		);
+		const extensionNetwork = computed(() =>
+			props.defaults?.uuid ? store.getters.findNetwork(props.defaults.uuid) : null
+		);
+
+		type Section = {id: string; name: string; connectName: string; group: string};
+		const allSectionsList = computed<Section[]>(() => [
+			...coreSections,
+			...extensionPages.value.map((page) => ({
+				id: "ext-" + page.id,
+				name: page.label,
+				connectName: page.label,
+				group: "Extensions",
+			})),
+		]);
+
 		const hasSection = (id: string) => {
 			switch (id) {
 				case "auth":
@@ -1012,7 +1050,7 @@ export default defineComponent({
 			}
 		};
 
-		const sections = computed(() => allSections.filter((s) => hasSection(s.id)));
+		const sections = computed(() => allSectionsList.value.filter((s) => hasSection(s.id)));
 
 		const showDetectedRow = computed(
 			() =>
@@ -1023,7 +1061,7 @@ export default defineComponent({
 		);
 
 		const heading = (id: string) => {
-			const section = allSections.find((s) => s.id === id)!;
+			const section = allSectionsList.value.find((s) => s.id === id)!;
 			return sectioned.value ? section.name : section.connectName;
 		};
 
@@ -1031,8 +1069,8 @@ export default defineComponent({
 		// scroll, like the settings pages. Sections of the other groups stay
 		// in the form (hidden by CSS), so saving still sends every field.
 		// Phones have no menu and show everything on one page.
-		const groupOf = (id: string) => allSections.find((s) => s.id === id)?.group;
-		const activeGroup = ref(allSections[0].group);
+		const groupOf = (id: string) => allSectionsList.value.find((s) => s.id === id)?.group;
+		const activeGroup = ref(coreSections[0].group);
 
 		const sectionAttrs = (id: string) => ({
 			id: "section-" + id,
@@ -1139,7 +1177,7 @@ export default defineComponent({
 		});
 
 		const windowEl = ref<HTMLElement | null>(null);
-		const activeSection = ref(allSections[0].id);
+		const activeSection = ref(coreSections[0].id);
 		let jumpingUntil = 0;
 
 		// Mark the section whose heading was scrolled past last, or the last
@@ -1332,7 +1370,10 @@ export default defineComponent({
 			sectionAttrs,
 			windowEl,
 			activeSection,
+			activeGroup,
 			jumpTo,
+			extensionPages,
+			extensionNetwork,
 			onInvalid,
 			activeHighlights,
 			activePreviewBlocks,

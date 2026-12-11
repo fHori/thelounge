@@ -70,6 +70,7 @@ export default defineConfig({
 					{text: "Overview & manifest", link: "/theme-api/"},
 					{text: "Server API v1", link: "/theme-api/server"},
 					{text: "Client API v1", link: "/theme-api/client"},
+					{text: "CSS contract", link: "/theme-api/css"},
 					{text: "Versioning & security", link: "/theme-api/security"},
 					{text: "Examples & extensions", link: "/theme-api/examples"},
 				],

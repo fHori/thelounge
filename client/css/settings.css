@@ -231,6 +231,12 @@
 	margin: 0;
 }
 
+/* A package theme's name and author, above its options */
+.theme-credits-link {
+	font-size: 14px;
+	white-space: nowrap;
+}
+
 .setting-example code {
 	font-size: 12px;
 	padding: 1px 5px;

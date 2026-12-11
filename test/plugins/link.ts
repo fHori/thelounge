@@ -12,7 +12,7 @@ import link, {
 import Chan from "../../server/models/chan.js";
 import Msg from "../../server/models/msg.js";
 import {exemptAddresses} from "../../server/plugins/publicAddress.js";
-import {LinkPreview} from "../../shared/types/msg.js";
+import {LinkPreview, MessageType} from "../../shared/types/msg.js";
 
 // Requests to YouTube are sent to the test server instead (see "YouTube links")
 const youtubeRedirect = vi.hoisted(() => ({
@@ -1114,6 +1114,61 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			const message = irc.createMessage({text: url, from: {nick: "someone"}});
 
 			expect(fetchRequestedPreview(irc, chan, message, url)).toBe(false);
+		});
+	});
+
+	describe("links relayed by a shoutbox bridge", function () {
+		beforeEach(function () {
+			irc.networks = [network];
+			Config.values.trackers = {DP: {name: "DarkPeers", network: "example.com"}};
+		});
+
+		afterEach(function () {
+			irc.networks = [];
+			irc.config.clientSettings.previewBlockNicks = "";
+			network.previewBlockNicks = "";
+			Config.values.trackers = null;
+		});
+
+		// The lobby comes first, then the network's channel
+		const channel = () => (network.channels as Chan[]).find((c) => c.name === "#test-channel")!;
+
+		const relayed = (text: string, type = MessageType.MESSAGE): Msg => {
+			const message: Msg = irc.createMessage({text, type, from: {nick: "dp"}});
+			link(irc, channel(), message, message.text);
+			return message;
+		};
+
+		it("skips links of a blocked user the bridge names", function () {
+			irc.config.clientSettings.previewBlockNicks = "Spammer";
+
+			expect(relayed("[spammer] https://a.test/").previews).toEqual([]);
+			expect(relayed("[friend] https://a.test/").previews).toHaveLength(1);
+		});
+
+		it("checks the network's list too, and actions", function () {
+			network.previewBlockNicks = "spam*";
+
+			expect(relayed("[spammer] https://a.test/", MessageType.ACTION).previews).toEqual([]);
+		});
+
+		it("reads no bridge on a network that isn't the tracker's", function () {
+			irc.config.clientSettings.previewBlockNicks = "spammer";
+			Config.values.trackers = {DP: {name: "DarkPeers", network: "other.test"}};
+
+			expect(relayed("[spammer] https://a.test/").previews).toHaveLength(1);
+		});
+
+		it("refuses requested previews of a blocked bridged user", function () {
+			irc.config.clientSettings.previewBlockNicks = "spammer";
+			const url = _makeUrl("real-test-image.png");
+			const message = irc.createMessage({
+				text: `[spammer] ${url}`,
+				type: MessageType.MESSAGE,
+				from: {nick: "dp"},
+			});
+
+			expect(fetchRequestedPreview(irc, channel(), message, url)).toBe(false);
 		});
 	});
 

@@ -78,4 +78,44 @@ describe("previewBlocklist", function () {
 		expect(block.channel(undefined)).to.equal(false);
 		expect(block.empty).to.equal(false);
 	});
+
+	it("matches international domains in either form", function () {
+		expect(normalizeDomain("Bücher.de")).to.equal("xn--bcher-kva.de");
+		expect(normalizeDomain("*.XN--BCHER-KVA.de.")).to.equal("xn--bcher-kva.de");
+
+		for (const entry of ["bücher.de", "xn--bcher-kva.de"]) {
+			const block = compilePreviewBlocklist({domains: entry});
+
+			expect(block.url("https://bücher.de/x")).to.equal(true);
+			expect(block.url("https://shop.xn--bcher-kva.de/")).to.equal(true);
+			expect(block.url("https://bucher.de/")).to.equal(false);
+		}
+	});
+
+	it("keeps IPv6 addresses whole", function () {
+		for (const entry of [
+			"2001:db8::1",
+			"[2001:DB8::1]",
+			"[2001:db8:0::1]:8080",
+			"http://[2001:db8::1]/",
+		]) {
+			expect(normalizeDomain(entry)).to.equal("2001:db8::1");
+		}
+
+		const block = compilePreviewBlocklist({domains: "2001:db8::1, [::1]:8080"});
+
+		expect(block.url("http://[2001:db8::1]/")).to.equal(true);
+		expect(block.url("http://[2001:db8::2]/")).to.equal(false);
+		expect(block.url("http://[::1]:9000/")).to.equal(true);
+		expect(block.url("http://[::2]/")).to.equal(false);
+	});
+
+	it("matches IP addresses exactly", function () {
+		const block = compilePreviewBlocklist({domains: "2.3.4.5, 0.0.1"});
+
+		expect(normalizeDomain("2.3.4.5:80")).to.equal("2.3.4.5");
+		expect(block.url("http://2.3.4.5/")).to.equal(true);
+		expect(block.url("http://1.2.3.4.5/")).to.equal(false);
+		expect(block.url("http://10.0.0.1/")).to.equal(false);
+	});
 });

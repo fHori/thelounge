@@ -28,4 +28,14 @@ describe("preview blocklists in the client", function () {
 		expect(isChannelPreviewBlocked(network, "#BOTS-feed")).to.equal(true);
 		expect(isChannelPreviewBlocked(network, "#lounge")).to.equal(false);
 	});
+
+	it("blocks a bridged user and the bridge bot", function () {
+		store.state.settings.previewBlockNicks = "spammer, relaybot";
+		const bridged = (nick: string, bot: string) =>
+			({from: {nick, shoutbox: true, original_nick: bot}}) as unknown as ClientMessage;
+
+		expect(isPreviewBlocked(bridged("Spammer", "dp"), "https://ok.test/")).to.equal(true);
+		expect(isPreviewBlocked(bridged("friend", "relaybot"), "https://ok.test/")).to.equal(true);
+		expect(isPreviewBlocked(bridged("friend", "dp"), "https://ok.test/")).to.equal(false);
+	});
 });

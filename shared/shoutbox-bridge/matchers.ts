@@ -1,4 +1,4 @@
-import {type Matcher} from "./types/matcher";
+import type {Matcher} from "./types/matcher.js";
 
 /**
  * Matchers for shoutbox messages. `tracker` ties a matcher to its tracker's entry

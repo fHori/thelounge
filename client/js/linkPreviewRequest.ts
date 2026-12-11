@@ -1,11 +1,11 @@
 import {toRaw} from "vue";
 import socket from "./socket";
-import {ClientChan, ClientMessage} from "./types";
+import {ClientChan, ClientMessage, ClientNetwork} from "./types";
 import {MessageType} from "../../shared/types/msg";
 import {findLinksWithSchema} from "../../shared/linkify";
 import {clampPreviewsPerMessage} from "../../shared/settings";
 import {cleanIrcMessage} from "../../shared/irc";
-import {isPreviewBlocked} from "./previewBlocklist";
+import {isChannelPreviewBlocked, isPreviewBlocked} from "./previewBlocklist";
 
 /**
  * Asks the server for the preview of a link that has none. Asked quietly, a
@@ -48,7 +48,15 @@ const covered = new WeakSet<ClientMessage>();
  * "nothing to show", stays on the message, so a link is asked for once for as
  * long as its message is loaded.
  */
-export function requestHistoryPreviews(chan: ClientChan, previewsPerMessage: unknown) {
+export function requestHistoryPreviews(
+	chan: ClientChan,
+	previewsPerMessage: unknown,
+	network?: ClientNetwork
+) {
+	if (isChannelPreviewBlocked(network, chan.name)) {
+		return;
+	}
+
 	const perMessage = clampPreviewsPerMessage(previewsPerMessage);
 
 	// Newest first, so what is on screen after opening the channel comes first
@@ -69,7 +77,7 @@ export function requestHistoryPreviews(chan: ClientChan, previewsPerMessage: unk
 		for (const {link} of links) {
 			if (
 				!message.previews.some((preview) => preview.link === link) &&
-				!isPreviewBlocked(message, link)
+				!isPreviewBlocked(message, link, network)
 			) {
 				requestLinkPreview(chan, message, link, true);
 			}

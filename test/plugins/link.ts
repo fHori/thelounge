@@ -9,6 +9,7 @@ import link, {
 	previewAccept,
 	requestLimits,
 } from "../../server/plugins/irc-events/link.js";
+import Chan from "../../server/models/chan.js";
 import Msg from "../../server/models/msg.js";
 import {exemptAddresses} from "../../server/plugins/publicAddress.js";
 import {LinkPreview} from "../../shared/types/msg.js";
@@ -1068,6 +1069,51 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			const message = irc.createMessage({text: url, from: {nick: "someone"}});
 
 			expect(fetchRequestedPreview(irc, network.channels[0], message, url)).toBe(false);
+		});
+	});
+
+	describe("a network's own blocklist", function () {
+		beforeEach(function () {
+			irc.networks = [network];
+		});
+
+		afterEach(function () {
+			irc.networks = [];
+			network.previewBlockChannels = "";
+			network.previewBlockDomains = "";
+			network.previewBlockNicks = "";
+		});
+
+		const previewsIn = (chan: Chan, text: string, nick = "someone"): Msg => {
+			const message: Msg = irc.createMessage({text, from: {nick}});
+			link(irc, chan, message, message.text);
+			return message;
+		};
+
+		it("fetches nothing in a listed channel", function () {
+			const chan = network.channels[0];
+			network.previewBlockChannels = chan.name.toUpperCase();
+
+			expect(previewsIn(chan, _makeUrl("real-test-image.png")).previews).toEqual([]);
+		});
+
+		it("skips the network's domains and nicks", function () {
+			const chan = network.channels[0];
+			network.previewBlockDomains = host;
+			network.previewBlockNicks = "spam*";
+
+			expect(previewsIn(chan, _makeUrl("real-test-image.png")).previews).toEqual([]);
+			expect(previewsIn(chan, "https://a.test/", "SpamBot").previews).toEqual([]);
+			expect(previewsIn(chan, "https://a.test/").previews).toHaveLength(1);
+		});
+
+		it("refuses requested previews in a listed channel", function () {
+			const chan = network.channels[0];
+			network.previewBlockChannels = chan.name;
+			const url = _makeUrl("real-test-image.png");
+			const message = irc.createMessage({text: url, from: {nick: "someone"}});
+
+			expect(fetchRequestedPreview(irc, chan, message, url)).toBe(false);
 		});
 	});
 

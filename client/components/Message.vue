@@ -71,7 +71,11 @@
 					:network="network"
 					:channel="channel"
 					dir="auto"
-				/>&#32;<ParsedMessage :message="shownMessage" />
+				/>&#32;<ParsedMessage
+					:message="shownMessage"
+					:no-previews="previewsOff"
+					:preview-network="network"
+				/>
 				<div v-if="shownPreviews.length" class="previews">
 					<LinkPreview
 						v-for="preview in shownPreviews"
@@ -136,8 +140,16 @@
 						v-else
 						:network="network"
 						:message="shownMessage"
+						:no-previews="previewsOff"
+						:preview-network="network"
 				/></span>
-				<ParsedMessage v-else :network="network" :message="shownMessage" />
+				<ParsedMessage
+					v-else
+					:network="network"
+					:message="shownMessage"
+					:no-previews="previewsOff"
+					:preview-network="network"
+				/>
 				<div v-if="shownPreviews.length" class="previews">
 					<LinkPreview
 						v-for="preview in shownPreviews"
@@ -206,7 +218,7 @@ import eventbus from "../js/eventbus";
 import {localeFormat} from "../js/helpers/localetime";
 import Username from "./Username.vue";
 import LinkPreview from "./LinkPreview.vue";
-import {isPreviewBlocked} from "../js/previewBlocklist";
+import {isChannelPreviewBlocked, isPreviewBlocked} from "../js/previewBlocklist";
 import ParsedMessage from "./ParsedMessage.vue";
 import ReplyContext from "./ReplyContext.vue";
 import {askForParent, lookedUpParent, msgidsOf} from "../js/replyParents";
@@ -376,12 +388,20 @@ export default defineComponent({
 			return shoutboxParser(props.message, props.network, props.channel);
 		});
 
-		// Previews of blocked links and senders stay hidden, even ones saved
-		// before they were blocked
+		// A channel listed in the network's settings gets no previews
+		const previewsOff = computed(
+			() => !!props.channel && isChannelPreviewBlocked(props.network, props.channel.name)
+		);
+
+		// Previews of blocked links, senders and channels stay hidden, even
+		// ones saved before they were blocked
 		const shownPreviews = computed(() =>
-			(prettyMessage.value.previews || []).filter(
-				(preview) => !isPreviewBlocked(prettyMessage.value, preview.link)
-			)
+			previewsOff.value
+				? []
+				: (prettyMessage.value.previews || []).filter(
+						(preview) =>
+							!isPreviewBlocked(prettyMessage.value, preview.link, props.network)
+					)
 		);
 
 		// A reply made with the quote button: shown with a reply preview like
@@ -666,6 +686,7 @@ export default defineComponent({
 			timeFormat,
 			prettyMessage,
 			shownPreviews,
+			previewsOff,
 			messageTime,
 			messageTimeLocale,
 			messageComponent,

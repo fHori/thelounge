@@ -2644,6 +2644,92 @@ textarea.input {
 	font-weight: normal;
 }
 
+/* Discover's refresh: an icon that spins while any network's list loads */
+#chat .channel-browser-reload {
+	align-self: center;
+	margin-left: auto;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--border-radius);
+	background: none;
+	color: var(--body-color-muted);
+	cursor: pointer;
+}
+
+#chat .channel-browser-reload::before {
+	content: "";
+	display: block;
+	width: 16px;
+	height: 16px;
+	margin: auto;
+	background: currentcolor;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.64-6.36'/%3E%3Cpath d='M21 3v6h-6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+#chat .channel-browser-reload:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--body-color) 8%, transparent);
+	color: var(--body-color);
+}
+
+#chat .channel-browser-reload.loading {
+	cursor: default;
+}
+
+#chat .channel-browser-reload.loading::before {
+	animation: channel-browser-spin 0.9s linear infinite;
+}
+
+@keyframes channel-browser-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* Placeholder rows while a network's first list arrives */
+#chat .channel-browser-skeleton:hover {
+	background: none;
+}
+
+#chat .channel-browser-skeleton .channel-browser-name,
+#chat .channel-browser-skeleton .channel-browser-meta {
+	cursor: default;
+}
+
+#chat .channel-browser-skeleton .channel-browser-name > span,
+#chat .channel-browser-skeleton .channel-browser-meta > span {
+	display: block;
+	height: 0.9em;
+	margin: 3px 0;
+	border-radius: var(--border-radius);
+	background-color: color-mix(in srgb, var(--body-color) 7%, transparent);
+	background-image: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
+	background-size: 200% 100%;
+	background-repeat: no-repeat;
+
+	--skeleton-shine: color-mix(in srgb, var(--body-color) 8%, transparent);
+
+	animation: channel-browser-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes channel-browser-shimmer {
+	from {
+		background-position: 150% 0;
+	}
+
+	to {
+		background-position: -50% 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#chat .channel-browser-reload.loading::before,
+	#chat .channel-browser-skeleton span {
+		animation: none;
+	}
+}
+
 #chat .channel-browser-tools {
 	display: flex;
 	gap: 8px;
@@ -2667,6 +2753,131 @@ textarea.input {
 	background-size: 16px;
 	background-repeat: no-repeat;
 	cursor: pointer;
+}
+
+/* Discover's view options: a select-looking button with checkboxes under it */
+#chat .channel-browser-view {
+	position: relative;
+}
+
+#chat .channel-browser-view-toggle {
+	width: auto;
+	height: 100%;
+	margin: 0;
+	padding-right: 32px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8f98' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+	background-position: right 10px center;
+	background-size: 16px;
+	background-repeat: no-repeat;
+	text-align: left;
+	cursor: pointer;
+}
+
+#chat .channel-browser-view-menu {
+	position: absolute;
+	top: calc(100% + 4px);
+	right: 0;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	min-width: 230px;
+	padding: 6px;
+	border: 1px solid var(--popup-border-color);
+	border-radius: var(--border-radius);
+	background: var(--window-bg-color);
+	box-shadow: 0 6px 20px var(--shadow-color);
+}
+
+#chat .channel-browser-view-menu label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 7px 8px 7px 10px;
+	border-radius: var(--border-radius);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+#chat .channel-browser-view-menu label:hover {
+	background: color-mix(in srgb, var(--body-color) 6%, transparent);
+}
+
+
+/* One collapsible section per network when grouped */
+#chat .channel-browser-section-header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	margin: 16px 0 4px;
+	padding: 4px 10px;
+	border: 0;
+	border-radius: var(--border-radius);
+	background: none;
+	color: var(--body-color-muted);
+	font: inherit;
+	font-size: 0.85em;
+	font-weight: bold;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	text-align: left;
+	cursor: pointer;
+}
+
+#chat .channel-browser-section-header:hover {
+	color: var(--body-color);
+}
+
+#chat .channel-browser-chevron {
+	width: 12px;
+	height: 12px;
+	background: currentcolor;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+	transition: transform 0.15s;
+}
+
+#chat .channel-browser-section-header[aria-expanded="false"] .channel-browser-chevron {
+	transform: rotate(-90deg);
+}
+
+#chat .channel-browser-section-count {
+	padding: 1px 6px;
+	border-radius: var(--border-radius);
+	background: color-mix(in srgb, var(--body-color) 8%, transparent);
+	font-weight: normal;
+	letter-spacing: normal;
+}
+
+/* A rule out to the right edge, so each network reads as its own block */
+#chat .channel-browser-section-header::after {
+	content: "";
+	flex: 1;
+	height: 1px;
+	margin-left: 6px;
+	background: var(--border-subtle-color);
+}
+
+#chat .channel-browser-section:first-of-type .channel-browser-section-header {
+	margin-top: 4px;
+}
+
+#chat .channel-browser-lock {
+	flex: none;
+	width: 13px;
+	height: 13px;
+	background: var(--body-color-muted);
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Listed without a name, so there is nothing to join */
+#chat .channel-browser-item.secret .channel-browser-name {
+	cursor: default;
+}
+
+#chat .channel-browser-item.secret .channel-browser-label {
+	color: var(--body-color-muted);
+	font-weight: normal;
 }
 
 #chat .channel-browser-status {

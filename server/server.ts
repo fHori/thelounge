@@ -245,16 +245,25 @@ export default async function (
 	});
 
 	app.get("/packages/:package/:filename", (req, res) => {
-		const packageName = req.params.package;
-		const fileName = req.params.filename;
-		const packageFile = packages.getPackage(packageName);
+		const wanted = `${req.params.package}/${req.params.filename}`;
+		// The path comes from the loaded packages' own file list, not the URL
+		const entry = packages.getFiles().find((file) => file === wanted);
 
-		if (!packageFile || !packages.getFiles().includes(`${packageName}/${fileName}`)) {
+		if (!entry) {
+			return res.status(404).send("Not found");
+		}
+
+		const slash = entry.lastIndexOf("/");
+		const packageName = entry.slice(0, slash);
+
+		if (!packages.getPackage(packageName)) {
 			return res.status(404).send("Not found");
 		}
 
 		// root keeps the file inside the package folder
-		return res.sendFile(fileName, {root: Config.getPackageModulePath(packageName)});
+		return res.sendFile(entry.slice(slash + 1), {
+			root: Config.getPackageModulePath(packageName),
+		});
 	});
 
 	checkSignInConfig();

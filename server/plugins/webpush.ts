@@ -1,11 +1,14 @@
 import _ from "lodash";
 import log from "../log.js";
 import fs from "fs";
+import net from "node:net";
 import path from "path";
 import Config from "../config.js";
-import Client from "../client.js";
+import type Client from "../client.js";
 import * as os from "os";
 import {setTrackerKeySecret} from "./trackerNetworks.js";
+import outgoingFetch from "./outgoingFetch.js";
+import {isPublicAddress} from "./publicAddress.js";
 
 import type {PushSubscription, VapidDetails} from "web-push-neo";
 
@@ -17,6 +20,31 @@ export interface WebPushPayload {
 	timestamp: number;
 	title: string;
 	body: string;
+}
+
+const pushTimeout = 10 * 1000;
+
+/** Push services are public https servers, never local or private hosts */
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+	let url: URL;
+
+	try {
+		url = new URL(endpoint);
+	} catch {
+		return false;
+	}
+
+	if (url.protocol !== "https:") {
+		return false;
+	}
+
+	const host = url.hostname.replace(/^\[(.*)\]$/, "$1").toLowerCase();
+
+	if (host === "localhost" || host.endsWith(".localhost")) {
+		return false;
+	}
+
+	return net.isIP(host) ? isPublicAddress(host) : true;
 }
 
 class WebPush {
@@ -112,11 +140,41 @@ class WebPush {
 	async pushSingle(client: Client, subscription: PushSubscription, payload: WebPushPayload) {
 		try {
 			const webPush = await this.loadWebPush();
-			await webPush.sendNotification(subscription, JSON.stringify(payload), {
-				vapidDetails: this.vapidDetails,
-			});
+			const request = await webPush.generateRequestDetails(
+				subscription,
+				JSON.stringify(payload),
+				{vapidDetails: this.vapidDetails}
+			);
+			// Only to public addresses, without following redirects, and not for long
+			const response = await outgoingFetch(
+				request.endpoint,
+				{
+					method: request.method,
+					headers: request.headers,
+					body: request.body ? new Uint8Array(request.body) : null,
+					redirect: "manual",
+					signal: AbortSignal.timeout(pushTimeout),
+				},
+				{publicOnly: true}
+			);
+
+			void response.body?.cancel().catch(() => undefined);
+
+			if (!response.ok) {
+				throw Object.assign(
+					new Error(`Received unexpected response code ${response.status}`),
+					{statusCode: response.status}
+				);
+			}
 		} catch (error: any) {
-			if (error.statusCode >= 400 && error.statusCode < 500) {
+			// A redirect is as wrong as a missing subscription. 408 and 429 mean
+			// "try later", so the subscription is kept.
+			if (
+				error.statusCode >= 300 &&
+				error.statusCode < 500 &&
+				error.statusCode !== 408 &&
+				error.statusCode !== 429
+			) {
 				log.warn(
 					`WebPush subscription for ${client.name} returned an error (${String(
 						error.statusCode

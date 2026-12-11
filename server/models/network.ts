@@ -537,6 +537,35 @@ class Network {
 				}
 			: null;
 
+		// Put back on a failed validation, so a later save doesn't store a half-applied edit
+		const previous = _.pick(this, [
+			"keepNick",
+			"nick",
+			"host",
+			"name",
+			"port",
+			"tls",
+			"rejectUnauthorized",
+			"password",
+			"username",
+			"realname",
+			"leaveMessage",
+			"highlights",
+			"highlightExceptions",
+			"ignoreGlobalHighlights",
+			"sasl",
+			"saslAccount",
+			"saslPassword",
+			"proxyHost",
+			"proxyPort",
+			"proxyUsername",
+			"proxyPassword",
+			"proxyEnabled",
+			"commands",
+			"customHighlightRegex",
+			"customHighlightExceptionRegex",
+		]);
+
 		this.keepNick = null;
 		this.nick = String(args.nick ?? "");
 		this.host = String(args.host ?? "");
@@ -578,6 +607,11 @@ class Network {
 		this.getLobby().name = this.name;
 
 		if (!this.validate(client)) {
+			// validate() set the nick through setNick(), which also rebuilt the
+			// highlight regex and the irc-framework nick
+			this.setNick(previous.nick);
+			Object.assign(this, previous);
+			this.getLobby().name = this.name;
 			return;
 		}
 

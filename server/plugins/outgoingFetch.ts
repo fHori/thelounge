@@ -1,22 +1,40 @@
-import {Agent, fetch as undiciFetch} from "undici";
+import {Agent, buildConnector, fetch as undiciFetch} from "undici";
 
 import Config from "../config.js";
+import {NonPublicAddressError, publicLookup, refusedHost} from "./publicAddress.js";
 
 export type OutgoingFetchOptions = {
 	/** Largest response header block to accept, in bytes (Node's default is 16 KiB) */
 	maxHeaderSize?: number;
+	/** Refuse to connect to loopback, private and other non-public addresses */
+	publicOnly?: boolean;
 };
 
 let agents: {bind: string; byKey: Map<string, Agent>} | null = null;
 
-function getAgent(bind: string, maxHeaderSize: number | undefined) {
+// Connects only to public addresses. Host names are checked by the lookup,
+// IP literals (which skip the lookup) before connecting.
+function publicConnector(): buildConnector.connector {
+	const connect = buildConnector({lookup: publicLookup});
+
+	return (options, callback) => {
+		if (refusedHost(options.hostname)) {
+			callback(new NonPublicAddressError(), null);
+			return;
+		}
+
+		connect(options, callback);
+	};
+}
+
+function getAgent(bind: string, maxHeaderSize: number | undefined, publicOnly: boolean) {
 	if (agents?.bind !== bind) {
 		// The bind address changed (config reload), stop reusing the old connections
 		agents?.byKey.forEach((agent) => void agent.close());
 		agents = {bind, byKey: new Map()};
 	}
 
-	const key = String(maxHeaderSize || "");
+	const key = `${maxHeaderSize || ""}:${publicOnly ? "public" : ""}`;
 	let agent = agents.byKey.get(key);
 
 	if (!agent) {
@@ -25,6 +43,7 @@ function getAgent(bind: string, maxHeaderSize: number | undefined) {
 		agent = new Agent({
 			...(bind ? {localAddress: bind} : {}),
 			...(maxHeaderSize ? {maxHeaderSize} : {}),
+			...(publicOnly ? {connect: publicConnector()} : {}),
 		});
 		agents.byKey.set(key, agent);
 	}
@@ -48,12 +67,12 @@ export default function outgoingFetch(
 ): Promise<Response> {
 	const bind = Config.values.bind || "";
 
-	if (!bind && !options.maxHeaderSize) {
+	if (!bind && !options.maxHeaderSize && !options.publicOnly) {
 		return globalThis.fetch(url, init);
 	}
 
 	return undiciFetch(url, {
 		...(init as Parameters<typeof undiciFetch>[1]),
-		dispatcher: getAgent(bind, options.maxHeaderSize),
+		dispatcher: getAgent(bind, options.maxHeaderSize, !!options.publicOnly),
 	}) as unknown as Promise<Response>;
 }

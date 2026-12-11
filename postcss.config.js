@@ -7,15 +7,14 @@ export default {
 		postcssImport(),
 		postcssPresetEnv(),
 		cssnano({
-			preset: [
-				"default",
-				{
-					mergeRules: false,
-					discardComments: {
-						removeAll: true,
-					},
+			options: {
+				merge: {
+					rules: false,
 				},
-			],
+				discardComments: {
+					removeAll: true,
+				},
+			},
 		}),
 	],
 };

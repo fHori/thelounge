@@ -4,11 +4,13 @@
 // name. Several words or names show any of them.
 
 import {match as fuzzyMatch} from "fuzzy";
+import escape from "lodash/escape.js";
 import {splitSearchWords, unquote} from "../../../shared/searchTerms";
 
 export type NameFilterResult<T> = {
 	original: T;
-	// The name with the matched letters wrapped in pre/post
+	// The name with the matched letters wrapped in pre/post. With pre or post
+	// set it is HTML: the name itself is escaped.
 	string: string;
 	score: number;
 	index: number;
@@ -19,8 +21,17 @@ export function filterByName<T>(
 	items: T[],
 	opts: {extract: (item: T) => string; pre?: string; post?: string}
 ): NameFilterResult<T>[] {
-	const pre = opts.pre ?? "";
-	const post = opts.post ?? "";
+	// Markers that can't be in a nick wrap the matches; the name is escaped
+	// and the markers swapped for pre/post only at the end
+	const html = Boolean(opts.pre || opts.post);
+	const pre = html ? "\u0001" : "";
+	const post = html ? "\u0002" : "";
+	const render = (text: string) =>
+		html
+			? escape(text)
+					.replace(/\u0001/g, opts.pre ?? "")
+					.replace(/\u0002/g, opts.post ?? "")
+			: text;
 	const include: {text: string; exact: boolean}[] = [];
 	const exclude: {text: string; exact: boolean}[] = [];
 
@@ -45,7 +56,7 @@ export function filterByName<T>(
 		}
 
 		if (!include.length) {
-			results.push({original, string: name, score: 0, index});
+			results.push({original, string: render(name), score: 0, index});
 			return;
 		}
 
@@ -64,7 +75,7 @@ export function filterByName<T>(
 		}
 
 		if (best) {
-			results.push({original, string: best.rendered, score: best.score, index});
+			results.push({original, string: render(best.rendered), score: best.score, index});
 		}
 	});
 

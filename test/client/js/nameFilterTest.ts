@@ -27,4 +27,16 @@ describe("Name filter", function () {
 		const [exact] = filterByName('"bob"', nicks, {extract: (n) => n, pre: "<b>", post: "</b>"});
 		expect(exact.string).toBe("<b>bob</b>");
 	});
+
+	it("escapes the name when it adds markup", function () {
+		const list = ["<img src=x>", "a&b"];
+		const opts = {extract: (n: string) => n, pre: "<b>", post: "</b>"};
+
+		expect(filterByName("img", list, opts)[0].string).toBe(
+			"&lt;<b>i</b><b>m</b><b>g</b> src=x&gt;"
+		);
+		expect(filterByName('"a&b"', list, opts)[0].string).toBe("<b>a&amp;b</b>");
+		expect(filterByName("", list, opts)[0].string).toBe("&lt;img src=x&gt;");
+		expect(filterByName("img", list, {extract: (n) => n})[0].string).toBe("<img src=x>");
+	});
 });

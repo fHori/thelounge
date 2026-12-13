@@ -15,10 +15,26 @@ export function settingsPages(): SettingsPage[] {
 	const pages: SettingsPage[] = [
 		{name: "Appearance", path: "", group: "Look", icon: "appearance"},
 		{name: "Messages", path: "messages", group: "Look", icon: "messages"},
+	];
+
+	if (config()?.prefetch) {
+		pages.push({name: "Link previews", path: "previews", group: "Look", icon: "previews"});
+	}
+
+	pages.push(
 		{name: "Stylesheets", path: "stylesheets", group: "Look", icon: "stylesheets"},
 		{name: "Input and typing", path: "input", group: "Behaviour", icon: "input"},
-		{name: "Notifications", path: "notifications", group: "Behaviour", icon: "notifications"},
-	];
+		{name: "Notifications", path: "notifications", group: "Behaviour", icon: "notifications"}
+	);
+
+	if (!config()?.public) {
+		pages.push({
+			name: "Highlights",
+			path: "highlights",
+			group: "Behaviour",
+			icon: "highlights",
+		});
+	}
 
 	if (config()?.fileUpload) {
 		pages.push({name: "Uploads", path: "uploads", group: "Behaviour", icon: "uploads"});
@@ -87,29 +103,37 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "away presence indicator",
 	},
 	{label: "Status style", page: "", setting: "statusStyle", words: "away zzz dots presence"},
+	{label: "Expand images and videos", page: "previews", setting: "media", words: "preview"},
+	{label: "Expand website previews", page: "previews", setting: "links", words: "preview link"},
+	{
+		label: "Play YouTube videos here",
+		page: "previews",
+		setting: "youtubePlayer",
+		words: "youtube video player embed inline preview",
+	},
 	{
 		label: "Previews per message",
-		page: "",
+		page: "previews",
 		setting: "previewsPerMessage",
 		words: "link image preview limit",
 	},
 	{
+		label: "Load history previews",
+		page: "previews",
+		setting: "historyPreviews",
+		words: "link preview history backlog older",
+	},
+	{
 		label: "No previews from sites",
-		page: "",
+		page: "previews",
 		setting: "previewBlockDomains",
 		words: "link preview block blacklist blocklist domain",
 	},
 	{
-		label: "No previews from people",
-		page: "",
+		label: "No previews from users",
+		page: "previews",
 		setting: "previewBlockNicks",
-		words: "link preview block blacklist blocklist nick user",
-	},
-	{
-		label: "Load history previews",
-		page: "",
-		setting: "historyPreviews",
-		words: "link preview history backlog older",
+		words: "link preview block blacklist blocklist nick user people",
 	},
 	{label: "Custom stylesheet", page: "stylesheets", setting: "userStyles", words: "css"},
 	{
@@ -144,14 +168,6 @@ export const settingsIndex: SettingsEntry[] = [
 		page: "messages",
 		setting: "blendLines",
 		words: "paste multiline code block experimental",
-	},
-	{label: "Expand images and videos", page: "messages", setting: "media", words: "preview"},
-	{label: "Expand website previews", page: "messages", setting: "links", words: "preview link"},
-	{
-		label: "Play YouTube videos here",
-		page: "messages",
-		setting: "youtubePlayer",
-		words: "youtube video player embed inline preview",
 	},
 	{
 		label: "Show bridged messages as the original sender",
@@ -213,12 +229,18 @@ export const settingsIndex: SettingsEntry[] = [
 	{label: "Play a sound", page: "notifications", setting: "notification", words: "audio"},
 	{label: "Notify for every message", page: "notifications", setting: "notifyAllMessages"},
 	{label: "Push notifications", page: "notifications", setting: "pushNotifications"},
-	{label: "Also highlight", page: "notifications", setting: "highlights", words: "mention"},
+	{label: "Also highlight", page: "highlights", setting: "highlights", words: "mention"},
 	{
 		label: "Never highlight",
-		page: "notifications",
+		page: "highlights",
 		setting: "highlightExceptions",
 		words: "mention exception",
+	},
+	{
+		label: "Ignore users",
+		page: "highlights",
+		setting: "highlightIgnoreNicks",
+		words: "mention nick bot block",
 	},
 	{label: "Strip image metadata", page: "uploads", setting: "uploadCanvas", words: "exif"},
 	{label: "Upload to", page: "uploads", setting: "uploadTo", words: "backend host"},

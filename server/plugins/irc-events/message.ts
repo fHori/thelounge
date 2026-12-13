@@ -6,6 +6,7 @@ import Chan from "../../models/chan.js";
 import User from "../../models/user.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType} from "../../../shared/types/chan.js";
+import {bridgedSender} from "../../../shared/shoutbox-bridge/sender.js";
 import {MessageEventArgs} from "irc-framework";
 import {requestReadMarker, scheduleReadMarker, wasReadElsewhere} from "../readMarker.js";
 import {chathistoryEnabled} from "../chathistory.js";
@@ -272,6 +273,24 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 
 		if (msg.highlight && network.customHighlightExceptionRegex?.test(cleanMessage)) {
 			msg.highlight = false;
+		}
+
+		// Nobody on the ignore lists, global or for this network, highlights:
+		// by nick or as a bridged sender
+		const ignoreLists = [this.highlightIgnoreMatcher, network.highlightIgnoreMatcher].filter(
+			(list): list is NonNullable<typeof list> => !!list
+		);
+
+		if (msg.highlight && ignoreLists.length) {
+			const bridged =
+				msg.type === MessageType.MESSAGE || msg.type === MessageType.ACTION
+					? bridgedSender(msg, network.getTrackerInfo(), chan)
+					: undefined;
+			const ignored = (nick?: string) => ignoreLists.some((list) => list(nick));
+
+			if (ignored(msg.from?.nick) || (bridged && ignored(bridged.nick))) {
+				msg.highlight = false;
+			}
 		}
 
 		if (data.group) {

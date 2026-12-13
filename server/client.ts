@@ -12,6 +12,7 @@ import Config from "./config.js";
 import {carryFormatting} from "../shared/ircFormatting.js";
 import {condensedTypes, replyPreviewText} from "../shared/irc.js";
 import {compileHighlightRegex} from "./highlights.js";
+import {compileNickMatcher, type NickMatcher} from "../shared/previewBlocklist.js";
 import {migrateRenamedSettings} from "../shared/settings.js";
 import {messageKey} from "../shared/messageKey.js";
 import {MessageType, type ReplyParent} from "../shared/types/msg.js";
@@ -155,6 +156,8 @@ class Client {
 	messageStorage!: MessageStorage[];
 	highlightRegex!: RegExp | null;
 	highlightExceptionRegex!: RegExp | null;
+	// From the highlightIgnoreNicks setting, null when empty
+	highlightIgnoreMatcher!: NickMatcher | null;
 	messageProvider?: MessageProvider;
 	private storageCleaner?: StorageCleaner;
 	// Settles once message ids are past the stored ones, see connect()
@@ -190,6 +193,7 @@ class Client {
 			messageStorage: [],
 			highlightRegex: null,
 			highlightExceptionRegex: null,
+			highlightIgnoreMatcher: null,
 			messageProvider: undefined,
 		});
 
@@ -536,6 +540,7 @@ class Client {
 			highlights: args.highlights || "",
 			highlightExceptions: args.highlightExceptions || "",
 			ignoreGlobalHighlights: !!args.ignoreGlobalHighlights,
+			highlightIgnoreNicks: args.highlightIgnoreNicks || "",
 			previewBlockChannels: args.previewBlockChannels || "",
 			previewBlockDomains: args.previewBlockDomains || "",
 			previewBlockNicks: args.previewBlockNicks || "",
@@ -821,6 +826,9 @@ class Client {
 		this.highlightRegex = compileHighlightRegex(this.config.clientSettings.highlights);
 		this.highlightExceptionRegex = compileHighlightRegex(
 			this.config.clientSettings.highlightExceptions
+		);
+		this.highlightIgnoreMatcher = compileNickMatcher(
+			this.config.clientSettings.highlightIgnoreNicks
 		);
 	}
 

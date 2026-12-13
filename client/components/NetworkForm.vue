@@ -578,6 +578,27 @@
 								maxlength="2000"
 							/>
 						</div>
+						<div class="connect-row">
+							<label for="connect:highlightIgnoreNicks">
+								Ignore users
+								<button
+									type="button"
+									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
+									aria-label="Nicks, comma-separated. * and ? are wildcards. Their messages never highlight on this network, on top of the global list."
+								>
+									?
+								</button>
+							</label>
+							<input
+								id="connect:highlightIgnoreNicks"
+								v-model="defaults.highlightIgnoreNicks"
+								autocomplete="off"
+								class="input"
+								name="highlightIgnoreNicks"
+								maxlength="2000"
+								placeholder="somebot, spam*"
+							/>
+						</div>
 						<div class="connect-row connect-toggle">
 							<label for="connect:ignoreGlobalHighlights"
 								>Ignore global highlights</label
@@ -610,6 +631,9 @@
 
 					<section v-if="hasSection('previews')" v-bind="sectionAttrs('previews')">
 						<h2>{{ heading("previews") }}</h2>
+						<p class="network-section-subtitle">
+							Turned off for these channels, sites and users
+						</p>
 						<div class="connect-row">
 							<label for="connect:previewBlockChannels">
 								Channels
@@ -654,7 +678,7 @@
 						</div>
 						<div class="connect-row">
 							<label for="connect:previewBlockNicks">
-								People
+								Users
 								<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
@@ -900,6 +924,7 @@ export type NetworkFormDefaults = Partial<ClientNetwork> & {
 	leaveMessage?: string;
 	highlights?: string;
 	highlightExceptions?: string;
+	highlightIgnoreNicks?: string;
 	ignoreGlobalHighlights?: boolean;
 	previewBlockChannels?: string;
 	previewBlockDomains?: string;
@@ -978,8 +1003,8 @@ export default defineComponent({
 			},
 			{
 				id: "previews",
-				name: "Preview blocklist",
-				connectName: "Preview blocklist",
+				name: "Previews",
+				connectName: "Previews",
 				group: "Customisation",
 			},
 			{
@@ -1070,6 +1095,19 @@ export default defineComponent({
 						...rules(words(store.state.settings.highlightExceptions), "global"),
 					],
 				},
+				{
+					label: "Ignored",
+					entries: [
+						...rules(
+							parseBlockEntries(props.defaults?.highlightIgnoreNicks),
+							"network"
+						),
+						...rules(
+							parseBlockEntries(store.state.settings.highlightIgnoreNicks),
+							"global"
+						),
+					],
+				},
 			];
 		});
 
@@ -1094,7 +1132,7 @@ export default defineComponent({
 					],
 				},
 				{
-					label: "People",
+					label: "Users",
 					entries: [
 						...rules(parseBlockEntries(props.defaults?.previewBlockNicks), "network"),
 						...rules(user.nicks, "global"),

@@ -220,3 +220,11 @@ export function compilePreviewBlocklist(
 		},
 	};
 }
+
+export type NickMatcher = (nick: string | undefined) => boolean;
+
+/** Nick matching as the blocklists do it, for any list of nicks; null when the list is empty */
+export function compileNickMatcher(value: unknown): NickMatcher | null {
+	const matcher = compilePreviewBlocklist({nicks: value});
+	return matcher.empty ? null : (nick) => matcher.nick(nick);
+}

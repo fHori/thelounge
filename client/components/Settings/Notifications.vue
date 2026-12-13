@@ -89,70 +89,20 @@
 				</button>
 			</div>
 		</SettingCard>
-
-		<SettingCard v-if="!store.state.serverConfiguration?.public" title="Highlights">
-			<div class="setting-row" data-setting="highlights">
-				<div class="setting-row-text">
-					<label for="highlights" class="setting-row-label">Also highlight</label
-					><SettingHelp
-						text="Words or phrases that count as a mention, separated by commas"
-						:open="help === 'highlights'"
-						@toggle="help = help === 'highlights' ? '' : 'highlights'"
-					/>
-					<div v-if="help === 'highlights'" class="setting-row-description">
-						Words or phrases that count as a mention, separated by commas
-					</div>
-				</div>
-				<input
-					id="highlights"
-					:value="store.state.settings.highlights"
-					type="text"
-					name="highlights"
-					class="input"
-					autocomplete="off"
-					placeholder="word, some phrase"
-				/>
-			</div>
-			<div class="setting-row" data-setting="highlightExceptions">
-				<div class="setting-row-text">
-					<label for="highlightExceptions" class="setting-row-label"
-						>Never highlight</label
-					><SettingHelp
-						text="Words that never count as a mention, separated by commas"
-						:open="help === 'exceptions'"
-						@toggle="help = help === 'exceptions' ? '' : 'exceptions'"
-					/>
-					<div v-if="help === 'exceptions'" class="setting-row-description">
-						Words that never count as a mention, separated by commas
-					</div>
-				</div>
-				<input
-					id="highlightExceptions"
-					:value="store.state.settings.highlightExceptions"
-					type="text"
-					name="highlightExceptions"
-					class="input"
-					autocomplete="off"
-					placeholder="bot, service"
-				/>
-			</div>
-		</SettingCard>
 	</div>
 </template>
 
 <script lang="ts">
-import {defineComponent, ref} from "vue";
+import {defineComponent} from "vue";
 import {useStore} from "../../js/store";
 import webpush from "../../js/webpush";
 import SettingCard from "./SettingCard.vue";
-import SettingHelp from "./SettingHelp.vue";
 import SettingToggle from "./SettingToggle.vue";
 
 export default defineComponent({
 	name: "NotificationSettings",
 	components: {
 		SettingCard,
-		SettingHelp,
 		SettingToggle,
 	},
 	setup() {
@@ -172,7 +122,6 @@ export default defineComponent({
 
 		return {
 			store,
-			help: ref(""),
 			playNotification,
 			onPushButtonClick,
 		};

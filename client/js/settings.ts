@@ -97,6 +97,10 @@ const defaultConfig = {
 		default: "",
 		sync: "always",
 	},
+	highlightIgnoreNicks: {
+		default: "",
+		sync: "always",
+	},
 	awayMessage: {
 		default: "",
 		sync: "always",

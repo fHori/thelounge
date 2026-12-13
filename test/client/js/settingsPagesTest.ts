@@ -31,6 +31,31 @@ describe("Settings pages", function () {
 		setConfig({public: false, fileUpload: true});
 		expect(settingsPages().map((p) => p.path)).toContain("uploads");
 		expect(settingsPages().map((p) => p.path)).toContain("account");
+		expect(settingsPages().map((p) => p.path)).toContain("highlights");
+	});
+
+	it("shows Link previews only when the server fetches previews", function () {
+		setConfig({public: false, prefetch: false});
+		expect(settingsPages().map((p) => p.path)).not.toContain("previews");
+		expect(searchSettings("blocklist")).toEqual([]);
+
+		setConfig({public: false, prefetch: true});
+		expect(settingsPages().map((p) => p.name)).toEqual([
+			"Appearance",
+			"Messages",
+			"Link previews",
+			"Stylesheets",
+			"Input and typing",
+			"Notifications",
+			"Highlights",
+			"Trackers",
+			"Bouncers",
+			"Account",
+		]);
+		expect(searchSettings("blocklist").map((e) => e.setting)).toEqual([
+			"previewBlockDomains",
+			"previewBlockNicks",
+		]);
 	});
 
 	it("finds settings by label or other words, on pages that are shown", function () {
@@ -47,7 +72,7 @@ describe("Settings pages", function () {
 	});
 
 	it("only points at pages that exist", function () {
-		setConfig({public: false, fileUpload: true});
+		setConfig({public: false, fileUpload: true, prefetch: true});
 		const paths = new Set(settingsPages().map((p) => p.path));
 
 		for (const entry of settingsIndex) {

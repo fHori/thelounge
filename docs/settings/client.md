@@ -27,10 +27,6 @@ Choose from seven built-in themes (**Default**, **Morning**, **Horizon**, **xsee
 
 - **Sidebar**: **Compact sidebar**, **Jump to box in the sidebar**, **Filter box for direct messages**, **List every direct message** (instead of only recent ones), and **Hide unread counts on muted channels**.
 - **Chat & menus**: **Show your nick in the input box**, **Enhanced user list** (groups users by server roles when supported), and **Enhanced menus for users and channels** (adds right-click actions like **Tracker Profile**).
-- **Link previews** _(when enabled on the server)_:
-  - **Previews per message**: Choose how many links per message get a preview (`1–10`, default `5`, applies to new messages).
-  - **Load history previews**: Automatically fetch previews for older links in history that don't have one yet (on by default).
-  - **No previews from sites** / **No previews from people**: Comma-separated domains (subdomains included) or nicks (`*` and `?` wildcards) whose links never get a preview. The server admin can set a list for everyone with `prefetchBlocklist`.
 
 ### Names & status
 
@@ -68,10 +64,17 @@ html[data-network="Tracker"] {
 - **Colour code blocks** _(on)_: Syntax-highlights fenced blocks that name a language (like ` ```js `, ` ```sh `, Python, Go, Rust, SQL, YAML, and more).
 - **Join pasted lines (experimental)** _(off)_: Combines consecutive lines sent by one person within 2 seconds into a single message so pasted code blocks stay intact on servers without multiline support.
 
-### Link previews & shoutbox
+### Shoutbox
 
-- **Link previews** _(when enabled on the server)_: Toggle **Expand images and videos**, **Expand website previews**, and **Play YouTube videos here** (plays inline via `youtube-nocookie.com`; drag the corner grip to resize or double-click to reset). Multiple images in one message share a row, direct GIF/media links preview the file itself, and broken images show an error state.
 - **Bridged shoutbox messages**: **Show as the original sender** rewrites supported tracker shoutbox bots to the real author, shown as `(nick)` or `nick`.
+
+## Link previews
+
+Shown when link previews are enabled on the server.
+
+- **Show**: Toggle **Expand images and videos**, **Expand website previews**, and **Play YouTube videos here** (plays inline via `youtube-nocookie.com`; drag the corner grip to resize or double-click to reset). Multiple images in one message share a row, direct GIF/media links preview the file itself, and broken images show an error state.
+- **Loading**: **Previews per message** sets how many links per message get a preview (`1–10`, default `5`, applies to new messages). **Load history previews** fetches previews for older links in history that don't have one yet (on by default).
+- **Blocked**: **No previews from sites** and **No previews from users** take comma-separated domains (subdomains included) or nicks (`*` and `?` wildcards). The server admin can set a list for everyone with `prefetchBlocklist`, and each network's **Edit** page has a **Previews** section with its own channels, sites and users.
 
 ## Input and typing
 
@@ -104,7 +107,15 @@ html[data-network="Tracker"] {
 
 - **Alerts**: Toggle **Browser notifications**, **Play a sound** _(off by default)_, and **Notify for every message**.
 - **Push notifications**: Enable Web Push when served over HTTPS.
-- **Highlights**: Set comma-separated words under **Also highlight** and **Never highlight**. You can also set per-network highlights on each network's **Edit** page.
+
+## Highlights
+
+Private mode only.
+
+- **Words**: Comma-separated words under **Also highlight** and **Never highlight**.
+- **Users**: **Ignore users** takes comma-separated nicks (`*` and `?` wildcards) whose messages never highlight or notify you, on every network. Bridged shoutbox senders count too.
+
+Each network's **Edit** page has a **Highlights** section with its own words, exceptions and ignored users on top of these, a switch to ignore the global highlight words there, and an **Active** list of everything that applies.
 
 ## Uploads
 

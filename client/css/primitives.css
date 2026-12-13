@@ -163,7 +163,18 @@
 	background: var(--window-bg-color);
 }
 
-#connect .network-form :is(h2, h3) + .connect-row {
+/* A line under a section heading, sitting between it and its card */
+#connect .network-form section > h2:has(+ .network-section-subtitle) {
+	margin-bottom: 2px;
+}
+
+#connect .network-form .network-section-subtitle {
+	margin: 0 0 10px;
+	color: var(--ui-text-muted);
+	font-size: 13px;
+}
+
+#connect .network-form :is(h2, h3, .network-section-subtitle) + .connect-row {
 	border-top-width: 1px;
 	border-top-left-radius: var(--radius-lg);
 	border-top-right-radius: var(--radius-lg);

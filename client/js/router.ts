@@ -26,6 +26,8 @@ const InputSettings = () => import("../components/Settings/Input.vue");
 const UploadSettings = () => import("../components/Settings/Uploads.vue");
 const AccountSettings = () => import("../components/Settings/Account.vue");
 const NotificationSettings = () => import("../components/Settings/Notifications.vue");
+const HighlightSettings = () => import("../components/Settings/Highlights.vue");
+const PreviewSettings = () => import("../components/Settings/Previews.vue");
 const TrackerSettings = () => import("../components/Settings/Trackers.vue");
 const BouncerSettings = () => import("../components/Settings/Bouncers.vue");
 const HelpAbout = () => import("../components/Help/About.vue");
@@ -104,6 +106,19 @@ const router = createRouter({
 					component: MessageSettings,
 				},
 				{
+					name: "Previews",
+					path: "previews",
+					component: PreviewSettings,
+					beforeEnter(to, from, next) {
+						if (!store.state.serverConfiguration?.prefetch) {
+							next({name: "Appearance"});
+							return;
+						}
+
+						next();
+					},
+				},
+				{
 					name: "Stylesheets",
 					path: "stylesheets",
 					component: StylesheetSettings,
@@ -117,6 +132,20 @@ const router = createRouter({
 					name: "Notifications",
 					path: "notifications",
 					component: NotificationSettings,
+				},
+				{
+					name: "Highlights",
+					path: "highlights",
+					component: HighlightSettings,
+					beforeEnter(to, from, next) {
+						// Public mode keeps no settings on the server, so nothing to highlight with
+						if (store.state.serverConfiguration?.public) {
+							next({name: "Appearance"});
+							return;
+						}
+
+						next();
+					},
 				},
 				{
 					name: "Uploads",

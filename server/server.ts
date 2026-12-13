@@ -1415,7 +1415,8 @@ function initializeClient(
 
 			if (
 				(newSetting.name === previewBlockSettings.domains ||
-					newSetting.name === previewBlockSettings.nicks) &&
+					newSetting.name === previewBlockSettings.nicks ||
+					newSetting.name === "highlightIgnoreNicks") &&
 				(typeof newSetting.value !== "string" ||
 					newSetting.value.length > previewBlockMaxLength)
 			) {
@@ -1438,7 +1439,11 @@ function initializeClient(
 
 				client.save();
 
-				if (newSetting.name === "highlights" || newSetting.name === "highlightExceptions") {
+				if (
+					newSetting.name === "highlights" ||
+					newSetting.name === "highlightExceptions" ||
+					newSetting.name === "highlightIgnoreNicks"
+				) {
 					client.compileCustomHighlights();
 				} else if (newSetting.name === "awayMessage") {
 					if (typeof newSetting.value !== "string") {

@@ -126,6 +126,7 @@ describe("Network", function () {
 				highlights: "",
 				highlightExceptions: "",
 				ignoreGlobalHighlights: false,
+				highlightIgnoreNicks: "",
 				previewBlockChannels: "",
 				previewBlockDomains: "",
 				previewBlockNicks: "",
@@ -241,6 +242,24 @@ describe("Network", function () {
 			expect("time to deploy!").to.match(network.customHighlightRegex!);
 			expect("who is on call?").to.match(network.customHighlightRegex!);
 			expect("redeploy").to.not.match(network.customHighlightRegex!);
+		});
+
+		it("should compile the network's ignored nicks", function () {
+			const network = new Network({
+				host: "localhost",
+				highlightIgnoreNicks: "MouseBot,\r\nspam*",
+			});
+
+			expect(network.validate({} as Client)).to.equal(true);
+			expect(network.highlightIgnoreNicks).to.equal("MouseBot,  spam*");
+			expect(network.highlightIgnoreMatcher!("mousebot")).to.equal(true);
+			expect(network.highlightIgnoreMatcher!("spammer")).to.equal(true);
+			expect(network.highlightIgnoreMatcher!("mouse")).to.equal(false);
+
+			network.highlightIgnoreNicks = 42 as unknown as string;
+			expect(network.validate({} as Client)).to.equal(true);
+			expect(network.highlightIgnoreNicks).to.equal("");
+			expect(network.highlightIgnoreMatcher).to.equal(null);
 		});
 
 		it("should enforce lockNetwork", function () {
@@ -457,6 +476,7 @@ describe("Network", function () {
 				highlights: "deploy, oncall",
 				highlightExceptions: 1234,
 				ignoreGlobalHighlights: "true",
+				highlightIgnoreNicks: "mousebot",
 				previewBlockChannels: "#offtopic\r\n#bots*",
 				previewBlockDomains: 42,
 				previewBlockNicks: "spam*",
@@ -496,6 +516,8 @@ describe("Network", function () {
 			expect(network.highlights).to.equal("deploy, oncall");
 			expect(network.highlightExceptions).to.equal("1234");
 			expect(network.ignoreGlobalHighlights).to.equal(true);
+			expect(network.highlightIgnoreNicks).to.equal("mousebot");
+			expect(network.highlightIgnoreMatcher!("MouseBot")).to.equal(true);
 			expect(network.previewBlockChannels).to.equal("#offtopic  #bots*");
 			expect(network.previewBlockDomains).to.equal("42");
 			expect(network.previewBlockNicks).to.equal("spam*");

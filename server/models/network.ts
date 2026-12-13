@@ -9,7 +9,11 @@ import Config, {WebIRC} from "../config.js";
 import STSPolicies from "../plugins/sts.js";
 import TypingRefusals from "../plugins/typingRefusals.js";
 import {compileHighlightRegex} from "../highlights.js";
-import {previewBlockMaxLength} from "../../shared/previewBlocklist.js";
+import {
+	compileNickMatcher,
+	type NickMatcher,
+	previewBlockMaxLength,
+} from "../../shared/previewBlocklist.js";
 import ClientCertificate, {ClientCertificateType} from "../plugins/clientCertificate.js";
 import Client from "../client.js";
 import {MessageType} from "../../shared/types/msg.js";
@@ -118,6 +122,7 @@ export type NetworkFormData = {
 	highlights?: string;
 	highlightExceptions?: string;
 	ignoreGlobalHighlights?: boolean | string;
+	highlightIgnoreNicks?: string;
 	previewBlockChannels?: string;
 	previewBlockDomains?: string;
 	previewBlockNicks?: string;
@@ -158,6 +163,8 @@ class Network {
 	highlightExceptions!: string;
 	// Skip the user's global custom highlights here (global exceptions still apply)
 	ignoreGlobalHighlights!: boolean;
+	// Nicks whose messages never highlight here, comma separated, * and ? wildcards
+	highlightIgnoreNicks!: string;
 	// Links that get no preview on this network, on top of the user's and
 	// the admin's lists: comma separated channels, domains and nicks
 	previewBlockChannels!: string;
@@ -177,6 +184,8 @@ class Network {
 	// Compiled from highlights and highlightExceptions, never saved
 	customHighlightRegex!: RegExp | null;
 	customHighlightExceptionRegex!: RegExp | null;
+	// Compiled from highlightIgnoreNicks, null when empty, never saved
+	highlightIgnoreMatcher!: NickMatcher | null;
 
 	irc?: IrcFramework.Client & {
 		options?: NetworkIrcOptions;
@@ -233,6 +242,7 @@ class Network {
 			highlights: "",
 			highlightExceptions: "",
 			ignoreGlobalHighlights: false,
+			highlightIgnoreNicks: "",
 			previewBlockChannels: "",
 			previewBlockDomains: "",
 			previewBlockNicks: "",
@@ -271,6 +281,7 @@ class Network {
 			typingRefusals: new TypingRefusals(),
 			customHighlightRegex: null,
 			customHighlightExceptionRegex: null,
+			highlightIgnoreMatcher: null,
 		});
 
 		if (!this.uuid) {
@@ -325,11 +336,13 @@ class Network {
 		this.highlights = cleanHighlights(this.highlights);
 		this.highlightExceptions = cleanHighlights(this.highlightExceptions);
 		this.ignoreGlobalHighlights = !!this.ignoreGlobalHighlights;
+		this.highlightIgnoreNicks = cleanHighlights(this.highlightIgnoreNicks);
 		this.previewBlockChannels = cleanBlockList(this.previewBlockChannels);
 		this.previewBlockDomains = cleanBlockList(this.previewBlockDomains);
 		this.previewBlockNicks = cleanBlockList(this.previewBlockNicks);
 		this.customHighlightRegex = compileHighlightRegex(this.highlights);
 		this.customHighlightExceptionRegex = compileHighlightRegex(this.highlightExceptions);
+		this.highlightIgnoreMatcher = compileNickMatcher(this.highlightIgnoreNicks);
 		this.password = cleanString(this.password);
 		this.host = cleanString(this.host).toLowerCase();
 		this.name = cleanString(this.name);
@@ -576,6 +589,7 @@ class Network {
 			"highlights",
 			"highlightExceptions",
 			"ignoreGlobalHighlights",
+			"highlightIgnoreNicks",
 			"sasl",
 			"saslAccount",
 			"saslPassword",
@@ -587,6 +601,7 @@ class Network {
 			"commands",
 			"customHighlightRegex",
 			"customHighlightExceptionRegex",
+			"highlightIgnoreMatcher",
 		]);
 
 		this.keepNick = null;
@@ -603,6 +618,7 @@ class Network {
 		this.highlights = String(args.highlights ?? "");
 		this.highlightExceptions = String(args.highlightExceptions ?? "");
 		this.ignoreGlobalHighlights = !!args.ignoreGlobalHighlights;
+		this.highlightIgnoreNicks = String(args.highlightIgnoreNicks ?? "");
 		this.previewBlockChannels = String(args.previewBlockChannels ?? "");
 		this.previewBlockDomains = String(args.previewBlockDomains ?? "");
 		this.previewBlockNicks = String(args.previewBlockNicks ?? "");
@@ -863,6 +879,7 @@ class Network {
 			"highlights",
 			"highlightExceptions",
 			"ignoreGlobalHighlights",
+			"highlightIgnoreNicks",
 			"previewBlockChannels",
 			"previewBlockDomains",
 			"previewBlockNicks",
@@ -924,6 +941,7 @@ class Network {
 			"highlights",
 			"highlightExceptions",
 			"ignoreGlobalHighlights",
+			"highlightIgnoreNicks",
 			"previewBlockChannels",
 			"previewBlockDomains",
 			"previewBlockNicks",

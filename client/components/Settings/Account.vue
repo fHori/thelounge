@@ -68,7 +68,12 @@
 						v-else-if="passwordChangeStatus && passwordChangeStatus.error"
 						class="feedback error"
 					>
-						{{ passwordErrors[passwordChangeStatus.error] }}
+						{{
+							passwordChangeStatus.error === "throttled" &&
+							passwordChangeStatus.retryAfter
+								? `Too many attempts. Try again in ${passwordChangeStatus.retryAfter}s.`
+								: passwordErrors[passwordChangeStatus.error]
+						}}
 					</div>
 				</div>
 				<button type="submit" class="btn btn-small" @click.prevent="changePassword">
@@ -211,11 +216,13 @@ export default defineComponent({
 			password_mismatch: "The new passwords don't match",
 			password_incorrect: "That's not your current password",
 			update_failed: "Couldn't change your password",
+			throttled: "Too many attempts. Try again later.",
 		};
 
 		type PasswordChangeResponse = {
 			success: boolean;
 			error: keyof typeof passwordErrors;
+			retryAfter?: number;
 		};
 
 		const passwordChangeStatus = ref<PasswordChangeResponse>();

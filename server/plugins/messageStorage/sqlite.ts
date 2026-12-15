@@ -18,6 +18,7 @@ import type {
 	StorageWriteStatus,
 } from "../../../shared/types/storage.js";
 import {MessageType} from "../../../shared/types/msg.js";
+import {applyReaction, type Reactions} from "../../../shared/reactions.js";
 import {hasWholePhrase, parseSearchTerms, type SearchText} from "../../../shared/searchTerms.js";
 
 // A migration step is a statement, or a function for what SQL can't say on
@@ -1951,6 +1952,70 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 		);
 
 		return rows.length ? rowToMessage(rows[0]) : null;
+	}
+
+	/**
+	 * Adds or removes a reaction on the stored message with this msgid, in
+	 * the msg JSON. Returns the message's reactions after, or null when there
+	 * is no such message or nothing changed. Read and written in one go, so
+	 * reactions arriving together don't overwrite each other.
+	 */
+	async applyReaction(
+		networkUuid: string,
+		channelName: string,
+		msgid: string,
+		reaction: string,
+		nick: string,
+		remove: boolean
+	): Promise<Reactions | null> {
+		await this.initDone.promise;
+
+		if (!this.isEnabled) {
+			return null;
+		}
+
+		await this.flushBeforeRead();
+
+		const channel = channelName.toLowerCase();
+		const clear = this.clears.get(clearKey(networkUuid, channel));
+		const row = this.database
+			.prepare(
+				`SELECT id, json_extract(msg, '$.reactions') AS reactions FROM messages INDEXED BY msgid_unique WHERE network = ? AND channel = ? AND msgid = ?${clear ? " AND id > ?" : ""}`
+			)
+			.get(networkUuid, channel, msgid, ...(clear ? [clear.upto] : [])) as
+			{id: number; reactions: string | null} | undefined;
+
+		if (!row) {
+			return null;
+		}
+
+		let current: Reactions | undefined;
+
+		try {
+			current = row.reactions ? (JSON.parse(row.reactions) as Reactions) : undefined;
+		} catch {
+			current = undefined;
+		}
+
+		const next = applyReaction(current, reaction, nick, remove);
+
+		if (!next) {
+			return null;
+		}
+
+		if (Object.keys(next).length) {
+			this.database
+				.prepare(
+					"UPDATE messages SET msg = json_set(msg, '$.reactions', json(?)) WHERE id = ?"
+				)
+				.run(JSON.stringify(next), row.id);
+		} else {
+			this.database
+				.prepare("UPDATE messages SET msg = json_remove(msg, '$.reactions') WHERE id = ?")
+				.run(row.id);
+		}
+
+		return next;
 	}
 
 	/**

@@ -24,6 +24,7 @@ import {READ_MARKER_CAP} from "../plugins/readMarker.js";
 import {CHATHISTORY_CAPS, preferChathistory} from "../plugins/chathistory.js";
 import {BOUNCER_NETWORKS_CAP} from "../plugins/bouncerAttrs.js";
 import {installBouncerBindHook} from "../plugins/irc-events/bouncer.js";
+import {isExperimentalEnabled} from "../../shared/experimental.js";
 
 type NetworkIrcOptions = {
 	host: string;
@@ -204,6 +205,7 @@ class Network {
 		supportsReply: boolean;
 		supportsTyping: boolean;
 		supportsAwayNotify: boolean;
+		supportsReact: boolean;
 		MONITOR: number | null;
 		software: ServerSoftware;
 		availableCaps: string[];
@@ -265,6 +267,7 @@ class Network {
 				supportsReply: false,
 				supportsTyping: false,
 				supportsAwayNotify: false,
+				supportsReact: false,
 				MONITOR: null,
 				software: {bouncer: null, server: null},
 				availableCaps: [],
@@ -454,6 +457,10 @@ class Network {
 			"extended-monitor", // https://ircv3.net/specs/extensions/extended-monitor
 			READ_MARKER_CAP, // Read position shared with the user's other clients
 			"seedpool/enhanced", // THC enhanced client features
+			// Messages bridges relay from other networks, marked as such
+			...(isExperimentalEnabled(client.config?.clientSettings, "experimentalRelaymsg")
+				? ["draft/relaymsg"]
+				: []),
 		];
 
 		this.irc.requestCap(customCaps);

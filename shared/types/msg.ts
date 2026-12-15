@@ -132,6 +132,13 @@ export type SharedMsg = {
 	replyToNick?: string;
 	replyToText?: string;
 	multiline?: boolean;
+
+	// IRCv3 reactions, by reaction (see shared/reactions.ts)
+	reactions?: Record<string, string[]>;
+	// The channel a private message was sent from (+draft/channel-context)
+	channelContext?: string;
+	// The nick that relayed this message from another network (draft/relaymsg)
+	relayedBy?: string;
 };
 
 // What a reply shows of the message it answers, and where to find it

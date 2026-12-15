@@ -51,6 +51,9 @@ class Msg {
 	params!: string[];
 	massEventSummary?: MassEventSummary;
 	multiline?: boolean;
+	reactions?: Record<string, string[]>;
+	channelContext?: string;
+	relayedBy?: string;
 
 	constructor(attr?: Partial<Msg>) {
 		// Some properties need to be copied in the Msg object instead of referenced

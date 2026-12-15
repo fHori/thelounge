@@ -1,6 +1,8 @@
 import {IrcEventHandler} from "../../client.js";
 import Helper from "../../helper.js";
 import {ChanType} from "../../../shared/types/chan.js";
+import {parseReactionTags} from "../../../shared/reactions.js";
+import {reactionsEnabled, receiveReaction} from "../reactions.js";
 import {VALID_TYPING_STATUSES, TypingStatus} from "../../../shared/types/typing.js";
 
 export default <IrcEventHandler>function (irc, network) {
@@ -8,7 +10,12 @@ export default <IrcEventHandler>function (irc, network) {
 	const client = this;
 
 	irc.on("tagmsg", function (data) {
-		if (data.nick === irc.user.nick) {
+		// Our own, sent back by echo-message or from another client of a
+		// bouncer: only reactions count, typing is about others
+		const self = data.nick === irc.user.nick;
+		const reaction = parseReactionTags(data.tags);
+
+		if (self && !reaction) {
 			return;
 		}
 
@@ -22,7 +29,7 @@ export default <IrcEventHandler>function (irc, network) {
 
 		let target = data.target;
 
-		if (target.toLowerCase() === irc.user.nick.toLowerCase()) {
+		if (!self && target.toLowerCase() === irc.user.nick.toLowerCase()) {
 			target = data.nick;
 		}
 
@@ -33,6 +40,14 @@ export default <IrcEventHandler>function (irc, network) {
 		}
 
 		if (chan.type !== ChanType.CHANNEL && chan.type !== ChanType.QUERY) {
+			return;
+		}
+
+		if (reaction && reactionsEnabled(client)) {
+			void receiveReaction(client, network, chan, data.nick, reaction);
+		}
+
+		if (self) {
 			return;
 		}
 

@@ -65,7 +65,13 @@
 				:disabled="!store.state.isConnected"
 			/>
 		</span>
-		<ExpressionPicker @pick="insertText" @send-gif="sendGif" />
+		<ExpressionPicker
+			ref="picker"
+			:reacting="reactingTo !== null"
+			@pick="onPick"
+			@send-gif="sendGif"
+			@close="reactingTo = null"
+		/>
 		<span
 			id="submit-tooltip"
 			class="tooltipped tooltipped-w tooltipped-no-touch"
@@ -110,6 +116,8 @@ import {
 import type {ClientNetwork, ClientChan} from "../js/types";
 import {useStore} from "../js/store";
 import ExpressionPicker from "./ExpressionPicker.vue";
+import {reactionsOf} from "../js/reactions";
+import {hasReacted} from "../../shared/reactions";
 import {ChanType} from "../../shared/types/chan";
 import {replyPreviewText} from "../../shared/irc";
 import {startsWithNick} from "../js/helpers/quoteReply";
@@ -532,9 +540,35 @@ export default defineComponent({
 			}
 		);
 
+		// The message a reaction is being picked for, by msgid
+		const picker = ref<{openEmoji: () => void}>();
+		const reactingTo = ref<string | null>(null);
+
+		const onReactionPick = (msgid: string) => {
+			reactingTo.value = msgid;
+			void nextTick(() => picker.value?.openEmoji());
+		};
+
+		const onPick = (text: string) => {
+			const msgid = reactingTo.value;
+
+			if (msgid === null) {
+				insertText(text);
+				return;
+			}
+
+			const message = props.channel.messages.find((m) => m.msgid === msgid);
+			const reactions = message && reactionsOf(props.channel.id, message);
+
+			if (!hasReacted(reactions, text, props.network.nick)) {
+				socket.emit("msg:react", {target: props.channel.id, msgid, reaction: text});
+			}
+		};
+
 		onMounted(() => {
 			eventbus.on("escapekey", onEscape);
 			eventbus.on("reply:start", onReplyStart);
+			eventbus.on("reaction:pick", onReactionPick);
 
 			if (store.state.settings.autocomplete) {
 				if (!input.value) {
@@ -663,6 +697,7 @@ export default defineComponent({
 		onUnmounted(() => {
 			eventbus.off("escapekey", onEscape);
 			eventbus.off("reply:start", onReplyStart);
+			eventbus.off("reaction:pick", onReactionPick);
 
 			if (autocompletionRef.value) {
 				autocompletionRef.value.destroy();
@@ -695,6 +730,9 @@ export default defineComponent({
 		return {
 			store,
 			input,
+			picker,
+			reactingTo,
+			onPick,
 			focusFromBox,
 			uploadInput,
 			onUploadInputChange,

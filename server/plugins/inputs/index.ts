@@ -77,6 +77,7 @@ const builtInInputs = [
 	"part",
 	"quit",
 	"rainbow",
+	"relaymsg",
 	"raw",
 	"rejoin",
 	"topic",

@@ -3294,6 +3294,74 @@ textarea.input {
 	content: "\f3e5"; /* fa-reply */
 }
 
+#chat .msg .msg-action-react::before {
+	content: "\f118"; /* fa-face-smile */
+}
+
+/* Reactions under a message (experimental) */
+#chat .msg .reactions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin-top: 4px;
+}
+
+#chat .msg .reaction {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 24px;
+	padding: 0 8px;
+	border: 1px solid var(--border-color);
+	border-radius: 12px;
+	background: var(--window-bg-color);
+	color: var(--body-color);
+	font-size: 13px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+#chat .msg .reaction:hover:not(:disabled) {
+	border-color: var(--body-color-muted);
+}
+
+#chat .msg .reaction:disabled {
+	cursor: default;
+}
+
+#chat .msg .reaction.reacted {
+	border-color: var(--accent-color);
+	background: color-mix(in srgb, var(--accent-color) 15%, transparent);
+}
+
+#chat .msg .reaction-emoji {
+	font-size: 15px;
+}
+
+#chat .msg .reaction-count {
+	color: var(--body-color-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+#chat .msg .reaction.reacted .reaction-count {
+	color: var(--body-color);
+}
+
+/* Marks before a message's text: relayed by a bridge, private message origin */
+#chat .msg .msg-relayed,
+#chat .msg .msg-channel-context {
+	margin-right: 6px;
+	font-size: 12px;
+	color: var(--body-color-muted);
+}
+
+#chat .msg .msg-relayed {
+	padding: 0 4px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius);
+	cursor: help;
+}
+
 /* On a reply, the icon goes on its first line of text, below the preview */
 #chat .msg:has(.reply-context) .msg-actions {
 	top: var(--reply-context-height);

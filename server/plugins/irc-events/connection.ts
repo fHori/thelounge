@@ -36,7 +36,7 @@ function parseMonitorLimit(raw: unknown): number | null {
 
 type CapSupport = Pick<
 	Network["serverOptions"],
-	"supportsReply" | "supportsTyping" | "supportsAwayNotify"
+	"supportsReply" | "supportsTyping" | "supportsAwayNotify" | "supportsReact"
 >;
 
 /**
@@ -53,6 +53,7 @@ export function refreshCapSupport(
 		supportsReply: irc.network.supportsTag("reply"),
 		supportsTyping: irc.network.supportsTag("typing") || Boolean(network.typingObserved),
 		supportsAwayNotify: irc.network.cap.isEnabled("away-notify"),
+		supportsReact: irc.network.supportsTag("draft/react") && irc.network.supportsTag("reply"),
 	};
 
 	let changed = false;
@@ -246,6 +247,7 @@ export default <IrcEventHandler>function (irc, network) {
 		// until then nothing is sent on the strength of the old one
 		network.serverOptions.supportsTyping = false;
 		network.serverOptions.supportsReply = false;
+		network.serverOptions.supportsReact = false;
 		network.typingObserved = false;
 		network.typingRefusals.reset();
 

@@ -12,6 +12,7 @@ import Msg, {Message} from "../../models/msg.js";
 import type {Channel} from "../../models/chan.js";
 import type Network from "../../models/network.js";
 import type {DeletionRequest, MessageProvider} from "./types.js";
+import type {Reactions} from "../../../shared/reactions.js";
 import type {
 	HistoryCursor,
 	SearchCursor,
@@ -374,6 +375,32 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 			msgid
 		);
 		return message ? toMsg(message) : null;
+	}
+
+	async applyReaction(
+		networkUuid: string,
+		channelName: string,
+		msgid: string,
+		reaction: string,
+		nick: string,
+		remove: boolean
+	) {
+		const running = this.openThread();
+
+		if (!running) {
+			return null;
+		}
+
+		return running.call<Reactions | null>(
+			this.store,
+			"applyReaction",
+			networkUuid,
+			channelName,
+			msgid,
+			reaction,
+			nick,
+			remove
+		);
 	}
 
 	/**

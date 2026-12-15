@@ -1,4 +1,5 @@
 import _ from "lodash";
+import {sendReaction} from "./plugins/reactions.js";
 import {WebSocketServer as wsServer} from "ws";
 import express, {NextFunction, Request, Response} from "express";
 import {rateLimit, ipKeyGenerator} from "express-rate-limit";
@@ -946,6 +947,12 @@ function initializeClient(
 				msgid: data.msgid,
 				parent: await client.getReplyParent(data),
 			});
+		}
+	});
+
+	socket.on("msg:react", (data) => {
+		if (_.isPlainObject(data)) {
+			sendReaction(client, data);
 		}
 	});
 

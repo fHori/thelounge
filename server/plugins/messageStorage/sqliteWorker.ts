@@ -97,6 +97,8 @@ const methods = {
 	getMessageByMsgid: (store: number, networkUuid: string, channelName: string, msgid: string) =>
 		get(store).getMessageByMsgid(networkUuid, channelName, msgid),
 	searchBatch: (store: number, query: SearchBatchQuery) => get(store).searchBatch(query),
+	applyReaction: (store: number, ...args: Parameters<SqliteMessageStorage["applyReaction"]>) =>
+		get(store).applyReaction(...args),
 	getMessagesBefore: (
 		store: number,
 		...args: Parameters<SqliteMessageStorage["getMessagesBefore"]>

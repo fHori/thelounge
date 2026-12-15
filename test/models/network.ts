@@ -441,6 +441,20 @@ describe("Network", function () {
 		});
 	});
 
+	describe("draft/relaymsg", function () {
+		const requested = (clientSettings: Record<string, unknown>) => {
+			const client = {idMsg: 1, emit() {}, config: {clientSettings}};
+			const network = new Network({host: "irc.example.com"}) as NetworkWithIrcFramework;
+			network.createIrcFramework(client as unknown as Client);
+			return (network.irc as unknown as {request_extra_caps: string[]}).request_extra_caps;
+		};
+
+		it("is asked for only with Relayed messages switched on", function () {
+			expect(requested({})).to.not.include("draft/relaymsg");
+			expect(requested({experimentalRelaymsg: true})).to.include("draft/relaymsg");
+		});
+	});
+
 	describe("#edit(client, args)", function () {
 		it("should enforce correct types", function () {
 			let saveCalled = false;

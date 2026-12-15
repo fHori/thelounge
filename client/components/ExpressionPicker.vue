@@ -1,5 +1,5 @@
 <template>
-	<span v-if="enabledTabs.length > 0" class="expression-picker-wrap">
+	<span v-if="enabledTabs.length > 0 || reacting" class="expression-picker-wrap">
 		<button
 			v-if="gifsEnabled && !oneButton"
 			id="gif"
@@ -12,6 +12,7 @@
 		<!-- The face opens emoji (or stickers without emoji), or with one button, any tab -->
 		<button
 			v-if="oneButton || faceTab"
+			v-show="enabledTabs.length > 0"
 			id="emoji"
 			type="button"
 			:aria-label="oneButton ? 'Pick an emoji, sticker or GIF' : 'Pick an emoji'"
@@ -24,13 +25,13 @@
 			ref="panel"
 			class="expression-picker"
 			role="dialog"
-			aria-label="GIFs, stickers and emoji"
+			:aria-label="reacting ? 'Add reaction' : 'GIFs, stickers and emoji'"
 			@keydown.esc.stop.prevent="close(true)"
 			@touchstart.passive.stop="onTouchStart"
 			@touchmove="onTouchMove"
 			@touchend.passive="onTouchEnd"
 		>
-			<nav class="expression-picker-tabs" role="tablist">
+			<nav v-if="!reacting" class="expression-picker-tabs" role="tablist">
 				<button
 					v-if="gifsEnabled"
 					type="button"
@@ -71,7 +72,7 @@
 						v-model="emojiSearch"
 						type="search"
 						class="expression-picker-search input"
-						placeholder="Find the perfect emoji"
+						:placeholder="reacting ? 'React with…' : 'Find the perfect emoji'"
 						aria-label="Search emoji"
 						@keydown.enter.prevent="pickFirstEmoji"
 					/>
@@ -447,8 +448,12 @@ let requestCounter = 0;
 
 export default defineComponent({
 	name: "ExpressionPicker",
-	emits: ["pick", "send-gif"],
-	setup(_props, {emit}) {
+	props: {
+		// Picking a reaction for a message: emoji only, whatever the settings
+		reacting: Boolean,
+	},
+	emits: ["pick", "send-gif", "close"],
+	setup(_props, {emit, expose}) {
 		const store = useStore();
 		const open = ref(false);
 		const tab = ref<Tab>("emoji");
@@ -854,12 +859,17 @@ export default defineComponent({
 		// --- Open / close ---
 
 		function close(refocus: boolean) {
+			const wasOpen = open.value;
 			open.value = false;
 			emojiSearch.value = "";
 			document.removeEventListener("mousedown", onOutside, true);
 
 			if (refocus) {
 				document.getElementById("input")?.focus();
+			}
+
+			if (wasOpen) {
+				emit("close");
 			}
 		}
 
@@ -915,6 +925,18 @@ export default defineComponent({
 
 			switchTab(next);
 		};
+
+		// Opens on the emoji, for a reaction
+		const openEmoji = () => {
+			if (open.value && tab.value === "emoji") {
+				void nextTick(() => searchInput.value?.focus());
+				return;
+			}
+
+			toggle("emoji");
+		};
+
+		expose({openEmoji});
 
 		// The single button opens the tab used last
 		const toggleAny = () => {

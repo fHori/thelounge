@@ -50,6 +50,16 @@ export interface MessageProvider extends SearchableMessageStorage {
 		msgid: string
 	): Promise<Message | null>;
 
+	/** See SqliteMessageStorage.applyReaction */
+	applyReaction(
+		networkUuid: string,
+		channelName: string,
+		msgid: string,
+		reaction: string,
+		nick: string,
+		remove: boolean
+	): Promise<Record<string, string[]> | null>;
+
 	getMessagesBefore(
 		networkUuid: string,
 		channelName: string,

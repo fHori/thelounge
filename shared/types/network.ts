@@ -42,6 +42,8 @@ export type SharedServerOptions = {
 	supportsAwayNotify: boolean;
 	MONITOR: number | null;
 	software: ServerSoftware;
+	// Every capability the server offers (CAP LS / NEW), by name
+	availableCaps: string[];
 };
 
 export type SharedNetworkStatus = {

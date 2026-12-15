@@ -80,7 +80,7 @@ function capRequests(lsLines: string[]) {
 		nick: "alice",
 		username: "alice",
 		gecos: "alice",
-	});
+	} as ConstructorParameters<typeof IrcFramework.Client>[0]);
 	irc.requestCap(["znc.in/playback", "draft/chathistory", "chathistory"]);
 	irc.connect();
 

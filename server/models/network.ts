@@ -206,6 +206,7 @@ class Network {
 		supportsAwayNotify: boolean;
 		MONITOR: number | null;
 		software: ServerSoftware;
+		availableCaps: string[];
 	};
 
 	monitorList!: string[];
@@ -266,6 +267,7 @@ class Network {
 				supportsAwayNotify: false,
 				MONITOR: null,
 				software: {bouncer: null, server: null},
+				availableCaps: [],
 			},
 
 			proxyHost: "",

@@ -67,6 +67,22 @@ export function refreshCapSupport(
 	return changed;
 }
 
+/** Copies the offered capability names to serverOptions; returns whether they changed. */
+export function refreshAvailableCaps(
+	irc: {network: {cap: {available: Map<string, string>}}},
+	network: {serverOptions: {availableCaps: string[]}}
+): boolean {
+	const next = [...irc.network.cap.available.keys()].sort();
+	const current = network.serverOptions.availableCaps;
+
+	if (next.length === current.length && next.every((cap, i) => cap === current[i])) {
+		return false;
+	}
+
+	network.serverOptions.availableCaps = next;
+	return true;
+}
+
 export default <IrcEventHandler>function (irc, network) {
 	network.typingObserved = false;
 	network.typingRefusals.reset();
@@ -174,6 +190,7 @@ export default <IrcEventHandler>function (irc, network) {
 
 	irc.on("socket connected", () => {
 		network.serverOptions.software = {bouncer: null, server: null};
+		network.serverOptions.availableCaps = [];
 
 		if (irc.network.options.PREFIX) {
 			network.serverOptions.PREFIX.update(irc.network.options.PREFIX);
@@ -328,9 +345,9 @@ export default <IrcEventHandler>function (irc, network) {
 		);
 	});
 
-	// RPL_MYINFO comes before ISUPPORT, so "server options" below sends this
+	// RPL_MYINFO (004) comes before ISUPPORT, so "server options" below sends this
 	irc.on("unknown command", (command) => {
-		if (command.command === "RPL_MYINFO") {
+		if (command.command === "004") {
 			network.serverOptions.software = detectServerSoftware(
 				irc.network.cap.available,
 				command.params[2]
@@ -355,6 +372,7 @@ export default <IrcEventHandler>function (irc, network) {
 		}
 
 		refreshCapSupport(irc, network);
+		refreshAvailableCaps(irc, network);
 		network.serverOptions.MONITOR = parseMonitorLimit(data.options.MONITOR);
 		syncMonitorList();
 
@@ -366,7 +384,9 @@ export default <IrcEventHandler>function (irc, network) {
 
 	// A capability acknowledged (or withdrawn) after ISUPPORT
 	const onCapChange = () => {
-		if (refreshCapSupport(irc, network)) {
+		const support = refreshCapSupport(irc, network);
+
+		if (refreshAvailableCaps(irc, network) || support) {
 			this.emit("network:options", {
 				network: network.uuid,
 				serverOptions: network.serverOptions,

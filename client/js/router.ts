@@ -27,6 +27,7 @@ const UploadSettings = () => import("../components/Settings/Uploads.vue");
 const AccountSettings = () => import("../components/Settings/Account.vue");
 const NotificationSettings = () => import("../components/Settings/Notifications.vue");
 const HighlightSettings = () => import("../components/Settings/Highlights.vue");
+const ExperimentalSettings = () => import("../components/Settings/Experimental.vue");
 const PreviewSettings = () => import("../components/Settings/Previews.vue");
 const TrackerSettings = () => import("../components/Settings/Trackers.vue");
 const BouncerSettings = () => import("../components/Settings/Bouncers.vue");
@@ -139,6 +140,20 @@ const router = createRouter({
 					component: HighlightSettings,
 					beforeEnter(to, from, next) {
 						// Public mode keeps no settings on the server, so nothing to highlight with
+						if (store.state.serverConfiguration?.public) {
+							next({name: "Appearance"});
+							return;
+						}
+
+						next();
+					},
+				},
+				{
+					name: "Experimental",
+					path: "experimental",
+					component: ExperimentalSettings,
+					beforeEnter(to, from, next) {
+						// Its switches only work through settings kept on the server
 						if (store.state.serverConfiguration?.public) {
 							next({name: "Appearance"});
 							return;

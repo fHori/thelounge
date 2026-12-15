@@ -91,6 +91,7 @@ const events = [
 	"topic",
 	"welcome",
 	"whois",
+	"metadata",
 	"standard-reply",
 ];
 

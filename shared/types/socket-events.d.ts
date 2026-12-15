@@ -4,6 +4,7 @@ import {ChanState, SharedChan, UserGroup} from "./chan";
 import {SharedNetwork, SharedServerOptions} from "./network";
 import {SharedMsg, LinkPreview, ReplyParent} from "./msg";
 import {SharedUser} from "./user";
+import {MetadataState, MetadataUpdate} from "../metadata";
 import {SharedChangelogData} from "./changelog";
 import {SharedConfiguration, LockedSharedConfiguration} from "./config";
 import {HistoryCursor, SearchRequest, SearchResultsChunk, StorageWriteStatus} from "./storage";
@@ -101,6 +102,10 @@ interface ServerToClientEvents {
 
 	"mute:changed": EventHandler<{target: number; status: boolean}>;
 	"pin:changed": EventHandler<{target: number; status: boolean}>;
+	// IRCv3 metadata: all of a network's on connect or reconnect, then changes
+	"metadata:state": EventHandler<MetadataState>;
+	"metadata:update": EventHandler<MetadataUpdate>;
+
 	// Answer to "tracker:user". Without ident and hostname if they couldn't be found out
 	"tracker:user": EventHandler<{
 		target: number;
@@ -312,6 +317,8 @@ interface ClientToServerEvents {
 	"mute:change": EventHandler<{target: number; setMutedTo: boolean}>;
 	"pin:change": EventHandler<{target: number; setPinnedTo: boolean}>;
 	"tracker:user": EventHandler<{target: number; nick: string}>;
+	// Look up a user's metadata (on opening them), if not known
+	"metadata:lookup": EventHandler<{network: string; nick: string}>;
 
 	"gifs:search": EventHandler<{
 		id: string;

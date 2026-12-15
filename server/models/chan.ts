@@ -16,6 +16,9 @@ import {insertByTime} from "../../shared/insertByTime.js";
 import {sendReadMarkerIfBeingRead} from "../plugins/readMarker.js";
 import {chathistoryEnabled, requestHistory} from "../plugins/chathistory.js";
 
+// Playback requestPlayback() holds until the channel is joined, by its start
+const deferredPlayback = new WeakMap<Chan, number>();
+
 // The first read of a channel's history takes only its newest rows: a quiet
 // channel or a DM has each row on its own page of the database, so reading
 // all of maxHistory on a cold disk took seconds (15s on a slow one). Older
@@ -638,12 +641,37 @@ class Chan {
 
 		const from = newest?.time.getTime() ?? 0;
 
-		// The connection may have dropped while storage was read
-		if (network.irc?.connected) {
+		// A server keeps no chathistory for channels we aren't in (Ergo fails
+		// the request), and those are joined one by one after registration:
+		// ask once rejoined. A bouncer is in them already, and so is ZNC.
+		if (
+			this.type === ChanType.CHANNEL &&
+			this.state !== ChanState.JOINED &&
+			!network.serverOptions.software.bouncer &&
+			!network.irc?.network.cap.isEnabled("znc.in/playback")
+		) {
+			deferredPlayback.set(this, from);
+		} else if (network.irc?.connected) {
+			// The connection may have dropped while storage was read
 			requestBouncerHistory(client, this, network, from);
 		}
 
 		return from || undefined;
+	}
+
+	/** Asks for the history requestPlayback() held back until we joined. */
+	requestDeferredPlayback(client: Client, network: Network) {
+		const from = deferredPlayback.get(this);
+
+		if (from === undefined) {
+			return;
+		}
+
+		deferredPlayback.delete(this);
+
+		if (network.irc?.connected && supportsPlayback(network)) {
+			requestBouncerHistory(client, this, network, from);
+		}
 	}
 
 	isLoggable() {

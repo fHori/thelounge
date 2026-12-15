@@ -65,6 +65,21 @@ describe("drafts", function () {
 		expect(storage.map.size).to.equal(0);
 	});
 
+	it("moves a draft, saved or pending, to the new name of a renamed channel", function () {
+		const storage = fakeStorage();
+		const drafts = createDraftStore(() => storage, 1000);
+		storage.setItem(draftKey("u", chan("#old")), "saved");
+		drafts.save("u", chan("#pend"), "pending");
+
+		drafts.rename("u", chan("#old"), "#new");
+		drafts.rename("u", chan("#pend"), "#moved");
+
+		expect(drafts.load("u", chan("#new"))).to.equal("saved");
+		expect(drafts.load("u", chan("#moved"))).to.equal("pending");
+		expect(drafts.load("u", chan("#old"))).to.equal("");
+		expect(drafts.load("u", chan("#pend"))).to.equal("");
+	});
+
 	it("flushes pending writes", function () {
 		const storage = fakeStorage();
 		const drafts = createDraftStore(() => storage, 1000);

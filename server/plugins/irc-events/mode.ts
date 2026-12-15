@@ -3,6 +3,7 @@ import {IrcEventHandler} from "../../client.js";
 
 import Msg from "../../models/msg.js";
 import {MessageType} from "../../../shared/types/msg.js";
+import {isReplayed, pushReplayed} from "../eventPlayback.js";
 
 export default <IrcEventHandler>function (irc, network) {
 	// The following saves the channel key based on channel mode instead of
@@ -51,6 +52,31 @@ export default <IrcEventHandler>function (irc, network) {
 	});
 
 	irc.on("mode", (data) => {
+		// Old channel modes: they change no prefixes and no key. Our own user
+		// modes are not channel history.
+		if (isReplayed(data)) {
+			const chan =
+				data.target === irc.user.nick ? undefined : network.getChannel(data.target);
+
+			if (chan) {
+				pushReplayed(
+					this,
+					network,
+					chan,
+					new Msg({
+						time: data.time,
+						type: MessageType.MODE,
+						from: chan.getUser(data.nick),
+						text: `${data.raw_modes} ${data.raw_params.join(" ")}`,
+						self: data.nick === irc.user.nick,
+						msgid: data.tags?.msgid,
+					})
+				);
+			}
+
+			return;
+		}
+
 		let targetChan;
 
 		if (data.target === irc.user.nick) {
@@ -69,6 +95,7 @@ export default <IrcEventHandler>function (irc, network) {
 			from: targetChan.getUser(data.nick),
 			text: `${data.raw_modes} ${data.raw_params.join(" ")}`,
 			self: data.nick === irc.user.nick,
+			msgid: data.tags?.msgid,
 		});
 
 		const users: string[] = [];

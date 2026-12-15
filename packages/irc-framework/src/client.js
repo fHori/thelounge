@@ -12,6 +12,7 @@ const MiddlewareHandler = require("middleware-handler");
 const IrcCommandHandler = require("./commands/").CommandHandler;
 const IrcMessage = require("./ircmessage");
 const Connection = require("./connection");
+const Helpers = require("./helpers");
 const NetworkInfo = require("./networkinfo");
 const User = require("./user");
 const Channel = require("./channel");
@@ -162,13 +163,19 @@ module.exports = class IrcClient extends EventEmitter {
 		});
 
 		client.on("away", function (event) {
-			if (client.caseCompare(event.nick, client.user.nick)) {
+			if (
+				!Helpers.inHistoryBatch(event) &&
+				client.caseCompare(event.nick, client.user.nick)
+			) {
 				client.user.away = true;
 			}
 		});
 
 		client.on("back", function (event) {
-			if (client.caseCompare(event.nick, client.user.nick)) {
+			if (
+				!Helpers.inHistoryBatch(event) &&
+				client.caseCompare(event.nick, client.user.nick)
+			) {
 				client.user.away = false;
 			}
 		});
@@ -290,7 +297,7 @@ module.exports = class IrcClient extends EventEmitter {
 		const commands = this.command_handler;
 
 		commands.on("nick", function (event) {
-			if (client.user.nick === event.nick) {
+			if (client.user.nick === event.nick && !Helpers.inHistoryBatch(event)) {
 				// nicks starting with numbers are reserved for uuids
 				// we dont want to store these as they cannot be used
 				if (event.new_nick.match(/^\d/)) {
@@ -302,7 +309,7 @@ module.exports = class IrcClient extends EventEmitter {
 		});
 
 		commands.on("mode", function (event) {
-			if (client.user.nick === event.target) {
+			if (client.user.nick === event.target && !Helpers.inHistoryBatch(event)) {
 				event.modes.forEach(function (mode) {
 					client.user.toggleModes(mode.mode);
 				});

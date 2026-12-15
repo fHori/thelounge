@@ -507,6 +507,7 @@ p {
 #chat .msg[data-type="part"] .from::before,
 #chat .msg[data-type="quit"] .from::before,
 #chat .msg[data-type="topic"] .from::before,
+#chat .msg[data-type="rename"] .from::before,
 #chat .msg[data-type="mode_channel"] .from::before,
 #chat .msg[data-type="mode_user"] .from::before,
 #chat .msg[data-type="mode"] .from::before,
@@ -1187,7 +1188,8 @@ p {
 	transform: rotate(180deg);
 }
 
-#chat .msg[data-type="topic"] .from::before {
+#chat .msg[data-type="topic"] .from::before,
+#chat .msg[data-type="rename"] .from::before {
 	content: "\f0a1";
 
 	/* http://fontawesome.io/icon/bullhorn/ */
@@ -3035,6 +3037,7 @@ textarea.input {
 #chat .msg[data-type="part"] .content,
 #chat .msg[data-type="quit"] .content,
 #chat .msg[data-type="topic"] .content,
+#chat .msg[data-type="rename"] .content,
 #chat .msg[data-type="topic_set_by"] .content {
 	color: var(--body-color-muted);
 }

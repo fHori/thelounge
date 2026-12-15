@@ -1,3 +1,3 @@
-'use strict';
+"use strict";
 
-module.exports = require('./websocket');
+module.exports = require("./websocket");

@@ -1,50 +1,54 @@
-const MessageTags = require('./messagetags');
+const MessageTags = require("./messagetags");
 
 module.exports = class IrcMessage {
-    constructor(command, ...args) {
-        this.tags = Object.create(null);
-        this.prefix = '';
-        this.nick = '';
-        this.ident = '';
-        this.hostname = '';
-        this.command = command || '';
-        this.params = args || [];
-    }
+	constructor(command, ...args) {
+		this.tags = Object.create(null);
+		this.prefix = "";
+		this.nick = "";
+		this.ident = "";
+		this.hostname = "";
+		this.command = command || "";
+		this.params = args || [];
+	}
 
-    to1459() {
-        const parts = [];
+	to1459() {
+		const parts = [];
 
-        const tags = MessageTags.encode(this.tags);
-        if (tags) {
-            parts.push('@' + tags);
-        }
+		const tags = MessageTags.encode(this.tags);
 
-        if (this.prefix) {
-            // TODO: If prefix is empty, build it from the nick!ident@hostname
-            parts.push(':' + this.prefix);
-        }
+		if (tags) {
+			parts.push("@" + tags);
+		}
 
-        parts.push(this.command);
+		if (this.prefix) {
+			// TODO: If prefix is empty, build it from the nick!ident@hostname
+			parts.push(":" + this.prefix);
+		}
 
-        if (this.params.length > 0) {
-            this.params.forEach((param, idx) => {
-                if (idx === this.params.length - 1 && (param.indexOf(' ') > -1 || param[0] === ':')) {
-                    parts.push(':' + param);
-                } else {
-                    parts.push(param);
-                }
-            });
-        }
+		parts.push(this.command);
 
-        return parts.join(' ');
-    }
+		if (this.params.length > 0) {
+			this.params.forEach((param, idx) => {
+				if (
+					idx === this.params.length - 1 &&
+					(param.indexOf(" ") > -1 || param[0] === ":")
+				) {
+					parts.push(":" + param);
+				} else {
+					parts.push(param);
+				}
+			});
+		}
 
-    toJson() {
-        return {
-            tags: Object.assign({}, this.tags),
-            source: this.prefix,
-            command: this.command,
-            params: this.params,
-        };
-    }
+		return parts.join(" ");
+	}
+
+	toJson() {
+		return {
+			tags: Object.assign({}, this.tags),
+			source: this.prefix,
+			command: this.command,
+			params: this.params,
+		};
+	}
 };

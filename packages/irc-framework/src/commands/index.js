@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
-module.exports.Command = require('./command');
-module.exports.CommandHandler = require('./handler');
+module.exports.Command = require("./command");
+module.exports.CommandHandler = require("./handler");

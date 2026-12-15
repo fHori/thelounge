@@ -1,6 +1,7 @@
 "use strict";
 
 const Helpers = require("../../helpers");
+const ScramSha256 = require("../../sasl/scram");
 
 const _ = {
 	intersection: require("lodash/intersection"),
@@ -204,6 +205,14 @@ const handlers = {
 			want.push("draft/multiline");
 		}
 
+		if (handler.connection.options.enable_extended_isupport) {
+			want.push("draft/extended-isupport");
+		}
+
+		if (handler.connection.options.enable_pre_away) {
+			want.push("draft/pre-away");
+		}
+
 		want = _.uniq(want.concat(handler.request_extra_caps));
 
 		switch (command.params[1]) {
@@ -239,8 +248,8 @@ const handlers = {
 							"CAP REQ :" + handler.network.cap.requested.join(" ")
 						);
 					} else {
-						handler.connection.write("CAP END");
-						handler.network.cap.negotiating = false;
+						handler.network.cap.negotiating = true;
+						endCapNegotiation(handler);
 					}
 				}
 
@@ -259,7 +268,8 @@ const handlers = {
 					);
 				}
 
-				if (handler.network.cap.negotiating) {
+				// Once ending (ISUPPORT, AWAY, ...) a late ACK must not restart SASL
+				if (handler.network.cap.negotiating && !handler.network.cap.ending) {
 					let authenticating = false;
 
 					if (handler.network.cap.isEnabled("sasl")) {
@@ -276,6 +286,13 @@ const handlers = {
 							!mechanisms || // SASL v3.1
 							valid_mechanisms.includes(wanted_mechanism) // SASL v3.2
 						) {
+							handler.network.cap.sasl = {
+								mechanism: wanted_mechanism,
+								buffer: "",
+								scram: null,
+								clientFinalSent: false,
+								verified: false,
+							};
 							handler.connection.write("AUTHENTICATE " + wanted_mechanism);
 							authenticating = true;
 						} else {
@@ -294,8 +311,7 @@ const handlers = {
 
 					if (!authenticating && handler.network.cap.requested.length === 0) {
 						// If all of our requested CAPs have been handled, end CAP negotiation
-						handler.connection.write("CAP END");
-						handler.network.cap.negotiating = false;
+						endCapNegotiation(handler);
 					}
 				}
 
@@ -310,8 +326,7 @@ const handlers = {
 
 				// If all of our requested CAPs have been handled, end CAP negotiation
 				if (handler.network.cap.negotiating && handler.network.cap.requested.length === 0) {
-					handler.connection.write("CAP END");
-					handler.network.cap.negotiating = false;
+					endCapNegotiation(handler);
 				}
 
 				break;
@@ -335,7 +350,11 @@ const handlers = {
 					}
 				}
 
-				handler.connection.write("CAP REQ :" + request_caps.join(" "));
+				// Nothing we want among them: an empty CAP REQ is an error
+				if (request_caps.length > 0) {
+					handler.connection.write("CAP REQ :" + request_caps.join(" "));
+				}
+
 				break;
 			case "DEL":
 				// Update list of enabled capabilities
@@ -358,10 +377,16 @@ const handlers = {
 	},
 
 	AUTHENTICATE(command, handler) {
+		const state = handler.network.cap.sasl;
+
+		if (state && state.mechanism === "SCRAM-SHA-256") {
+			handleScram(command, handler, state);
+			return;
+		}
+
 		if (command.params[0] !== "+") {
 			if (handler.network.cap.negotiating) {
-				handler.connection.write("CAP END");
-				handler.network.cap.negotiating = false;
+				endCapNegotiation(handler);
 			}
 
 			return;
@@ -375,23 +400,8 @@ const handlers = {
 
 		const saslAuth = getSaslAuth(handler);
 		const auth_str = saslAuth.account + "\0" + saslAuth.account + "\0" + saslAuth.password;
-		const b = Buffer.from(auth_str, "utf8");
-		const b64 = b.toString("base64");
 
-		// https://ircv3.net/specs/extensions/sasl-3.1#the-authenticate-command
-		const singleAuthCommandLength = 400;
-		let sliceOffset = 0;
-
-		while (b64.length > sliceOffset) {
-			handler.connection.write(
-				"AUTHENTICATE " + b64.substr(sliceOffset, singleAuthCommandLength)
-			);
-			sliceOffset += singleAuthCommandLength;
-		}
-
-		if (b64.length === sliceOffset) {
-			handler.connection.write("AUTHENTICATE +");
-		}
+		sendAuthenticate(handler, Buffer.from(auth_str, "utf8").toString("base64"));
 	},
 
 	RPL_LOGGEDIN(command, handler) {
@@ -445,9 +455,15 @@ const handlers = {
 	},
 
 	RPL_SASLLOGGEDIN(command, handler) {
+		const state = handler.network.cap.sasl;
+
+		// SCRAM authenticates the server too: success without its proof is a failure
+		if (state && state.mechanism === "SCRAM-SHA-256" && !state.verified) {
+			handleSaslFail(handler, "server_signature_missing", command);
+		}
+
 		if (handler.network.cap.negotiating) {
-			handler.connection.write("CAP END");
-			handler.network.cap.negotiating = false;
+			endCapNegotiation(handler);
 		}
 	},
 
@@ -457,8 +473,7 @@ const handlers = {
 		handleSaslFail(handler, "nick_locked", command);
 
 		if (handler.network.cap.negotiating) {
-			handler.connection.write("CAP END");
-			handler.network.cap.negotiating = false;
+			endCapNegotiation(handler);
 		}
 	},
 
@@ -468,8 +483,7 @@ const handlers = {
 		handleSaslFail(handler, "fail", command);
 
 		if (handler.network.cap.negotiating) {
-			handler.connection.write("CAP END");
-			handler.network.cap.negotiating = false;
+			endCapNegotiation(handler);
 		}
 	},
 
@@ -480,15 +494,13 @@ const handlers = {
 		handleSaslFail(handler, "too_long", command);
 
 		if (handler.network.cap.negotiating) {
-			handler.connection.write("CAP END");
-			handler.network.cap.negotiating = false;
+			endCapNegotiation(handler);
 		}
 	},
 
 	ERR_SASLABORTED(command, handler) {
 		if (handler.network.cap.negotiating) {
-			handler.connection.write("CAP END");
-			handler.network.cap.negotiating = false;
+			endCapNegotiation(handler);
 		}
 	},
 
@@ -496,6 +508,234 @@ const handlers = {
 		// noop
 	},
 };
+
+// https://ircv3.net/specs/extensions/sasl-3.1#the-authenticate-command
+const AUTHENTICATE_CHUNK = 400;
+
+/**
+ * Sends a base64 SASL payload in 400-byte AUTHENTICATE lines, ending with
+ * "AUTHENTICATE +" when the last line was a full 400 bytes (or it was empty).
+ */
+function sendAuthenticate(handler, b64) {
+	let offset = 0;
+
+	while (b64.length > offset) {
+		handler.connection.write("AUTHENTICATE " + b64.substr(offset, AUTHENTICATE_CHUNK));
+		offset += AUTHENTICATE_CHUNK;
+	}
+
+	if (b64.length === offset) {
+		handler.connection.write("AUTHENTICATE +");
+	}
+}
+
+function abortSasl(handler, state, reason) {
+	state.aborted = true;
+	handler.connection.write("AUTHENTICATE *");
+	// The server answers 906 (ERR_SASLABORTED), which ends CAP negotiation
+	handleSaslFail(handler, reason);
+}
+
+function handleScram(command, handler, state) {
+	if (state.aborted) {
+		return;
+	}
+
+	const param = command.params[0] || "";
+
+	if (!state.scram) {
+		if (param !== "+") {
+			abortSasl(handler, state, "fail");
+			return;
+		}
+
+		const saslAuth = getSaslAuth(handler);
+
+		if (!saslAuth) {
+			abortSasl(handler, state, "fail");
+			return;
+		}
+
+		state.scram = new ScramSha256(saslAuth.account, saslAuth.password);
+		sendAuthenticate(handler, Buffer.from(state.scram.start(), "utf8").toString("base64"));
+		return;
+	}
+
+	// Server messages arrive in 400-byte pieces too
+	if (param !== "+") {
+		state.buffer += param;
+	}
+
+	if (param.length === AUTHENTICATE_CHUNK) {
+		return;
+	}
+
+	const message = Buffer.from(state.buffer, "base64").toString("utf8");
+	state.buffer = "";
+
+	if (!state.clientFinalSent) {
+		let clientFinal;
+
+		try {
+			clientFinal = state.scram.respond(message);
+		} catch (err) {
+			abortSasl(handler, state, "fail");
+			return;
+		}
+
+		state.clientFinalSent = true;
+		sendAuthenticate(handler, Buffer.from(clientFinal, "utf8").toString("base64"));
+		return;
+	}
+
+	if (!state.scram.verify(message)) {
+		abortSasl(handler, state, "server_signature_mismatch");
+		return;
+	}
+
+	state.verified = true;
+	handler.connection.write("AUTHENTICATE +");
+}
+
+/**
+ * Ends CAP negotiation, running the steps that belong right before CAP END
+ * first: the application's own (client.addCapEndStep, such as BOUNCER BIND,
+ * which picks the network the rest applies to), then the ISUPPORT query of
+ * draft/extended-isupport, then the AWAY of draft/pre-away. Later calls
+ * during the same connection do nothing.
+ */
+function endCapNegotiation(handler) {
+	const cap = handler.network.cap;
+
+	if (cap.ending) {
+		return;
+	}
+
+	const run = {};
+	cap.ending = run;
+
+	const steps = (handler.client.cap_end_steps || [])
+		.map((step) => (done) => step(handler.client, done))
+		.concat([
+			(done) => extendedIsupportStep(handler, done),
+			(done) => preAwayStep(handler, done),
+		]);
+	let index = 0;
+
+	const next = () => {
+		// A new connection started meanwhile
+		if (cap.ending !== run) {
+			return;
+		}
+
+		if (index < steps.length) {
+			let called = false;
+			steps[index++](() => {
+				if (!called) {
+					called = true;
+					next();
+				}
+			});
+			return;
+		}
+
+		handler.connection.write("CAP END");
+		cap.negotiating = false;
+	};
+
+	next();
+}
+
+// How long to wait for the ISUPPORT reply, and, without a batch to mark its
+// end, for the next 005 line
+const ISUPPORT_TIMEOUT = 5000;
+const ISUPPORT_QUIET = 500;
+
+function extendedIsupportStep(handler, done) {
+	if (
+		!handler.connection.options.enable_extended_isupport ||
+		!handler.network.cap.isEnabled("draft/extended-isupport")
+	) {
+		done();
+		return;
+	}
+
+	const batched = handler.network.cap.isEnabled("batch");
+	let timer = null;
+
+	function finish() {
+		clearTimeout(timer);
+		handler.removeListener("batch end draft/isupport", finish);
+		handler.removeListener("server options", onOptions);
+		done();
+	}
+
+	function onOptions() {
+		if (!batched) {
+			clearTimeout(timer);
+			timer = setTimeout(finish, ISUPPORT_QUIET);
+		}
+	}
+
+	handler.on("batch end draft/isupport", finish);
+	handler.on("server options", onOptions);
+	timer = setTimeout(finish, ISUPPORT_TIMEOUT);
+	handler.connection.write("ISUPPORT");
+}
+
+/**
+ * The away reason as it may go on the wire: one line, within AWAYLEN bytes
+ * when the server told us its limit.
+ */
+function cleanAwayMessage(message, awaylen) {
+	let text = String(message)
+		.replace(/[\r\n]+/g, " ")
+		.trim();
+	const limit = parseInt(awaylen, 10);
+
+	if (limit > 0 && Buffer.byteLength(text, "utf8") > limit) {
+		let bytes = 0;
+		let cut = "";
+
+		for (const char of text) {
+			bytes += Buffer.byteLength(char, "utf8");
+
+			if (bytes > limit) {
+				break;
+			}
+
+			cut += char;
+		}
+
+		text = cut.trimEnd();
+	}
+
+	return text;
+}
+
+function preAwayStep(handler, done) {
+	let message = handler.connection.options.away_message;
+
+	if (typeof message === "function") {
+		message = message();
+	}
+
+	if (
+		handler.connection.options.enable_pre_away &&
+		handler.network.cap.isEnabled("draft/pre-away") &&
+		message
+	) {
+		const text = cleanAwayMessage(message, handler.network.options.AWAYLEN);
+
+		if (text) {
+			handler.connection.write("AWAY :" + text);
+			handler.network.pre_away = text;
+			handler.client.user.away = true;
+		}
+	}
+
+	done();
+}
 
 /**
  * Only use the nick+password combo if an account has not been specifically given.
@@ -553,3 +793,5 @@ module.exports = function AddCommandHandlers(command_controller) {
 		command_controller.addHandler(handler_command, handler);
 	});
 };
+
+module.exports.cleanAwayMessage = cleanAwayMessage;

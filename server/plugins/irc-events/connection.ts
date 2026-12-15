@@ -123,6 +123,20 @@ export default <IrcEventHandler>function (irc, network) {
 		);
 	}
 
+	// SCRAM checks the server too; any other failure the server reports itself
+	irc.on("sasl failed", (event: {reason?: string}) => {
+		if (event.reason?.startsWith("server_signature")) {
+			network.getLobby().pushMessage(
+				this,
+				new Msg({
+					type: MessageType.ERROR,
+					text: "SCRAM sign-in stopped: the server could not prove it knows your password.",
+				}),
+				true
+			);
+		}
+	});
+
 	irc.on("registered", () => {
 		// The server's name is known now. Through a bouncer it is the only
 		// thing that tells which trackers' users chat here.
@@ -138,12 +152,15 @@ export default <IrcEventHandler>function (irc, network) {
 			);
 		}
 
-		// Always restore away message for this network
-		if (network.awayMessage) {
-			irc.raw("AWAY", network.awayMessage);
-			// Only set generic away message if there are no clients attached
-		} else if (this.awayMessage && _.size(this.attachedClients) === 0) {
-			irc.raw("AWAY", this.awayMessage);
+		// Always restore away message for this network, unless it went out
+		// before CAP END already (draft/pre-away)
+		if (!irc.network.pre_away) {
+			if (network.awayMessage) {
+				irc.raw("AWAY", network.awayMessage);
+				// Only set generic away message if there are no clients attached
+			} else if (this.awayMessage && _.size(this.attachedClients) === 0) {
+				irc.raw("AWAY", this.awayMessage);
+			}
 		}
 
 		let delay = 1000;

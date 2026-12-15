@@ -24,6 +24,7 @@ import {READ_MARKER_CAP} from "../plugins/readMarker.js";
 import {CHATHISTORY_CAPS, preferChathistory} from "../plugins/chathistory.js";
 import {BOUNCER_NETWORKS_CAP} from "../plugins/bouncerAttrs.js";
 import {installBouncerBindHook} from "../plugins/irc-events/bouncer.js";
+import {isExperimentalEnabled} from "../../shared/experimental.js";
 
 type NetworkIrcOptions = {
 	host: string;
@@ -43,6 +44,9 @@ type NetworkIrcOptions = {
 		pass: string;
 	};
 	sasl_mechanism?: string;
+	enable_pre_away?: boolean;
+	enable_extended_isupport?: boolean;
+	away_message?: () => string;
 	account?:
 		| {
 				account: string;
@@ -374,7 +378,7 @@ class Network {
 			this.port = this.tls ? 6697 : 6667;
 		}
 
-		if (!["", "plain", "external"].includes(this.sasl)) {
+		if (!["", "plain", "external", "scram-sha-256"].includes(this.sasl)) {
 			this.sasl = "";
 		}
 
@@ -446,6 +450,22 @@ class Network {
 
 		this.setIrcFrameworkOptions(client);
 
+		// Experimental switches apply from the next connection
+		const applyExperimental = () => {
+			const settings = client.config?.clientSettings;
+			this.irc.options.enable_pre_away = isExperimentalEnabled(
+				settings,
+				"experimentalPreAway"
+			);
+			this.irc.options.enable_extended_isupport = isExperimentalEnabled(
+				settings,
+				"experimentalExtendedIsupport"
+			);
+		};
+
+		applyExperimental();
+		this.irc.on("connecting", applyExperimental);
+
 		// Request custom capabilities
 		const customCaps = [
 			"znc.in/self-message", // Legacy echo-message for ZNC
@@ -512,13 +532,30 @@ class Network {
 			this.irc.options.sasl_mechanism = "EXTERNAL";
 			this.irc.options.account = {};
 			this.irc.options.client_certificate = ClientCertificate.get(this.uuid);
-		} else if (this.sasl === "plain") {
-			delete this.irc.options.sasl_mechanism;
+		} else if (this.sasl === "plain" || this.sasl === "scram-sha-256") {
+			if (this.sasl === "plain") {
+				delete this.irc.options.sasl_mechanism;
+			} else {
+				this.irc.options.sasl_mechanism = "SCRAM-SHA-256";
+			}
+
 			this.irc.options.account = {
 				account: this.saslAccount,
 				password: this.saslPassword,
 			};
 		}
+
+		// What AWAY says while connecting (draft/pre-away), worked out the way
+		// the "registered" handler does it once connected
+		this.irc.options.away_message = () => {
+			if (this.awayMessage) {
+				return this.awayMessage;
+			}
+
+			return client.awayMessage && _.size(client.attachedClients) === 0
+				? client.awayMessage
+				: "";
+		};
 	}
 
 	createWebIrc(client: Client) {

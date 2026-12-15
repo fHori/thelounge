@@ -444,7 +444,7 @@
 								Sign in with<button
 									type="button"
 									class="setting-help tooltipped tooltipped-ne tooltipped-multiline"
-									aria-label="Password signs in to your services account with SASL PLAIN. Certificate uses SASL EXTERNAL, and needs TLS."
+									aria-label="Password signs in to your services account with SASL PLAIN. SCRAM does it with SASL SCRAM-SHA-256, which never sends the password itself. Certificate uses SASL EXTERNAL, and needs TLS."
 								>
 									?
 								</button>
@@ -474,6 +474,16 @@
 									/>
 									<span>Password</span>
 								</label>
+								<label>
+									<input
+										:checked="defaults.sasl === 'scram-sha-256'"
+										type="radio"
+										name="sasl"
+										value="scram-sha-256"
+										@change="setSaslAuth('scram-sha-256')"
+									/>
+									<span>SCRAM</span>
+								</label>
 								<label
 									v-if="!store.state.serverConfiguration?.public && defaults.tls"
 								>
@@ -489,7 +499,9 @@
 							</div>
 						</div>
 
-						<template v-if="defaults.sasl === 'plain'">
+						<template
+							v-if="defaults.sasl === 'plain' || defaults.sasl === 'scram-sha-256'"
+						>
 							<div class="connect-row">
 								<label for="connect:username">Account</label>
 								<input
@@ -1158,7 +1170,7 @@ export default defineComponent({
 
 		const bouncerPrefillQuery = computed(() => {
 			const rawUser =
-				props.defaults?.sasl === "plain"
+				props.defaults?.sasl === "plain" || props.defaults?.sasl === "scram-sha-256"
 					? props.defaults?.saslAccount
 					: props.defaults?.username;
 			const cleanUser = String(rawUser ?? "")
@@ -1172,7 +1184,10 @@ export default defineComponent({
 				tls: props.defaults?.tls ? "1" : "0",
 				rejectUnauthorized: props.defaults?.rejectUnauthorized ? "1" : "0",
 				username: cleanUser,
-				authMethod: props.defaults?.sasl === "plain" ? "sasl" : "pass",
+				authMethod:
+					props.defaults?.sasl === "plain" || props.defaults?.sasl === "scram-sha-256"
+						? "sasl"
+						: "pass",
 			};
 		});
 

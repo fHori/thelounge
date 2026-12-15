@@ -31,6 +31,10 @@ function NetworkInfo() {
 	// Network capabilities
 	this.cap = {
 		negotiating: false,
+		// Set while the steps before CAP END run
+		ending: false,
+		// SASL exchange in progress
+		sasl: null,
 		requested: [],
 		enabled: [],
 		available: new Map(),
@@ -38,6 +42,9 @@ function NetworkInfo() {
 			return this.enabled.indexOf(cap_name) > -1;
 		},
 	};
+
+	// The AWAY reason sent before CAP END (draft/pre-away), if any
+	this.pre_away = null;
 
 	this.time_offsets = [];
 	this.time_offset = 0;

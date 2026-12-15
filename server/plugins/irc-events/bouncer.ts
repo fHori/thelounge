@@ -7,9 +7,10 @@ import {MessageType} from "../../../shared/types/msg.js";
 import {BOUNCER_NETWORKS_CAP} from "../bouncerAttrs.js";
 
 /**
- * Ensures `BOUNCER BIND <netid>` is sent immediately before `CAP END` on a
- * child network connection once `soju.im/bouncer-networks` has been ACKed and
- * authentication (SASL or PASS) has completed without failing.
+ * Sends `BOUNCER BIND <netid>` before `CAP END` on a child network connection
+ * once `soju.im/bouncer-networks` has been ACKed and authentication (SASL or
+ * PASS) has completed without failing. It runs as the first step before CAP
+ * END, so ISUPPORT and the pre-registration AWAY apply to the bound network.
  */
 export function installBouncerBindHook(irc: IRCClient, getNetId: () => string | undefined): void {
 	let bindSent = false;
@@ -52,25 +53,18 @@ export function installBouncerBindHook(irc: IRCClient, getNetId: () => string | 
 		);
 	}
 
-	const originalWrite = irc.connection.write.bind(irc.connection);
-
-	irc.connection.write = function (data: string, callback?: () => void) {
-		if (
-			!bindSent &&
-			!saslFailed &&
-			data === "CAP END" &&
-			irc.network.cap.isEnabled(BOUNCER_NETWORKS_CAP)
-		) {
+	irc.addCapEndStep((client, done) => {
+		if (!bindSent && !saslFailed && client.network.cap.isEnabled(BOUNCER_NETWORKS_CAP)) {
 			const netId = getNetId();
 
 			if (netId) {
 				bindSent = true;
-				originalWrite(`BOUNCER BIND ${netId}`);
+				client.connection.write(`BOUNCER BIND ${netId}`);
 			}
 		}
 
-		return originalWrite(data, callback);
-	};
+		done();
+	});
 }
 
 export default <IrcEventHandler>function (irc, network) {

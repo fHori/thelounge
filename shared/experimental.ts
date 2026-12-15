@@ -20,7 +20,26 @@ export type ExperimentalFeature = {
 	words?: string;
 };
 
-export const experimentalFeatures: ExperimentalFeature[] = [];
+export const experimentalFeatures: ExperimentalFeature[] = [
+	{
+		key: "experimentalPreAway",
+		label: "Connect as away",
+		description:
+			"When no browser is open, reconnect already marked away, so channels never see you come back for a moment.",
+		applies: "reconnect",
+		caps: ["draft/pre-away"],
+		words: "pre-away away reconnect",
+	},
+	{
+		key: "experimentalExtendedIsupport",
+		label: "Read server limits before signing in",
+		description:
+			"Ask the server for its limits, such as the away message length, while connecting.",
+		applies: "reconnect",
+		caps: ["draft/extended-isupport"],
+		words: "isupport extended-isupport limits",
+	},
+];
 
 export function isExperimentalEnabled(
 	settings: Record<string, unknown> | undefined,

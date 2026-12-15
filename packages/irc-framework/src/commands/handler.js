@@ -42,6 +42,14 @@ module.exports = class IrcCommandHandler extends EventEmitter {
             const cache_key = 'batch.' + batch_id;
             if (this.hasCache(cache_key)) {
                 const cache = this.cache(cache_key);
+                const ref = irc_command.command === 'BATCH' ? String(irc_command.params[0] || '') : '';
+                if (ref.length > 1 && ref[0] === '+') {
+                    // A batch nested in this one, such as draft/multiline in a
+                    // chathistory replay. Its lines carry its own reference, so
+                    // open it now; its end takes its place among our commands.
+                    this.executeCommand(irc_command);
+                    return;
+                }
                 cache.commands.push(irc_command);
             } else {
                 // If we don't have this batch ID in cache, it either means that the
@@ -49,6 +57,18 @@ module.exports = class IrcCommandHandler extends EventEmitter {
                 // has already sent the end batch command.
             }
         } else {
+            // Check for labeled-response on non-batched single-message responses.
+            // Batched labeled responses are handled in the BATCH end handler.
+            // ACK is handled in its own command handler.
+            const label = irc_command.getTag('label');
+            if (label && irc_command.command !== 'BATCH' && irc_command.command !== 'ACK') {
+                irc_command.label = label;
+                this.client._resolvePendingLabel(label, {
+                    type: 'single',
+                    command: irc_command,
+                });
+            }
+
             this.executeCommand(irc_command);
         }
     }

@@ -87,6 +87,16 @@ const handlers = {
             } else if (option[0] === 'CLIENTTAGDENY') {
                 // https://ircv3.net/specs/extensions/message-tags#rpl_isupport-tokens
                 handler.network.options.CLIENTTAGDENY = option[1].split(',').filter((f) => !!f);
+            } else if (option[0] === 'EXTBAN') {
+                // https://ircv3.net/specs/extensions/account-extban
+                const parts = option[1].split(',');
+                handler.network.options.EXTBAN = {
+                    prefix: parts[0] || '',
+                    types: parts.slice(1).join('').split(''),
+                };
+            } else if (option[0] === 'ACCOUNTEXTBAN') {
+                // https://ircv3.net/specs/extensions/account-extban
+                handler.network.options.ACCOUNTEXTBAN = option[1].split(',').filter((f) => !!f);
             } else if (option[0] === 'NETWORK') {
                 handler.network.name = option[1];
             } else if (option[0] === 'NAMESX' && !handler.network.cap.isEnabled('multi-prefix')) {
@@ -165,6 +175,17 @@ const handlers = {
         }
         if (handler.connection.options.enable_echomessage) {
             want.push('echo-message');
+        }
+        if (handler.connection.options.enable_standardreplies) {
+            want.push('standard-replies');
+        }
+        if (handler.connection.options.enable_echomessage) {
+            // labeled-response requires batch and is most
+            // useful alongside echo-message for correlating sent messages
+            want.push('labeled-response');
+        }
+        if (handler.connection.options.enable_multiline) {
+            want.push('draft/multiline');
         }
 
         want = _.uniq(want.concat(handler.request_extra_caps));
@@ -323,11 +344,6 @@ const handlers = {
     },
 
     RPL_LOGGEDIN: function(command, handler) {
-        if (handler.network.cap.negotiating === true) {
-            handler.connection.write('CAP END');
-            handler.network.cap.negotiating = false;
-        }
-
         const mask = Helpers.parseMask(command.params[1]);
 
         // Check if we have a server-time

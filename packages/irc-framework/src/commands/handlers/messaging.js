@@ -44,7 +44,9 @@ const handlers = {
                 tags: command.tags,
                 time: time,
                 account: command.getTag('account'),
-                batch: command.batch
+                batch: command.batch,
+                label: command.label || command.getTag('label') || undefined,
+                multiline: !!command.multiline,
             });
         }
     },
@@ -76,7 +78,8 @@ const handlers = {
                     tags: command.tags,
                     time: time,
                     account: command.getTag('account'),
-                    batch: command.batch
+                    batch: command.batch,
+                    label: command.label || command.getTag('label') || undefined,
                 });
             } else if (ctcp_command === 'VERSION' && handler.connection.options.version) {
                 handler.connection.write(util.format(
@@ -111,7 +114,9 @@ const handlers = {
                 tags: command.tags,
                 time: time,
                 account: command.getTag('account'),
-                batch: command.batch
+                batch: command.batch,
+                label: command.label || command.getTag('label') || undefined,
+                multiline: !!command.multiline,
             });
         }
     },

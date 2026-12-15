@@ -18,12 +18,36 @@
 		<SettingCard v-if="store.state.networks.length" title="Network stylesheets">
 			<NetworkStyles />
 		</SettingCard>
+
+		<SettingCard v-if="canRefresh" title="Imported CSS">
+			<div class="setting-action-row" data-setting="refreshStyles">
+				<div class="setting-row-text">
+					<div
+						v-if="feedback"
+						class="feedback"
+						:class="feedback.ok ? 'success' : 'error'"
+						role="status"
+					>
+						{{ feedback.text }}
+					</div>
+				</div>
+				<button
+					type="button"
+					class="btn btn-small"
+					:disabled="refreshing"
+					@click.prevent="refresh"
+				>
+					{{ refreshing ? "Refreshing…" : "Refresh" }}
+				</button>
+			</div>
+		</SettingCard>
 	</div>
 </template>
 
 <script lang="ts">
-import {defineComponent} from "vue";
+import {defineComponent, ref, watch} from "vue";
 import {useStore} from "../../js/store";
+import {canRefreshStyles, refreshStyles} from "../../js/remoteStyles";
 import NetworkStyles from "./NetworkStyles.vue";
 import SettingCard from "./SettingCard.vue";
 
@@ -31,7 +55,31 @@ export default defineComponent({
 	name: "StylesheetSettings",
 	components: {NetworkStyles, SettingCard},
 	setup() {
-		return {store: useStore()};
+		const store = useStore();
+		const canRefresh = ref(canRefreshStyles());
+		const refreshing = ref(false);
+		const feedback = ref<{ok: boolean; text: string} | null>(null);
+
+		// An @import may have been added or removed
+		watch(
+			() => [store.state.settings.userStyles, store.state.settings.networkStyles],
+			() => {
+				canRefresh.value = canRefreshStyles();
+			},
+			{flush: "post"}
+		);
+
+		const refresh = async () => {
+			refreshing.value = true;
+			feedback.value = null;
+			const ok = await refreshStyles();
+			refreshing.value = false;
+			feedback.value = ok
+				? {ok, text: "Refreshed."}
+				: {ok, text: "Some CSS couldn't be downloaded."};
+		};
+
+		return {store, canRefresh, refreshing, feedback, refresh};
 	},
 });
 </script>

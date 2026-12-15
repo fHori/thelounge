@@ -18,10 +18,10 @@ import ClientCertificate, {ClientCertificateType} from "../plugins/clientCertifi
 import Client from "../client.js";
 import {MessageType} from "../../shared/types/msg.js";
 import {ChanType} from "../../shared/types/chan.js";
-import {SharedNetwork} from "../../shared/types/network.js";
+import {SharedNetwork, ServerSoftware} from "../../shared/types/network.js";
 import {bouncerNetworkName, trackerNetworkKey} from "../plugins/trackerNetworks.js";
 import {READ_MARKER_CAP} from "../plugins/readMarker.js";
-import {CHATHISTORY_CAPS} from "../plugins/chathistory.js";
+import {CHATHISTORY_CAPS, preferChathistory} from "../plugins/chathistory.js";
 import {BOUNCER_NETWORKS_CAP} from "../plugins/bouncerAttrs.js";
 import {installBouncerBindHook} from "../plugins/irc-events/bouncer.js";
 
@@ -205,6 +205,7 @@ class Network {
 		supportsTyping: boolean;
 		supportsAwayNotify: boolean;
 		MONITOR: number | null;
+		software: ServerSoftware;
 	};
 
 	monitorList!: string[];
@@ -264,6 +265,7 @@ class Network {
 				supportsTyping: false,
 				supportsAwayNotify: false,
 				MONITOR: null,
+				software: {bouncer: null, server: null},
 			},
 
 			proxyHost: "",
@@ -430,6 +432,7 @@ class Network {
 			enable_setname: true,
 			enable_standardreplies: true,
 			enable_multiline: true,
+			cap_request_filter: preferChathistory,
 			auto_reconnect: true,
 
 			// Exponential backoff maxes out at 300 seconds after 9 reconnects,

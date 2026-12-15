@@ -495,6 +495,8 @@ declare module "irc-framework" {
 		enable_setname?: boolean;
 		enable_standardreplies?: boolean;
 		enable_multiline?: boolean;
+		// Last say over the CAP REQ sent after CAP LS: return the caps to request
+		cap_request_filter?: (requested: string[], available: Map<string, string>) => string[];
 		message_max_length?: number;
 		auto_reconnect?: boolean;
 		auto_reconnect_wait?: number;

@@ -10,6 +10,7 @@ import Config from "../../config.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType, ChanState} from "../../../shared/types/chan.js";
 import {requestTargets} from "../chathistory.js";
+import {detectServerSoftware} from "../serverSoftware.js";
 
 // https://ircv3.net/specs/extensions/monitor — RPL_ISUPPORT MONITOR token.
 // null = unsupported, 0 = supported with no limit, N>0 = supported with limit.
@@ -172,6 +173,8 @@ export default <IrcEventHandler>function (irc, network) {
 	});
 
 	irc.on("socket connected", () => {
+		network.serverOptions.software = {bouncer: null, server: null};
+
 		if (irc.network.options.PREFIX) {
 			network.serverOptions.PREFIX.update(irc.network.options.PREFIX);
 		}
@@ -325,6 +328,16 @@ export default <IrcEventHandler>function (irc, network) {
 		);
 	});
 
+	// RPL_MYINFO comes before ISUPPORT, so "server options" below sends this
+	irc.on("unknown command", (command) => {
+		if (command.command === "RPL_MYINFO") {
+			network.serverOptions.software = detectServerSoftware(
+				irc.network.cap.available,
+				command.params[2]
+			);
+		}
+	});
+
 	irc.on("server options", (data) => {
 		network.serverOptions.PREFIX.update(data.options.PREFIX);
 
@@ -333,6 +346,14 @@ export default <IrcEventHandler>function (irc, network) {
 		}
 
 		network.serverOptions.NETWORK = data.options.NETWORK;
+
+		// Without a 004, the capabilities alone
+		const software = network.serverOptions.software;
+
+		if (!software.bouncer && !software.server) {
+			network.serverOptions.software = detectServerSoftware(irc.network.cap.available);
+		}
+
 		refreshCapSupport(irc, network);
 		network.serverOptions.MONITOR = parseMonitorLimit(data.options.MONITOR);
 		syncMonitorList();

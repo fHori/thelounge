@@ -23,6 +23,14 @@ export type SharedPrefix = {
 	symbols: string[];
 };
 
+// What the connection goes through, see server/plugins/serverSoftware.ts
+export type ServerSoftware = {
+	bouncer: "znc" | "soju" | null;
+	// The IRC server's version string (RPL_MYINFO), or its family when only
+	// its capabilities name it; null when a bouncer hides it
+	server: string | null;
+};
+
 export type SharedServerOptions = {
 	CHANTYPES: string[];
 	PREFIX: SharedPrefix;
@@ -33,6 +41,7 @@ export type SharedServerOptions = {
 	// IRCv3 away-notify: the server reports away changes as they happen
 	supportsAwayNotify: boolean;
 	MONITOR: number | null;
+	software: ServerSoftware;
 };
 
 export type SharedNetworkStatus = {

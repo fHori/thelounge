@@ -219,6 +219,20 @@ const handlers = {
 				// CAP 3.2 multline support. Only send our CAP requests on the last CAP LS
 				// line which will not have * set for params[2]
 				if (command.params[2] !== "*") {
+					// The application may drop requests once the whole list is known
+					const filter = handler.connection.options.cap_request_filter;
+
+					if (typeof filter === "function") {
+						const filtered = filter(
+							handler.network.cap.requested.slice(),
+							handler.network.cap.available
+						);
+
+						if (Array.isArray(filtered)) {
+							handler.network.cap.requested = filtered;
+						}
+					}
+
 					if (handler.network.cap.requested.length > 0) {
 						handler.network.cap.negotiating = true;
 						handler.connection.write(

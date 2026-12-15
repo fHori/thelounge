@@ -72,6 +72,10 @@ export function metadataOn() {
 	return store.state.settings.experimentalMetadata === true;
 }
 
+export function avatarsOn() {
+	return metadataOn() && store.state.settings.metadataAvatars !== false;
+}
+
 export function userMetadata(networkUuid: string | undefined, nick: string | undefined) {
 	if (!networkUuid || !nick || !metadataOn()) {
 		return undefined;
@@ -88,6 +92,10 @@ export function channelMetadata(networkUuid: string | undefined, name: string | 
 
 	const network = networks[networkUuid];
 	return network?.channels[foldName(name, network.casemapping)];
+}
+
+export function userAvatar(networkUuid: string | undefined, nick: string | undefined) {
+	return avatarsOn() ? userMetadata(networkUuid, nick)?.avatar : undefined;
 }
 
 const askedAt = new Map<string, number>();

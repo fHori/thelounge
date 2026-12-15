@@ -342,6 +342,11 @@ const defaultConfig = {
 	pickerButtons: {
 		default: "auto",
 	},
+	// Avatars from IRC metadata (experimental); read by the server, which fetches them
+	metadataAvatars: {
+		default: true,
+		sync: "always",
+	},
 	// Trackers the user added or changed, as JSON (see shared/trackers.ts)
 	userTrackers: {
 		default: "",

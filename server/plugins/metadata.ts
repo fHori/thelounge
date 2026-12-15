@@ -4,6 +4,7 @@ import Msg from "../models/msg.js";
 import {ChanType} from "../../shared/types/chan.js";
 import {isExperimentalEnabled} from "../../shared/experimental.js";
 import {
+	avatarUrl,
 	cleanText,
 	ChannelMetadata,
 	foldName,
@@ -13,6 +14,7 @@ import {
 	userTextFields,
 	VALUE_LIMITS,
 } from "../../shared/metadata.js";
+import avatars from "./metadataAvatars.js";
 
 // IRCv3 metadata (draft/metadata-2; Ergo also offers it as draft/metadata-3
 // with the same messages). The server keeps what it hears for users it shares
@@ -20,6 +22,8 @@ import {
 
 export const METADATA_CAPS = ["draft/metadata-3", "draft/metadata-2"];
 export const METADATA_EXPERIMENT = "experimentalMetadata";
+// Display setting: off, no avatars are fetched or shown for this user
+export const METADATA_AVATARS_SETTING = "metadataAvatars";
 
 // Most wanted first: max-subs may cut the list short
 export const SUBSCRIBE_KEYS = ["avatar", "display-name", "pronouns", "status", "bot", "homepage"];
@@ -119,6 +123,12 @@ export function enabledMetadataCap(irc: Irc | undefined) {
 
 export function metadataEnabled(client: Client) {
 	return isExperimentalEnabled(client.config.clientSettings, METADATA_EXPERIMENT);
+}
+
+export function avatarsWanted(client: Client) {
+	return (
+		metadataEnabled(client) && client.config.clientSettings[METADATA_AVATARS_SETTING] !== false
+	);
 }
 
 type Entry = {name: string; values: Record<string, string>};
@@ -326,14 +336,55 @@ export function isRelevantUser(network: Network, nick: string) {
 	});
 }
 
-function userView(entry: Entry): UserMetadata | null {
+function userView(client: Client, network: Network, entry: Entry): UserMetadata | null {
 	const view = userTextFields(entry.values);
+
+	if (avatarsWanted(client)) {
+		const url = avatarUrl(entry.values.avatar);
+
+		if (url) {
+			const folded = metadataFor(network).fold(entry.name);
+			const path = avatars.get(url, () => markUser(client, network, folded));
+
+			if (path) {
+				view.avatar = path;
+			}
+		}
+	}
+
 	return Object.keys(view).length ? view : null;
 }
 
-function channelView(entry: Entry): ChannelMetadata | null {
+function channelView(client: Client, network: Network, entry: Entry): ChannelMetadata | null {
+	const view: ChannelMetadata = {};
 	const displayName = cleanText(entry.values["display-name"], VALUE_LIMITS["display-name"]);
-	return displayName ? {displayName} : null;
+
+	if (displayName) {
+		view.displayName = displayName;
+	}
+
+	if (avatarsWanted(client)) {
+		const url = avatarUrl(entry.values.avatar);
+
+		if (url) {
+			const folded = metadataFor(network).fold(entry.name);
+			const path = avatars.get(url, () => {
+				metadataFor(network).changedChannels.add(folded);
+				scheduleUpdate(client, network);
+			});
+
+			if (path) {
+				view.avatar = path;
+			}
+		}
+	}
+
+	return Object.keys(view).length ? view : null;
+}
+
+function markUser(client: Client, network: Network, folded: string) {
+	metadataFor(network).changedUsers.add(folded);
+	scheduleUpdate(client, network);
 }
 
 /** Everything known on `network`, for a browser that just connected */
@@ -347,7 +398,7 @@ export function metadataState(client: Client, network: Network): MetadataState {
 	};
 
 	for (const [folded, entry] of state.users) {
-		const view = userView(entry);
+		const view = userView(client, network, entry);
 
 		if (view) {
 			result.users[folded] = view;
@@ -355,7 +406,7 @@ export function metadataState(client: Client, network: Network): MetadataState {
 	}
 
 	for (const [folded, entry] of state.channels) {
-		const view = channelView(entry);
+		const view = channelView(client, network, entry);
 
 		if (view) {
 			result.channels[folded] = view;
@@ -390,12 +441,12 @@ export function flushUpdate(client: Client, network: Network) {
 
 	for (const folded of state.changedUsers) {
 		const entry = state.users.get(folded);
-		update.users[folded] = entry ? userView(entry) : null;
+		update.users[folded] = entry ? userView(client, network, entry) : null;
 	}
 
 	for (const folded of state.changedChannels) {
 		const entry = state.channels.get(folded);
-		update.channels[folded] = entry ? channelView(entry) : null;
+		update.channels[folded] = entry ? channelView(client, network, entry) : null;
 	}
 
 	state.changedUsers.clear();

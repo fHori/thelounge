@@ -5,6 +5,9 @@ import IrcFramework from "irc-framework";
 import util from "../util";
 import Chan from "../../server/models/chan";
 import User from "../../server/models/user";
+import Config from "../../server/config";
+import storage from "../../server/plugins/storage";
+import avatars from "../../server/plugins/metadataAvatars";
 import metadataEvents from "../../server/plugins/irc-events/metadata";
 import {
 	expectReplies,
@@ -260,6 +263,7 @@ describe("IRCv3 metadata", function () {
 			vi.useFakeTimers();
 			client = util.createClient();
 			client.config.clientSettings.experimentalMetadata = true;
+			client.config.clientSettings.metadataAvatars = false;
 			updates = [];
 			client.on("metadata:update", (data: any) => updates.push(data));
 
@@ -456,6 +460,65 @@ describe("IRCv3 metadata", function () {
 
 			expect(metadataFor(network).users.size).to.equal(0);
 			expect(states[0].users).to.deep.equal({});
+		});
+	});
+
+	describe("avatars", function () {
+		const png = Buffer.concat([
+			Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+			Buffer.alloc(32),
+		]);
+		const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>');
+		let prefetchStorage: boolean;
+
+		beforeEach(function () {
+			prefetchStorage = Config.values.prefetchStorage;
+			Config.values.prefetchStorage = true;
+			avatars.reset();
+			vi.spyOn(storage, "store").mockImplementation((data, extension, callback) =>
+				callback(`storage/aa/bb/${"c".repeat(60)}.${extension}`)
+			);
+			vi.spyOn(storage, "dereference").mockImplementation(() => undefined);
+		});
+
+		afterEach(function () {
+			Config.values.prefetchStorage = prefetchStorage;
+			vi.restoreAllMocks();
+		});
+
+		const loaded = (url: string) =>
+			new Promise<string | undefined>((resolve) => {
+				const now = avatars.get(url, () => resolve(avatars.get(url)));
+
+				if (now) {
+					resolve(now);
+				}
+			});
+
+		it("stores raster images and hands out the stored copy", async function () {
+			avatars.fetcher = () =>
+				Promise.resolve({data: png, type: "image/png", size: png.length});
+			expect(await loaded("https://example.com/a.png")).to.match(/^storage\/.*\.png$/);
+		});
+
+		it("refuses SVG, whatever the type says", async function () {
+			avatars.fetcher = () =>
+				Promise.resolve({data: svg, type: "image/png", size: svg.length});
+			expect(await loaded("https://example.com/a.svg")).to.equal(undefined);
+		});
+
+		it("refuses images cut off at the size limit", async function () {
+			avatars.fetcher = () =>
+				Promise.resolve({data: png, type: "image/png", size: png.length + 10});
+			expect(await loaded("https://example.com/big.png")).to.equal(undefined);
+		});
+
+		it("fetches nothing without prefetch storage", function () {
+			Config.values.prefetchStorage = false;
+			const fetcher = vi.fn();
+			avatars.fetcher = fetcher;
+			expect(avatars.get("https://example.com/a.png")).to.equal(undefined);
+			expect(fetcher.mock.calls).to.have.length(0);
 		});
 	});
 });

@@ -45,6 +45,7 @@
 						:user="user.original"
 						:html="user.string"
 						:include-status-icon="showStatusIndicators"
+						avatar
 					/>
 				</template>
 				<template v-else>
@@ -55,6 +56,7 @@
 						:active="user === activeUser"
 						:user="user"
 						:include-status-icon="showStatusIndicators"
+						avatar
 					/>
 				</template>
 				<div :style="{height: group.after + 'px'}" />

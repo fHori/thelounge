@@ -47,7 +47,12 @@ import * as oidc from "./oidc.js";
 import {requestOrigin} from "./requestOrigin.js";
 import {precompressed, setStaticHeaders} from "./staticAssets.js";
 import {setBrowserVisible} from "./plugins/readMarker.js";
-import {lookupUser, metadataEnabled, metadataState} from "./plugins/metadata.js";
+import {
+	lookupUser,
+	METADATA_AVATARS_SETTING,
+	metadataEnabled,
+	metadataState,
+} from "./plugins/metadata.js";
 import * as youtube from "./plugins/irc-events/youtube.js";
 import {
 	allowGifSearch,
@@ -1464,6 +1469,14 @@ function initializeClient(
 					}
 
 					client.awayMessage = newSetting.value as string;
+				} else if (
+					newSetting.name === METADATA_AVATARS_SETTING &&
+					metadataEnabled(client)
+				) {
+					// Avatars come or go: the browsers get every network's metadata again
+					client.networks.forEach((network) =>
+						client.emit("metadata:state", metadataState(client, network))
+					);
 				}
 			}
 		});

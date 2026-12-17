@@ -120,6 +120,13 @@
 				:disabled="statusDots === 'off'"
 				@select="(value) => save('statusStyle', value)"
 			/>
+			<SettingToggle
+				v-if="store.state.settings.experimentalMetadata"
+				name="metadataAvatars"
+				label="Profile pictures"
+				description="Avatars people set on IRC, loaded through this server."
+				:checked="store.state.settings.metadataAvatars"
+			/>
 		</SettingCard>
 
 		<SettingCard v-if="canRegisterProtocol || hasInstallPromptEvent" title="App">

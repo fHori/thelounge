@@ -8,6 +8,7 @@ import {ChanType} from "../../../shared/types/chan";
 import {hasTrackerProfile, openTrackerProfile} from "./openTrackerProfile";
 import groupSlug from "./groupSlug";
 import {bouncerNetworkEditLink} from "./bouncerNetworkLink";
+import {userMetadata} from "../metadata";
 
 type BaseContextMenuItem = {
 	label: string;
@@ -436,8 +437,18 @@ export function generateUserContextMenu(
 		];
 	};
 
+	// Pronouns and status from IRC metadata, when known
+	const metadataEntries = (): ContextMenuItem[] => {
+		const meta = userMetadata(network.uuid, user.nick);
+
+		return [meta?.pronouns, meta?.status]
+			.filter((text): text is string => !!text)
+			.map((text) => ({label: text, type: "item", class: "user-metadata", action() {}}));
+	};
+
 	const items: ContextMenuItem[] = [
 		...userContextMenuEntrys(),
+		...metadataEntries(),
 		{
 			type: "divider",
 		},

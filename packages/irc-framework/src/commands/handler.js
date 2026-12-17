@@ -30,6 +30,7 @@ module.exports = class IrcCommandHandler extends EventEmitter {
 		require("./handlers/user")(this);
 		require("./handlers/messaging")(this);
 		require("./handlers/misc")(this);
+		require("./handlers/metadata")(this);
 		require("./handlers/generics")(this);
 	}
 

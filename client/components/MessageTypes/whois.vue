@@ -56,6 +56,35 @@
 				</dd>
 			</template>
 
+			<template v-if="whoisMetadata.displayName">
+				<dt>Display name:</dt>
+				<dd>{{ whoisMetadata.displayName }}</dd>
+			</template>
+
+			<template v-if="whoisMetadata.pronouns">
+				<dt>Pronouns:</dt>
+				<dd>{{ whoisMetadata.pronouns }}</dd>
+			</template>
+
+			<template v-if="whoisMetadata.status">
+				<dt>Status:</dt>
+				<dd>{{ whoisMetadata.status }}</dd>
+			</template>
+
+			<template v-if="whoisMetadata.homepage">
+				<dt>Homepage:</dt>
+				<dd>
+					<a :href="whoisMetadata.homepage" target="_blank" rel="noopener noreferrer">{{
+						whoisMetadata.homepage
+					}}</a>
+				</dd>
+			</template>
+
+			<template v-if="whoisMetadata.bot">
+				<dt>Bot:</dt>
+				<dd>{{ whoisMetadata.bot }}</dd>
+			</template>
+
 			<template v-if="message.whois!.registered_nick">
 				<dt>Registered nick:</dt>
 				<dd>{{ message.whois!.registered_nick }}</dd>
@@ -133,11 +162,12 @@
 </template>
 
 <script lang="ts">
-import {defineComponent, PropType} from "vue";
+import {computed, defineComponent, PropType} from "vue";
 import localetime from "../../js/helpers/localetime";
 import {ClientNetwork, ClientMessage} from "../../js/types";
 import ParsedMessage from "../ParsedMessage.vue";
 import Username from "../Username.vue";
+import {cleanText, safeUrl, UserMetadata, VALUE_LIMITS} from "../../../shared/metadata";
 
 export default defineComponent({
 	name: "MessageTypeWhois",
@@ -155,8 +185,22 @@ export default defineComponent({
 			required: true,
 		},
 	},
-	setup() {
+	setup(props) {
+		// Cleaned by the server; checked again as it is shown
+		const whoisMetadata = computed((): UserMetadata => {
+			const meta = (props.message.whois?.metadata ?? {}) as Record<string, unknown>;
+
+			return {
+				displayName: cleanText(meta.displayName, VALUE_LIMITS["display-name"]),
+				pronouns: cleanText(meta.pronouns, VALUE_LIMITS.pronouns),
+				status: cleanText(meta.status, VALUE_LIMITS.status),
+				bot: cleanText(meta.bot, VALUE_LIMITS.bot),
+				homepage: safeUrl(meta.homepage, {max: VALUE_LIMITS.homepage}),
+			};
+		});
+
 		return {
+			whoisMetadata,
 			localetime: (date: Date) => localetime(date),
 		};
 	},

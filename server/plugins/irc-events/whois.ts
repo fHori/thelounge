@@ -4,6 +4,8 @@ import Msg from "../../models/msg.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType} from "../../../shared/types/chan.js";
 import {requestReadMarker} from "../readMarker.js";
+import {metadataEnabled} from "../metadata.js";
+import {userTextFields} from "../../../shared/metadata.js";
 
 interface WhoisData {
 	nick: string;
@@ -30,6 +32,14 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 		// didn't ask to see
 		if (this.userIdentLookup.handleWhois(network, data)) {
 			return;
+		}
+
+		// Metadata from RPL_WHOISKEYVALUE: only the cleaned text fields are kept
+		if (data.metadata) {
+			const fields = metadataEnabled(this)
+				? userTextFields(data.metadata as Record<string, string>)
+				: {};
+			data.metadata = Object.keys(fields).length ? fields : undefined;
 		}
 
 		let chan = network.getChannel(data.nick);

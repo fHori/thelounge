@@ -1,0 +1,212 @@
+import {IrcEventHandler} from "../../client.js";
+import {foldName} from "../../../shared/metadata.js";
+import {
+	echoReply,
+	enabledMetadataCap,
+	flushUpdate,
+	isChannelName,
+	isRelevantUser,
+	keysToSubscribe,
+	metadataEnabled,
+	metadataFor,
+	parseMetadataCap,
+	scheduleUpdate,
+} from "../metadata.js";
+
+type MetadataEvent = {
+	target: string;
+	key: string;
+	value: string | null;
+	push: boolean;
+	batch?: {type: string; params: string[]};
+};
+
+export default <IrcEventHandler>function (irc, network) {
+	// eslint-disable-next-line @typescript-eslint/no-this-alias -- like the other handlers
+	const client = this;
+	const state = () => metadataFor(network);
+	const active = () => metadataEnabled(client) && !!enabledMetadataCap(irc);
+
+	const changed = () => scheduleUpdate(client, network);
+
+	irc.on("registered", () => {
+		const cap = enabledMetadataCap(irc);
+		const meta = state();
+		meta.reset();
+
+		if (!cap || !metadataEnabled(client)) {
+			return;
+		}
+
+		meta.capInfo = parseMetadataCap(irc.network.cap.available.get(cap));
+		const keys = keysToSubscribe(meta.capInfo);
+
+		if (keys.length > 0) {
+			irc.raw("METADATA", "*", "SUB", ...keys);
+			// Our own keys: Ergo leaves them out of the sync that follows
+			irc.raw("METADATA", "*", "LIST");
+		}
+	});
+
+	// Nothing is kept across connections: the server sends it all again
+	irc.on("socket close", () => {
+		const meta = state();
+		const had = meta.users.size > 0 || meta.channels.size > 0;
+		meta.reset();
+
+		if (had && metadataEnabled(client)) {
+			client.emit("metadata:state", {
+				network: network.uuid,
+				casemapping: meta.casemapping,
+				users: {},
+				channels: {},
+			});
+		}
+	});
+
+	irc.on("server options", () => {
+		const casemapping = String(irc.network.supports("CASEMAPPING") || "rfc1459");
+		const meta = state();
+
+		if (meta.casemapping === casemapping) {
+			return;
+		}
+
+		meta.casemapping = casemapping;
+
+		for (const map of [meta.users, meta.channels]) {
+			const entries = [...map.values()];
+			map.clear();
+			entries.forEach((entry) => map.set(foldName(entry.name, casemapping), entry));
+		}
+
+		if (metadataEnabled(client)) {
+			flushUpdate(client, network);
+		}
+	});
+
+	irc.on("metadata subs", (data: {action: string; keys: string[]}) => {
+		const subscribed = state().subscribed;
+
+		if (data.action === "unsub") {
+			data.keys.forEach((key) => subscribed.delete(key));
+		} else {
+			data.keys.forEach((key) => subscribed.add(key));
+		}
+	});
+
+	irc.on("metadata", (data: MetadataEvent) => {
+		if (!active()) {
+			return;
+		}
+
+		const own = irc.user.nick;
+		// "*" is us, in replies before and after registration
+		const target = data.target === "*" ? own : data.target;
+
+		if (!data.push) {
+			echoReply(client, network, data.target, data.key, data.value);
+		}
+
+		const isChannel = isChannelName(network, target);
+
+		if (isChannel) {
+			if (!network.getChannel(target)) {
+				return;
+			}
+		} else if (!data.batch && !state().same(target, own) && !isRelevantUser(network, target)) {
+			// Someone we share nothing with: shown in a reply, not kept. Batches
+			// are the server's choice (on JOIN it comes before the names list).
+			return;
+		}
+
+		if (state().set(target, data.key, data.value, isChannel)) {
+			changed();
+		}
+	});
+
+	irc.on("metadata sync later", (data: {target: string; retryAfter: number | null}) => {
+		if (!active()) {
+			return;
+		}
+
+		const meta = state();
+		const folded = meta.fold(data.target);
+		const delay = meta.nextSyncDelay(data.target, data.retryAfter);
+
+		clearTimeout(meta.syncTimers.get(folded));
+		meta.syncTimers.delete(folded);
+
+		if (delay === null) {
+			return;
+		}
+
+		meta.syncTimers.set(
+			folded,
+			setTimeout(() => {
+				meta.syncTimers.delete(folded);
+
+				if (!irc.connection?.connected) {
+					return;
+				}
+
+				if (isChannelName(network, data.target) && !network.getChannel(data.target)) {
+					return;
+				}
+
+				irc.raw("METADATA", data.target, "SYNC");
+			}, delay)
+		);
+	});
+
+	irc.on("batch start metadata", (batch: {params: string[]}) => {
+		if (batch.params[0]) {
+			state().synced(batch.params[0]);
+		}
+	});
+
+	irc.on("nick", (data: {nick: string; new_nick: string}) => {
+		const meta = state();
+
+		if (meta.users.size === 0 && meta.lookedUp.size === 0) {
+			return;
+		}
+
+		meta.rename(data.nick, data.new_nick);
+		changed();
+	});
+
+	irc.on("quit", (data: {nick: string}) => {
+		if (state().same(data.nick, irc.user.nick)) {
+			return;
+		}
+
+		state().removeUser(data.nick);
+		changed();
+	});
+
+	const left = (nick: string, channel: string) => {
+		const meta = state();
+
+		if (state().same(nick, irc.user.nick)) {
+			// We left: forget the channel, and everyone we no longer see
+			meta.removeChannel(channel);
+
+			for (const entry of [...meta.users.values()]) {
+				if (
+					!state().same(entry.name, irc.user.nick) &&
+					!isRelevantUser(network, entry.name)
+				) {
+					meta.removeUser(entry.name);
+				}
+			}
+		} else if (!isRelevantUser(network, nick)) {
+			meta.removeUser(nick);
+		}
+
+		changed();
+	};
+
+	irc.on("part", (data: {nick: string; channel: string}) => left(data.nick, data.channel));
+	irc.on("kick", (data: {kicked: string; channel: string}) => left(data.kicked, data.channel));
+};

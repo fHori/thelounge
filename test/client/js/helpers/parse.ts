@@ -416,6 +416,8 @@ describe("IRC formatted message parser", () => {
 				expected:
 					"test, " +
 					'<span data-name="MaxLeiter" role="button" dir="auto" class="user color-12">' +
+					// Placeholder for the avatar, which nicks in text never show
+					"<!--v-if-->" +
 					"MaxLeiter" +
 					// Placeholders for the [bot] tag and status icon, both hidden here
 					"<!--v-if--><!--v-if-->" +

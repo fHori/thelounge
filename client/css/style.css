@@ -3892,6 +3892,27 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	content: "Search Results";
 }
 
+/* Avatar from IRC metadata, before the nick; sized to the line */
+.user-avatar {
+	display: inline-block;
+	width: 1.2em;
+	height: 1.2em;
+	margin-right: 0.3em;
+	border-radius: 50%;
+	object-fit: cover;
+	vertical-align: -0.25em;
+	background: var(--body-bg-color);
+}
+
+#chat .names .user-avatar {
+	flex: none;
+}
+
+.context-menu-user-metadata {
+	color: var(--body-color-muted);
+	white-space: normal;
+}
+
 .user-bot-indicator {
 	color: var(--body-color-muted);
 	font-size: 0.85em;

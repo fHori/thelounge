@@ -48,12 +48,17 @@ interface ServerToClientEvents {
 	"channel:groups": EventHandler<{chan: number; groups: UserGroup[]}>;
 	"channel:rename": EventHandler<{chan: number; name: string}>;
 
-	"change-password": EventHandler<{success: boolean; error?: unknown}>;
+	"change-password": EventHandler<{success: boolean; error?: unknown; retryAfter?: number}>;
 	"passkey:list": EventHandler<{
 		passkeys: PasskeyInfo[];
 		confirm: "password" | "passkey" | "none";
 	}>;
-	"passkey:remove": EventHandler<{error: "last"}>;
+	"passkey:remove": EventHandler<{
+		removed?: boolean;
+		confirm?: PasskeyRequestOptions;
+		error?: "last" | "password_incorrect" | "passkey_incorrect" | "throttled" | "unavailable";
+		retryAfter?: number;
+	}>;
 	"auth:passkey:required": EventHandler<{
 		verify?: PasskeyRequestOptions;
 		enroll?: PasskeyCreationOptions;
@@ -272,7 +277,7 @@ interface ClientToServerEvents {
 	"passkey:list": NoPayloadEventHandler;
 	"passkey:register:options": EventHandler<{password?: string; assertion?: unknown}>;
 	"passkey:register": EventHandler<{response: unknown; name?: string}>;
-	"passkey:remove": EventHandler<{id: string}>;
+	"passkey:remove": EventHandler<{id: string; password?: string; assertion?: unknown}>;
 
 	"oidc:status": NoPayloadEventHandler;
 	"oidc:link": EventHandler<{password?: string; assertion?: unknown}>;

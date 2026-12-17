@@ -27,6 +27,7 @@
 				<button
 					class="btn btn-small"
 					:aria-label="`Remove passkey ${passkey.name}`"
+					:disabled="inFlight"
 					@click.prevent="remove(passkey)"
 				>
 					Remove
@@ -144,15 +145,28 @@ export default defineComponent({
 			confirmMode.value = data.confirm;
 		};
 
-		const onRemoveRefused = () => {
-			status.value = {ok: false, text: "You need at least one passkey to sign in"};
-		};
-
 		const formatTime = (time: number) => localetime(time);
 
 		const fail = (text: string) => {
 			status.value = {ok: false, text};
 			inFlight.value = false;
+		};
+
+		// The refusals adding and removing share
+		const confirmError = (data: {error?: string; retryAfter?: number}) => {
+			if (data.error === "password_incorrect") {
+				return "That's not your current password";
+			}
+
+			if (data.error === "passkey_incorrect") {
+				return "That passkey didn't work";
+			}
+
+			if (data.error === "throttled") {
+				return `Too many attempts. Try again in ${data.retryAfter}s.`;
+			}
+
+			return "Passkeys aren't available";
 		};
 
 		const add = () => {
@@ -186,19 +200,7 @@ export default defineComponent({
 				}
 
 				if (!data.options) {
-					if (data.error === "password_incorrect") {
-						return fail("That's not your current password");
-					}
-
-					if (data.error === "passkey_incorrect") {
-						return fail("That passkey didn't work");
-					}
-
-					if (data.error === "throttled") {
-						return fail(`Too many attempts. Try again in ${data.retryAfter}s.`);
-					}
-
-					return fail("Passkeys aren't available");
+					return fail(confirmError(data));
 				}
 
 				let response: unknown;
@@ -235,6 +237,46 @@ export default defineComponent({
 		};
 
 		const remove = (passkey: PasskeyInfo) => {
+			if (needsPassword.value && !password.value) {
+				status.value = {ok: false, text: "Enter your current password"};
+				return;
+			}
+
+			const onRemoved = async (data: {
+				removed?: boolean;
+				confirm?: PasskeyRequestOptions;
+				error?: string;
+				retryAfter?: number;
+			}) => {
+				// Passwords are off: prove it's you with a passkey you already have
+				if (data.confirm) {
+					let assertion: unknown;
+
+					try {
+						assertion = await startAuthentication({optionsJSON: data.confirm});
+					} catch {
+						return fail("Cancelled");
+					}
+
+					socket.once("passkey:remove", onRemoved);
+					socket.emit("passkey:remove", {id: passkey.id, assertion});
+					return;
+				}
+
+				if (data.removed) {
+					inFlight.value = false;
+					status.value = {ok: true, text: "Passkey removed"};
+					password.value = "";
+					return;
+				}
+
+				if (data.error === "last") {
+					return fail("You need at least one passkey to sign in");
+				}
+
+				fail(confirmError(data));
+			};
+
 			eventbus.emit(
 				"confirm-dialog",
 				{
@@ -244,7 +286,10 @@ export default defineComponent({
 				},
 				(result: boolean) => {
 					if (result) {
-						socket.emit("passkey:remove", {id: passkey.id});
+						inFlight.value = true;
+						status.value = null;
+						socket.once("passkey:remove", onRemoved);
+						socket.emit("passkey:remove", {id: passkey.id, password: password.value});
 					}
 				}
 			);
@@ -252,13 +297,12 @@ export default defineComponent({
 
 		onMounted(() => {
 			socket.on("passkey:list", onList);
-			socket.on("passkey:remove", onRemoveRefused);
 			socket.emit("passkey:list");
 		});
 
 		onBeforeUnmount(() => {
 			socket.off("passkey:list", onList);
-			socket.off("passkey:remove", onRemoveRefused);
+			socket.off("passkey:remove");
 		});
 
 		return {

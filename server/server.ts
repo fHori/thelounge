@@ -2588,7 +2588,9 @@ function bindPasskeyAccountEvents(socket: Socket, client: Client) {
 			return;
 		}
 
+		// Already removed, from another tab or device
 		if (!(client.config.passkeys || []).some((key) => key.id === data.id)) {
+			socket.emit("passkey:remove", {removed: true});
 			sendList();
 			return;
 		}

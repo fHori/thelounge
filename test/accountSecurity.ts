@@ -118,6 +118,13 @@ describe("Account security", function () {
 			expect(reply.removed).to.equal(true);
 			expect((await list).passkeys.map((p) => p.id)).to.deep.equal(["second"]);
 		});
+
+		it("answers when the passkey is already gone", async function () {
+			const reply = await ask<{removed?: boolean}>("passkey:remove", {id: "first"});
+
+			expect(reply.removed).to.equal(true);
+			expect(storedPasskeys()).to.deep.equal(["second"]);
+		});
 	});
 
 	describe("changing the password", function () {

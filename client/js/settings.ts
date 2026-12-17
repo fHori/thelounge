@@ -8,6 +8,7 @@ import {
 } from "./themeColors";
 import {previewsPerMessage} from "../../shared/settings";
 import {applyNetworkStyles} from "./networkStyles";
+import {experimentalFeatures, type ExperimentalKey} from "../../shared/experimental";
 
 // The user's colours and switched-off style groups for the current theme
 export const applyCurrentThemeColors = (store: TypedStore) => {
@@ -347,7 +348,12 @@ const defaultConfig = {
 	},
 };
 
-export const config = normalizeConfig(defaultConfig);
+// Off by default, and synced: server code reads them
+const experimentalConfig = Object.fromEntries(
+	experimentalFeatures.map((feature) => [feature.key, {default: false, sync: "always"}])
+);
+
+export const config = normalizeConfig({...defaultConfig, ...experimentalConfig});
 
 export function createState() {
 	const state = {};
@@ -372,4 +378,4 @@ function normalizeConfig(obj: Record<string, Record<string, unknown>>) {
 // flatten to type of default
 export type SettingsState = {
 	[key in keyof typeof defaultConfig]: (typeof defaultConfig)[key]["default"];
-};
+} & {[key in ExperimentalKey]?: boolean};

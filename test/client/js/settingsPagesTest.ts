@@ -65,6 +65,7 @@ describe("Settings pages", function () {
 			"Online status dots",
 			"Status style",
 			"Away message",
+			"Connect as away",
 		]);
 		expect(searchSettings("zzz").map((e) => e.setting)).toEqual(["statusStyle"]);
 		expect(searchSettings("12-hour")[0].setting).toBe("use12hClock");

@@ -441,6 +441,58 @@ describe("Network", function () {
 		});
 	});
 
+	describe("connection setup options", function () {
+		it("maps SCRAM-SHA-256 and keeps it through validation", function () {
+			const client: TestClient = {idMsg: 1, emit() {}};
+			const network = new Network({
+				host: "irc.example.com",
+				sasl: "scram-sha-256",
+				saslAccount: "alice",
+				saslPassword: "secret",
+			}) as NetworkWithIrcFramework;
+
+			expect(network.validate(client as Client)).to.equal(true);
+			expect(network.sasl).to.equal("scram-sha-256");
+
+			network.createIrcFramework(client as Client);
+			expect(network.irc.options.sasl_mechanism).to.equal("SCRAM-SHA-256");
+			expect(network.irc.options.account).to.deep.equal({
+				account: "alice",
+				password: "secret",
+			});
+		});
+
+		it("reads the Experimental switches on each connection", function () {
+			const settings: Record<string, unknown> = {};
+			const client = {
+				idMsg: 1,
+				emit() {},
+				config: {clientSettings: settings},
+				awayMessage: "away from keyboard",
+				attachedClients: {},
+			};
+			const network = new Network({host: "irc.example.com"}) as NetworkWithIrcFramework;
+			network.createIrcFramework(client as unknown as Client);
+
+			expect(network.irc.options.enable_pre_away).to.equal(false);
+			expect(network.irc.options.enable_extended_isupport).to.equal(false);
+
+			settings.experimentalPreAway = true;
+			settings.experimentalExtendedIsupport = true;
+			network.irc.emit("connecting");
+			expect(network.irc.options.enable_pre_away).to.equal(true);
+			expect(network.irc.options.enable_extended_isupport).to.equal(true);
+
+			// The away reason follows the attached browsers at connect time
+			const awayMessage = network.irc.options.away_message as () => string;
+			expect(awayMessage()).to.equal("away from keyboard");
+			(client.attachedClients as Record<string, unknown>).socket = {};
+			expect(awayMessage()).to.equal("");
+			network.awayMessage = "on holiday";
+			expect(awayMessage()).to.equal("on holiday");
+		});
+	});
+
 	describe("#edit(client, args)", function () {
 		it("should enforce correct types", function () {
 			let saveCalled = false;

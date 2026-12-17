@@ -133,6 +133,9 @@ module.exports = class IrcClient extends EventEmitter {
 			client.network.cap.requested = [];
 			client.network.cap.enabled = [];
 			client.network.cap.available.clear();
+			client.network.cap.ending = false;
+			client.network.cap.sasl = null;
+			client.network.pre_away = null;
 
 			// Clear any pending labeled-response entries from the previous connection
 			client._pendingLabels.clear();
@@ -332,6 +335,16 @@ module.exports = class IrcClient extends EventEmitter {
 
 		// Don't let IRC ERROR command kill the node.js process if unhandled
 		commands.on("error", function (event) {});
+	}
+
+	/**
+	 * Adds a step that runs right before CAP END on every connection, ahead of
+	 * the library's own (ISUPPORT, then AWAY). `step(client, done)` writes what
+	 * it needs and calls `done()` once, possibly later.
+	 */
+	addCapEndStep(step) {
+		this.cap_end_steps = this.cap_end_steps || [];
+		this.cap_end_steps.push(step);
 	}
 
 	registerToNetwork() {

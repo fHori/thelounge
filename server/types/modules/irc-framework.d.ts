@@ -117,7 +117,10 @@ declare module "irc-framework" {
 				PREFIX: any;
 				CHANMODES: string;
 				NICKLEN: string;
+				AWAYLEN?: string;
 			};
+			// The AWAY reason sent before CAP END (draft/pre-away), if any
+			pre_away?: string | null;
 			cap: {
 				isEnabled: (cap: string) => boolean;
 				enabled: string[];
@@ -159,6 +162,9 @@ declare module "irc-framework" {
 		/** Request */ requestCap(capability: string[]): void;
 
 		use(a: any): any;
+
+		/** Adds a step run right before CAP END, ahead of ISUPPORT and AWAY. */
+		addCapEndStep(step: (client: Client, done: () => void) => void): void;
 
 		connect(connect_options?: Record<string, unknown>): void;
 
@@ -497,6 +503,11 @@ declare module "irc-framework" {
 		enable_multiline?: boolean;
 		// Last say over the CAP REQ sent after CAP LS: return the caps to request
 		cap_request_filter?: (requested: string[], available: Map<string, string>) => string[];
+		// draft/extended-isupport: send ISUPPORT before CAP END and wait for the 005s
+		enable_extended_isupport?: boolean;
+		// draft/pre-away: send AWAY with away_message before CAP END
+		enable_pre_away?: boolean;
+		away_message?: string | (() => string | null | undefined);
 		message_max_length?: number;
 		auto_reconnect?: boolean;
 		auto_reconnect_wait?: number;

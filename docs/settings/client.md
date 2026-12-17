@@ -43,6 +43,8 @@ Choose from seven built-in themes (**Default**, **Morning**, **Horizon**, **xsee
 - **Custom stylesheet**: Add your own live CSS. If a bad rule ever breaks the UI, append `?nocss` to the URL to load without it.
 - **Network stylesheets**: Pick a network and add CSS that applies only while one of its channels or DMs is open, after the theme and the Custom stylesheet. Turn on **Replace Custom stylesheet** to leave the main one out for that network. `?nocss` skips these too. Each network's stylesheet can also be edited from its **Edit network** window, under **Stylesheet**.
 
+CSS pulled in with `@import` from an `https` address is loaded at startup for every network and kept for the next start. Horizon Lounge checks it for changes at startup, when you come back to the tab, and about once an hour, and puts a new version in place while that stylesheet isn't on screen. **Refresh**, under **Imported CSS**, downloads it again and applies it right away. Saved copies and update checks need HTTPS and a CSS host that allows cross-origin requests (`Access-Control-Allow-Origin`).
+
 While a channel is open, `<html>` carries `data-network` (the network's name) and `data-network-id` (its id), so the Custom stylesheet or a theme can target a network directly:
 
 ```css
@@ -139,4 +141,4 @@ Private mode only: connect a **Soju** or **ZNC** bouncer to sync its networks.
 
 Private mode only: change your password, set an **Away message** (used while no browser has Horizon Lounge open), toggle settings sync, and manage active sessions.
 
-**Passkeys** lists the passkeys you can sign in with. To add one, give it a name (optional) and your current password, then press **Add passkey** and follow the browser's prompt. When the server has password sign-in turned off, you confirm with a passkey you already have instead of the password. **Remove** deletes a passkey from your account; you may also want to delete it from the device or password manager that holds it. The card is hidden when the server turns passkeys off, and needs HTTPS. See [Passkeys](/settings/server#passkeys-passkeys) for the server side.
+**Passkeys** lists the passkeys you can sign in with. To add one, give it a name (optional) and your current password, then press **Add passkey** and follow the browser's prompt. When the server has password sign-in turned off, you confirm with a passkey you already have instead of the password. **Remove** deletes a passkey from your account and asks for the same confirmation; you may also want to delete it from the device or password manager that holds it. The card is hidden when the server turns passkeys off, and needs HTTPS. See [Passkeys](/settings/server#passkeys-passkeys) for the server side.

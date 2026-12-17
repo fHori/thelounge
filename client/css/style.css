@@ -2064,6 +2064,11 @@ textarea.input {
 	outline: none;
 }
 
+html.webkit #chat .chat {
+	isolation: isolate;
+	contain: layout paint;
+}
+
 #chat .userlist {
 	border-left: 1px solid var(--border-color);
 	width: 180px;

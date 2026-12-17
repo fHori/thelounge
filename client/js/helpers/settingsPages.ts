@@ -142,7 +142,12 @@ export const settingsIndex: SettingsEntry[] = [
 		setting: "previewBlockNicks",
 		words: "link preview block blacklist blocklist nick user people",
 	},
-	{label: "Custom stylesheet", page: "stylesheets", setting: "userStyles", words: "css"},
+	{
+		label: "Custom stylesheet",
+		page: "stylesheets",
+		setting: "userStyles",
+		words: "css import refresh",
+	},
 	{
 		label: "Network stylesheets",
 		page: "stylesheets",

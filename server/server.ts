@@ -641,12 +641,15 @@ function allRequests(_req: Request, res: Response, next: NextFunction) {
 	return next();
 }
 
-function addSecurityHeaders(_req: Request, res: Response, next: NextFunction) {
+function addSecurityHeaders(req: Request, res: Response, next: NextFunction) {
 	const policies = [
 		"default-src 'none'", // default to nothing
 		"base-uri 'none'", // disallow <base>, has no fallback to default-src
 		"form-action 'self'", // 'self' to fix saving passwords in Firefox, even though login is handled in javascript
-		"connect-src 'self' ws: wss:", // allow self for polling; websockets
+		// The service worker fetches the remote CSS of custom stylesheets
+		req.path === "/service-worker.js"
+			? "connect-src 'self' https:"
+			: "connect-src 'self' ws: wss:", // allow self for polling; websockets
 		"style-src 'self' https: 'unsafe-inline'", // allow inline due to use in irc hex colors
 		isDev ? "script-src 'self' 'unsafe-eval'" : "script-src 'self'", // javascript
 		"worker-src 'self'", // service worker
@@ -1137,7 +1140,7 @@ function initializeClient(
 				const p1 = data.new_password;
 				const p2 = data.verify_password;
 
-				if (typeof p1 === "undefined" || p1 === "" || p1 !== p2) {
+				if (typeof p1 !== "string" || p1 === "" || p1 !== p2) {
 					socket.emit("change-password", {
 						error: "",
 						success: false,
@@ -1145,8 +1148,26 @@ function initializeClient(
 					return;
 				}
 
+				// Counted with sign-in attempts, so a signed-in session can't be
+				// used to guess the password at full speed
+				const throttle = getLoginThrottle();
+				const throttleIp = ipKey(getClientIp(socket));
+				const throttleUser = userKey(client.name);
+				const retryAfter = throttle.retryAfter([throttleIp, throttleUser]);
+
+				if (retryAfter > 0) {
+					socket.emit("change-password", {
+						error: "throttled",
+						retryAfter,
+						success: false,
+					});
+					return;
+				}
+
+				throttle.attempt([throttleIp, throttleUser]);
+
 				Helper.password
-					.compare(old || "", client.config.password)
+					.compare(typeof old === "string" ? old : "", client.config.password)
 					.then((matching) => {
 						if (!matching) {
 							socket.emit("change-password", {
@@ -1155,6 +1176,8 @@ function initializeClient(
 							});
 							return;
 						}
+
+						throttle.succeed(throttleIp, throttleUser);
 
 						return Helper.password.hash(p1).then((hash) =>
 							client.setPassword(hash, (success: boolean) => {
@@ -2561,21 +2584,59 @@ function bindPasskeyAccountEvents(socket: Socket, client: Client) {
 			});
 	});
 
+	// Asks for the same proof as adding one: a stolen session mustn't be able
+	// to strip the passkeys that `passkeys.require` relies on
 	socket.on("passkey:remove", (data) => {
-		const owned = client.config.passkeys || [];
+		if (!_.isPlainObject(data) || typeof data.id !== "string") {
+			return;
+		}
 
-		if (owned.length === 1 && owned[0].id === data?.id && !hasOtherSignIn(client)) {
-			socket.emit("passkey:remove", {error: "last"});
+		// Already removed, from another tab or device
+		if (!(client.config.passkeys || []).some((key) => key.id === data.id)) {
+			socket.emit("passkey:remove", {removed: true});
 			sendList();
 			return;
 		}
 
-		if (_.isPlainObject(data) && passkeys.removePasskey(client, data.id)) {
-			manager!.saveUser(client);
-			log.info(`User ${colors.bold(client.name)} removed a passkey`);
+		const isLast = () => {
+			const left = client.config.passkeys || [];
+			return left.length === 1 && left[0].id === data.id && !hasOtherSignIn(client);
+		};
+
+		const refuseLast = () => {
+			socket.emit("passkey:remove", {error: "last"});
+			sendList();
+		};
+
+		if (isLast()) {
+			return refuseLast();
 		}
 
-		sendList();
+		confirmIdentity(socket, client, data, getRelyingParty(socket), (reply) =>
+			socket.emit("passkey:remove", reply)
+		)
+			.then((ok) => {
+				if (!ok) {
+					return;
+				}
+
+				// Another tab may have removed one while this was being confirmed
+				if (isLast()) {
+					return refuseLast();
+				}
+
+				if (passkeys.removePasskey(client, data.id)) {
+					manager!.saveUser(client);
+					log.info(`User ${colors.bold(client.name)} removed a passkey`);
+				}
+
+				socket.emit("passkey:remove", {removed: true});
+				sendList();
+			})
+			.catch((err: unknown) => {
+				log.error(`Could not remove a passkey for ${client.name}: ${String(err)}`);
+				socket.emit("passkey:remove", {error: "unavailable"});
+			});
 	});
 }
 

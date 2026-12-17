@@ -13,6 +13,7 @@ import Bouncer, {
 import Network from "../../server/models/network.js";
 import {BOUNCER_NETWORKS_CAP} from "../../server/plugins/bouncerAttrs.js";
 import type {BouncerTestResult} from "../../shared/types/bouncer.js";
+import {useFakeTimers} from "../fixtures/fakeTimers.js";
 
 function createTestClient(userConfig: Partial<UserConfig> = {}) {
 	const manager = new ClientManager();
@@ -899,7 +900,7 @@ describe("Bouncer model and reconciliation", function () {
 	});
 
 	it("keeps retrying, slowly, after the bouncer rejects the login", function () {
-		const clock = sinon.useFakeTimers();
+		const clock = useFakeTimers();
 		const {client} = createTestClient();
 		const bouncer = new Bouncer({
 			uuid: "b-auth",
@@ -1133,7 +1134,7 @@ describe("Bouncer model and reconciliation", function () {
 		});
 
 		it("matches a FAIL reply to its network after an earlier change timed out", function () {
-			const clock = sinon.useFakeTimers();
+			const clock = useFakeTimers();
 
 			try {
 				const {client, emitted, bouncer, irc} = setup();
@@ -1180,7 +1181,7 @@ describe("Bouncer model and reconciliation", function () {
 		});
 
 		it("says so when the bouncer never answers", function () {
-			const clock = sinon.useFakeTimers();
+			const clock = useFakeTimers();
 
 			try {
 				const {client, emitted, bouncer} = setup();
@@ -1316,7 +1317,7 @@ describe("Bouncer model and reconciliation", function () {
 		});
 
 		it("gives up when the bouncer never answers", async function () {
-			const clock = sinon.useFakeTimers();
+			const clock = useFakeTimers();
 			const {irc} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
 			const result = probe().test(() => irc as unknown as IRCClient, 1000);
 
@@ -1444,7 +1445,7 @@ describe("Bouncer model and reconciliation", function () {
 		});
 
 		it("drops the socket shortly after QUIT once signed in", async function () {
-			const clock = sinon.useFakeTimers();
+			const clock = useFakeTimers();
 			const {irc, raw} = createFakeControlIrc([]);
 			const result = probe().test(() => irc as unknown as IRCClient);
 

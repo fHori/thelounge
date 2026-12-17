@@ -97,6 +97,7 @@
 </style>
 
 <script lang="ts">
+import escape from "lodash/escape.js";
 import {filterByName} from "../js/helpers/nameFilter";
 import {
 	computed,
@@ -231,8 +232,9 @@ export default defineComponent({
 						const mode: string = user.original.modes[0] || "";
 						groups[mode] ??= [];
 
-						// Prepend user mode to search result
-						user.string = mode + user.string;
+						// Prepend user mode to search result. The string is HTML and
+						// the mode symbol comes from the IRC server's PREFIX.
+						user.string = escape(mode) + user.string;
 						groups[mode].push(user);
 					}
 				} else {

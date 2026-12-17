@@ -20,7 +20,32 @@ export type ExperimentalFeature = {
 	words?: string;
 };
 
-export const experimentalFeatures: ExperimentalFeature[] = [];
+export const experimentalFeatures: ExperimentalFeature[] = [
+	{
+		key: "experimentalReactions",
+		label: "Reactions",
+		description: "React to messages with emoji, and see others' reactions.",
+		applies: "now",
+		caps: ["message-tags"],
+		words: "emoji react draft/react",
+	},
+	{
+		key: "experimentalChannelContext",
+		label: "Private message origin",
+		description: "Show which channel a private message was sent from.",
+		applies: "now",
+		caps: ["message-tags"],
+		words: "channel-context query dm",
+	},
+	{
+		key: "experimentalRelaymsg",
+		label: "Relayed messages",
+		description: "Mark messages a bridge relays from another network.",
+		applies: "reconnect",
+		caps: ["draft/relaymsg"],
+		words: "relaymsg bridge relay",
+	},
+];
 
 export function isExperimentalEnabled(
 	settings: Record<string, unknown> | undefined,

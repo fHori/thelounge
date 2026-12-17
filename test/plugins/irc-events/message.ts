@@ -6,7 +6,8 @@ import Config from "../../../server/config.js";
 import Network from "../../../server/models/network.js";
 import User from "../../../server/models/user.js";
 import Prefix from "../../../server/models/prefix.js";
-import message from "../../../server/plugins/irc-events/message.js";
+import message, {isChannelName, isRelayerNick} from "../../../server/plugins/irc-events/message.js";
+import type Msg from "../../../server/models/msg.js";
 import {compileHighlightRegex} from "../../../server/highlights.js";
 import {compileNickMatcher} from "../../../shared/previewBlocklist.js";
 import {ChanState, ChanType} from "../../../shared/types/chan.js";
@@ -449,5 +450,70 @@ describe("message event channel-context", function () {
 
 	it("keeps the message in a query when the sender is not in the channel", function () {
 		expect(whisper(setup())).to.deep.equal(["bob"]);
+	});
+});
+
+describe("message event draft tags", function () {
+	// The message a private line from bob ends up as
+	const received = (tags: Record<string, string>, target = "me") => {
+		const context = setup();
+		context.network.serverOptions.CHANTYPES = ["#"];
+		const shown: Msg[] = [];
+		const push = vi.spyOn(Chan.prototype, "pushMessage").mockImplementation(function (
+			this: Chan,
+			_client: unknown,
+			msg: Msg
+		) {
+			shown.push(msg);
+		});
+
+		try {
+			context.irc.emit("privmsg", {nick: "bob", target, message: "hey", tags});
+		} finally {
+			push.mockRestore();
+		}
+
+		return shown[0];
+	};
+
+	it("marks a private message with the channel it was sent from", function () {
+		expect(received({"+draft/channel-context": "#zenith"}).channelContext).to.equal("#zenith");
+	});
+
+	it("ignores a channel context that isn't a channel name", function () {
+		for (const value of ["zenith", "#", "#a b", "#a,b", "#a\x07"]) {
+			expect(received({"+draft/channel-context": value}).channelContext, value).to.equal(
+				undefined
+			);
+		}
+	});
+
+	it("only marks private messages with a channel context", function () {
+		expect(received({"+draft/channel-context": "#zenith"}, "#test").channelContext).to.equal(
+			undefined
+		);
+	});
+
+	it("marks a relayed message with who relayed it", function () {
+		const msg = received({"draft/relaymsg": "bridgebot"}, "#test");
+		expect(msg.relayedBy).to.equal("bridgebot");
+	});
+
+	it("ignores an unusable relayer", function () {
+		expect(received({"draft/relaymsg": ""}, "#test").relayedBy).to.equal(undefined);
+		expect(received({"draft/relaymsg": "a b"}, "#test").relayedBy).to.equal(undefined);
+	});
+});
+
+describe("channel and relayer names", function () {
+	it("isChannelName goes by the server's channel prefixes", function () {
+		expect(isChannelName("#a", ["#"])).to.equal(true);
+		expect(isChannelName("&a", ["#"])).to.equal(false);
+		expect(isChannelName("&a", undefined)).to.equal(true);
+	});
+
+	it("isRelayerNick takes a nick", function () {
+		expect(isRelayerNick("bot")).to.equal(true);
+		expect(isRelayerNick("x".repeat(65))).to.equal(false);
 	});
 });

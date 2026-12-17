@@ -1357,6 +1357,66 @@ describe("SQLite msgid column", function () {
 		expect(await store.getMessageByMsgid(net.uuid, "#chan", "parent")).to.equal(null);
 	});
 
+	it("should keep reactions in the stored message, without a schema change", async function () {
+		const store = await open();
+		const version = await store.current_version();
+
+		await store.index(net, chan, withId("liked", "react to me"));
+
+		expect(
+			await store.applyReaction(net.uuid, "#CHAN", "liked", "👍", "alice", false)
+		).to.deep.equal({"👍": ["alice"]});
+		expect(
+			await store.applyReaction(net.uuid, "#chan", "liked", "👍", "bob", false)
+		).to.deep.equal({"👍": ["alice", "bob"]});
+		// A repeat changes nothing
+		expect(await store.applyReaction(net.uuid, "#chan", "liked", "👍", "BOB", false)).to.equal(
+			null
+		);
+
+		const stored = await store.getMessageByMsgid(net.uuid, "#chan", "liked");
+		expect(stored?.reactions).to.deep.equal({"👍": ["alice", "bob"]});
+		expect(stored?.text).to.equal("react to me");
+
+		// Removing the last one leaves no reactions behind
+		await store.applyReaction(net.uuid, "#chan", "liked", "👍", "alice", true);
+		await store.applyReaction(net.uuid, "#chan", "liked", "👍", "bob", true);
+		const [loaded] = await store.getMessages(net, chan, () => undefined);
+		expect(loaded.reactions).to.equal(undefined);
+		expect(loaded.text).to.equal("react to me");
+
+		// Nothing for messages it doesn't have
+		expect(await store.applyReaction(net.uuid, "#chan", "missing", "👍", "a", false)).to.equal(
+			null
+		);
+		expect(await store.applyReaction(net.uuid, "#other", "liked", "👍", "a", false)).to.equal(
+			null
+		);
+
+		expect(await store.current_version()).to.equal(version);
+	});
+
+	it("should store a reaction to a message still waiting in the write batch", async function () {
+		const store = await open();
+
+		// index() queues the row; the reaction must find it all the same
+		void store.index(net, chan, withId("queued", "just said"));
+		expect(
+			await store.applyReaction(net.uuid, "#chan", "queued", "🎉", "bob", false)
+		).to.deep.equal({"🎉": ["bob"]});
+	});
+
+	it("should not react to a message in a cleared history", async function () {
+		const store = await open();
+
+		await store.index(net, chan, withId("gone", "cleared"));
+		await store.deleteChannel(net, chan);
+
+		expect(await store.applyReaction(net.uuid, "#chan", "gone", "👍", "a", false)).to.equal(
+			null
+		);
+	});
+
 	it("should keep one of each message stock 4.6 stored twice", async function () {
 		createOtherBuildDb(file, otherBuilds[2]);
 

@@ -66,6 +66,7 @@
 					@scroll-to-parent="scrollToQuoted"
 				/>
 				<StatusmsgMarker :group="prettyMessage.statusmsgGroup" />
+				<MessageBadges :message="message" :network="network" />
 				<Username
 					:user="prettyMessage.from"
 					:network="network"
@@ -85,6 +86,12 @@
 						:channel="channel"
 					/>
 				</div>
+				<MessageReactions
+					v-if="message.msgid"
+					:message="message"
+					:channel="channel"
+					:network="network"
+				/>
 			</span>
 		</template>
 		<template v-else>
@@ -132,6 +139,7 @@
 					><span></span
 				></span>
 				<StatusmsgMarker :group="prettyMessage.statusmsgGroup" />
+				<MessageBadges :message="message" :network="network" />
 				<span v-if="blend?.code" :class="['blend-code-line', 'blend-code-' + blend.code]"
 					><code
 						v-if="highlightedLine !== null"
@@ -159,8 +167,22 @@
 						:channel="channel"
 					/>
 				</div>
+				<MessageReactions
+					v-if="message.msgid"
+					:message="message"
+					:channel="channel"
+					:network="network"
+				/>
 			</span>
-			<span :class="['actions', {'beside-msg-actions': hasReplyButton}]">
+			<span
+				:class="[
+					'actions',
+					{
+						'beside-msg-actions': hasReplyButton || hasReactButton,
+						'beside-two-msg-actions': hasReplyButton && hasReactButton,
+					},
+				]"
+			>
 				<i
 					v-for="(action, id) in messageActions"
 					:key="id"
@@ -169,8 +191,20 @@
 				></i>
 			</span>
 		</template>
-		<div v-if="hasReplyButton" class="msg-actions">
-			<span class="tooltipped tooltipped-w tooltipped-no-touch" aria-label="Reply"
+		<div v-if="hasReplyButton || hasReactButton" class="msg-actions">
+			<span
+				v-if="hasReactButton"
+				class="tooltipped tooltipped-w tooltipped-no-touch"
+				aria-label="Add reaction"
+				><button
+					class="msg-action-react"
+					aria-label="Add reaction"
+					@click.stop="addReaction"
+			/></span>
+			<span
+				v-if="hasReplyButton"
+				class="tooltipped tooltipped-w tooltipped-no-touch"
+				aria-label="Reply"
 				><button
 					class="msg-action-reply"
 					aria-label="Reply"
@@ -198,6 +232,10 @@
 /* Leave room for the reply icon (.msg-actions) at the right edge */
 #chat .msg .actions.beside-msg-actions {
 	right: 30px;
+}
+
+#chat .msg .actions.beside-two-msg-actions {
+	right: 52px;
 }
 
 #chat .msg:hover .actions,
@@ -235,6 +273,9 @@ import {highlight} from "../js/helpers/codeHighlight";
 import {cleanIrcMessage, hasIrcFormatting} from "../../shared/irc";
 import MessageTypes from "./MessageTypes";
 import StatusmsgMarker from "./StatusmsgMarker.vue";
+import MessageReactions from "./MessageReactions.vue";
+import MessageBadges from "./MessageBadges.vue";
+import {canReact, pickReaction} from "../js/reactions";
 
 import type {ClientChan, ClientMessage, ClientNetwork} from "../js/types";
 import {MessageType} from "../../shared/types/msg";
@@ -268,6 +309,8 @@ export default defineComponent({
 		...MessageTypes,
 		ReplyContext,
 		StatusmsgMarker,
+		MessageReactions,
+		MessageBadges,
 	},
 	props: {
 		message: {type: Object as PropType<ClientMessage>, required: true},
@@ -491,6 +534,21 @@ export default defineComponent({
 			);
 		});
 
+		const hasReactButton = computed(() =>
+			canReact(
+				store.state.settings.experimentalReactions === true,
+				props.network,
+				props.channel,
+				props.message
+			)
+		);
+
+		const addReaction = () => {
+			if (props.message.msgid) {
+				pickReaction(props.message.msgid);
+			}
+		};
+
 		const messageActions = computed(() => {
 			return (
 				(
@@ -696,6 +754,8 @@ export default defineComponent({
 			isAction,
 			canQuoteReply,
 			hasReplyButton,
+			hasReactButton,
+			addReaction,
 			isReplyTarget,
 			messageActions,
 			replyToMessage,

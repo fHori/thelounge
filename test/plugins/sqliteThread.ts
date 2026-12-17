@@ -88,6 +88,28 @@ describe("SQLite message storage thread", function () {
 		expect(await store.getMaxMessageId()).to.equal(105);
 	});
 
+	it("stores reactions through the storage thread", async function () {
+		const msg = message(900, 90000, "react here");
+		msg.msgid = "thread-react";
+		// A channel of its own, the other tests count this one's rows
+		const reactChan = {name: "#ThreadReact"} as Channel;
+		await store.index(net, reactChan, msg);
+
+		expect(
+			await store.applyReaction(
+				net.uuid,
+				reactChan.name,
+				"thread-react",
+				"👍",
+				"alice",
+				false
+			)
+		).to.deep.equal({"👍": ["alice"]});
+
+		const stored = await store.getMessageByMsgid(net.uuid, reactChan.name, "thread-react");
+		expect(stored?.reactions).to.deep.equal({"👍": ["alice"]});
+	});
+
 	it("pages and searches through the storage thread", async function () {
 		const before = await store.getMessagesBefore(net.uuid, chan.name, 3000, 10);
 		expect(before.map((m) => m.id)).to.deep.equal([101, 102]);

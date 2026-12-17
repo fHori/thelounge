@@ -216,6 +216,8 @@ interface ServerToClientEvents {
 	"messages:after": EventHandler<{chan: number; messages: SharedMsg[]; hasMore: boolean}>;
 
 	"msg:preview": EventHandler<{id: number; chan: number; time?: number; preview: LinkPreview}>;
+	// A message's reactions changed: all of them, after the change
+	"msg:react": EventHandler<{chan: number; msgid: string; reactions: Record<string, string[]>}>;
 	"msg:special": EventHandler<{chan: number; data?: unknown}>;
 	msg: EventHandler<{msg: SharedMsg; chan: number; highlight?: number; unread?: number}>;
 
@@ -360,6 +362,7 @@ interface ClientToServerEvents {
 
 	"messages:around": EventHandler<{target: number; time: number}>;
 	"msg:parent": EventHandler<{target: number; msgid: string}>;
+	"msg:react": EventHandler<{target: number; msgid: string; reaction: string; remove?: boolean}>;
 
 	"messages:after": EventHandler<{target: number; afterTime: number}>;
 

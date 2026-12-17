@@ -8,6 +8,7 @@ import "./more";
 import "./messages_around";
 import "./msg";
 import "./msg_preview";
+import "./msg_react";
 import "./msg_special";
 import "./names";
 import "./network";

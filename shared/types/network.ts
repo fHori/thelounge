@@ -40,6 +40,8 @@ export type SharedServerOptions = {
 	supportsTyping: boolean;
 	// IRCv3 away-notify: the server reports away changes as they happen
 	supportsAwayNotify: boolean;
+	// +draft/react and +reply client tags get through (message-tags, not denied)
+	supportsReact: boolean;
 	MONITOR: number | null;
 	software: ServerSoftware;
 	// Every capability the server offers (CAP LS / NEW), by name

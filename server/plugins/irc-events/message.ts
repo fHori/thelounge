@@ -11,6 +11,22 @@ import {MessageEventArgs} from "irc-framework";
 import {requestReadMarker, scheduleReadMarker, wasReadElsewhere} from "../readMarker.js";
 import {chathistoryEnabled} from "../chathistory.js";
 
+// A channel name a tag may name: one of the server's channel prefixes, no
+// spaces, commas or control characters (https://modern.ircdocs.horse/#channels)
+export function isChannelName(name: string, chantypes: string[] | undefined) {
+	return (
+		name.length > 1 &&
+		name.length <= 200 &&
+		(chantypes?.length ? chantypes : ["#", "&"]).includes(name[0]) &&
+		!/[\s,\p{Cc}]/u.test(name)
+	);
+}
+
+// The nick of whoever relayed a message, from the draft/relaymsg tag
+export function isRelayerNick(nick: string) {
+	return nick.length > 0 && nick.length <= 64 && !/[\s,\p{Cc}]/u.test(nick);
+}
+
 const nickRegExp = /(?:\x03[0-9]{1,2}(?:,[0-9]{1,2})?)?([\p{Letter}\p{Number}_[\]\\`^{|}-]+)/gu;
 
 type HandleInput = {
@@ -28,6 +44,10 @@ type HandleInput = {
 	msgid?: string;
 	/** https://ircv3.net/specs/client-tags/channel-context */
 	channelContext?: string;
+	/** The same tag under its draft name, only shown on the query */
+	draftChannelContext?: string;
+	/** https://ircv3.net/specs/extensions/relaymsg */
+	relayedBy?: string;
 	/** https://ircv3.net/specs/client-tags/reply */
 	replyTo?: string;
 	multiline?: boolean;
@@ -61,6 +81,8 @@ function convertForHandle(type: MessageType, data: MessageEventArgs): HandleInpu
 		type: type,
 		msgid: data.tags?.msgid,
 		channelContext: data.tags?.["+channel-context"],
+		draftChannelContext: data.tags?.["+draft/channel-context"],
+		relayedBy: data.tags?.["draft/relaymsg"] ?? data.tags?.relaymsg,
 		// +draft/reply is the tag's name from before the spec was ratified
 		replyTo: data.tags?.["+reply"] ?? data.tags?.["+draft/reply"],
 		multiline: data.multiline,
@@ -228,6 +250,21 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 			replyTo: data.replyTo,
 			multiline: data.multiline,
 		});
+
+		// The channel a private message is about, shown on it as a link
+		const context = data.draftChannelContext ?? data.channelContext;
+
+		if (
+			chan.type === ChanType.QUERY &&
+			context &&
+			isChannelName(context, network.serverOptions.CHANTYPES)
+		) {
+			msg.channelContext = context;
+		}
+
+		if (data.relayedBy && isRelayerNick(data.relayedBy)) {
+			msg.relayedBy = data.relayedBy;
+		}
 
 		if (data.replyTo && chan) {
 			const parentMsg = chan.findByMsgid(data.replyTo);

@@ -20,7 +20,16 @@ export type ExperimentalFeature = {
 	words?: string;
 };
 
-export const experimentalFeatures: ExperimentalFeature[] = [];
+export const experimentalFeatures: ExperimentalFeature[] = [
+	{
+		key: "experimentalMetadata",
+		label: "Profile metadata",
+		description: "Avatars, pronouns and status that people set on IRC.",
+		applies: "reconnect",
+		caps: ["draft/metadata-3", "draft/metadata-2"],
+		words: "metadata avatar pronouns status display name ircv3",
+	},
+];
 
 export function isExperimentalEnabled(
 	settings: Record<string, unknown> | undefined,

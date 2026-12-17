@@ -1,0 +1,484 @@
+import type Client from "../client.js";
+import type Network from "../models/network.js";
+import Msg from "../models/msg.js";
+import {ChanType} from "../../shared/types/chan.js";
+import {isExperimentalEnabled} from "../../shared/experimental.js";
+import {
+	cleanText,
+	ChannelMetadata,
+	foldName,
+	MetadataState,
+	MetadataUpdate,
+	UserMetadata,
+	userTextFields,
+	VALUE_LIMITS,
+} from "../../shared/metadata.js";
+
+// IRCv3 metadata (draft/metadata-2; Ergo also offers it as draft/metadata-3
+// with the same messages). The server keeps what it hears for users it shares
+// a channel or a query with, and tells the browsers a cleaned view of it.
+
+export const METADATA_CAPS = ["draft/metadata-3", "draft/metadata-2"];
+export const METADATA_EXPERIMENT = "experimentalMetadata";
+
+// Most wanted first: max-subs may cut the list short
+export const SUBSCRIBE_KEYS = ["avatar", "display-name", "pronouns", "status", "bot", "homepage"];
+
+const VALID_KEY = /^[a-z0-9_./-]+$/;
+const NICK_LIKE = /^[^\s,*?!@#&:][^\s,*?!@]{0,63}$/;
+
+const UPDATE_MS = 250;
+const LOOKUP_AGAIN_MS = 10 * 60 * 1000;
+const LOOKUPS_PER_MINUTE = 20;
+const SYNC_ATTEMPTS = 5;
+const SYNC_MAX_DELAY_S = 120;
+const ECHO_MS = 5000;
+
+export type MetadataCapInfo = {
+	beforeConnect: boolean;
+	maxSubs: number | null;
+	maxKeys: number | null;
+	maxValueBytes: number | null;
+};
+
+/** The capability's value: "before-connect,max-subs=100,max-keys=20" */
+export function parseMetadataCap(value: string | undefined | null): MetadataCapInfo {
+	const info: MetadataCapInfo = {
+		beforeConnect: false,
+		maxSubs: null,
+		maxKeys: null,
+		maxValueBytes: null,
+	};
+
+	const number = (text: string | undefined) => {
+		if (text === undefined || !/^\d+$/.test(text)) {
+			return null;
+		}
+
+		return parseInt(text, 10);
+	};
+
+	for (const token of (value || "").split(",")) {
+		const [name, text] = token.split("=", 2);
+
+		switch (name) {
+			case "before-connect":
+				info.beforeConnect = true;
+				break;
+			case "max-subs":
+				info.maxSubs = number(text);
+				break;
+			case "max-keys":
+				info.maxKeys = number(text);
+				break;
+			case "max-value-bytes":
+				info.maxValueBytes = number(text);
+				break;
+		}
+	}
+
+	return info;
+}
+
+/** The keys to SUB, within max-subs. With no limit given, all of them. */
+export function keysToSubscribe(info: MetadataCapInfo) {
+	return info.maxSubs === null ? SUBSCRIBE_KEYS.slice() : SUBSCRIBE_KEYS.slice(0, info.maxSubs);
+}
+
+/**
+ * The capability request filter: neither metadata capability unless the
+ * experiment is on, and then only one, the newer if both are offered.
+ */
+export function filterMetadataCaps(
+	requested: string[],
+	available: Map<string, string> | undefined,
+	enabled: boolean
+) {
+	const rest = requested.filter((name) => !METADATA_CAPS.includes(name));
+
+	if (!enabled || !available) {
+		return rest;
+	}
+
+	const wanted = METADATA_CAPS.find((name) => requested.includes(name) && available.has(name));
+
+	return wanted ? [...rest, wanted] : rest;
+}
+
+type Irc = NonNullable<Network["irc"]>;
+
+export function enabledMetadataCap(irc: Irc | undefined) {
+	const cap = irc?.network?.cap;
+
+	if (!cap) {
+		return null;
+	}
+
+	return METADATA_CAPS.find((name) => cap.isEnabled(name)) ?? null;
+}
+
+export function metadataEnabled(client: Client) {
+	return isExperimentalEnabled(client.config.clientSettings, METADATA_EXPERIMENT);
+}
+
+type Entry = {name: string; values: Record<string, string>};
+
+export class NetworkMetadata {
+	users = new Map<string, Entry>();
+	channels = new Map<string, Entry>();
+	subscribed = new Set<string>();
+	capInfo: MetadataCapInfo = parseMetadataCap("");
+
+	// Sync-later retries by folded target
+	syncAttempts = new Map<string, number>();
+	syncTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+	// Lazy lookups: when each nick was last asked about, and recent requests
+	lookedUp = new Map<string, number>();
+	lookupTimes: number[] = [];
+
+	// A /metadata command's replies are shown until then, for that target
+	echo: {until: number; target: string; chanId: number} | null = null;
+
+	// Folded names the browsers have yet to hear about
+	changedUsers = new Set<string>();
+	changedChannels = new Set<string>();
+	updateTimer: ReturnType<typeof setTimeout> | null = null;
+
+	constructor(public casemapping = "rfc1459") {}
+
+	fold(name: string) {
+		return foldName(name, this.casemapping);
+	}
+
+	same(a: string, b: string) {
+		return this.fold(a) === this.fold(b);
+	}
+
+	/** Stores one key; value null removes it. Returns whether anything changed. */
+	set(target: string, key: string, value: string | null, isChannel: boolean) {
+		const map = isChannel ? this.channels : this.users;
+		const folded = this.fold(target);
+		let entry = map.get(folded);
+
+		if (value === null) {
+			if (!entry || !(key in entry.values)) {
+				return false;
+			}
+
+			delete entry.values[key];
+
+			if (Object.keys(entry.values).length === 0) {
+				map.delete(folded);
+			}
+		} else {
+			if (!entry) {
+				entry = {name: target, values: {}};
+				map.set(folded, entry);
+			}
+
+			entry.name = target;
+
+			if (entry.values[key] === value) {
+				return false;
+			}
+
+			// Kept a little longer than shown, so cleaning still sees where it ends
+			entry.values[key] = value.slice(0, (VALUE_LIMITS[key] ?? 256) * 4);
+		}
+
+		(isChannel ? this.changedChannels : this.changedUsers).add(folded);
+		return true;
+	}
+
+	rename(oldNick: string, newNick: string) {
+		const from = this.fold(oldNick);
+		const to = this.fold(newNick);
+		const entry = this.users.get(from);
+
+		this.lookedUp.delete(from);
+
+		if (!entry) {
+			// A stale entry under the new nick belonged to someone else
+			if (this.users.delete(to)) {
+				this.changedUsers.add(to);
+			}
+
+			return;
+		}
+
+		this.users.delete(from);
+		entry.name = newNick;
+		this.users.set(to, entry);
+		this.changedUsers.add(from);
+		this.changedUsers.add(to);
+	}
+
+	removeUser(nick: string) {
+		const folded = this.fold(nick);
+		this.lookedUp.delete(folded);
+
+		if (this.users.delete(folded)) {
+			this.changedUsers.add(folded);
+		}
+	}
+
+	removeChannel(name: string) {
+		const folded = this.fold(name);
+
+		if (this.channels.delete(folded)) {
+			this.changedChannels.add(folded);
+		}
+	}
+
+	/** Whether a lookup of `nick` may be sent now; counts it if so */
+	allowLookup(nick: string, now = Date.now()) {
+		const folded = this.fold(nick);
+		const last = this.lookedUp.get(folded);
+
+		if (last !== undefined && now - last < LOOKUP_AGAIN_MS) {
+			return false;
+		}
+
+		this.lookupTimes = this.lookupTimes.filter((t) => now - t < 60 * 1000);
+
+		if (this.lookupTimes.length >= LOOKUPS_PER_MINUTE) {
+			return false;
+		}
+
+		this.lookupTimes.push(now);
+		this.lookedUp.set(folded, now);
+		return true;
+	}
+
+	/** Delay in ms before the next SYNC of `target`, or null to give up */
+	nextSyncDelay(target: string, retryAfter: number | null) {
+		const folded = this.fold(target);
+		const attempt = (this.syncAttempts.get(folded) ?? 0) + 1;
+
+		if (attempt > SYNC_ATTEMPTS) {
+			return null;
+		}
+
+		this.syncAttempts.set(folded, attempt);
+		const backoff = Math.min(5 * 2 ** (attempt - 1), SYNC_MAX_DELAY_S);
+		const seconds = Math.min(Math.max(retryAfter ?? backoff, 1), SYNC_MAX_DELAY_S);
+
+		return seconds * 1000;
+	}
+
+	synced(target: string) {
+		this.syncAttempts.delete(this.fold(target));
+	}
+
+	clearTimers() {
+		this.syncTimers.forEach((timer) => clearTimeout(timer));
+		this.syncTimers.clear();
+
+		if (this.updateTimer) {
+			clearTimeout(this.updateTimer);
+			this.updateTimer = null;
+		}
+	}
+
+	reset() {
+		this.clearTimers();
+		this.users.clear();
+		this.channels.clear();
+		this.subscribed.clear();
+		this.syncAttempts.clear();
+		this.lookedUp.clear();
+		this.lookupTimes = [];
+		this.echo = null;
+		this.changedUsers.clear();
+		this.changedChannels.clear();
+	}
+}
+
+const states = new WeakMap<Network, NetworkMetadata>();
+
+export function metadataFor(network: Network) {
+	let state = states.get(network);
+	const casemapping = String(network.irc?.network?.supports?.("CASEMAPPING") || "rfc1459");
+
+	if (!state) {
+		state = new NetworkMetadata(casemapping);
+		states.set(network, state);
+	} else if (state.casemapping !== casemapping && state.users.size === 0) {
+		state.casemapping = casemapping;
+	}
+
+	return state;
+}
+
+export function isChannelName(network: Network, name: string) {
+	return network.serverOptions.CHANTYPES.includes(name[0]);
+}
+
+/** Whether `nick` shares a channel with us, or has a query open */
+export function isRelevantUser(network: Network, nick: string) {
+	return network.channels.some((chan) => {
+		if (chan.type === ChanType.CHANNEL) {
+			return !!chan.findUser(nick);
+		}
+
+		return chan.type === ChanType.QUERY && chan.name.toLowerCase() === nick.toLowerCase();
+	});
+}
+
+function userView(entry: Entry): UserMetadata | null {
+	const view = userTextFields(entry.values);
+	return Object.keys(view).length ? view : null;
+}
+
+function channelView(entry: Entry): ChannelMetadata | null {
+	const displayName = cleanText(entry.values["display-name"], VALUE_LIMITS["display-name"]);
+	return displayName ? {displayName} : null;
+}
+
+/** Everything known on `network`, for a browser that just connected */
+export function metadataState(client: Client, network: Network): MetadataState {
+	const state = metadataFor(network);
+	const result: MetadataState = {
+		network: network.uuid,
+		casemapping: state.casemapping,
+		users: {},
+		channels: {},
+	};
+
+	for (const [folded, entry] of state.users) {
+		const view = userView(entry);
+
+		if (view) {
+			result.users[folded] = view;
+		}
+	}
+
+	for (const [folded, entry] of state.channels) {
+		const view = channelView(entry);
+
+		if (view) {
+			result.channels[folded] = view;
+		}
+	}
+
+	return result;
+}
+
+/** Sends the browsers what changed, at most every UPDATE_MS */
+export function scheduleUpdate(client: Client, network: Network) {
+	const state = metadataFor(network);
+
+	if (state.updateTimer) {
+		return;
+	}
+
+	state.updateTimer = setTimeout(() => {
+		state.updateTimer = null;
+		flushUpdate(client, network);
+	}, UPDATE_MS);
+}
+
+export function flushUpdate(client: Client, network: Network) {
+	const state = metadataFor(network);
+
+	if (state.changedUsers.size === 0 && state.changedChannels.size === 0) {
+		return;
+	}
+
+	const update: MetadataUpdate = {network: network.uuid, users: {}, channels: {}};
+
+	for (const folded of state.changedUsers) {
+		const entry = state.users.get(folded);
+		update.users[folded] = entry ? userView(entry) : null;
+	}
+
+	for (const folded of state.changedChannels) {
+		const entry = state.channels.get(folded);
+		update.channels[folded] = entry ? channelView(entry) : null;
+	}
+
+	state.changedUsers.clear();
+	state.changedChannels.clear();
+
+	if (metadataEnabled(client)) {
+		client.emit("metadata:update", update);
+	}
+}
+
+/** Asks for a user's keys, when not known and not asked about recently */
+export function lookupUser(client: Client, network: Network, nick: string) {
+	const irc = network.irc;
+	const state = metadataFor(network);
+
+	if (
+		!metadataEnabled(client) ||
+		!irc?.connection?.connected ||
+		!enabledMetadataCap(irc) ||
+		state.subscribed.size === 0 ||
+		!NICK_LIKE.test(nick) ||
+		state.same(nick, irc.user.nick) ||
+		state.users.has(state.fold(nick))
+	) {
+		return false;
+	}
+
+	if (!state.allowLookup(nick)) {
+		return false;
+	}
+
+	irc.raw("METADATA", nick, "GET", ...state.subscribed);
+	return true;
+}
+
+/** Shows the replies to a /metadata command in `chanId` for a few seconds */
+export function expectReplies(network: Network, target: string, chanId: number) {
+	metadataFor(network).echo = {until: Date.now() + ECHO_MS, target, chanId};
+}
+
+/** Whether a FAIL METADATA should be shown: only while a /metadata command waits */
+export function metadataErrorsWanted(network: Network) {
+	const echo = metadataFor(network).echo;
+	return !!echo && Date.now() < echo.until;
+}
+
+export function echoReply(
+	client: Client,
+	network: Network,
+	target: string,
+	key: string,
+	value: string | null
+) {
+	const state = metadataFor(network);
+	const echo = state.echo;
+
+	if (!echo || Date.now() >= echo.until) {
+		return;
+	}
+
+	const own = network.irc?.user?.nick ?? network.nick;
+	const wanted = echo.target === "*" ? own : echo.target;
+
+	if (state.fold(wanted) !== state.fold(target === "*" ? own : target)) {
+		return;
+	}
+
+	const found = client.find(echo.chanId);
+	const chan = found ? found.chan : network.getLobby();
+	const shown = cleanText(value ?? "", 400);
+
+	chan.pushMessage(
+		client,
+		new Msg({
+			text:
+				value === null
+					? `${target === "*" ? own : target}: ${key} is not set`
+					: `${target === "*" ? own : target}: ${key} = ${shown ?? ""}`,
+		}),
+		true
+	);
+}
+
+export function isValidKey(key: string) {
+	return VALID_KEY.test(key);
+}

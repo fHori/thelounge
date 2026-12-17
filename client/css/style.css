@@ -3892,6 +3892,11 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	content: "Search Results";
 }
 
+.context-menu-user-metadata {
+	color: var(--body-color-muted);
+	white-space: normal;
+}
+
 .user-bot-indicator {
 	color: var(--body-color-muted);
 	font-size: 0.85em;

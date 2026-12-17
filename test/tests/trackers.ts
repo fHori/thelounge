@@ -146,6 +146,10 @@ describe("Config trackers", function () {
 			expect(Config.getTrackersForHost("irc.anthelion.me")![0]).to.not.have.property(
 				"profileUrl"
 			);
+			expect(Config.getTrackersForHost("irc.animecove.moe")![0]).to.include({
+				id: "AC",
+				profileUrl: "https://animecove.moe/users/{nick}",
+			});
 			expect(Config.getTrackersForHost("irc.digitalcore.club")![0]).to.include({
 				id: "DC",
 				name: "DigitalCore",

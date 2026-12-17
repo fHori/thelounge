@@ -734,6 +734,11 @@ export default {
 			network: "irc.znth.cx",
 			profileUrl: "https://znth.cx/users/{nick}",
 		},
+		AC: {
+			name: "AnimeCove",
+			network: "irc.animecove.moe",
+			profileUrl: "https://animecove.moe/users/{nick}",
+		},
 		ANT: {
 			name: "Anthelion",
 			network: "irc.anthelion.me",

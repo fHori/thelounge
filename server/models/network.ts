@@ -23,6 +23,8 @@ import {bouncerNetworkName, trackerNetworkKey} from "../plugins/trackerNetworks.
 import {READ_MARKER_CAP} from "../plugins/readMarker.js";
 import {CHATHISTORY_CAPS, preferChathistory} from "../plugins/chathistory.js";
 import {BOUNCER_NETWORKS_CAP} from "../plugins/bouncerAttrs.js";
+import {EVENT_PLAYBACK_CAP} from "../plugins/eventPlayback.js";
+import {experimentalCapsOff} from "../../shared/experimental.js";
 import {installBouncerBindHook} from "../plugins/irc-events/bouncer.js";
 
 type NetworkIrcOptions = {
@@ -434,7 +436,11 @@ class Network {
 			enable_setname: true,
 			enable_standardreplies: true,
 			enable_multiline: true,
-			cap_request_filter: preferChathistory,
+			cap_request_filter(requested: string[]) {
+				// Read on each connect: the switches apply on reconnect
+				const off = experimentalCapsOff(client.config.clientSettings);
+				return preferChathistory(requested.filter((cap) => !off.has(cap)));
+			},
 			auto_reconnect: true,
 
 			// Exponential backoff maxes out at 300 seconds after 9 reconnects,
@@ -454,6 +460,9 @@ class Network {
 			"extended-monitor", // https://ircv3.net/specs/extensions/extended-monitor
 			READ_MARKER_CAP, // Read position shared with the user's other clients
 			"seedpool/enhanced", // THC enhanced client features
+			EVENT_PLAYBACK_CAP, // Experimental: joins, parts and so on in history
+			"draft/channel-rename", // RENAME keeps the channel and its history
+			"no-implicit-names", // Experimental: NAMES only for opened channels
 		];
 
 		this.irc.requestCap(customCaps);

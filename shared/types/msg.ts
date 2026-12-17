@@ -30,6 +30,7 @@ export enum MessageType {
 	MASS_EVENT = "mass_event",
 	WARN = "warn",
 	NOTE = "note",
+	RENAME = "rename",
 }
 
 import {SharedUser} from "./user";
@@ -132,6 +133,7 @@ export type SharedMsg = {
 	replyToNick?: string;
 	replyToText?: string;
 	multiline?: boolean;
+	replayed?: boolean;
 };
 
 // What a reply shows of the message it answers, and where to find it

@@ -1,4 +1,5 @@
 import {IrcEventHandler} from "../../client.js";
+import {forgetNames} from "../lazyNames.js";
 
 export default <IrcEventHandler>function (irc, network) {
 	irc.on("userlist", (data) => {
@@ -26,6 +27,11 @@ export default <IrcEventHandler>function (irc, network) {
 		chan.users = newUsers;
 
 		this.usersChanged(chan);
+	});
+
+	// Lists asked for without implicit NAMES are asked for again
+	irc.on("socket close", () => {
+		network.channels.forEach(forgetNames);
 	});
 
 	irc.on("wholist", (data) => {

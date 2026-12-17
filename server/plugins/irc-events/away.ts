@@ -2,10 +2,36 @@ import {IrcEventHandler} from "../../client.js";
 import Msg from "../../models/msg.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType} from "../../../shared/types/chan.js";
+import {historyBatch, pushReplayed, replayTarget} from "../eventPlayback.js";
 
 export default <IrcEventHandler>function (irc, network) {
 	const handleAway = (type: MessageType, data) => {
 		const away = data.message ?? null;
+		const replay = historyBatch(data);
+
+		// History of one buffer: nobody's away state changes. Channels show
+		// no away messages live, so only a private conversation keeps one.
+		if (replay) {
+			const chan = replayTarget(network, replay);
+
+			if (chan?.type === ChanType.QUERY) {
+				pushReplayed(
+					this,
+					network,
+					chan,
+					new Msg({
+						type: type,
+						text: away || "",
+						time: data.time,
+						from: chan.getUser(data.nick),
+						self: !!data.self,
+						msgid: data.tags?.msgid,
+					})
+				);
+			}
+
+			return;
+		}
 
 		if (data.self) {
 			const msg = new Msg({

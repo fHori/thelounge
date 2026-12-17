@@ -53,10 +53,17 @@ import {ServerToClientEvents} from "../shared/types/socket-events.js";
 import MassEventAggregator from "./plugins/massEventAggregator.js";
 import UserIdentLookup from "./plugins/userIdentLookup.js";
 import {sendReadMarker} from "./plugins/readMarker.js";
+import {ensureNames} from "./plugins/lazyNames.js";
+import {whoChannel} from "./plugins/channelWho.js";
 
 // At most this often per channel, browsers are told its user list changed
 const USERS_NOTICE_MS = 500;
 const PASSWORD_FOR_NEW_ADDRESS = "Enter the password again for the new address.";
+
+/** Asks for a user list the server didn't send on join (no-implicit-names). */
+function askForNames(client: Client, network: Network, chan: Chan) {
+	ensureNames(network, chan, () => whoChannel(client, network, chan));
+}
 
 const events = [
 	"away",
@@ -84,6 +91,7 @@ const events = [
 	"nick",
 	"part",
 	"quit",
+	"rename",
 	"sasl",
 	"spgroups",
 	"spjoin",
@@ -999,6 +1007,27 @@ class Client {
 		return this.config.historyClearedAt?.[`${network.uuid}:${channel.name.toLowerCase()}`] ?? 0;
 	}
 
+	/**
+	 * Moves what is kept by channel name to the new name of a renamed channel.
+	 * The time history was cleared at goes along, the rest is on the channel.
+	 */
+	renameChannelState(network: Network, oldName: string, newName: string) {
+		const cleared = this.config.historyClearedAt;
+		const oldKey = `${network.uuid}:${oldName.toLowerCase()}`;
+		const newKey = `${network.uuid}:${newName.toLowerCase()}`;
+
+		if (!cleared || !(oldKey in cleared) || oldKey === newKey) {
+			return;
+		}
+
+		const {[oldKey]: at, ...rest} = cleared;
+		this.config.historyClearedAt = {...rest, [newKey]: Math.max(at, rest[newKey] ?? 0)};
+
+		if (!Config.values.public) {
+			this.manager.saveUser(this);
+		}
+	}
+
 	clearHistory(data) {
 		const target = this.find(data.target);
 
@@ -1257,6 +1286,7 @@ class Client {
 
 		attachedClient.openChannel = targetNetChan.chan.id;
 		this.lastActiveChannel = targetNetChan.chan.id;
+		askForNames(this, targetNetChan.network, targetNetChan.chan);
 
 		this.emit("open", targetNetChan.chan.id);
 	}
@@ -1302,6 +1332,9 @@ class Client {
 		if (!target) {
 			return;
 		}
+
+		// Sends the list it has now; the full one follows as "users"
+		askForNames(this, target.network, target.chan);
 
 		this.emit("names", {
 			id: target.chan.id,

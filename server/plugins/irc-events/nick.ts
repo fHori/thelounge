@@ -3,9 +3,36 @@ import {IrcEventHandler} from "../../client.js";
 import Msg from "../../models/msg.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType} from "../../../shared/types/chan.js";
+import {historyBatch, pushReplayed, replayTarget} from "../eventPlayback.js";
 
 export default <IrcEventHandler>function (irc, network) {
 	irc.on("nick", (data) => {
+		const replay = historyBatch(data);
+
+		// History of one buffer: our own nick, the user list and the names
+		// of private conversations stay as they are
+		if (replay) {
+			const chan = replayTarget(network, replay);
+
+			if (chan) {
+				pushReplayed(
+					this,
+					network,
+					chan,
+					new Msg({
+						time: data.time,
+						from: chan.getUser(data.nick),
+						type: MessageType.NICK,
+						new_nick: data.new_nick,
+						self: data.nick === irc.user.nick,
+						msgid: data.tags?.msgid,
+					})
+				);
+			}
+
+			return;
+		}
+
 		const self = data.nick === irc.user.nick;
 
 		if (self) {

@@ -25,6 +25,13 @@ declare module "irc-framework" {
 		end: () => void;
 	};
 
+	// The batch a line came in, set on the events of the lines it held
+	export interface EventBatchInfo {
+		id?: string;
+		type?: string;
+		params?: string[];
+		parent?: EventBatchInfo | null;
+	}
 	export interface MessageEventArgs {
 		account?: any;
 		group?: any;
@@ -47,6 +54,7 @@ declare module "irc-framework" {
 		nick: string;
 		time?: any;
 		tags: {[key: string]: string};
+		batch?: EventBatchInfo;
 	}
 	export interface KickEventArgs {
 		kicked: string;
@@ -72,6 +80,8 @@ declare module "irc-framework" {
 		time?: any;
 		channel?: string;
 		kicked?: string;
+		tags?: {[key: string]: string};
+		batch?: EventBatchInfo;
 	}
 	interface Mode {
 		mode: string;
@@ -84,6 +94,8 @@ declare module "irc-framework" {
 		raw_params: string[];
 		target: string;
 		time?: any;
+		tags?: {[key: string]: string};
+		batch?: EventBatchInfo;
 	}
 	export interface ServerOptionsEventArgs {
 		options: any;
@@ -474,6 +486,8 @@ declare module "irc-framework" {
 		topic: string;
 		nick?: string;
 		time?: number;
+		tags?: {[key: string]: string};
+		batch?: EventBatchInfo;
 	}
 	export interface TopicSetByEventArgs {
 		channel: string;

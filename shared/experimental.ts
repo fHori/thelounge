@@ -16,15 +16,45 @@ export type ExperimentalFeature = {
 	applies: "now" | "reconnect";
 	// Capabilities it needs; the page lists the networks offering any of them
 	caps?: string[];
+	// Capabilities asked for only while it is on (applies: "reconnect")
+	requestsCaps?: string[];
 	// Other words for the settings search
 	words?: string;
 };
 
-export const experimentalFeatures: ExperimentalFeature[] = [];
+export const experimentalFeatures: ExperimentalFeature[] = [
+	{
+		key: "experimentalEventPlayback",
+		label: "Joins and parts in history",
+		description: "Shows the joins, parts, nick, topic and mode changes missed while away.",
+		applies: "reconnect",
+		caps: ["draft/event-playback"],
+		requestsCaps: ["draft/event-playback"],
+		words: "event playback chathistory",
+	},
+	{
+		key: "experimentalLazyNames",
+		label: "Load user lists on open",
+		description: "Skips every channel's user list when connecting.",
+		applies: "reconnect",
+		caps: ["no-implicit-names"],
+		requestsCaps: ["no-implicit-names"],
+		words: "names nicklist no-implicit-names",
+	},
+];
 
 export function isExperimentalEnabled(
 	settings: Record<string, unknown> | undefined,
 	key: ExperimentalKey
 ) {
 	return settings?.[key] === true;
+}
+
+/** Capabilities left out of the request because their feature is off. */
+export function experimentalCapsOff(settings: Record<string, unknown> | undefined) {
+	return new Set(
+		experimentalFeatures
+			.filter((feature) => !isExperimentalEnabled(settings, feature.key))
+			.flatMap((feature) => feature.requestsCaps ?? [])
+	);
 }

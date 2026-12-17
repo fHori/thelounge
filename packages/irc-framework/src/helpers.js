@@ -8,6 +8,7 @@ const Helper = {
 	parseMask: parseMask,
 	parseWhoFlags: parseWhoFlags,
 	splitOnce: splitOnce,
+	inHistoryBatch: inHistoryBatch,
 };
 
 module.exports = Helper;
@@ -123,4 +124,17 @@ function splitOnce(input, separator) {
 
 	// the normal case: split around first instance of separator
 	return [input.slice(0, splitPos), input.slice(splitPos + separator.length)];
+}
+
+// Whether an event was replayed in a chathistory batch (draft/event-playback),
+// directly or in a batch nested in one. Such events are history: they must
+// not change what is known about the connection now.
+function inHistoryBatch(event) {
+	for (let batch = event && event.batch; batch; batch = batch.parent) {
+		if (batch.type === "chathistory") {
+			return true;
+		}
+	}
+
+	return false;
 }

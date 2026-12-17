@@ -7,7 +7,7 @@ import Prefix from "../../server/models/prefix.js";
 import User from "../../server/models/user.js";
 import Config from "../../server/config.js";
 import type Client from "../../server/client.js";
-import {ChanType} from "../../shared/types/chan.js";
+import {ChanState, ChanType} from "../../shared/types/chan.js";
 import {MessageType} from "../../shared/types/msg.js";
 describe("Chan", function () {
 	const network = {
@@ -468,12 +468,17 @@ describe("Chan", function () {
 			connected?: boolean;
 			stored?: Msg[];
 			clearedAt?: number;
+			// The default: a bouncer, already in the channels
+			bouncer?: "znc" | "soju" | null;
 		}) {
 			const raw: string[][] = [];
 			const enabled = opts.cap === true ? "znc.in/playback" : opts.cap;
 			const net = {
 				name: "znc",
 				uuid: "net",
+				serverOptions: {
+					software: {bouncer: opts.bouncer === undefined ? "znc" : opts.bouncer},
+				},
 				irc: {
 					connected: opts.connected ?? true,
 					network: {
@@ -626,6 +631,36 @@ describe("Chan", function () {
 			await new Chan({name: "#chan"}).requestPlayback(client, net, connectedAt);
 
 			expect(raw).to.deep.equal([
+				["CHATHISTORY", "AFTER", "#chan", "timestamp=2023-11-14T22:13:20.500Z", "100"],
+			]);
+		});
+
+		it("asks a server for a channel's lines once it is joined again", async function () {
+			const {
+				raw,
+				network: net,
+				client,
+			} = setup({
+				cap: "draft/chathistory",
+				bouncer: null,
+				stored: [new Msg({time: new Date(1700000000500)})],
+			});
+			const chan = new Chan({name: "#chan"});
+			const query = new Chan({name: "nick", type: ChanType.QUERY});
+
+			await chan.requestPlayback(client, net, connectedAt);
+			await query.requestPlayback(client, net, connectedAt);
+
+			// A query has nothing to join
+			expect(raw).to.deep.equal([
+				["CHATHISTORY", "AFTER", "nick", "timestamp=2023-11-14T22:13:20.500Z", "100"],
+			]);
+
+			chan.state = ChanState.JOINED;
+			chan.requestDeferredPlayback(client, net);
+			chan.requestDeferredPlayback(client, net);
+
+			expect(raw.slice(1)).to.deep.equal([
 				["CHATHISTORY", "AFTER", "#chan", "timestamp=2023-11-14T22:13:20.500Z", "100"],
 			]);
 		});

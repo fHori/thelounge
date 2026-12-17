@@ -2,6 +2,7 @@ import {IrcEventHandler} from "../../client.js";
 
 import Msg from "../../models/msg.js";
 import {MessageType} from "../../../shared/types/msg.js";
+import {isReplayed, pushReplayed} from "../eventPlayback.js";
 
 export default <IrcEventHandler>function (irc, network) {
 	irc.on("topic", (data) => {
@@ -17,7 +18,15 @@ export default <IrcEventHandler>function (irc, network) {
 			from: data.nick && chan.getUser(data.nick),
 			text: data.topic,
 			self: data.nick === irc.user.nick,
+			msgid: data.tags?.msgid,
 		});
+
+		// An old topic, not the one the channel has now
+		if (isReplayed(data)) {
+			pushReplayed(this, network, chan, msg);
+			return;
+		}
+
 		chan.pushMessage(this, msg);
 
 		chan.topic = data.topic;

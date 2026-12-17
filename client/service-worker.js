@@ -50,7 +50,8 @@ self.addEventListener("fetch", function (event) {
 			url.startsWith("https:") &&
 			new URL(url).origin !== self.location.origin
 		) {
-			event.respondWith(remoteCss(event));
+			// Without the saved copies (storage full or blocked), load it as usual
+			event.respondWith(remoteCss(event).catch(() => fetch(event.request)));
 		}
 
 		return;

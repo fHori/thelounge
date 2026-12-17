@@ -36,7 +36,9 @@ async function checkIfDue() {
 	// The time is shared between tabs, and can be ahead if the clock was changed
 	const since = Math.abs(Date.now() - Number(storage.get(checkedKey)));
 
-	if (document.hidden || since < recheckAfter || !canRefreshStyles()) {
+	// Themes can import remote CSS too, so this doesn't depend on the custom
+	// stylesheets. The worker only asks for what it has saved.
+	if (document.hidden || since < recheckAfter || !worker()) {
 		return;
 	}
 

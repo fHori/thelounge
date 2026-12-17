@@ -10,6 +10,7 @@ import type {Socket} from "socket.io";
 import util from "../util.js";
 import Config from "../../server/config.js";
 import Uploader from "../../server/plugins/uploader.js";
+import {useFakeTimers} from "../fixtures/fakeTimers.js";
 
 describe("Uploader", function () {
 	// Keep a reference to the real fetch, as the global one gets stubbed
@@ -423,7 +424,7 @@ describe("Uploader.getFileType", function () {
 	});
 
 	it("does not overlap expiry sweeps or schedule a new sweep after stop", async function () {
-		const clock = sinon.useFakeTimers();
+		const clock = useFakeTimers();
 
 		let finish: () => void = () => {};
 

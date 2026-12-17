@@ -65,6 +65,14 @@ describe("Server", function () {
 			);
 		});
 
+		it("lets only the service worker fetch from other sites", async () => {
+			const policy = async (path: string) =>
+				(await fetch(webURL() + path)).headers.get("content-security-policy");
+
+			expect(await policy("service-worker.js")).to.include("connect-src 'self' https:;");
+			expect(await policy("")).to.include("connect-src 'self' ws: wss:;");
+		});
+
 		it("should serve static content correctly", async () => {
 			const response = await fetch(webURL() + "thelounge.webmanifest");
 			const body = (await response.json()) as {name: string};

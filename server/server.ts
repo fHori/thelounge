@@ -641,12 +641,15 @@ function allRequests(_req: Request, res: Response, next: NextFunction) {
 	return next();
 }
 
-function addSecurityHeaders(_req: Request, res: Response, next: NextFunction) {
+function addSecurityHeaders(req: Request, res: Response, next: NextFunction) {
 	const policies = [
 		"default-src 'none'", // default to nothing
 		"base-uri 'none'", // disallow <base>, has no fallback to default-src
 		"form-action 'self'", // 'self' to fix saving passwords in Firefox, even though login is handled in javascript
-		"connect-src 'self' ws: wss:", // allow self for polling; websockets
+		// The service worker fetches the remote CSS of custom stylesheets
+		req.path === "/service-worker.js"
+			? "connect-src 'self' https:"
+			: "connect-src 'self' ws: wss:", // allow self for polling; websockets
 		"style-src 'self' https: 'unsafe-inline'", // allow inline due to use in irc hex colors
 		isDev ? "script-src 'self' 'unsafe-eval'" : "script-src 'self'", // javascript
 		"worker-src 'self'", // service worker

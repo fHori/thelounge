@@ -11,6 +11,7 @@ import {
 	MAX_GROUP_NAME_LENGTH,
 	MAX_USERS_PER_GROUP,
 	normaliseGroups,
+	renameInGroups,
 } from "../../../server/plugins/userGroups.js";
 
 type Emitted = {event: string; data: any};
@@ -23,6 +24,9 @@ function setup() {
 	const client = {
 		emit(event: string, data: any) {
 			emitted.push({event, data});
+		},
+		usersChanged(changed: Chan) {
+			emitted.push({event: "users", data: {chan: changed.id}});
 		},
 	};
 
@@ -103,6 +107,34 @@ describe("SPGROUPS / SPJOIN", function () {
 		});
 	});
 
+	describe("renameInGroups", function () {
+		it("keeps a renamed user in their group", function () {
+			const groups = [{name: "Sysop", position: 5, users: ["alice", "Bob"]}];
+			renameInGroups(groups, "bob", "bob_away");
+			expect(groups[0].users).to.deep.equal(["alice", "bob_away"]);
+		});
+
+		it("drops what is left of an earlier user of the new nick", function () {
+			const groups = [
+				{name: "Sysop", position: 5, users: ["alice"]},
+				{name: "User", position: 1, users: ["bob"]},
+			];
+			renameInGroups(groups, "bob", "Alice");
+			expect(groups.map((g) => g.users)).to.deep.equal([[], ["Alice"]]);
+
+			// Someone in no group doesn't inherit theirs either
+			renameInGroups(groups, "guest", "alice");
+			expect(groups.map((g) => g.users)).to.deep.equal([[], []]);
+		});
+
+		it("follows a change of case, and copes without groups", function () {
+			const groups = [{name: "User", position: 1, users: ["bob"]}];
+			renameInGroups(groups, "bob", "BOB");
+			expect(groups[0].users).to.deep.equal(["BOB"]);
+			expect(() => renameInGroups(undefined, "a", "b")).to.not.throw();
+		});
+	});
+
 	describe("SPGROUPS", function () {
 		it("stores normalised groups and emits them", function () {
 			const {chan, emitted, send} = setup();
@@ -156,7 +188,8 @@ describe("SPGROUPS / SPJOIN", function () {
 				{name: "Sysop", position: 5, users: ["alice"]},
 				{name: "New", position: 4, users: ["Bob"]},
 			]);
-			expect(emitted).to.have.length(1);
+			// Announced with the user list, not with a copy of every group
+			expect(emitted.map(({event}) => event)).to.deep.equal(["users"]);
 		});
 
 		it("moves a user between groups", function () {

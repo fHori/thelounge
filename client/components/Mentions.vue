@@ -25,7 +25,11 @@
 					<div class="mentions-info">
 						<div>
 							<span class="from">
-								<Username :user="message.from" />
+								<Username
+									:user="message.from"
+									:network="message.channel?.network"
+									:channel="message.channel?.channel"
+								/>
 								<template v-if="message.channel">
 									in {{ message.channel.channel.name }} on
 									{{ message.channel.network.name }}

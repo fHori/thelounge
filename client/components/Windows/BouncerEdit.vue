@@ -247,7 +247,7 @@
 						<button
 							v-if="bouncer"
 							type="button"
-							class="bouncer-remove"
+							class="btn btn-danger bouncer-remove"
 							@click="confirmRemove"
 						>
 							Remove bouncer
@@ -385,23 +385,12 @@
 #connect .bouncer-form-actions {
 	gap: 10px;
 }
+/* Destructive, so red and on its own at the left */
 #connect .network-form-actions .bouncer-remove {
-	appearance: none;
 	margin-right: auto;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	font: inherit;
-	font-size: 14px;
-	color: var(--error-color, #e05252);
-	cursor: pointer;
 }
 
-#connect .network-form-actions .bouncer-remove:hover {
-	text-decoration: underline;
-}
-
-/* Phones: Save full width on top, Remove under it */
+/* Phones: full-width buttons, Save on top and Remove at the bottom */
 @media screen and (width <= 768px) {
 	#connect .network-form-actions.with-remove {
 		flex-direction: column-reverse;
@@ -410,7 +399,7 @@
 	}
 
 	#connect .network-form-actions .bouncer-remove {
-		margin: 0 auto;
+		margin: 0;
 	}
 }
 </style>

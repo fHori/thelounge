@@ -50,7 +50,7 @@
 						<button
 							v-if="!isNew"
 							type="button"
-							class="user-action-remove"
+							class="btn btn-danger user-action-remove"
 							@click="confirmRemove"
 						>
 							Delete action
@@ -87,23 +87,12 @@
 	margin-top: 26px;
 }
 
+/* Destructive, so red and on its own at the left */
 #connect .network-form-actions .user-action-remove {
-	appearance: none;
 	margin-right: auto;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	font: inherit;
-	font-size: 14px;
-	color: var(--error-color, #e05252);
-	cursor: pointer;
 }
 
-#connect .network-form-actions .user-action-remove:hover {
-	text-decoration: underline;
-}
-
-/* Phones: Save full width on top, Delete under it */
+/* Phones: full-width buttons, Save on top and Delete at the bottom */
 @media screen and (width <= 768px) {
 	#connect .user-action-form-actions.with-remove {
 		flex-direction: column-reverse;
@@ -112,7 +101,7 @@
 	}
 
 	#connect .network-form-actions .user-action-remove {
-		margin: 0 auto;
+		margin: 0;
 	}
 }
 </style>

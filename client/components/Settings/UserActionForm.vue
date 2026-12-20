@@ -1,191 +1,213 @@
 <template>
 	<div class="ua-editor" @keydown.esc.stop.prevent="$emit('cancel')">
-		<div class="ua-field">
-			<label :for="ids.label" class="ua-field-label">Label</label>
-			<TemplateInput
-				:id="ids.label"
-				:ref="(el) => setField('label', el)"
-				v-model="form.label"
-				placeholder="Report {nick}"
-				:suggestions="placeholderHelp"
-				@focus="activeField = 'label'"
-			/>
-		</div>
-
-		<div class="ua-field">
-			<label :for="ids.network" class="ua-field-label">Networks</label>
-			<div class="ua-networks input">
-				<span v-if="picked.length === 0" class="ua-networks-all">All networks</span>
-				<span v-for="choice in pickedChoices" :key="choice.uuid" class="ua-chip">
-					{{ choice.name }}
-					<button
-						type="button"
-						class="ua-chip-remove"
-						:aria-label="`Remove ${choice.name}`"
-						@click="unpick(choice.uuid)"
-					/>
-				</span>
-				<button
-					v-if="unpicked.length > 0"
-					:id="ids.network"
-					type="button"
-					class="ua-networks-add"
-					@click="openNetworkMenu"
-				>
-					Add network…
-				</button>
+		<section id="section-action">
+			<h2>Action</h2>
+			<div class="connect-row">
+				<label :for="ids.label">Label</label>
+				<TemplateInput
+					:id="ids.label"
+					:ref="(el) => setField('label', el)"
+					v-model="form.label"
+					class="ua-row-field"
+					placeholder="Report {nick}"
+					:suggestions="placeholderHelp"
+					@focus="activeField = 'label'"
+				/>
 			</div>
-		</div>
-
-		<div class="ua-steps-head">
-			<span class="ua-field-label">Steps</span>
-			<label class="ua-preview-as">
-				Preview as
-				<input v-model="previewNick" type="text" class="input" autocomplete="off" />
-			</label>
-		</div>
-		<div class="ua-insert" aria-label="Insert a placeholder">
-			<button
-				v-for="p in placeholderHelp"
-				:key="p.name"
-				type="button"
-				class="ua-insert-btn"
-				:title="p.title"
-				@mousedown.prevent
-				@click="insert(p.name)"
-			>
-				{{ p.name }}
-			</button>
-		</div>
-
-		<ol class="ua-steps">
-			<li v-for="(step, index) in form.steps" :key="index" class="ua-step">
-				<div class="ua-step-head">
-					<span class="ua-step-num">{{ index + 1 }}</span>
-					<template v-if="step.kind === 'send'">
-						<label :for="`${ids.prefix}-to-${index}`" class="ua-step-to-label"
-							>to</label
-						>
-						<TemplateInput
-							:id="`${ids.prefix}-to-${index}`"
-							:ref="(el) => setField(`to-${index}`, el)"
-							v-model="step.to"
-							class="ua-step-to"
-							placeholder="this channel"
-							:suggestions="placeholderHelp"
-							@focus="activeField = `to-${index}`"
-						/>
-					</template>
-					<span v-else class="ua-step-unsupported">Unsupported step</span>
-					<div class="ua-step-tools">
+			<div class="connect-row">
+				<label :for="ids.network">Networks</label>
+				<div class="ua-networks input ua-row-field">
+					<span v-if="picked.length === 0" class="ua-chip ua-chip-all">All networks</span>
+					<span v-for="choice in pickedChoices" :key="choice.uuid" class="ua-chip">
+						{{ choice.name }}
 						<button
 							type="button"
-							class="ua-icon-btn ua-icon-up"
-							title="Move up"
-							aria-label="Move step up"
-							:disabled="index === 0"
-							@click="moveStep(index, -1)"
+							class="ua-chip-remove"
+							:aria-label="`Remove ${choice.name}`"
+							@click="unpick(choice.uuid)"
 						/>
-						<button
-							type="button"
-							class="ua-icon-btn ua-icon-down"
-							title="Move down"
-							aria-label="Move step down"
-							:disabled="index === form.steps.length - 1"
-							@click="moveStep(index, 1)"
-						/>
-						<button
-							type="button"
-							class="ua-icon-btn ua-icon-remove"
-							title="Remove step"
-							aria-label="Remove step"
-							@click="form.steps.splice(index, 1)"
-						/>
-					</div>
+					</span>
+					<button
+						v-if="unpicked.length > 0"
+						:id="ids.network"
+						type="button"
+						class="ua-networks-add"
+						@click="openNetworkMenu"
+					>
+						Add network…
+					</button>
 				</div>
+			</div>
+		</section>
 
-				<template v-if="step.kind === 'send'">
-					<TemplateInput
-						:id="`${ids.prefix}-text-${index}`"
-						:ref="(el) => setField(`lines-${index}`, el)"
-						v-model="step.text"
-						multiline
-						field-class="ua-lines"
-						:placeholder="index === 0 ? '!report {nick}' : ''"
-						aria-label="Lines"
-						:suggestions="placeholderHelp"
-						@focus="activeField = `lines-${index}`"
-					/>
-					<ul class="ua-step-preview" aria-label="Preview">
-						<li v-if="previews[index].skipped" class="ua-preview-note ua-preview-warn">
-							The target fills in empty, so this step sends nothing
-						</li>
-						<li v-else-if="previews[index].lines.length === 0" class="ua-preview-note">
-							Nothing to send
-						</li>
-						<li
-							v-for="(line, i) in previews[index].lines"
-							:key="i"
-							:class="['ua-preview-line', `ua-preview-${line.kind}`]"
-						>
-							<span
-								class="ua-preview-tag"
-								:title="
-									line.kind === 'astext'
-										? 'Sent to another target as plain text, not run'
-										: undefined
-								"
-								>{{ previewTag[line.kind] }}</span><span class="ua-preview-text">{{
-								line.text
-							}}</span>
-						</li>
-					</ul>
-				</template>
-			</li>
-		</ol>
-		<button type="button" class="ua-add-step" @click="addStep">Add step</button>
+		<section id="section-steps">
+			<h2>Steps</h2>
+			<div class="ua-steps-head">
+				<div class="ua-insert" aria-label="Insert a placeholder">
+					<button
+						v-for="p in placeholderHelp"
+						:key="p.name"
+						type="button"
+						class="ua-insert-btn"
+						:title="p.title"
+						@mousedown.prevent
+						@click="insert(p.name)"
+					>
+						{{ p.name }}
+					</button>
+				</div>
+				<label class="ua-preview-as">
+					Preview as
+					<input v-model="previewNick" type="text" class="input" autocomplete="off" />
+				</label>
+			</div>
 
-		<div v-if="error" class="error">{{ error }}</div>
-		<div class="ui-row-actions ua-form-btns">
-			<button type="button" class="btn btn-small" @click="submit">Save</button>
-			<button type="button" class="btn btn-small" @click="$emit('cancel')">Cancel</button>
-		</div>
+			<ol class="ua-steps">
+				<li v-for="(step, index) in form.steps" :key="index" class="ua-step">
+					<div class="ua-step-head">
+						<span class="ua-step-num">{{ index + 1 }}</span>
+						<template v-if="step.kind === 'send'">
+							<label :for="`${ids.prefix}-to-${index}`" class="ua-step-to-label"
+								>to</label
+							>
+							<TemplateInput
+								:id="`${ids.prefix}-to-${index}`"
+								:ref="(el) => setField(`to-${index}`, el)"
+								v-model="step.to"
+								class="ua-step-to"
+								placeholder="current channel"
+								:suggestions="placeholderHelp"
+								@focus="activeField = `to-${index}`"
+							/>
+						</template>
+						<span v-else class="ua-step-unsupported">Unsupported step</span>
+						<div class="ua-step-tools">
+							<button
+								type="button"
+								class="ua-icon-btn ua-icon-up"
+								title="Move up"
+								aria-label="Move step up"
+								:disabled="index === 0"
+								@click="moveStep(index, -1)"
+							/>
+							<button
+								type="button"
+								class="ua-icon-btn ua-icon-down"
+								title="Move down"
+								aria-label="Move step down"
+								:disabled="index === form.steps.length - 1"
+								@click="moveStep(index, 1)"
+							/>
+							<button
+								type="button"
+								class="ua-icon-btn ua-icon-remove"
+								title="Remove step"
+								aria-label="Remove step"
+								@click="form.steps.splice(index, 1)"
+							/>
+						</div>
+					</div>
+
+					<template v-if="step.kind === 'send'">
+						<TemplateInput
+							:id="`${ids.prefix}-text-${index}`"
+							:ref="(el) => setField(`lines-${index}`, el)"
+							v-model="step.text"
+							multiline
+							field-class="ua-lines"
+							:placeholder="index === 0 ? '!report {nick}' : ''"
+							aria-label="Lines"
+							:suggestions="placeholderHelp"
+							@focus="activeField = `lines-${index}`"
+						/>
+						<ul class="ua-step-preview" aria-label="Preview">
+							<li
+								v-if="previews[index].skipped"
+								class="ua-preview-note ua-preview-warn"
+							>
+								The target fills in empty, so this step sends nothing
+							</li>
+							<li
+								v-else-if="previews[index].lines.length === 0"
+								class="ua-preview-note"
+							>
+								Nothing to send
+							</li>
+							<li
+								v-for="(line, i) in previews[index].lines"
+								:key="i"
+								:class="['ua-preview-line', `ua-preview-${line.kind}`]"
+							>
+								<span
+									class="ua-preview-tag"
+									:title="
+										line.kind === 'astext'
+											? 'Sent to another target as plain text, not run'
+											: undefined
+									"
+									>{{ previewTag[line.kind] }}</span><span
+									class="ua-preview-text"
+									>{{ line.text }}</span
+								>
+							</li>
+						</ul>
+					</template>
+				</li>
+			</ol>
+			<button type="button" class="ua-add-step" @click="addStep">Add step</button>
+		</section>
 	</div>
 </template>
 
 <style>
-#user-actions-settings .ua-editor {
+#connect .ua-editor #section-steps {
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
-	padding: 6px 0 4px;
+	margin-top: 26px;
 }
 
-#user-actions-settings .ua-field {
+#connect .ua-editor #section-steps > h2 {
+	margin-bottom: -4px;
+}
+
+#connect .ua-row-field {
+	flex: 1;
+	min-width: 0;
+}
+
+/* #connect gives every label a quarter of the row */
+#connect .ua-editor .ua-preview-as,
+#connect .ua-editor .ua-step-to-label {
+	width: auto;
+	padding: 0;
+}
+
+#connect .ua-field {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
 }
 
-#user-actions-settings .ua-field-label {
+#connect .ua-field-label {
 	font-size: 13px;
 	font-weight: 600;
 	color: var(--ui-text-muted);
 }
 
-#user-actions-settings .ua-editor .input {
+#connect .ua-editor .input {
 	width: 100%;
 	margin: 0;
 }
 
-#user-actions-settings .ua-lines {
+#connect .ua-lines {
 	font-family: var(--font-family-mono);
 	font-size: 13px;
 }
 
 /* Networks */
 
-#user-actions-settings .ua-networks {
+#connect .ua-networks {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -195,12 +217,22 @@
 	padding: 4px 6px;
 }
 
-#user-actions-settings .ua-networks-all {
-	padding: 0 4px;
-	color: var(--ui-text-muted);
+/* "All networks" is the value when none is picked: a chip of its own kind */
+#connect .ua-chip.ua-chip-all {
+	padding: 2px 10px 2px 8px;
+	gap: 6px;
+	background: none;
+	border: 1px solid color-mix(in srgb, var(--button-color) 55%, transparent);
+	color: var(--body-color);
 }
 
-#user-actions-settings .ua-chip {
+#connect .ua-chip.ua-chip-all::before {
+	content: "\f0ac"; /* globe */
+	font: normal normal 900 12px/1 "Font Awesome 7 Pro";
+	color: var(--ui-surface-active-text);
+}
+
+#connect .ua-chip {
 	display: inline-flex;
 	align-items: center;
 	gap: 2px;
@@ -212,7 +244,7 @@
 	line-height: 1.4;
 }
 
-#user-actions-settings .ua-chip-remove {
+#connect .ua-chip-remove {
 	width: 20px;
 	height: 20px;
 	padding: 0;
@@ -224,12 +256,12 @@
 	opacity: 0.7;
 }
 
-#user-actions-settings .ua-chip-remove:hover {
+#connect .ua-chip-remove:hover {
 	opacity: 1;
 	background: color-mix(in srgb, currentcolor 15%, transparent);
 }
 
-#user-actions-settings .ua-networks-add {
+#connect .ua-networks-add {
 	flex: 1 0 auto;
 	padding: 2px 4px;
 	border: 0;
@@ -241,14 +273,14 @@
 	cursor: pointer;
 }
 
-#user-actions-settings .ua-networks-add:hover,
-#user-actions-settings .ua-networks-add:focus-visible {
+#connect .ua-networks-add:hover,
+#connect .ua-networks-add:focus-visible {
 	color: var(--body-color);
 }
 
 /* Steps */
 
-#user-actions-settings .ua-steps-head {
+#connect .ua-steps-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -256,7 +288,7 @@
 	margin-top: 4px;
 }
 
-#user-actions-settings .ua-preview-as {
+#connect .ua-preview-as {
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -264,7 +296,7 @@
 	color: var(--ui-text-muted);
 }
 
-#user-actions-settings .ua-editor .ua-preview-as .input {
+#connect .ua-editor .ua-preview-as .input {
 	width: 140px;
 	height: 28px;
 	min-height: 0;
@@ -272,14 +304,13 @@
 	font-size: 13px;
 }
 
-#user-actions-settings .ua-insert {
+#connect .ua-insert {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
-	margin-top: -6px;
 }
 
-#user-actions-settings .ua-insert-btn {
+#connect .ua-insert-btn {
 	padding: 2px 10px;
 	border: 1px dashed color-mix(in srgb, var(--button-color) 45%, transparent);
 	border-radius: var(--radius-pill);
@@ -291,13 +322,13 @@
 	cursor: pointer;
 }
 
-#user-actions-settings .ua-insert-btn:hover,
-#user-actions-settings .ua-insert-btn:focus-visible {
+#connect .ua-insert-btn:hover,
+#connect .ua-insert-btn:focus-visible {
 	border-style: solid;
 	background: var(--ui-surface-active);
 }
 
-#user-actions-settings .ua-steps {
+#connect .ua-steps {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
@@ -307,7 +338,7 @@
 	counter-reset: none;
 }
 
-#user-actions-settings .ua-step {
+#connect .ua-step {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
@@ -317,13 +348,13 @@
 	background: var(--ui-surface-soft);
 }
 
-#user-actions-settings .ua-step-head {
+#connect .ua-step-head {
 	display: flex;
 	align-items: center;
 	gap: 8px;
 }
 
-#user-actions-settings .ua-step-num {
+#connect .ua-step-num {
 	display: inline-grid;
 	place-items: center;
 	flex: none;
@@ -336,30 +367,31 @@
 	font-weight: 700;
 }
 
-#user-actions-settings .ua-step-to-label {
+#connect .ua-step-to-label {
 	flex: none;
+	margin: 0;
 	font-size: 13px;
 	color: var(--ui-text-muted);
 }
 
-#user-actions-settings .ua-step-to {
+#connect .ua-step-to {
 	flex: 1;
 	min-width: 0;
 }
 
-#user-actions-settings .ua-step-unsupported {
+#connect .ua-step-unsupported {
 	flex: 1;
 	font-size: 13px;
 	color: var(--ui-text-muted);
 }
 
-#user-actions-settings .ua-step-tools {
+#connect .ua-step-tools {
 	display: flex;
 	flex: none;
 	gap: 2px;
 }
 
-#user-actions-settings .ua-icon-btn {
+#connect .ua-icon-btn {
 	width: 28px;
 	height: 28px;
 	padding: 0;
@@ -370,47 +402,47 @@
 	cursor: pointer;
 }
 
-#user-actions-settings .ua-icon-btn:hover:not(:disabled),
-#user-actions-settings .ua-icon-btn:focus-visible {
+#connect .ua-icon-btn:hover:not(:disabled),
+#connect .ua-icon-btn:focus-visible {
 	background: color-mix(in srgb, var(--body-color) 10%, transparent);
 	color: var(--body-color);
 }
 
-#user-actions-settings .ua-icon-btn:disabled {
+#connect .ua-icon-btn:disabled {
 	opacity: 0.3;
 	cursor: default;
 }
 
-#user-actions-settings .ua-icon-remove:hover:not(:disabled) {
+#connect .ua-icon-remove:hover:not(:disabled) {
 	color: var(--ui-danger);
 }
 
-#user-actions-settings .ua-icon-btn::before,
-#user-actions-settings .ua-chip-remove::before {
+#connect .ua-icon-btn::before,
+#connect .ua-chip-remove::before {
 	font: normal normal 900 13px/1 "Font Awesome 7 Pro";
 	-webkit-font-smoothing: antialiased;
 }
 
-#user-actions-settings .ua-icon-up::before {
+#connect .ua-icon-up::before {
 	content: "\f062"; /* arrow-up */
 }
 
-#user-actions-settings .ua-icon-down::before {
+#connect .ua-icon-down::before {
 	content: "\f063"; /* arrow-down */
 }
 
-#user-actions-settings .ua-icon-remove::before,
-#user-actions-settings .ua-chip-remove::before {
+#connect .ua-icon-remove::before,
+#connect .ua-chip-remove::before {
 	content: "\f00d"; /* xmark */
 }
 
-#user-actions-settings .ua-chip-remove::before {
+#connect .ua-chip-remove::before {
 	font-size: 11px;
 }
 
 /* What a step sends, filled in */
 
-#user-actions-settings .ua-step-preview {
+#connect .ua-step-preview {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
@@ -419,14 +451,14 @@
 	list-style: none;
 }
 
-#user-actions-settings .ua-preview-line {
+#connect .ua-preview-line {
 	display: flex;
 	align-items: baseline;
 	gap: 8px;
 	min-width: 0;
 }
 
-#user-actions-settings .ua-preview-tag {
+#connect .ua-preview-tag {
 	flex: none;
 	width: 52px;
 	padding: 1px 0;
@@ -437,33 +469,33 @@
 	text-align: center;
 }
 
-#user-actions-settings .ua-preview-runs .ua-preview-tag {
+#connect .ua-preview-runs .ua-preview-tag {
 	background: var(--ui-surface-active);
 	color: var(--ui-surface-active-text);
 }
 
-#user-actions-settings .ua-preview-astext .ua-preview-tag {
+#connect .ua-preview-astext .ua-preview-tag {
 	background: color-mix(in srgb, var(--ui-danger) 18%, transparent);
 	color: var(--ui-danger);
 }
 
-#user-actions-settings .ua-preview-text {
+#connect .ua-preview-text {
 	min-width: 0;
 	font-family: var(--font-family-mono);
 	font-size: 13px;
 	overflow-wrap: anywhere;
 }
 
-#user-actions-settings .ua-preview-note {
+#connect .ua-preview-note {
 	font-size: 13px;
 	color: var(--ui-text-muted);
 }
 
-#user-actions-settings .ua-preview-warn {
+#connect .ua-preview-warn {
 	color: var(--ui-danger);
 }
 
-#user-actions-settings .ua-add-step {
+#connect .ua-add-step {
 	align-self: flex-start;
 	padding: 6px 12px;
 	border: 1px dashed var(--ui-border);
@@ -476,18 +508,18 @@
 	margin-top: -4px;
 }
 
-#user-actions-settings .ua-add-step:hover,
-#user-actions-settings .ua-add-step:focus-visible {
+#connect .ua-add-step:hover,
+#connect .ua-add-step:focus-visible {
 	border-color: var(--button-color);
 	color: var(--body-color);
 }
 
-#user-actions-settings .ua-form-btns {
+#connect .ua-form-btns {
 	margin-top: 4px;
 }
 
 @media screen and (width <= 480px) {
-	#user-actions-settings .ua-steps-head {
+	#connect .ua-steps-head {
 		flex-wrap: wrap;
 	}
 }
@@ -529,13 +561,11 @@ export default defineComponent({
 	props: {
 		draft: {type: Object as PropType<UserAction>, required: true},
 		networks: {type: Array as PropType<NetworkChoice[]>, required: true},
-		error: {type: String, default: ""},
 	},
 	emits: {
-		save: (action: UserAction) => Boolean(action),
 		cancel: () => true,
 	},
-	setup(props, {emit}) {
+	setup(props, {expose}) {
 		const store = useStore();
 		const form = reactive<FormAction>(JSON.parse(JSON.stringify(props.draft)) as FormAction);
 
@@ -632,9 +662,9 @@ export default defineComponent({
 			form.steps.splice(index + by, 0, step);
 		};
 
-		const submit = () => {
-			emit("save", {...form, networks: [...picked.value]});
-		};
+		// The action as edited, for the window's Save
+		const result = (): UserAction => ({...form, networks: [...picked.value]});
+		expose({result});
 
 		return {
 			activeField,
@@ -651,7 +681,6 @@ export default defineComponent({
 			previewTag,
 			previews,
 			previewNick,
-			submit,
 			openNetworkMenu,
 			unpick,
 			unpicked,

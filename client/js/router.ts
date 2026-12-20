@@ -19,6 +19,7 @@ const Changelog = () => import("../components/Windows/Changelog.vue");
 const NetworkEdit = () => import("../components/Windows/NetworkEdit.vue");
 const BouncerNetworkEdit = () => import("../components/Windows/BouncerNetworkEdit.vue");
 const BouncerEdit = () => import("../components/Windows/BouncerEdit.vue");
+const UserActionEdit = () => import("../components/Windows/UserActionEdit.vue");
 const AppearanceSettings = () => import("../components/Settings/Appearance.vue");
 const MessageSettings = () => import("../components/Settings/Messages.vue");
 const StylesheetSettings = () => import("../components/Settings/Stylesheets.vue");
@@ -265,6 +266,16 @@ const router = createRouter({
 			name: "BouncerEdit",
 			path: "/bouncer/:uuid",
 			component: BouncerEdit,
+		},
+		{
+			name: "UserActionAdd",
+			path: "/user-action/new",
+			component: UserActionEdit,
+		},
+		{
+			name: "UserActionEdit",
+			path: "/user-action/:id",
+			component: UserActionEdit,
 		},
 		{
 			name: "BouncerNetworkEdit",

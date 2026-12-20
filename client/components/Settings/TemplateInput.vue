@@ -100,7 +100,12 @@
 	line-height: 1.5;
 }
 
-.template-input .template-input-field {
+/* The real field only shows its caret and border: its text is drawn by the
+   copy below. Listed under the settings and edit-window input rules too,
+   which set a background and text colour with more weight. */
+.template-input .template-input-field,
+.setting-section .template-input .template-input-field,
+#connect .network-form .template-input .template-input-field {
 	position: relative;
 	display: block;
 	background: transparent;

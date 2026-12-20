@@ -122,6 +122,20 @@ export function sendLines(action: UserAction, ctx: ActionContext): string[] {
 	return lines;
 }
 
+// "All networks", or the names of the networks an action is limited to
+export function networkSummary(
+	action: UserAction,
+	networks: {uuid: string; name: string}[]
+): string {
+	if (action.networks.length === 0) {
+		return "All networks";
+	}
+
+	return action.networks
+		.map((uuid) => networks.find((network) => network.uuid === uuid)?.name ?? "Removed network")
+		.join(", ");
+}
+
 export function actionLabel(action: UserAction, ctx: ActionContext): string {
 	if (action.label.trim()) {
 		return expandTemplate(action.label, ctx);

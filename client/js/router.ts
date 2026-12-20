@@ -27,6 +27,7 @@ const UploadSettings = () => import("../components/Settings/Uploads.vue");
 const AccountSettings = () => import("../components/Settings/Account.vue");
 const NotificationSettings = () => import("../components/Settings/Notifications.vue");
 const HighlightSettings = () => import("../components/Settings/Highlights.vue");
+const UserActionSettings = () => import("../components/Settings/UserActions.vue");
 const PreviewSettings = () => import("../components/Settings/Previews.vue");
 const TrackerSettings = () => import("../components/Settings/Trackers.vue");
 const BouncerSettings = () => import("../components/Settings/Bouncers.vue");
@@ -132,6 +133,11 @@ const router = createRouter({
 					name: "Notifications",
 					path: "notifications",
 					component: NotificationSettings,
+				},
+				{
+					name: "User actions",
+					path: "user-actions",
+					component: UserActionSettings,
 				},
 				{
 					name: "Highlights",

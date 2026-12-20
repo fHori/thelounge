@@ -4,6 +4,7 @@ import {
 	actionLabel,
 	actionsForNetwork,
 	expandTemplate,
+	networkSummary,
 	parseUserActions,
 	sendLines,
 	serializeUserActions,
@@ -125,6 +126,24 @@ describe("User actions", function () {
 			"/quote PRIVMSG ChanServ :INFO Hori",
 			"/msg #staff Hori reported by BareMetal in #staff",
 		]);
+	});
+
+	describe("networkSummary", function () {
+		const networks = [
+			{uuid: "a", name: "A"},
+			{uuid: "b", name: "B"},
+		];
+
+		it("names every network, or the ones it's scoped to", function () {
+			expect(networkSummary(action({}), networks)).toBe("All networks");
+			expect(networkSummary(action({networks: ["a", "b"]}), networks)).toBe("A, B");
+		});
+
+		it("marks a network that was removed", function () {
+			expect(networkSummary(action({networks: ["a", "gone"]}), networks)).toBe(
+				"A, Removed network"
+			);
+		});
 	});
 
 	describe("actionLabel", function () {

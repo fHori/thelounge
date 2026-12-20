@@ -7,7 +7,8 @@ import {
 	networkSummary,
 	previewContext,
 	parseUserActions,
-	sendLines,
+	actionSends,
+	routeSend,
 	stepPreview,
 	serializeUserActions,
 	templateLabel,
@@ -148,10 +149,10 @@ describe("User actions", function () {
 			],
 		});
 
-		expect(sendLines(a, ctx)).toEqual([
-			"!report Hori",
-			"/quote PRIVMSG ChanServ :INFO Hori",
-			"/msg #staff Hori reported by BareMetal in #staff",
+		expect(actionSends(a, ctx)).toEqual([
+			{to: "", text: "!report Hori"},
+			{to: "", text: "/quote PRIVMSG ChanServ :INFO Hori"},
+			{to: "#staff", text: "Hori reported by BareMetal in #staff"},
 		]);
 	});
 
@@ -199,10 +200,44 @@ describe("User actions", function () {
 		});
 	});
 
+	describe("routeSend", function () {
+		// Buffers open on the network: #mods (id 7) and a query with Bob (id 8)
+		const open = (name: string) => ({"#mods": 7, bob: 8})[name.toLowerCase()] ?? null;
+
+		it("sends lines without a target in the channel the menu was opened in", function () {
+			expect(routeSend({to: "", text: "/kick Hori"}, 5, open)).toEqual({
+				target: 5,
+				text: "/kick Hori",
+			});
+		});
+
+		it("runs every line in the target when it's open", function () {
+			expect(routeSend({to: "#MODS", text: "/slap Hori"}, 5, open)).toEqual({
+				target: 7,
+				text: "/slap Hori",
+			});
+			expect(routeSend({to: "Bob", text: "hi"}, 5, open)).toEqual({target: 8, text: "hi"});
+		});
+
+		it("messages a target that isn't open, and drops commands meant for it", function () {
+			expect(routeSend({to: "#staff", text: "Hori reported"}, 5, open)).toEqual({
+				target: 5,
+				text: "/msg #staff Hori reported",
+			});
+			expect(routeSend({to: "#staff", text: "/kick Hori"}, 5, open)).toBeNull();
+		});
+	});
+
 	describe("stepPreview", function () {
+		const open = (name: string) => name === "#mods";
+
 		it("says plain lines and runs commands in the channel", function () {
 			expect(
-				stepPreview({kind: "send", to: "", text: "!report {nick}\n\n/kick {nick}"}, ctx)
+				stepPreview(
+					{kind: "send", to: "", text: "!report {nick}\n\n/kick {nick}"},
+					ctx,
+					open
+				)
 			).toEqual({
 				to: "",
 				lines: [
@@ -212,20 +247,40 @@ describe("User actions", function () {
 			});
 		});
 
-		it("says lines in a named target, and flags commands sent there as text", function () {
+		it("runs commands in a target that's open", function () {
 			expect(
-				stepPreview({kind: "send", to: "#mods", text: "{nick} reported\n/slap {nick}"}, ctx)
+				stepPreview(
+					{kind: "send", to: "#mods", text: "{nick} reported\n/slap {nick}"},
+					ctx,
+					open
+				)
 			).toEqual({
 				to: "#mods",
 				lines: [
 					{kind: "says", text: "Hori reported"},
-					{kind: "astext", text: "/slap Hori"},
+					{kind: "runs", text: "/slap Hori"},
+				],
+			});
+		});
+
+		it("marks commands for a target that isn't open as won't run", function () {
+			expect(
+				stepPreview(
+					{kind: "send", to: "#staff", text: "{nick} reported\n/kick {nick}"},
+					ctx,
+					open
+				)
+			).toEqual({
+				to: "#staff",
+				lines: [
+					{kind: "says", text: "Hori reported"},
+					{kind: "skip", text: "/kick Hori"},
 				],
 			});
 		});
 
 		it("is skipped when the target fills in empty", function () {
-			expect(stepPreview({kind: "send", to: "{tracker}", text: "x"}, ctx)).toEqual({
+			expect(stepPreview({kind: "send", to: "{tracker}", text: "x"}, ctx, open)).toEqual({
 				to: "",
 				lines: [],
 				skipped: true,
@@ -300,7 +355,7 @@ describe("User actions", function () {
 			],
 		});
 
-		expect(sendLines(a, {...ctx, network: "My Net"})).toEqual(["kept"]);
+		expect(actionSends(a, {...ctx, network: "My Net"})).toEqual([{to: "", text: "kept"}]);
 	});
 
 	it("shows list labels with every placeholder as typed", function () {

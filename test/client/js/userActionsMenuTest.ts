@@ -115,6 +115,38 @@ describe("User actions in the nick menu", function () {
 		]);
 	});
 
+	it("runs lines for an open target in that channel, and drops its commands otherwise", function () {
+		const mods = {
+			id: 6,
+			name: "#mods",
+			type: ChanType.CHANNEL,
+			users: [],
+		} as unknown as ClientChan;
+		const withMods = {...network, channels: [lobby, staff, mods]} as unknown as ClientNetwork;
+		store.state.settings.userActions = JSON.stringify({
+			v: 1,
+			actions: [
+				{
+					id: "x",
+					label: "Infraction",
+					networks: [],
+					steps: [
+						{kind: "send", to: "#mods", text: "/me notes {nick}\n{nick} warned"},
+						{kind: "send", to: "#elsewhere", text: "/kick {nick}\n{nick} kicked"},
+					],
+				},
+			],
+		});
+		const items = generateUserContextMenu(store, staff, withMods, {nick: "Hori", modes: []});
+		item(items, "Infraction").action();
+
+		expect(emit.mock.calls).toEqual([
+			["input", {target: 6, text: "/me notes Hori"}],
+			["input", {target: 6, text: "Hori warned"}],
+			["input", {target: 5, text: "/msg #elsewhere Hori kicked"}],
+		]);
+	});
+
 	it("works in a lobby, with {channel} empty", function () {
 		store.state.settings.userActions = actions;
 		item(menu(lobby), "Report Hori").action();

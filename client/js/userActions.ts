@@ -155,24 +155,39 @@ export function templateTokens(template: string, commands: boolean): TemplateTok
 	return tokens;
 }
 
-// The input lines an action sends, in order. Lines are split before
-// substitution, blank ones skipped; a step with "to" sends each as /msg.
-export function sendLines(action: UserAction, ctx: ActionContext): string[] {
-	const lines: string[] = [];
+// What an action sends, in order: each line and its target ("" for the
+// channel the menu was opened in). Lines are split before substitution,
+// blank ones skipped.
+export type ActionSend = {to: string; text: string};
 
-	for (const step of action.steps) {
+export function actionSends(action: UserAction, ctx: ActionContext): ActionSend[] {
+	return action.steps.flatMap((step) => {
 		const expanded = expandStep(step, ctx);
+		return expanded ? expanded.lines.map((text) => ({to: expanded.to, text})) : [];
+	});
+}
 
-		if (!expanded) {
-			continue;
-		}
-
-		for (const text of expanded.lines) {
-			lines.push(expanded.to ? `/msg ${expanded.to} ${text}` : text);
-		}
+// Where a line goes: a line for a target that's open runs in that buffer, so
+// commands act there. For a target that isn't open, text is sent with /msg and
+// a command can't run (it would act on the wrong channel): null.
+export function routeSend(
+	send: ActionSend,
+	origin: number,
+	openBuffer: (name: string) => number | null
+): {target: number; text: string} | null {
+	if (!send.to) {
+		return {target: origin, text: send.text};
 	}
 
-	return lines;
+	const buffer = openBuffer(send.to);
+
+	if (buffer !== null) {
+		return {target: buffer, text: send.text};
+	}
+
+	return send.text.startsWith("/")
+		? null
+		: {target: origin, text: `/msg ${send.to} ${send.text}`};
 }
 
 // A send step's target and lines, filled in; null for a step that isn't a
@@ -202,13 +217,14 @@ function expandStep(
 	return {to, lines};
 }
 
-export type PreviewLine = {kind: "says" | "runs" | "astext"; text: string};
+export type PreviewLine = {kind: "says" | "runs" | "skip"; text: string};
 
-// What one step does, for the editor: each line is said, run as a command,
-// or (a command line sent to another target) sent there as plain text
+// What one step does, for the editor: each line is said or run as a command;
+// a command for a target that isn't open (per isOpen) won't run
 export function stepPreview(
 	step: UserActionStep,
-	ctx: ActionContext
+	ctx: ActionContext,
+	isOpen: (name: string) => boolean
 ): {to: string; lines: PreviewLine[]; skipped?: true} {
 	const expanded = expandStep(step, ctx);
 
@@ -216,10 +232,12 @@ export function stepPreview(
 		return {to: "", lines: [], skipped: true};
 	}
 
+	const reachable = !expanded.to || isOpen(expanded.to);
+
 	return {
 		to: expanded.to,
 		lines: expanded.lines.map((text) => ({
-			kind: !text.startsWith("/") ? "says" : expanded.to ? "astext" : "runs",
+			kind: !text.startsWith("/") ? "says" : reachable ? "runs" : "skip",
 			text,
 		})),
 	};
@@ -286,6 +304,6 @@ export function actionLabel(action: UserAction, ctx: ActionContext): string {
 		return expandTemplate(action.label, ctx);
 	}
 
-	const first = sendLines(action, ctx)[0];
-	return first ? first.slice(0, 40) : "Untitled action";
+	const first = actionSends(action, ctx)[0];
+	return first ? first.text.slice(0, 40) : "Untitled action";
 }

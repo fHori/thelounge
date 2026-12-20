@@ -59,6 +59,7 @@
 				<label class="ua-preview-as">
 					Preview as
 					<input v-model="previewNick" type="text" class="input" autocomplete="off" />
+					<span class="ua-preview-network">on {{ previewNetworkName }}</span>
 				</label>
 			</div>
 
@@ -141,8 +142,8 @@
 								<span
 									class="ua-preview-tag"
 									:title="
-										line.kind === 'astext'
-											? 'Sent to another target as plain text, not run'
+										line.kind === 'skip'
+											? `You're not in ${previews[index].to} on ${previewNetworkName}`
 											: undefined
 									"
 									>{{ previewTag[line.kind] }}</span><span
@@ -286,6 +287,10 @@
 	justify-content: space-between;
 	gap: 12px;
 	margin-top: 4px;
+}
+
+#connect .ua-preview-network {
+	white-space: nowrap;
 }
 
 #connect .ua-preview-as {
@@ -460,8 +465,9 @@
 
 #connect .ua-preview-tag {
 	flex: none;
-	width: 52px;
-	padding: 1px 0;
+	min-width: 52px;
+	padding: 1px 6px;
+	white-space: nowrap;
 	border-radius: var(--radius-sm);
 	background: color-mix(in srgb, var(--body-color) 8%, transparent);
 	color: var(--ui-text-muted);
@@ -474,7 +480,7 @@
 	color: var(--ui-surface-active-text);
 }
 
-#connect .ua-preview-astext .ua-preview-tag {
+#connect .ua-preview-skip .ua-preview-tag {
 	background: color-mix(in srgb, var(--ui-danger) 18%, transparent);
 	color: var(--ui-danger);
 }
@@ -533,6 +539,7 @@ import eventbus from "../../js/eventbus";
 import type {ContextMenuItem} from "../../js/helpers/contextMenu";
 import {previewContext, stepPreview, type PreviewLine} from "../../js/userActions";
 import type {UserAction, UserActionStep} from "../../../shared/userActions";
+import {ChanType} from "../../../shared/types/chan";
 
 type NetworkChoice = {uuid: string; name: string};
 // A send step's fields as strings, so the inputs can bind to them
@@ -545,7 +552,7 @@ type Insertable = {insert: (text: string) => void};
 const previewTag: Record<PreviewLine["kind"], string> = {
 	says: "says",
 	runs: "runs",
-	astext: "as text",
+	skip: "won't run",
 };
 
 const placeholderHelp = [
@@ -625,6 +632,22 @@ export default defineComponent({
 		const previewNick = ref("bob");
 
 		// What each step sends, filled in for the preview nick
+		// The network the preview is for: the open one, else the action's first
+		const previewNetwork = computed(
+			() =>
+				active?.network ??
+				store.state.networks.find((n) => n.uuid === picked.value[0]) ??
+				store.state.networks[0]
+		);
+		const previewNetworkName = computed(() => previewNetwork.value?.name ?? "this network");
+
+		const isOpen = (name: string) => {
+			const lower = name.toLowerCase();
+			return !!previewNetwork.value?.channels.some(
+				(c) => c.type !== ChanType.LOBBY && c.name.toLowerCase() === lower
+			);
+		};
+
 		const previews = computed(() => {
 			const ctx = previewContext(
 				previewNick.value,
@@ -632,7 +655,7 @@ export default defineComponent({
 				store.state.networks,
 				picked.value
 			);
-			return form.steps.map((step) => stepPreview(step, ctx));
+			return form.steps.map((step) => stepPreview(step, ctx, isOpen));
 		});
 
 		// The field the insert buttons write into: the last one focused
@@ -679,6 +702,7 @@ export default defineComponent({
 			pickedChoices,
 			moveStep,
 			previewTag,
+			previewNetworkName,
 			previews,
 			previewNick,
 			openNetworkMenu,

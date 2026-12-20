@@ -12,7 +12,8 @@ import {
 	actionLabel,
 	actionsForNetwork,
 	parseUserActions,
-	sendLines,
+	actionSends,
+	routeSend,
 	type ActionContext,
 } from "../userActions";
 
@@ -457,6 +458,17 @@ export function generateUserContextMenu(
 			me: network.nick,
 			network: network.name,
 		};
+
+		// A channel or query open on this network, by name
+		const openBuffer = (name: string) => {
+			const lower = name.toLowerCase();
+			return (
+				network.channels.find(
+					(c) => c.type !== ChanType.LOBBY && c.name.toLowerCase() === lower
+				)?.id ?? null
+			);
+		};
+
 		const block: ContextMenuItem[] = actionsForNetwork(
 			parseUserActions(store.state.settings.userActions),
 			network.uuid
@@ -465,8 +477,12 @@ export function generateUserContextMenu(
 			type: "item",
 			class: "action-custom",
 			action() {
-				for (const text of sendLines(userAction, ctx)) {
-					socket.emit("input", {target: channel.id, text});
+				for (const send of actionSends(userAction, ctx)) {
+					const routed = routeSend(send, channel.id, openBuffer);
+
+					if (routed) {
+						socket.emit("input", routed);
+					}
 				}
 			},
 		}));

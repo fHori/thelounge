@@ -27,8 +27,8 @@
 							<span class="from">
 								<Username
 									:user="message.from"
-									:network="message.channel?.network"
-									:channel="message.channel?.channel"
+									:network="message.channel?.network ?? null"
+									:channel="message.channel?.channel ?? null"
 								/>
 								<template v-if="message.channel">
 									in {{ message.channel.channel.name }} on

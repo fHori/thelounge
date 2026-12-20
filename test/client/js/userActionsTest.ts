@@ -9,6 +9,7 @@ import {
 	parseUserActions,
 	sendLines,
 	serializeUserActions,
+	templateLabel,
 	type ActionContext,
 } from "../../../client/js/userActions";
 import type {UserAction, UserActionsData} from "../../../shared/userActions";
@@ -83,6 +84,29 @@ describe("User actions", function () {
 
 		expect(actionsForNetwork(data, "n1").map((a) => a.id)).toEqual(["all", "n1"]);
 		expect(actionsForNetwork(data, "n2").map((a) => a.id)).toEqual(["all"]);
+	});
+
+	describe("actions this version can't fully run", function () {
+		const send = [{kind: "send", to: "", text: "x"}];
+
+		it("are left out of the menu", function () {
+			const data: UserActionsData = {
+				v: 1,
+				actions: [
+					action({id: "ok", steps: send}),
+					action({id: "when", steps: send, when: {channels: "#staff"}}),
+					action({id: "confirm", steps: send, confirm: true}),
+					action({id: "ask", steps: [{kind: "ask", name: "r"}, ...send]}),
+					action({id: "emptywhen", steps: send, when: {}, confirm: false}),
+				],
+			};
+
+			expect(actionsForNetwork(data, "n1").map((a) => a.id)).toEqual(["ok", "emptywhen"]);
+		});
+
+		it("are all left out when a newer version saved them", function () {
+			expect(actionsForNetwork({v: 2, actions: [action({steps: send})]}, "n1")).toEqual([]);
+		});
 	});
 
 	describe("expandTemplate", function () {
@@ -189,6 +213,24 @@ describe("User actions", function () {
 				"A, Removed network"
 			);
 		});
+	});
+
+	it("skips a send step whose target fills in empty or with spaces", function () {
+		const a = action({
+			steps: [
+				{kind: "send", to: "{tracker}", text: "!warn {nick}"},
+				{kind: "send", to: "{network}", text: "hi"},
+				{kind: "send", to: "", text: "kept"},
+			],
+		});
+
+		expect(sendLines(a, {...ctx, network: "My Net"})).toEqual(["kept"]);
+	});
+
+	it("shows list labels with every placeholder as typed", function () {
+		expect(templateLabel(action({label: "{me} warns {nick} in {channel}"}))).toBe(
+			"{me} warns {nick} in {channel}"
+		);
 	});
 
 	describe("actionLabel", function () {

@@ -64,9 +64,27 @@ export function newActionId(): string {
 	return Array.from({length: 8}, () => Math.floor(Math.random() * 36).toString(36)).join("");
 }
 
+// Whether this version runs everything the action asks for. Conditions,
+// confirmation and other step kinds come later; until then such an action
+// stays out of the menu rather than running without them.
+function runsFully(action: UserAction): boolean {
+	return (
+		(!action.when || Object.keys(action.when).length === 0) &&
+		action.confirm !== true &&
+		action.steps.every((step) => step.kind === "send")
+	);
+}
+
+// The actions for a network's nick menu, in order
 export function actionsForNetwork(data: UserActionsData, networkUuid: string): UserAction[] {
+	if (data.v > 1) {
+		return [];
+	}
+
 	return data.actions.filter(
-		(action) => action.networks.length === 0 || action.networks.includes(networkUuid)
+		(action) =>
+			(action.networks.length === 0 || action.networks.includes(networkUuid)) &&
+			runsFully(action)
 	);
 }
 
@@ -105,7 +123,14 @@ export function sendLines(action: UserAction, ctx: ActionContext): string[] {
 			continue;
 		}
 
-		const to = typeof step.to === "string" ? expandTemplate(step.to.trim(), ctx) : "";
+		const toTemplate = typeof step.to === "string" ? step.to.trim() : "";
+		const to = expandTemplate(toTemplate, ctx).trim();
+
+		// A target that fills in empty or as several words isn't one: skip
+		// the step rather than send its lines to the wrong place
+		if (toTemplate && (!to || /\s/.test(to))) {
+			continue;
+		}
 
 		for (const raw of step.text.split("\n")) {
 			const line = raw.replace(/\r$/, "");
@@ -151,6 +176,17 @@ export function previewContext(
 		me: network?.nick ?? "",
 		network: network?.name ?? "",
 	};
+}
+
+// A label for the Settings list, with every placeholder left as typed
+export function templateLabel(action: UserAction): string {
+	return actionLabel(action, {
+		nick: "{nick}",
+		tracker: "{tracker}",
+		channel: "{channel}",
+		me: "{me}",
+		network: "{network}",
+	});
 }
 
 // "All networks", or the names of the networks an action is limited to

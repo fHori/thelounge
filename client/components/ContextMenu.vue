@@ -231,8 +231,8 @@ export default defineComponent({
 		const openUserContextMenu = (data: {
 			user: Pick<ClientUser, "nick" | "modes"> & {tracker?: string};
 			event: MouseEvent;
-			network?: ClientNetwork;
-			channel?: ClientChan;
+			network?: ClientNetwork | null;
+			channel?: ClientChan | null;
 		}) => {
 			const origin = userMenuOrigin(store, data);
 
@@ -251,7 +251,8 @@ export default defineComponent({
 				channel,
 				network,
 				// A user bridged from a tracker's shoutbox keeps which tracker that is
-				data.user.tracker ? {...user, tracker: data.user.tracker} : user
+				data.user.tracker ? {...user, tracker: data.user.tracker} : user,
+				{userActions: origin.userActions}
 			);
 			open(data.event, newItems);
 		};

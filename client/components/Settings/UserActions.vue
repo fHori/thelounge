@@ -48,7 +48,7 @@
 										{{ networkSummary(action, networks) }}
 									</div>
 								</div>
-								<div v-if="!readOnly" class="ui-row-actions">
+								<div v-if="!readOnly && editing === null" class="ui-row-actions">
 									<button
 										type="button"
 										class="btn btn-small"
@@ -86,6 +86,7 @@
 					/>
 				</div>
 
+				<div v-if="error && editing === null" class="error">{{ error }}</div>
 				<div v-if="!readOnly && editing === null" class="user-actions-add">
 					<button type="button" class="btn btn-small" @click="add">Add action</button>
 				</div>
@@ -126,11 +127,11 @@ import type Sortable from "sortablejs";
 import {useStore} from "../../js/store";
 import eventbus from "../../js/eventbus";
 import {
-	actionLabel,
 	networkSummary,
 	newActionId,
 	parseUserActions,
 	serializeUserActions,
+	templateLabel,
 } from "../../js/userActions";
 import {isValidUserActions, type UserAction} from "../../../shared/userActions";
 import Draggable from "../Draggable.vue";
@@ -169,19 +170,23 @@ export default defineComponent({
 			}
 		});
 
-		// "{nick}" stays as typed in the list, other placeholders are filled in
-		const rowLabel = (action: UserAction) =>
-			actionLabel(action, {nick: "{nick}", tracker: null, channel: "", me: "", network: ""});
+		const rowLabel = templateLabel;
+
+		// The saved list as it is now, which another device may have changed
+		const fresh = () => data.value.actions.map(copy);
 
 		const write = (list: UserAction[]) => {
 			const value = serializeUserActions({...data.value, actions: list});
 
 			if (!isValidUserActions(value)) {
 				error.value = "Too large to save";
+				// Put back what's saved, also undoing a drag
+				sync();
 				return false;
 			}
 
 			void store.dispatch("settings/update", {name: "userActions", value, sync: true});
+			error.value = "";
 			actions.value = list.map(copy);
 			return true;
 		};
@@ -207,13 +212,15 @@ export default defineComponent({
 			editing.value = null;
 			draft.value = null;
 			error.value = "";
+			sync();
 		};
 
 		const save = (action: UserAction) => {
-			const list =
-				editing.value === "new"
-					? [...actions.value, action]
-					: actions.value.map((a) => (a.id === action.id ? action : a));
+			const saved = fresh();
+			// An edited action another device deleted meanwhile is added back
+			const list = saved.some((a) => a.id === action.id)
+				? saved.map((a) => (a.id === action.id ? action : a))
+				: [...saved, action];
 
 			if (write(list)) {
 				cancel();
@@ -221,8 +228,8 @@ export default defineComponent({
 		};
 
 		const duplicate = (action: UserAction) => {
-			const index = actions.value.findIndex((a) => a.id === action.id);
-			const list = [...actions.value];
+			const list = fresh();
+			const index = list.findIndex((a) => a.id === action.id);
 			list.splice(index + 1, 0, {...copy(action), id: newActionId()});
 			write(list);
 		};
@@ -237,7 +244,7 @@ export default defineComponent({
 				},
 				(result: boolean) => {
 					if (result) {
-						write(actions.value.filter((a) => a.id !== action.id));
+						write(fresh().filter((a) => a.id !== action.id));
 					}
 				}
 			);

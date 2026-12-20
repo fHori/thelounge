@@ -25,13 +25,30 @@ describe("Nick menu origin", function () {
 		expect(userMenuOrigin(store, {network: netB, channel: chanB})).toEqual({
 			network: netB,
 			channel: chanB,
+			userActions: true,
 		});
 	});
 
 	it("falls back to the active buffer", function () {
 		store.state.activeChannel = {network: netA, channel: chanA};
 
-		expect(userMenuOrigin(store, {})).toEqual({network: netA, channel: chanA});
+		expect(userMenuOrigin(store, {})).toEqual({
+			network: netA,
+			channel: chanA,
+			userActions: true,
+		});
+	});
+
+	it("leaves user actions out when the clicked nick's channel is unknown", function () {
+		// A mention from a channel that's gone: the menu falls back to the open
+		// buffer, which may be on another network
+		store.state.activeChannel = {network: netA, channel: chanA};
+
+		expect(userMenuOrigin(store, {network: null, channel: null})).toEqual({
+			network: netA,
+			channel: chanA,
+			userActions: false,
+		});
 	});
 
 	it("returns null with no active buffer and no origin", function () {

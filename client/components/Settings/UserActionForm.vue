@@ -29,8 +29,7 @@
 		<div class="setting-row-text">
 			<div class="setting-row-label">Steps</div>
 			<div class="setting-row-description">
-				{nick}, {channel}, {me}, {network} and {tracker} are filled in. Commands like /msg
-				and /quote work.
+				Fills in {nick}, {channel}, {me}, {network} and {tracker}
 			</div>
 		</div>
 		<div v-for="(step, index) in form.steps" :key="index" class="user-action-step">

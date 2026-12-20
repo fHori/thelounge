@@ -347,7 +347,8 @@ export function generateUserContextMenu(
 	store: TypedStore,
 	channel: ClientChan,
 	network: ClientNetwork,
-	user: Pick<ClientUser, "nick" | "modes"> & {tracker?: string}
+	user: Pick<ClientUser, "nick" | "modes"> & {tracker?: string},
+	options: {userActions: boolean} = {userActions: true}
 ): ContextMenuItem[] {
 	const currentChannelUser: ClientUser | Record<string, never> = channel
 		? channel.users.find((u) => u.nick === network.nick) || {}
@@ -445,6 +446,10 @@ export function generateUserContextMenu(
 
 	// The user's own entries (Settings → User actions), for this network
 	const userActionEntries = (): ContextMenuItem[] => {
+		if (!options.userActions) {
+			return [];
+		}
+
 		const ctx: ActionContext = {
 			nick: user.nick,
 			tracker: user.tracker ?? null,
@@ -479,7 +484,9 @@ export function generateUserContextMenu(
 			type: "item",
 			class: "action-query",
 			action() {
-				const chan = store.getters.findChannelOnCurrentNetwork(user.nick);
+				// On the clicked nick's network, which from Mentions may not be the open one
+				const nick = user.nick.toLowerCase();
+				const chan = network.channels.find((c) => c.name.toLowerCase() === nick);
 
 				if (chan) {
 					switchToChannel(chan);

@@ -7,6 +7,10 @@ vi.mock("../../../client/js/socket", () => ({
 	default: {on: vi.fn(), once: vi.fn(), off: vi.fn(), emit},
 }));
 
+const switchToChannel = vi.hoisted(() => vi.fn());
+
+vi.mock("../../../client/js/router", () => ({switchToChannel}));
+
 import {store} from "../../../client/js/store.js";
 import {
 	generateUserContextMenu,
@@ -119,5 +123,33 @@ describe("User actions in the nick menu", function () {
 			"input",
 			{target: 4, text: "/msg #mods Hori reported in "},
 		]);
+	});
+
+	it("leaves user actions out when told the origin is unknown", function () {
+		store.state.settings.userActions = actions;
+		const items = generateUserContextMenu(
+			store,
+			staff,
+			network,
+			{nick: "Hori", modes: []},
+			{userActions: false}
+		);
+
+		expect(labels(items)).not.toContain("Report Hori");
+	});
+
+	it("opens the direct messages on the clicked nick's network", function () {
+		const ownQuery = {id: 9, name: "Hori", type: ChanType.QUERY} as unknown as ClientChan;
+		const otherQuery = {id: 10, name: "Hori", type: ChanType.QUERY} as unknown as ClientChan;
+		const origin = {...network, channels: [lobby, staff, ownQuery]} as unknown as ClientNetwork;
+		const other = {uuid: "net-b", channels: [otherQuery]} as unknown as ClientNetwork;
+		store.state.activeChannel = {network: other, channel: otherQuery};
+		switchToChannel.mockClear();
+
+		const items = generateUserContextMenu(store, staff, origin, {nick: "Hori", modes: []});
+		item(items, "Direct messages").action();
+
+		expect(switchToChannel).toHaveBeenCalledWith(ownQuery);
+		store.state.activeChannel = undefined;
 	});
 });

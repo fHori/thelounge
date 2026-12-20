@@ -10,6 +10,7 @@ import {
 	sendLines,
 	serializeUserActions,
 	templateLabel,
+	templateTokens,
 	type ActionContext,
 } from "../../../client/js/userActions";
 import type {UserAction, UserActionsData} from "../../../shared/userActions";
@@ -194,6 +195,46 @@ describe("User actions", function () {
 					[]
 				).channel
 			).toBe("");
+		});
+	});
+
+	describe("templateTokens", function () {
+		it("marks placeholders, unknown names and escapes", function () {
+			expect(templateTokens("hi {nick} {nik} {{x}}", false)).toEqual([
+				{kind: "text", text: "hi "},
+				{kind: "placeholder", text: "{nick}"},
+				{kind: "text", text: " "},
+				{kind: "unknown", text: "{nik}"},
+				{kind: "text", text: " "},
+				{kind: "escape", text: "{{"},
+				{kind: "text", text: "x"},
+				{kind: "escape", text: "}}"},
+			]);
+		});
+
+		it("marks a command at the start of each line", function () {
+			expect(templateTokens("!report {nick}\n/kick {nick} spam", true)).toEqual([
+				{kind: "text", text: "!report "},
+				{kind: "placeholder", text: "{nick}"},
+				{kind: "text", text: "\n"},
+				{kind: "command", text: "/kick"},
+				{kind: "text", text: " "},
+				{kind: "placeholder", text: "{nick}"},
+				{kind: "text", text: " spam"},
+			]);
+		});
+
+		it("leaves commands alone outside the lines field", function () {
+			expect(templateTokens("/kick", false)).toEqual([{kind: "text", text: "/kick"}]);
+		});
+
+		it("joins back to the same text", function () {
+			const text = "a {b} {{ {me}\n/x {channel}}} /y";
+			expect(
+				templateTokens(text, true)
+					.map((t) => t.text)
+					.join("")
+			).toBe(text);
 		});
 	});
 

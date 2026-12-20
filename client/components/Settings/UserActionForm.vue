@@ -3,13 +3,12 @@
 		<label :for="ids.label" class="setting-row-text">
 			<div class="setting-row-label">Label</div>
 		</label>
-		<input
+		<TemplateInput
 			:id="ids.label"
+			:ref="(el) => setField('label', el)"
 			v-model="form.label"
-			type="text"
-			class="input"
-			autocomplete="off"
 			placeholder="Report {nick}"
+			@focus="activeField = 'label'"
 		/>
 
 		<label :for="ids.network" class="setting-row-text">
@@ -41,32 +40,43 @@
 
 		<div class="setting-row-text">
 			<div class="setting-row-label">Steps</div>
-			<div class="setting-row-description">
-				Fills in {nick}, {channel}, {me}, {network} and {tracker}
-			</div>
+		</div>
+		<div class="user-action-insert" aria-label="Insert a placeholder">
+			<button
+				v-for="p in placeholderHelp"
+				:key="p.name"
+				type="button"
+				class="user-action-insert-btn"
+				:title="p.title"
+				@mousedown.prevent
+				@click="insert(p.name)"
+			>
+				{{ p.name }}
+			</button>
 		</div>
 		<div v-for="(step, index) in form.steps" :key="index" class="user-action-step">
 			<template v-if="step.kind === 'send'">
 				<label :for="`${ids.prefix}-to-${index}`" class="setting-row-text">
 					<div class="setting-row-label">To</div>
 				</label>
-				<input
+				<TemplateInput
 					:id="`${ids.prefix}-to-${index}`"
+					:ref="(el) => setField(`to-${index}`, el)"
 					v-model="step.to"
-					type="text"
-					class="input"
-					autocomplete="off"
 					placeholder="this channel"
+					@focus="activeField = `to-${index}`"
 				/>
 				<label :for="`${ids.prefix}-text-${index}`" class="setting-row-text">
 					<div class="setting-row-label">Lines</div>
 				</label>
-				<textarea
+				<TemplateInput
 					:id="`${ids.prefix}-text-${index}`"
+					:ref="(el) => setField(`lines-${index}`, el)"
 					v-model="step.text"
-					class="input user-action-lines"
-					rows="3"
+					multiline
+					field-class="user-action-lines"
 					placeholder="!report {nick}"
+					@focus="activeField = `lines-${index}`"
 				/>
 			</template>
 			<div v-else class="setting-row-description">Unsupported step</div>
@@ -114,10 +124,6 @@
 #user-actions-settings .user-action-editor .input {
 	width: 100%;
 	margin: 6px 0 0;
-}
-
-#user-actions-settings .user-action-editor textarea.input {
-	min-height: 70px;
 }
 
 #user-actions-settings .user-action-lines,
@@ -184,6 +190,29 @@
 	color: var(--body-color);
 }
 
+#user-actions-settings .user-action-insert {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 6px;
+}
+
+#user-actions-settings .user-action-insert-btn {
+	padding: 2px 8px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--ui-surface-active);
+	color: var(--ui-surface-active-text);
+	font-family: var(--font-family-mono);
+	font-size: 13px;
+	cursor: pointer;
+}
+
+#user-actions-settings .user-action-insert-btn:hover,
+#user-actions-settings .user-action-insert-btn:focus-visible {
+	background: color-mix(in srgb, var(--button-color) 30%, var(--window-bg-color));
+}
+
 #user-actions-settings .user-action-step {
 	margin-top: 10px;
 	padding-left: var(--space-2);
@@ -208,6 +237,7 @@
 <script lang="ts">
 import {computed, defineComponent, type PropType, reactive, ref} from "vue";
 import {useStore} from "../../js/store";
+import TemplateInput from "./TemplateInput.vue";
 import eventbus from "../../js/eventbus";
 import type {ContextMenuItem} from "../../js/helpers/contextMenu";
 import {previewContext, sendLines} from "../../js/userActions";
@@ -219,8 +249,18 @@ type FormStep = UserActionStep & {to?: string; text?: string};
 type FormAction = UserAction & {steps: FormStep[]};
 
 // The add/edit form for one user action, shown where its row was
+type Insertable = {insert: (text: string) => void};
+
+const placeholderHelp = [
+	{name: "{nick}", title: "The nick you right-clicked"},
+	{name: "{me}", title: "Your nick on that network"},
+	{name: "{channel}", title: "The channel you right-clicked in"},
+	{name: "{network}", title: "The network's name"},
+];
+
 export default defineComponent({
 	name: "UserActionForm",
+	components: {TemplateInput},
 	props: {
 		draft: {type: Object as PropType<UserAction>, required: true},
 		networks: {type: Array as PropType<NetworkChoice[]>, required: true},
@@ -296,6 +336,24 @@ export default defineComponent({
 			)
 		);
 
+		// The field the insert buttons write into: the last one focused
+		const fields = new Map<string, Insertable>();
+		const activeField = ref("lines-0");
+
+		const setField = (key: string, el: unknown) => {
+			if (el) {
+				fields.set(key, el as Insertable);
+			} else {
+				fields.delete(key);
+			}
+		};
+
+		const insert = (text: string) => {
+			(fields.get(activeField.value) ?? fields.get("lines-0") ?? fields.get("label"))?.insert(
+				text
+			);
+		};
+
 		const addStep = () => {
 			form.steps.push({kind: "send", to: "", text: ""});
 		};
@@ -305,7 +363,11 @@ export default defineComponent({
 		};
 
 		return {
+			activeField,
 			addStep,
+			insert,
+			placeholderHelp,
+			setField,
 			form,
 			ids,
 			pick,

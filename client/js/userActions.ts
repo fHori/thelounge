@@ -113,6 +113,48 @@ export function expandTemplate(template: string, ctx: ActionContext): string {
 	});
 }
 
+export type TemplateToken = {
+	kind: "text" | "placeholder" | "unknown" | "escape" | "command";
+	text: string;
+};
+
+// Pieces of a template for highlighting in the editor. With commands on (the
+// lines field), a /word at the start of a line is marked too.
+export function templateTokens(template: string, commands: boolean): TemplateToken[] {
+	const tokens: TemplateToken[] = [];
+
+	const push = (kind: TemplateToken["kind"], text: string) => {
+		const last = tokens[tokens.length - 1];
+
+		if (kind === "text" && last?.kind === "text") {
+			last.text += text;
+		} else if (text) {
+			tokens.push({kind, text});
+		}
+	};
+
+	const pattern = commands ? /\{\{|\}\}|\{(\w+)\}|(?<=^|\n)\/\S+/g : /\{\{|\}\}|\{(\w+)\}/g;
+	let at = 0;
+
+	for (const match of template.matchAll(pattern)) {
+		push("text", template.slice(at, match.index));
+		const [text, name] = match;
+
+		if (text === "{{" || text === "}}") {
+			push("escape", text);
+		} else if (name !== undefined) {
+			push(Object.hasOwn(placeholders, name) ? "placeholder" : "unknown", text);
+		} else {
+			push("command", text);
+		}
+
+		at = match.index + text.length;
+	}
+
+	push("text", template.slice(at));
+	return tokens;
+}
+
 // The input lines an action sends, in order. Lines are split before
 // substitution, blank ones skipped; a step with "to" sends each as /msg.
 export function sendLines(action: UserAction, ctx: ActionContext): string[] {

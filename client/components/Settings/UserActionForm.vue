@@ -28,18 +28,15 @@
 					×
 				</button>
 			</span>
-			<select
+			<button
 				v-if="unpicked.length > 0"
 				:id="ids.network"
+				type="button"
 				class="user-action-networks-add"
-				:value="''"
-				@change="pick(($event.target as HTMLSelectElement).value)"
+				@click="openNetworkMenu"
 			>
-				<option value="" disabled>Add network…</option>
-				<option v-for="network in unpicked" :key="network.uuid" :value="network.uuid">
-					{{ network.name }}
-				</option>
-			</select>
+				Add network…
+			</button>
 		</div>
 
 		<div class="setting-row-text">
@@ -171,14 +168,20 @@
 }
 
 #user-actions-settings .user-action-networks-add {
-	flex: 1 0 120px;
-	min-width: 0;
+	flex: 1 0 auto;
+	padding: 2px 4px;
 	border: 0;
 	background: none;
 	color: var(--ui-text-muted);
 	font: inherit;
 	font-size: 13px;
+	text-align: left;
 	cursor: pointer;
+}
+
+#user-actions-settings .user-action-networks-add:hover,
+#user-actions-settings .user-action-networks-add:focus-visible {
+	color: var(--body-color);
 }
 
 #user-actions-settings .user-action-step {
@@ -205,6 +208,8 @@
 <script lang="ts">
 import {computed, defineComponent, type PropType, reactive, ref} from "vue";
 import {useStore} from "../../js/store";
+import eventbus from "../../js/eventbus";
+import type {ContextMenuItem} from "../../js/helpers/contextMenu";
 import {previewContext, sendLines} from "../../js/userActions";
 import type {UserAction, UserActionStep} from "../../../shared/userActions";
 
@@ -266,6 +271,17 @@ export default defineComponent({
 			}
 		};
 
+		// The app's own menu, so the list follows the theme
+		const openNetworkMenu = (event: MouseEvent) => {
+			const items: ContextMenuItem[] = unpicked.value.map((network) => ({
+				label: network.name,
+				type: "item",
+				class: "network",
+				action: () => pick(network.uuid),
+			}));
+			eventbus.emit("contextmenu:items", {event, items});
+		};
+
 		const unpick = (uuid: string) => {
 			picked.value = picked.value.filter((p) => p !== uuid);
 		};
@@ -298,6 +314,7 @@ export default defineComponent({
 			previewLines,
 			previewNick,
 			submit,
+			openNetworkMenu,
 			unpick,
 			unpicked,
 		};

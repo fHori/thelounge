@@ -12,19 +12,35 @@
 			placeholder="Report {nick}"
 		/>
 
-		<div class="setting-row-text">
+		<label :for="ids.network" class="setting-row-text">
 			<div class="setting-row-label">Networks</div>
-		</div>
-		<label class="user-action-check">
-			<input v-model="allNetworks" type="checkbox" />
-			All networks
 		</label>
-		<template v-if="!allNetworks">
-			<label v-for="network in networkChoices" :key="network.uuid" class="user-action-check">
-				<input v-model="picked" type="checkbox" :value="network.uuid" />
-				{{ network.name }}
-			</label>
-		</template>
+		<div class="user-action-networks input">
+			<span v-if="picked.length === 0" class="user-action-networks-all">All networks</span>
+			<span v-for="choice in pickedChoices" :key="choice.uuid" class="user-action-chip">
+				{{ choice.name }}
+				<button
+					type="button"
+					class="user-action-chip-remove"
+					:aria-label="`Remove ${choice.name}`"
+					@click="unpick(choice.uuid)"
+				>
+					×
+				</button>
+			</span>
+			<select
+				v-if="unpicked.length > 0"
+				:id="ids.network"
+				class="user-action-networks-add"
+				:value="''"
+				@change="pick(($event.target as HTMLSelectElement).value)"
+			>
+				<option value="" disabled>Add network…</option>
+				<option v-for="network in unpicked" :key="network.uuid" :value="network.uuid">
+					{{ network.name }}
+				</option>
+			</select>
+		</div>
 
 		<div class="setting-row-text">
 			<div class="setting-row-label">Steps</div>
@@ -84,7 +100,7 @@
 			<div v-else class="setting-row-description">Nothing to send</div>
 		</div>
 
-		<div v-if="error || localError" class="error">{{ localError || error }}</div>
+		<div v-if="error" class="error">{{ error }}</div>
 		<div class="ui-row-actions user-action-form-btns">
 			<button type="button" class="btn btn-small" @click="submit">Save</button>
 			<button type="button" class="btn btn-small" @click="$emit('cancel')">Cancel</button>
@@ -109,14 +125,60 @@
 
 #user-actions-settings .user-action-lines,
 #user-actions-settings .user-action-preview-lines {
-	font-family: var(--font-family-monospace, monospace);
+	font-family: var(--font-family-mono);
 }
 
-#user-actions-settings .user-action-check {
+#user-actions-settings .user-action-networks {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-2);
-	padding-top: 6px;
+	gap: 6px;
+	min-height: 35px;
+	height: auto;
+	padding: 4px 6px;
+}
+
+#user-actions-settings .user-action-networks-all {
+	padding: 0 4px;
+	color: var(--ui-text-muted);
+}
+
+#user-actions-settings .user-action-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 2px 4px 2px 10px;
+	border-radius: 999px;
+	background: var(--ui-surface-active);
+	color: var(--ui-surface-active-text);
+	font-size: 13px;
+	line-height: 1.4;
+}
+
+#user-actions-settings .user-action-chip-remove {
+	padding: 0 6px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font-size: 15px;
+	line-height: 1;
+	cursor: pointer;
+	opacity: 0.7;
+}
+
+#user-actions-settings .user-action-chip-remove:hover {
+	opacity: 1;
+}
+
+#user-actions-settings .user-action-networks-add {
+	flex: 1 0 120px;
+	min-width: 0;
+	border: 0;
+	background: none;
+	color: var(--ui-text-muted);
+	font: inherit;
+	font-size: 13px;
+	cursor: pointer;
 }
 
 #user-actions-settings .user-action-step {
@@ -174,19 +236,39 @@ export default defineComponent({
 			}
 		}
 
-		const allNetworks = ref(form.networks.length === 0);
+		// Empty means every network
 		const picked = ref<string[]>([...form.networks]);
-		const localError = ref("");
 		const prefix = `user-action-${form.id}`;
-		const ids = {prefix, label: `${prefix}-label`, nick: `${prefix}-nick`};
+		const ids = {
+			prefix,
+			label: `${prefix}-label`,
+			network: `${prefix}-network`,
+			nick: `${prefix}-nick`,
+		};
 
-		// Networks since removed stay listed, and kept while ticked
-		const networkChoices = computed<NetworkChoice[]>(() => [
-			...props.networks,
-			...form.networks
-				.filter((uuid) => !props.networks.some((network) => network.uuid === uuid))
-				.map((uuid) => ({uuid, name: "Removed network"})),
-		]);
+		// A network since removed stays as a chip until it's taken out
+		const pickedChoices = computed<NetworkChoice[]>(() =>
+			picked.value.map(
+				(uuid) =>
+					props.networks.find((network) => network.uuid === uuid) ?? {
+						uuid,
+						name: "Removed network",
+					}
+			)
+		);
+		const unpicked = computed(() =>
+			props.networks.filter((network) => !picked.value.includes(network.uuid))
+		);
+
+		const pick = (uuid: string) => {
+			if (uuid && !picked.value.includes(uuid)) {
+				picked.value = [...picked.value, uuid];
+			}
+		};
+
+		const unpick = (uuid: string) => {
+			picked.value = picked.value.filter((p) => p !== uuid);
+		};
 
 		const active = store.state.activeChannel;
 		const previewNick = ref("nick");
@@ -194,12 +276,7 @@ export default defineComponent({
 		const previewLines = computed(() =>
 			sendLines(
 				form,
-				previewContext(
-					previewNick.value,
-					active,
-					store.state.networks,
-					allNetworks.value ? [] : picked.value
-				)
+				previewContext(previewNick.value, active, store.state.networks, picked.value)
 			)
 		);
 
@@ -208,26 +285,21 @@ export default defineComponent({
 		};
 
 		const submit = () => {
-			if (!allNetworks.value && picked.value.length === 0) {
-				localError.value = "Pick a network, or choose All networks";
-				return;
-			}
-
-			localError.value = "";
-			emit("save", {...form, networks: allNetworks.value ? [] : [...picked.value]});
+			emit("save", {...form, networks: [...picked.value]});
 		};
 
 		return {
 			addStep,
-			allNetworks,
 			form,
 			ids,
-			localError,
-			networkChoices,
+			pick,
 			picked,
+			pickedChoices,
 			previewLines,
 			previewNick,
 			submit,
+			unpick,
+			unpicked,
 		};
 	},
 });

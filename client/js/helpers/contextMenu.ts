@@ -8,6 +8,13 @@ import {ChanType} from "../../../shared/types/chan";
 import {hasTrackerProfile, openTrackerProfile} from "./openTrackerProfile";
 import groupSlug from "./groupSlug";
 import {bouncerNetworkEditLink} from "./bouncerNetworkLink";
+import {
+	actionLabel,
+	actionsForNetwork,
+	parseUserActions,
+	sendLines,
+	type ActionContext,
+} from "../userActions";
 
 type BaseContextMenuItem = {
 	label: string;
@@ -436,6 +443,32 @@ export function generateUserContextMenu(
 		];
 	};
 
+	// The user's own entries (Settings → User actions), for this network
+	const userActionEntries = (): ContextMenuItem[] => {
+		const ctx: ActionContext = {
+			nick: user.nick,
+			tracker: user.tracker ?? null,
+			channel: channel.type === ChanType.LOBBY ? "" : channel.name,
+			me: network.nick,
+			network: network.name,
+		};
+		const block: ContextMenuItem[] = actionsForNetwork(
+			parseUserActions(store.state.settings.userActions),
+			network.uuid
+		).map((userAction) => ({
+			label: actionLabel(userAction, ctx),
+			type: "item",
+			class: "action-custom",
+			action() {
+				for (const text of sendLines(userAction, ctx)) {
+					socket.emit("input", {target: channel.id, text});
+				}
+			},
+		}));
+
+		return block.length > 0 ? [{type: "divider"}, ...block] : [];
+	};
+
 	const items: ContextMenuItem[] = [
 		...userContextMenuEntrys(),
 		{
@@ -459,6 +492,7 @@ export function generateUserContextMenu(
 			},
 		},
 		...additionalContextMenuEntrys(),
+		...userActionEntries(),
 		{
 			type: "divider",
 		},

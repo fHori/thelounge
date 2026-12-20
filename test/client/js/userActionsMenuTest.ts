@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import {expect, vi} from "vitest";
+
+const emit = vi.hoisted(() => vi.fn());
+
+vi.mock("../../../client/js/socket", () => ({
+	default: {on: vi.fn(), once: vi.fn(), off: vi.fn(), emit},
+}));
+
+import {store} from "../../../client/js/store.js";
+import {
+	generateUserContextMenu,
+	type ContextMenuItem,
+} from "../../../client/js/helpers/contextMenu";
+import {ChanType} from "../../../shared/types/chan";
+import type {ClientChan, ClientNetwork} from "../../../client/js/types";
+
+describe("User actions in the nick menu", function () {
+	const staff = {
+		id: 5,
+		name: "#staff",
+		type: ChanType.CHANNEL,
+		users: [],
+	} as unknown as ClientChan;
+	const lobby = {
+		id: 4,
+		name: "TrackerNet",
+		type: ChanType.LOBBY,
+		users: [],
+	} as unknown as ClientChan;
+	const network = {
+		uuid: "net-a",
+		name: "TrackerNet",
+		nick: "BareMetal",
+		channels: [lobby, staff],
+		serverOptions: {PREFIX: {prefix: [], symbols: []}},
+	} as unknown as ClientNetwork;
+
+	const actions = JSON.stringify({
+		v: 1,
+		actions: [
+			{
+				id: "r",
+				label: "Report {nick}",
+				networks: [],
+				steps: [
+					{kind: "send", to: "", text: "!report {nick}"},
+					{kind: "send", to: "#mods", text: "{nick} reported in {channel}"},
+				],
+			},
+			{
+				id: "b",
+				label: "Only B",
+				networks: ["net-b"],
+				steps: [{kind: "send", to: "", text: "x"}],
+			},
+		],
+	});
+
+	const menu = (channel: ClientChan) =>
+		generateUserContextMenu(store, channel, network, {nick: "Hori", modes: []});
+	const labels = (items: ContextMenuItem[]) => items.map((i) => ("label" in i ? i.label : "—"));
+	const item = (items: ContextMenuItem[], label: string) =>
+		items.find((i) => "label" in i && i.label === label) as {action: () => void; class: string};
+
+	beforeEach(function () {
+		emit.mockClear();
+		store.state.settings.enhancedContextMenuEnabled = false;
+	});
+
+	afterEach(function () {
+		store.state.settings.userActions = "";
+	});
+
+	it("keeps the built-in labels and order with no actions", function () {
+		store.state.settings.userActions = "";
+
+		expect(labels(menu(staff))).toEqual([
+			"Hori",
+			"—",
+			"Direct messages",
+			"—",
+			"User information",
+			"Ignore user",
+		]);
+	});
+
+	it("adds matching entries between Direct messages and User information", function () {
+		store.state.settings.userActions = actions;
+
+		expect(labels(menu(staff))).toEqual([
+			"Hori",
+			"—",
+			"Direct messages",
+			"—",
+			"Report Hori",
+			"—",
+			"User information",
+			"Ignore user",
+		]);
+		expect(item(menu(staff), "Report Hori").class).toBe("action-custom");
+	});
+
+	it("runs the send lines in the origin buffer, in order", function () {
+		store.state.settings.userActions = actions;
+		item(menu(staff), "Report Hori").action();
+
+		expect(emit.mock.calls).toEqual([
+			["input", {target: 5, text: "!report Hori"}],
+			["input", {target: 5, text: "/msg #mods Hori reported in #staff"}],
+		]);
+	});
+
+	it("works in a lobby, with {channel} empty", function () {
+		store.state.settings.userActions = actions;
+		item(menu(lobby), "Report Hori").action();
+
+		expect(emit.mock.calls[1]).toEqual([
+			"input",
+			{target: 4, text: "/msg #mods Hori reported in "},
+		]);
+	});
+});

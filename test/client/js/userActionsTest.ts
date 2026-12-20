@@ -8,6 +8,7 @@ import {
 	previewContext,
 	parseUserActions,
 	sendLines,
+	stepPreview,
 	serializeUserActions,
 	templateLabel,
 	templateTokens,
@@ -195,6 +196,40 @@ describe("User actions", function () {
 					[]
 				).channel
 			).toBe("");
+		});
+	});
+
+	describe("stepPreview", function () {
+		it("says plain lines and runs commands in the channel", function () {
+			expect(
+				stepPreview({kind: "send", to: "", text: "!report {nick}\n\n/kick {nick}"}, ctx)
+			).toEqual({
+				to: "",
+				lines: [
+					{kind: "says", text: "!report Hori"},
+					{kind: "runs", text: "/kick Hori"},
+				],
+			});
+		});
+
+		it("says lines in a named target, and flags commands sent there as text", function () {
+			expect(
+				stepPreview({kind: "send", to: "#mods", text: "{nick} reported\n/slap {nick}"}, ctx)
+			).toEqual({
+				to: "#mods",
+				lines: [
+					{kind: "says", text: "Hori reported"},
+					{kind: "astext", text: "/slap Hori"},
+				],
+			});
+		});
+
+		it("is skipped when the target fills in empty", function () {
+			expect(stepPreview({kind: "send", to: "{tracker}", text: "x"}, ctx)).toEqual({
+				to: "",
+				lines: [],
+				skipped: true,
+			});
 		});
 	});
 

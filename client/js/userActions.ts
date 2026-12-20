@@ -161,32 +161,68 @@ export function sendLines(action: UserAction, ctx: ActionContext): string[] {
 	const lines: string[] = [];
 
 	for (const step of action.steps) {
-		if (step.kind !== "send" || typeof step.text !== "string") {
+		const expanded = expandStep(step, ctx);
+
+		if (!expanded) {
 			continue;
 		}
 
-		const toTemplate = typeof step.to === "string" ? step.to.trim() : "";
-		const to = expandTemplate(toTemplate, ctx).trim();
-
-		// A target that fills in empty or as several words isn't one: skip
-		// the step rather than send its lines to the wrong place
-		if (toTemplate && (!to || /\s/.test(to))) {
-			continue;
-		}
-
-		for (const raw of step.text.split("\n")) {
-			const line = raw.replace(/\r$/, "");
-
-			if (!line.trim()) {
-				continue;
-			}
-
-			const text = expandTemplate(line, ctx);
-			lines.push(to ? `/msg ${to} ${text}` : text);
+		for (const text of expanded.lines) {
+			lines.push(expanded.to ? `/msg ${expanded.to} ${text}` : text);
 		}
 	}
 
 	return lines;
+}
+
+// A send step's target and lines, filled in; null for a step that isn't a
+// send step or whose target fills in empty or as several words (skipped
+// rather than sent to the wrong place)
+function expandStep(
+	step: UserActionStep,
+	ctx: ActionContext
+): {to: string; lines: string[]} | null {
+	if (step.kind !== "send" || typeof step.text !== "string") {
+		return null;
+	}
+
+	const toTemplate = typeof step.to === "string" ? step.to.trim() : "";
+	const to = expandTemplate(toTemplate, ctx).trim();
+
+	if (toTemplate && (!to || /\s/.test(to))) {
+		return null;
+	}
+
+	const lines = step.text
+		.split("\n")
+		.map((raw) => raw.replace(/\r$/, ""))
+		.filter((line) => line.trim())
+		.map((line) => expandTemplate(line, ctx));
+
+	return {to, lines};
+}
+
+export type PreviewLine = {kind: "says" | "runs" | "astext"; text: string};
+
+// What one step does, for the editor: each line is said, run as a command,
+// or (a command line sent to another target) sent there as plain text
+export function stepPreview(
+	step: UserActionStep,
+	ctx: ActionContext
+): {to: string; lines: PreviewLine[]; skipped?: true} {
+	const expanded = expandStep(step, ctx);
+
+	if (!expanded) {
+		return {to: "", lines: [], skipped: true};
+	}
+
+	return {
+		to: expanded.to,
+		lines: expanded.lines.map((text) => ({
+			kind: !text.startsWith("/") ? "says" : expanded.to ? "astext" : "runs",
+			text,
+		})),
+	};
 }
 
 type PreviewNetwork = {uuid: string; nick: string; name: string};

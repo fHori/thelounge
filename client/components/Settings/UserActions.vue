@@ -43,10 +43,39 @@
 									title="Drag to reorder"
 								/>
 								<div class="setting-row-text">
-									<div class="setting-row-label">{{ rowLabel(action) }}</div>
+									<div class="setting-row-label ua-row-label template-text">
+										<span
+											v-for="(token, i) in templateTokens(
+												rowLabel(action),
+												false
+											)"
+											:key="i"
+											:class="`template-${token.kind}`"
+											>{{ token.text }}</span
+										>
+									</div>
 									<div class="setting-row-description">
 										{{ networkSummary(action, networks) }}
 									</div>
+									<ul class="ua-row-sends template-text">
+										<li v-for="(send, i) in summary(action).lines" :key="i">
+											<span class="ua-row-to">{{
+												send.to || "this channel"
+											}}</span>
+											<span
+												v-for="(token, j) in templateTokens(
+													send.line,
+													true
+												)"
+												:key="j"
+												:class="`template-${token.kind}`"
+												>{{ token.text }}</span
+											>
+										</li>
+										<li v-if="summary(action).more > 0" class="ua-row-more">
+											+{{ summary(action).more }} more
+										</li>
+									</ul>
 								</div>
 								<div v-if="!readOnly && editing === null" class="ui-row-actions">
 									<button
@@ -105,6 +134,45 @@
 	opacity: 0.4;
 }
 
+#user-actions-settings .ua-row-sends {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	margin: 6px 0 0;
+	padding: 0;
+	list-style: none;
+	font-family: var(--font-family-mono);
+	font-size: 12px;
+	color: var(--body-color);
+}
+
+#user-actions-settings .ua-row-sends li {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* Outside a field the pills can take room of their own */
+#user-actions-settings .ua-row-label .template-placeholder,
+#user-actions-settings .ua-row-sends .template-placeholder {
+	margin: 0 2px;
+}
+
+#user-actions-settings .ua-row-to {
+	display: inline-block;
+	min-width: 104px;
+	margin-right: 8px;
+	color: var(--ui-text-muted);
+}
+
+#user-actions-settings .ua-row-to::before {
+	content: "→ ";
+}
+
+#user-actions-settings .ua-row-more {
+	color: var(--ui-text-muted);
+}
+
 #user-actions-settings .user-action-form {
 	padding: var(--space-1) 0 14px;
 }
@@ -132,6 +200,7 @@ import {
 	parseUserActions,
 	serializeUserActions,
 	templateLabel,
+	templateTokens,
 } from "../../js/userActions";
 import {isValidUserActions, type UserAction} from "../../../shared/userActions";
 import Draggable from "../Draggable.vue";
@@ -171,6 +240,22 @@ export default defineComponent({
 		});
 
 		const rowLabel = templateLabel;
+
+		// The first lines an action sends, with where they go, for its row
+		const summary = (action: UserAction) => {
+			const all = action.steps.flatMap((step) =>
+				step.kind === "send" && typeof step.text === "string"
+					? step.text
+							.split("\n")
+							.filter((line) => line.trim())
+							.map((line) => ({
+								to: typeof step.to === "string" ? step.to.trim() : "",
+								line,
+							}))
+					: []
+			);
+			return {lines: all.slice(0, 3), more: Math.max(0, all.length - 3)};
+		};
 
 		// The saved list as it is now, which another device may have changed
 		const fresh = () => data.value.actions.map(copy);
@@ -278,6 +363,8 @@ export default defineComponent({
 			readOnly,
 			remove,
 			rowLabel,
+			summary,
+			templateTokens,
 			save,
 		};
 	},

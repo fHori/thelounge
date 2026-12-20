@@ -592,7 +592,7 @@ export default defineComponent({
 		};
 
 		const active = store.state.activeChannel;
-		const previewNick = ref("nick");
+		const previewNick = ref("bob");
 
 		// What each step sends, filled in for the preview nick
 		const previews = computed(() => {

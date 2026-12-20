@@ -92,6 +92,14 @@
 	overflow-wrap: break-word;
 }
 
+/* Both layers must lay text out the same way: .input's line height is for
+   a one-line box, textarea.input sets its own, so set both here */
+.template-input.multiline .template-input-backdrop,
+.template-input.multiline .template-input-field {
+	padding: 6px 10px;
+	line-height: 1.5;
+}
+
 .template-input .template-input-field {
 	position: relative;
 	display: block;

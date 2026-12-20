@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+import {expect} from "vitest";
+import {
+	actionLabel,
+	actionsForNetwork,
+	expandTemplate,
+	parseUserActions,
+	sendLines,
+	serializeUserActions,
+	type ActionContext,
+} from "../../../client/js/userActions";
+import type {UserAction, UserActionsData} from "../../../shared/userActions";
+
+const ctx: ActionContext = {
+	nick: "Hori",
+	tracker: null,
+	channel: "#staff",
+	me: "BareMetal",
+	network: "TrackerNet",
+};
+
+const action = (extra: Partial<UserAction>): UserAction => ({
+	id: "a",
+	label: "",
+	networks: [],
+	steps: [],
+	...extra,
+});
+
+describe("User actions", function () {
+	describe("parse and serialize", function () {
+		it("reads empty and broken values as no actions", function () {
+			expect(parseUserActions("")).toEqual({v: 1, actions: []});
+			expect(parseUserActions("{")).toEqual({v: 1, actions: []});
+			expect(parseUserActions(42)).toEqual({v: 1, actions: []});
+		});
+
+		it("drops actions without steps", function () {
+			const value = JSON.stringify({
+				v: 1,
+				actions: [{id: "a", label: "x", networks: []}, action({id: "b"})],
+			});
+
+			expect(parseUserActions(value).actions.map((a) => a.id)).toEqual(["b"]);
+		});
+
+		it("keeps unknown keys and step kinds through a round trip", function () {
+			const data = {
+				v: 1,
+				extra: 1,
+				actions: [
+					{
+						id: "a",
+						label: "x",
+						networks: [],
+						steps: [{kind: "script", code: "x"}],
+						when: {in: "channel"},
+					},
+				],
+			};
+
+			expect(
+				JSON.parse(serializeUserActions(parseUserActions(JSON.stringify(data))))
+			).toEqual(data);
+		});
+
+		it("saves no actions as an empty string", function () {
+			expect(serializeUserActions({v: 1, actions: []})).toBe("");
+		});
+	});
+
+	it("picks the actions for a network, in order", function () {
+		const data: UserActionsData = {
+			v: 1,
+			actions: [
+				action({id: "all"}),
+				action({id: "n1", networks: ["n1"]}),
+				action({id: "gone", networks: ["gone"]}),
+			],
+		};
+
+		expect(actionsForNetwork(data, "n1").map((a) => a.id)).toEqual(["all", "n1"]);
+		expect(actionsForNetwork(data, "n2").map((a) => a.id)).toEqual(["all"]);
+	});
+
+	describe("expandTemplate", function () {
+		it("fills in the placeholders", function () {
+			expect(
+				expandTemplate("!report {nick} in {channel} by {me} on {network}{tracker}", ctx)
+			).toBe("!report Hori in #staff by BareMetal on TrackerNet");
+		});
+
+		it("keeps escaped braces and unknown names", function () {
+			expect(expandTemplate("{{nick}} {unknown}", ctx)).toBe("{nick} {unknown}");
+		});
+
+		it("substitutes once, so a nick that looks like a placeholder stays literal", function () {
+			expect(expandTemplate("x {nick}", {...ctx, nick: "{me}"})).toBe("x {me}");
+		});
+
+		it("removes line breaks and NUL from values", function () {
+			expect(expandTemplate("{nick}", {...ctx, nick: "a\r\nQUIT\0"})).toBe("aQUIT");
+		});
+
+		it("leaves {channel} empty in a lobby", function () {
+			expect(expandTemplate("in {channel}.", {...ctx, channel: ""})).toBe("in .");
+		});
+	});
+
+	it("turns send steps into input lines", function () {
+		const a = action({
+			steps: [
+				{
+					kind: "send",
+					to: "",
+					text: "!report {nick}\n\n/quote PRIVMSG ChanServ :INFO {nick}",
+				},
+				{kind: "send", to: "#staff", text: "{nick} reported by {me} in {channel}"},
+				{kind: "url", url: "x"},
+			],
+		});
+
+		expect(sendLines(a, ctx)).toEqual([
+			"!report Hori",
+			"/quote PRIVMSG ChanServ :INFO Hori",
+			"/msg #staff Hori reported by BareMetal in #staff",
+		]);
+	});
+
+	describe("actionLabel", function () {
+		it("expands the label", function () {
+			expect(actionLabel(action({label: "Report {nick}"}), ctx)).toBe("Report Hori");
+		});
+
+		it("falls back to the first line, cut to 40 characters", function () {
+			const a = action({
+				label: " ",
+				steps: [{kind: "send", to: "", text: "!report {nick} " + "x".repeat(60)}],
+			});
+			const label = actionLabel(a, ctx);
+
+			expect(label).toHaveLength(40);
+			expect(label.startsWith("!report Hori")).toBe(true);
+		});
+
+		it("names an action with nothing to show", function () {
+			expect(actionLabel(action({}), ctx)).toBe("Untitled action");
+		});
+	});
+});

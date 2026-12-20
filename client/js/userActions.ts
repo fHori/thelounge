@@ -1,0 +1,132 @@
+// User actions: the user's own nick menu entries (Settings → User actions).
+// Stored in the userActions setting, see shared/userActions.ts for the format.
+// Keys and step kinds this version doesn't know are kept, so data saved by a
+// newer version survives an edit here.
+
+import {
+	isValidUserActions,
+	type UserAction,
+	type UserActionStep,
+	type UserActionsData,
+} from "../../shared/userActions";
+
+export type ActionContext = {
+	nick: string;
+	tracker: string | null;
+	channel: string;
+	me: string;
+	network: string;
+};
+
+const empty = (): UserActionsData => ({v: 1, actions: []});
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	!!value && typeof value === "object" && !Array.isArray(value);
+
+function parseAction(value: unknown): UserAction | null {
+	if (!isObject(value) || typeof value.id !== "string" || !Array.isArray(value.steps)) {
+		return null;
+	}
+
+	const steps = value.steps.filter(
+		(step): step is UserActionStep => isObject(step) && typeof step.kind === "string"
+	);
+
+	return {
+		...value,
+		id: value.id,
+		label: typeof value.label === "string" ? value.label : "",
+		networks: Array.isArray(value.networks)
+			? value.networks.filter((uuid): uuid is string => typeof uuid === "string")
+			: [],
+		steps,
+	};
+}
+
+export function parseUserActions(value: unknown): UserActionsData {
+	if (!isValidUserActions(value) || value === "") {
+		return empty();
+	}
+
+	const parsed = JSON.parse(value) as UserActionsData;
+	const actions = (parsed.actions as unknown[])
+		.map(parseAction)
+		.filter((action): action is UserAction => action !== null);
+
+	return {...parsed, actions};
+}
+
+export function serializeUserActions(data: UserActionsData): string {
+	return data.actions.length === 0 ? "" : JSON.stringify(data);
+}
+
+export function newActionId(): string {
+	return Array.from({length: 8}, () => Math.floor(Math.random() * 36).toString(36)).join("");
+}
+
+export function actionsForNetwork(data: UserActionsData, networkUuid: string): UserAction[] {
+	return data.actions.filter(
+		(action) => action.networks.length === 0 || action.networks.includes(networkUuid)
+	);
+}
+
+const placeholders: Record<string, (ctx: ActionContext) => string> = {
+	nick: (ctx) => ctx.nick,
+	tracker: (ctx) => ctx.tracker ?? "",
+	channel: (ctx) => ctx.channel,
+	me: (ctx) => ctx.me,
+	network: (ctx) => ctx.network,
+};
+
+// One pass, so a value that looks like a placeholder (a nick of "{me}") stays as it is.
+// Values lose line breaks and NUL, so a substitution can never add an IRC line.
+export function expandTemplate(template: string, ctx: ActionContext): string {
+	return template.replace(/\{\{|\}\}|\{(\w+)\}/g, (match, name?: string) => {
+		if (match === "{{") {
+			return "{";
+		}
+
+		if (match === "}}") {
+			return "}";
+		}
+
+		const value = name && Object.hasOwn(placeholders, name) ? placeholders[name] : null;
+		return value ? value(ctx).replace(/[\r\n\0]/g, "") : match;
+	});
+}
+
+// The input lines an action sends, in order. Lines are split before
+// substitution, blank ones skipped; a step with "to" sends each as /msg.
+export function sendLines(action: UserAction, ctx: ActionContext): string[] {
+	const lines: string[] = [];
+
+	for (const step of action.steps) {
+		if (step.kind !== "send" || typeof step.text !== "string") {
+			continue;
+		}
+
+		const to = typeof step.to === "string" ? expandTemplate(step.to.trim(), ctx) : "";
+
+		for (const raw of step.text.split("\n")) {
+			const line = raw.replace(/\r$/, "");
+
+			if (!line.trim()) {
+				continue;
+			}
+
+			const text = expandTemplate(line, ctx);
+			lines.push(to ? `/msg ${to} ${text}` : text);
+		}
+	}
+
+	return lines;
+}
+
+export function actionLabel(action: UserAction, ctx: ActionContext): string {
+	if (action.label.trim()) {
+		return expandTemplate(action.label, ctx);
+	}
+
+	const first = sendLines(action, ctx)[0];
+	return first ? first.slice(0, 40) : "Untitled action";
+}

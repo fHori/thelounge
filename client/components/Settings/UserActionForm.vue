@@ -104,6 +104,10 @@
 	margin: 6px 0 0;
 }
 
+#user-actions-settings .user-action-editor textarea.input {
+	min-height: 70px;
+}
+
 #user-actions-settings .user-action-lines,
 #user-actions-settings .user-action-preview-lines {
 	font-family: var(--font-family-monospace, monospace);
@@ -140,9 +144,8 @@
 <script lang="ts">
 import {computed, defineComponent, type PropType, reactive, ref} from "vue";
 import {useStore} from "../../js/store";
-import {sendLines} from "../../js/userActions";
+import {previewContext, sendLines} from "../../js/userActions";
 import type {UserAction, UserActionStep} from "../../../shared/userActions";
-import {ChanType} from "../../../shared/types/chan";
 
 type NetworkChoice = {uuid: string; name: string};
 // A send step's fields as strings, so the inputs can bind to them
@@ -187,17 +190,18 @@ export default defineComponent({
 		]);
 
 		const active = store.state.activeChannel;
-		const previewNick = ref(active?.network.nick ?? "nick");
+		const previewNick = ref("nick");
 
 		const previewLines = computed(() =>
-			sendLines(form, {
-				nick: previewNick.value,
-				tracker: null,
-				channel:
-					active && active.channel.type !== ChanType.LOBBY ? active.channel.name : "",
-				me: active?.network.nick ?? "",
-				network: active?.network.name ?? "",
-			})
+			sendLines(
+				form,
+				previewContext(
+					previewNick.value,
+					active,
+					store.state.networks,
+					allNetworks.value ? [] : picked.value
+				)
+			)
 		);
 
 		const addStep = () => {

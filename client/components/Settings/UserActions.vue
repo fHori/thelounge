@@ -1,9 +1,7 @@
 <template>
 	<div id="user-actions-settings" @change.stop>
 		<h1 class="settings-page-title">User actions</h1>
-		<p class="settings-page-intro">
-			Your own entries in a nick's right-click menu. Each sends lines as if you typed them.
-		</p>
+		<p class="settings-page-intro">Your own entries in a nick's right-click menu.</p>
 
 		<SettingCard title="Actions">
 			<div data-setting="userActions">

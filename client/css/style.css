@@ -645,6 +645,12 @@ p {
 	transform: rotate(45deg) translate(0%, 10%);
 }
 
+.context-menu-action-custom::before {
+	content: "\f0e7";
+
+	/* https://fontawesome.com/icons/bolt?style=solid, as on the User actions page */
+}
+
 .context-menu-action-ignore::before {
 	content: "\f506";
 

@@ -5,6 +5,7 @@ import {
 	actionsForNetwork,
 	expandTemplate,
 	networkSummary,
+	previewContext,
 	parseUserActions,
 	sendLines,
 	serializeUserActions,
@@ -126,6 +127,50 @@ describe("User actions", function () {
 			"/quote PRIVMSG ChanServ :INFO Hori",
 			"/msg #staff Hori reported by BareMetal in #staff",
 		]);
+	});
+
+	describe("previewContext", function () {
+		const trackerNet = {uuid: "a", nick: "BareMetal", name: "TrackerNet"};
+		const other = {uuid: "b", nick: "bm", name: "OtherNet"};
+
+		it("uses the open channel and its network", function () {
+			expect(
+				previewContext(
+					"Hori",
+					{network: trackerNet, channel: {name: "#staff", type: "channel"}},
+					[trackerNet],
+					[]
+				)
+			).toEqual({
+				nick: "Hori",
+				tracker: null,
+				channel: "#staff",
+				me: "BareMetal",
+				network: "TrackerNet",
+			});
+		});
+
+		it("falls back to the action's first network and a sample channel", function () {
+			expect(previewContext("Hori", undefined, [trackerNet, other], ["b"])).toEqual({
+				nick: "Hori",
+				tracker: null,
+				channel: "#channel",
+				me: "bm",
+				network: "OtherNet",
+			});
+			expect(previewContext("Hori", undefined, [trackerNet, other], []).me).toBe("BareMetal");
+		});
+
+		it("leaves {channel} empty for a lobby", function () {
+			expect(
+				previewContext(
+					"Hori",
+					{network: trackerNet, channel: {name: "TrackerNet", type: "lobby"}},
+					[trackerNet],
+					[]
+				).channel
+			).toBe("");
+		});
 	});
 
 	describe("networkSummary", function () {

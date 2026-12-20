@@ -122,6 +122,37 @@ export function sendLines(action: UserAction, ctx: ActionContext): string[] {
 	return lines;
 }
 
+type PreviewNetwork = {uuid: string; nick: string; name: string};
+
+// What the editor's preview fills in: the open channel when there is one,
+// else the action's first network (or the first network) and "#channel"
+export function previewContext(
+	nick: string,
+	active: {network: PreviewNetwork; channel: {name: string; type: string}} | undefined,
+	networks: PreviewNetwork[],
+	actionNetworks: string[]
+): ActionContext {
+	if (active) {
+		return {
+			nick,
+			tracker: null,
+			channel: active.channel.type === "lobby" ? "" : active.channel.name,
+			me: active.network.nick,
+			network: active.network.name,
+		};
+	}
+
+	const network = networks.find((n) => n.uuid === actionNetworks[0]) ?? networks[0];
+
+	return {
+		nick,
+		tracker: null,
+		channel: "#channel",
+		me: network?.nick ?? "",
+		network: network?.name ?? "",
+	};
+}
+
 // "All networks", or the names of the networks an action is limited to
 export function networkSummary(
 	action: UserAction,

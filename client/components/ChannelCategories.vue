@@ -2,7 +2,8 @@
 	<!-- Remounted after each drop: Sortable has moved nodes between lists -->
 	<div :key="renderKey" class="channels channel-categories">
 		<Draggable
-			draggable=".channel-list-item"
+			draggable=".channel-list-item[data-item]"
+			:empty-insert-threshold="16"
 			ghost-class="ui-sortable-ghost"
 			drag-class="ui-sortable-dragging"
 			:group="channelGroup"
@@ -48,31 +49,8 @@
 					:class="{collapsed: isCollapsed(group)}"
 					:data-category="group.category.id"
 				>
-					<div
-						class="channel-list-item channel-category-header"
-						role="button"
-						:aria-expanded="!isCollapsed(group)"
-						:title="group.category.name"
-						@click="toggle(group)"
-						@contextmenu.prevent="openMenu($event, group)"
-					>
-						<span class="category-collapse-icon" aria-hidden="true"></span>
-						<input
-							v-if="editing === group.category.id"
-							ref="nameInput"
-							class="category-name-input input"
-							:value="group.category.name"
-							:maxlength="nameLimit"
-							aria-label="Category name"
-							@click.stop
-							@keydown.enter.prevent="finishRename($event, group)"
-							@keydown.escape.prevent="editing = null"
-							@blur="finishRename($event, group)"
-						/>
-						<span v-else class="category-name">{{ group.category.name }}</span>
-					</div>
 					<Draggable
-						draggable=".channel-list-item"
+						draggable=".channel-list-item[data-item]"
 						ghost-class="ui-sortable-ghost"
 						drag-class="ui-sortable-dragging"
 						:group="channelGroup"
@@ -87,6 +65,32 @@
 						@choose="(e) => $emit('choose', e)"
 						@unchoose="(e) => $emit('unchoose', e)"
 					>
+						<!-- Inside the list, so dropping on the heading puts a channel in it -->
+						<template v-slot:before>
+							<div
+								class="channel-list-item channel-category-header"
+								role="button"
+								:aria-expanded="!isCollapsed(group)"
+								:title="group.category.name"
+								@click="toggle(group)"
+								@contextmenu.prevent="openMenu($event, group)"
+							>
+								<span class="category-collapse-icon" aria-hidden="true"></span>
+								<input
+									v-if="editing === group.category.id"
+									ref="nameInput"
+									class="category-name-input"
+									:value="group.category.name"
+									:maxlength="nameLimit"
+									aria-label="Category name"
+									@click.stop
+									@keydown.enter.prevent="finishRename($event, group)"
+									@keydown.escape.prevent="editing = null"
+									@blur="finishRename($event, group)"
+								/>
+								<span v-else class="category-name">{{ group.category.name }}</span>
+							</div>
+						</template>
 						<template v-slot:item="{element: channel}">
 							<Channel
 								v-if="!isCollapsed(group) || isShownCollapsed(channel)"
@@ -108,7 +112,9 @@
 .channel-category-header {
 	color: color-mix(in srgb, var(--sidebar-text-strong-color) 70%, transparent);
 	user-select: none;
-	margin-top: 4px;
+	padding-top: 14px;
+	padding-bottom: 4px;
+	align-items: center;
 }
 
 .channel-category-header:hover {
@@ -117,8 +123,9 @@
 
 .category-collapse-icon {
 	font-family: "Font Awesome 7 Pro";
-	margin: 0 11px 0 2px;
-	width: 12px;
+	font-size: 10px;
+	margin: 0 8px 0 2px;
+	width: 10px;
 	opacity: 0.8;
 }
 
@@ -141,18 +148,28 @@
 	mask-image: linear-gradient(270deg, #0000, #000 20px);
 }
 
-.category-name-input.input {
+/* Edited in place, in the heading's own type */
+.category-name-input {
 	flex-grow: 1;
 	min-width: 0;
+	height: 18px;
 	margin: 0;
-	padding: 2px 6px;
-	height: auto;
-	font-size: 13px;
+	padding: 0 4px;
+	border: 0;
+	border-radius: 3px;
+	outline: 1px solid var(--button-color);
+	background-color: var(--sidebar-input-bg-color);
+	color: var(--sidebar-text-strong-color);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
 }
 
-/* Room to drop a channel into an empty list */
-.category-channels {
-	min-height: 4px;
+/* Room to drop a channel back out of every category */
+.category-channels.uncategorized {
+	min-height: 8px;
 }
 </style>
 

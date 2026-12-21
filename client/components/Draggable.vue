@@ -1,5 +1,6 @@
 <template>
 	<div ref="containerRef" :class="$props.class">
+		<slot name="before"></slot>
 		<slot
 			v-for="(item, index) of list"
 			:key="item[itemKey]"
@@ -69,6 +70,12 @@ const Props = {
 		type: Array as PropType<Record<string, unknown>[]>,
 		default: [],
 		required: true,
+	},
+	// How near an empty list a drag has to come to go into it
+	emptyInsertThreshold: {
+		type: Number,
+		default: 5,
+		required: false,
 	},
 	filter: {
 		type: String,

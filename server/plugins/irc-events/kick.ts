@@ -54,6 +54,10 @@ export default <IrcEventHandler>function (irc, network) {
 			// Not in mass event mode - process normally
 			chan.pushMessage(this, msg);
 			updateUserList();
+		} else {
+			// The browser removes users when the kick message arrives; a captured
+			// kick sends none, so tell it the list changed
+			this.usersChanged(chan);
 		}
 	});
 };

@@ -115,6 +115,7 @@ import type {ClientChan, ClientNetwork, ClientUser} from "../js/types";
 import {useStore} from "../js/store";
 import Username from "./Username.vue";
 import groupSlug from "../js/helpers/groupSlug";
+import groupUsers from "../js/helpers/groupUsers";
 import shouldShowUserListStatus from "../js/helpers/statusIndicators";
 import {OVERSCAN_ROWS, RowRange, rowsInView, rowsToDraw} from "../js/helpers/userListWindow";
 
@@ -169,51 +170,17 @@ export default defineComponent({
 		const getGroupSlug = (group: string) => groupSlug(group);
 
 		const customGroupedUsers = computed(() => {
-			// No prototype, so a group called e.g. "__proto__" is just a key
-			const groups = Object.create(null) as Record<string, unknown[]>;
+			const groups = hasCustomGroups.value ? (props.channel.groups ?? []) : [];
+			let result: Record<string, unknown[]> = {};
 
-			if (hasCustomGroups.value) {
-				// Members as sets: with thousands of users, searching each
-				// group's array for every user took millions of comparisons.
-				// Nicks compare case-insensitively, as on IRC.
-				const members = (props.channel.groups ?? []).map(({name, users}) => ({
-					name,
-					nicks: new Set(users.map((nick) => nick.toLowerCase())),
-				}));
-
-				if (userSearchInput.value && filteredUsers.value) {
-					const filtered = filteredUsers.value
-						.filter((user) => user.original.nick)
-						.map((user) => ({user, nick: user.original.nick.toLowerCase()}));
-
-					for (const {name, nicks} of members) {
-						groups[name] ??= [];
-
-						for (const {user, nick} of filtered) {
-							if (nicks.has(nick)) {
-								groups[name].push(user);
-							}
-						}
-					}
-				} else {
-					const users = props.channel.users.map((user) => ({
-						user,
-						nick: user.nick.toLowerCase(),
-					}));
-
-					for (const {name, nicks} of members) {
-						groups[name] ??= [];
-
-						for (const {user, nick} of users) {
-							if (nicks.has(nick)) {
-								groups[name].push(user);
-							}
-						}
-					}
-				}
+			if (groups.length > 0) {
+				result =
+					userSearchInput.value && filteredUsers.value
+						? groupUsers(groups, filteredUsers.value, (u) => u.original.nick)
+						: groupUsers(groups, props.channel.users, (u) => u.nick);
 			}
 
-			return groups as {
+			return result as {
 				[group: string]: (ClientUser & {
 					original: UserInMessage;
 					string: string;

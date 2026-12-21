@@ -7,7 +7,7 @@ import User from "../../../server/models/user.js";
 import kick from "../../../server/plugins/irc-events/kick.js";
 import {ChanState} from "../../../shared/types/chan.js";
 
-function setup() {
+function setup(captured = false) {
 	const irc = Object.assign(new EventEmitter(), {user: {nick: "me"}});
 	const chan = new Chan({name: "#test", state: ChanState.JOINED});
 	chan.setUser(new User({nick: "me"}));
@@ -22,6 +22,18 @@ function setup() {
 		messageStorage: [],
 		emit(event: string, data: unknown) {
 			emitted.push({event, data});
+		},
+		usersChanged(changed: Chan) {
+			emitted.push({event: "users", data: {chan: changed.id}});
+		},
+		massEventAggregator: {
+			processMessage(_network: unknown, _chan: unknown, _msg: unknown, update: () => void) {
+				if (captured) {
+					update();
+				}
+
+				return captured;
+			},
 		},
 	};
 
@@ -44,5 +56,15 @@ describe("kick event", function () {
 		expect(chan.state).to.equal(ChanState.PARTED);
 		expect(emitted.map((e) => e.event)).to.include.members(["channel:state", "users"]);
 		expect(emitted.find((e) => e.event === "users")?.data).to.deep.equal({chan: chan.id});
+	});
+
+	it("tells clients about a kick captured by a mass event", function () {
+		const {irc, chan, emitted} = setup(true);
+
+		irc.emit("kick", {channel: "#test", nick: "op", kicked: "other", message: "bye"});
+
+		expect(chan.findUser("other")).to.equal(undefined);
+		// No kick message reaches the browser to remove them by
+		expect(emitted.map((e) => e.event)).to.deep.equal(["users"]);
 	});
 });

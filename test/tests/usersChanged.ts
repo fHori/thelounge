@@ -1,7 +1,9 @@
 import {expect} from "chai";
-import sinon from "sinon";
+import type sinon from "sinon";
 import Client from "../../server/client.js";
 import Chan from "../../server/models/chan.js";
+import type Network from "../../server/models/network.js";
+import {useFakeTimers} from "../fixtures/fakeTimers.js";
 
 // usersChanged() needs only emit() and its own bookkeeping, so it runs on a
 // stand-in instead of a full Client
@@ -13,6 +15,7 @@ function fakeClient() {
 		usersNotices: new Map(),
 		holdUsersNotices: proto.holdUsersNotices,
 		usersChanged: proto.usersChanged,
+		names: proto.names,
 	} as unknown as Client;
 	return {client: fake, emitted};
 }
@@ -21,7 +24,7 @@ describe("User list change notices", function () {
 	let clock: sinon.SinonFakeTimers;
 
 	beforeEach(function () {
-		clock = sinon.useFakeTimers();
+		clock = useFakeTimers();
 	});
 
 	afterEach(function () {
@@ -61,6 +64,34 @@ describe("User list change notices", function () {
 		client.usersChanged(chan);
 
 		expect(emitted).to.have.length(2);
+	});
+
+	it("drops a held notice once the list was sent after the change", function () {
+		const {client, emitted} = fakeClient();
+		const groups = [{name: "User", position: 1, users: ["bob"]}];
+		const chan = new Chan({id: 1, groups});
+		client.find = () => ({network: {} as Network, chan});
+
+		client.usersChanged(chan);
+		client.usersChanged(chan);
+		client.names({target: 1});
+		expect(emitted).to.deep.equal([{chan: 1}, {id: 1, users: [], groups}]);
+
+		clock.tick(500);
+		expect(emitted).to.have.length(2);
+	});
+
+	it("still announces a change made after the list was sent", function () {
+		const {client, emitted} = fakeClient();
+		const chan = new Chan({id: 1});
+		client.find = () => ({network: {} as Network, chan});
+
+		client.usersChanged(chan);
+		client.names({target: 1});
+		client.usersChanged(chan);
+
+		clock.tick(500);
+		expect(emitted[2]).to.deep.equal({chan: 1});
 	});
 
 	it("keeps channels apart", function () {

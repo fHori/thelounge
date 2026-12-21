@@ -3,6 +3,7 @@ import {IrcEventHandler} from "../../client.js";
 import Msg from "../../models/msg.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType} from "../../../shared/types/chan.js";
+import {renameInGroups} from "../userGroups.js";
 
 export default <IrcEventHandler>function (irc, network) {
 	irc.on("nick", (data) => {
@@ -67,6 +68,7 @@ export default <IrcEventHandler>function (irc, network) {
 				chan.removeUser(user);
 				user.nick = data.new_nick;
 				chan.setUser(user);
+				renameInGroups(chan.groups, data.nick, data.new_nick);
 
 				this.usersChanged(chan);
 			};

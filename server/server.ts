@@ -74,6 +74,7 @@ import {
 	previewBlockSettings,
 } from "../shared/previewBlocklist.js";
 import {isValidNetworkStyles, isValidUserStyles} from "../shared/customStyles.js";
+import {isValidChannelCategories} from "../shared/channelCategories.js";
 import {isValidUserActions} from "../shared/userActions.js";
 
 type ServerOptions = {
@@ -1433,6 +1434,8 @@ function initializeClient(
 			if (
 				(newSetting.name === "userStyles" && !isValidUserStyles(newSetting.value)) ||
 				(newSetting.name === "networkStyles" && !isValidNetworkStyles(newSetting.value)) ||
+				(newSetting.name === "channelCategories" &&
+					!isValidChannelCategories(newSetting.value)) ||
 				(newSetting.name === "userActions" && !isValidUserActions(newSetting.value))
 			) {
 				return;

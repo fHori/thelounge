@@ -7,6 +7,7 @@ import isIgnoredKeybind from "./helpers/isIgnoredKeybind";
 import listenForTwoFingerSwipes from "./helpers/listenForTwoFingerSwipes";
 import {ClientChan} from "./types";
 import {ChanType} from "../../shared/types/chan";
+import {sidebarChannels} from "./channelCategories";
 
 // Switch to the next/previous window in the channel list.
 Mousetrap.bind(["alt+up", "alt+down"], function (e, keys) {
@@ -34,7 +35,7 @@ function navigateWindow(direction: number) {
 	let index = -1;
 
 	for (const network of store.state.networks) {
-		for (const channel of network.channels) {
+		for (const channel of sidebarChannels(network)) {
 			if (isChannelCollapsed(network, channel)) {
 				continue;
 			}

@@ -298,6 +298,14 @@ const defaultConfig = {
 	compactSidebar: {
 		default: false,
 	},
+	// Named, collapsible groups of channels per network, off by default
+	channelCategoriesEnabled: {
+		default: false,
+	},
+	// JSON keyed by network uuid (see shared/channelCategories.ts)
+	channelCategories: {
+		default: "",
+	},
 	beautifyBridgedMessages: {
 		default: true,
 	},

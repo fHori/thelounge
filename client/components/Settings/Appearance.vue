@@ -37,6 +37,12 @@
 				:checked="store.state.settings.compactSidebar"
 			/>
 			<SettingToggle
+				name="channelCategoriesEnabled"
+				label="Channel categories"
+				description="Group channels under collapsible headings. Right-click a network to create one."
+				:checked="store.state.settings.channelCategoriesEnabled"
+			/>
+			<SettingToggle
 				name="showInputNick"
 				label="Show your nick in the input box"
 				:checked="store.state.settings.showInputNick"

@@ -32,6 +32,7 @@
 						item.class ? 'context-menu-' + item.class : null,
 						{active: id === activeItem},
 					]"
+					:translate="item.class === 'user' ? 'no' : undefined"
 					role="menuitem"
 					@mouseenter="hoverItem(id as number)"
 					@click="clickItem(item)"

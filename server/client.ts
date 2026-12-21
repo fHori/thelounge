@@ -416,10 +416,10 @@ class Client {
 	}
 
 	/**
-	 * Tells the browsers that a channel's user list changed; one showing that
-	 * channel then asks for the whole list. A netsplit or a bridge reconnecting
-	 * changes it hundreds of times a second, so the first change is announced
-	 * straight away and later ones at most once per USERS_NOTICE_MS.
+	 * Tells the browsers that a channel's users or their groups changed; one
+	 * showing that channel then asks for the whole list. A netsplit or a bridge
+	 * reconnecting changes it hundreds of times a second, so the first change is
+	 * announced straight away and later ones at most once per USERS_NOTICE_MS.
 	 */
 	usersChanged(chan: Chan) {
 		const held = this.usersNotices.get(chan.id);
@@ -1306,7 +1306,16 @@ class Client {
 		this.emit("names", {
 			id: target.chan.id,
 			users: target.chan.getSortedUsers(target.network.irc),
+			groups: target.chan.groups,
 		});
+
+		// Every browser of this user gets the reply, so a change made before it
+		// needs no notice of its own anymore
+		const held = this.usersNotices.get(target.chan.id);
+
+		if (held) {
+			held.pending = false;
+		}
 	}
 
 	part(network: Network, chan: Chan) {

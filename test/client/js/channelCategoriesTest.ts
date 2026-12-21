@@ -15,6 +15,9 @@ import {
 	groupChannels,
 	moveChannelToCategory,
 	networkCategories,
+	setCategoryCollapsed,
+	sidebarChannels,
+	sortCategories,
 } from "../../../client/js/channelCategories";
 import {generateChannelContextMenu} from "../../../client/js/helpers/contextMenu";
 import {ChanType} from "../../../shared/types/chan";
@@ -23,8 +26,8 @@ import type {ClientChan, ClientNetwork} from "../../../client/js/types";
 const chan = (id: number, name: string, type = ChanType.CHANNEL) =>
 	({id, name, type, unread: 0, highlight: 0}) as unknown as ClientChan;
 
-const makeNetwork = () =>
-	({
+const makeNetwork = () => {
+	const network = {
 		uuid: "net-1",
 		name: "Libera",
 		isCollapsed: false,
@@ -36,7 +39,10 @@ const makeNetwork = () =>
 			chan(4, "bob", ChanType.QUERY),
 			chan(5, "#gamma"),
 		],
-	}) as unknown as ClientNetwork;
+	} as unknown as ClientNetwork;
+	store.commit("networks", [network]);
+	return network;
+};
 
 const names = (list: ClientChan[]) => list.map((c) => c.name);
 const labels = (network: ClientNetwork, channel: ClientChan) =>
@@ -121,5 +127,52 @@ describe("channel categories", function () {
 			"#Beta",
 			"#gamma",
 		]);
+	});
+
+	it("keeps categories left off screen in place when reordering", function () {
+		const network = makeNetwork();
+		createCategory(network);
+		createCategory(network);
+		createCategory(network);
+		const [a, b, c] = networkCategories("net-1").map((x) => x.id);
+
+		// Only a and c were on screen, and c was dragged above a
+		sortCategories("net-1", [c, a]);
+
+		expect(networkCategories("net-1").map((x) => x.id)).toEqual([c, b, a]);
+	});
+
+	it("drops categories of networks that are gone", function () {
+		const network = makeNetwork();
+		createCategory(network);
+		store.commit("networks", []);
+		createCategory(makeNetwork());
+		const other = {...makeNetwork(), uuid: "net-2"} as ClientNetwork;
+		store.commit("networks", [other]);
+		createCategory(other);
+
+		expect(Object.keys(JSON.parse(store.state.settings.channelCategories))).toEqual(["net-2"]);
+	});
+
+	it("lists channels for the keyboard in sidebar order", function () {
+		const network = makeNetwork();
+		createCategory(network);
+		createCategory(network);
+		const [first, second] = networkCategories("net-1");
+		moveChannelToCategory(network, network.channels[1], second.id);
+		moveChannelToCategory(network, network.channels[2], first.id);
+
+		expect(names(sidebarChannels(network))).toEqual([
+			"Libera",
+			"#gamma",
+			"#Beta",
+			"#alpha",
+			"bob",
+		]);
+
+		// A collapsed category hides its quiet channels from it too
+		setCategoryCollapsed(second.id, true);
+		expect(names(sidebarChannels(network))).toEqual(["Libera", "#gamma", "#Beta", "bob"]);
+		setCategoryCollapsed(second.id, false);
 	});
 });

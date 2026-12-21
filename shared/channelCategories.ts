@@ -47,7 +47,8 @@ export function parseChannelCategories(value: unknown): ChannelCategories {
 		return {};
 	}
 
-	const result: ChannelCategories = {};
+	// No prototype, so a "__proto__" key is only a key
+	const result: ChannelCategories = Object.create(null) as ChannelCategories;
 
 	for (const [uuid, list] of Object.entries(parsed as Record<string, unknown>)) {
 		if (!Array.isArray(list)) {

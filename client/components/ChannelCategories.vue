@@ -41,6 +41,8 @@
 			:touch-start-threshold="10"
 			item-key="key"
 			@change="onCategoryDrop"
+			@choose="(e) => $emit('choose', e)"
+			@unchoose="(e) => $emit('unchoose', e)"
 		>
 			<template v-slot:item="{element: group}">
 				<div
@@ -70,9 +72,13 @@
 							<div
 								class="channel-list-item channel-category-header"
 								role="button"
+								tabindex="0"
 								:aria-expanded="!isCollapsed(group)"
 								:title="group.category.name"
 								@click="toggle(group)"
+								@keydown.enter.self.prevent="toggle(group)"
+								@keydown.space.self.prevent="toggle(group)"
+								@keydown.f2.self.prevent="editing = group.category.id"
 								@contextmenu.prevent="openMenu($event, group)"
 							>
 								<span class="category-collapse-icon" aria-hidden="true"></span>
@@ -193,6 +199,7 @@ import {
 	setCategoryCollapsed,
 	sortCategories,
 	canCreateCategory,
+	shownWhenCollapsed,
 	type CategoryGroup,
 } from "../js/channelCategories";
 import {channelCategoryLimits} from "../../shared/channelCategories";
@@ -236,11 +243,8 @@ export default defineComponent({
 
 		const isActive = (channel: ClientChan) => store.state.activeChannel?.channel === channel;
 
-		// What a collapsed category, or network, still lists
 		const isShownCollapsed = (channel: ClientChan) =>
-			isActive(channel) ||
-			channel.highlight > 0 ||
-			(channel.unread > 0 && !props.network.isCollapsed && !channel.muted);
+			shownWhenCollapsed(channel, props.network.isCollapsed);
 
 		const isCollapsed = (group: CategoryGroup) =>
 			props.network.isCollapsed || collapsedCategories.has(group.category.id);

@@ -62,6 +62,15 @@ function updateNetworkCategories(
 	const all = allCategories();
 	all[uuid] = change(all[uuid] ?? []);
 
+	// Networks removed since don't keep their categories
+	const known = new Set(store.state.networks.map((n) => n.uuid));
+
+	for (const id of Object.keys(all)) {
+		if (!known.has(id)) {
+			delete all[id];
+		}
+	}
+
 	void store.dispatch("settings/update", {
 		name: "channelCategories",
 		value: serializeChannelCategories(all),
@@ -108,10 +117,17 @@ export function deleteCategory(uuid: string, id: string) {
 	setCategoryCollapsed(id, false);
 }
 
+// ids: the categories that were on screen, in their new order. Others, left
+// out while their network is collapsed, keep their places.
 export function sortCategories(uuid: string, ids: string[]) {
-	updateNetworkCategories(uuid, (list) =>
-		[...list].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
-	);
+	updateNetworkCategories(uuid, (list) => {
+		const moved = ids
+			.map((id) => list.find((c) => c.id === id))
+			.filter((c): c is ChannelCategory => !!c);
+		let next = 0;
+
+		return list.map((c) => (ids.includes(c.id) ? (moved[next++] ?? c) : c));
+	});
 }
 
 export function categoryOf(uuid: string, channel: ClientChan): ChannelCategory | undefined {
@@ -230,4 +246,37 @@ export function applyDrop(network: ClientNetwork, lists: Map<string, number[]>) 
 		network: network.uuid,
 		order: network.channels.map((c) => c.id),
 	});
+}
+
+// What a collapsed category still lists
+export function shownWhenCollapsed(channel: ClientChan, networkCollapsed: boolean): boolean {
+	return (
+		store.state.activeChannel?.channel === channel ||
+		channel.highlight > 0 ||
+		(channel.unread > 0 && !networkCollapsed && !channel.muted)
+	);
+}
+
+// A network's channels in the order the sidebar lists them, without those a
+// collapsed category hides. For moving through channels from the keyboard.
+export function sidebarChannels(network: ClientNetwork): ClientChan[] {
+	const categories = categoriesEnabled() ? networkCategories(network.uuid) : [];
+
+	if (!categories.length) {
+		return network.channels;
+	}
+
+	const {uncategorized, groups} = groupChannels(network, categories);
+	const grouped = new Set([...uncategorized, ...groups.flatMap((g) => g.channels)]);
+
+	return [
+		...network.channels.filter((c) => c.type === ChanType.LOBBY),
+		...uncategorized,
+		...groups.flatMap((g) =>
+			collapsedCategories.has(g.category.id)
+				? g.channels.filter((c) => shownWhenCollapsed(c, network.isCollapsed))
+				: g.channels
+		),
+		...network.channels.filter((c) => c.type !== ChanType.LOBBY && !grouped.has(c)),
+	];
 }

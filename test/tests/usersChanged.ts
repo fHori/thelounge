@@ -1,7 +1,8 @@
 import {expect} from "chai";
-import sinon from "sinon";
+import type sinon from "sinon";
 import Client from "../../server/client.js";
 import Chan from "../../server/models/chan.js";
+import {useFakeTimers} from "../fixtures/fakeTimers.js";
 
 // usersChanged() needs only emit() and its own bookkeeping, so it runs on a
 // stand-in instead of a full Client
@@ -21,7 +22,7 @@ describe("User list change notices", function () {
 	let clock: sinon.SinonFakeTimers;
 
 	beforeEach(function () {
-		clock = sinon.useFakeTimers();
+		clock = useFakeTimers();
 	});
 
 	afterEach(function () {

@@ -16,6 +16,14 @@ import {
 	moveChannelToCategory,
 	networkCategories,
 } from "../channelCategories";
+import {
+	actionLabel,
+	actionsForNetwork,
+	parseUserActions,
+	actionSends,
+	routeSend,
+	type ActionContext,
+} from "../userActions";
 
 type BaseContextMenuItem = {
 	label: string;
@@ -402,7 +410,8 @@ export function generateUserContextMenu(
 	store: TypedStore,
 	channel: ClientChan,
 	network: ClientNetwork,
-	user: Pick<ClientUser, "nick" | "modes"> & {tracker?: string}
+	user: Pick<ClientUser, "nick" | "modes"> & {tracker?: string},
+	options: {userActions: boolean} = {userActions: true}
 ): ContextMenuItem[] {
 	const currentChannelUser: ClientUser | Record<string, never> = channel
 		? channel.users.find((u) => u.nick === network.nick) || {}
@@ -498,6 +507,51 @@ export function generateUserContextMenu(
 		];
 	};
 
+	// The user's own entries (Settings → User actions), for this network
+	const userActionEntries = (): ContextMenuItem[] => {
+		if (!options.userActions) {
+			return [];
+		}
+
+		const ctx: ActionContext = {
+			nick: user.nick,
+			tracker: user.tracker ?? null,
+			channel: channel.type === ChanType.LOBBY ? "" : channel.name,
+			me: network.nick,
+			network: network.name,
+		};
+
+		// A channel or query open on this network, by name
+		const openBuffer = (name: string) => {
+			const lower = name.toLowerCase();
+			return (
+				network.channels.find(
+					(c) => c.type !== ChanType.LOBBY && c.name.toLowerCase() === lower
+				)?.id ?? null
+			);
+		};
+
+		const block: ContextMenuItem[] = actionsForNetwork(
+			parseUserActions(store.state.settings.userActions),
+			network.uuid
+		).map((userAction) => ({
+			label: actionLabel(userAction, ctx),
+			type: "item",
+			class: "action-custom",
+			action() {
+				for (const send of actionSends(userAction, ctx)) {
+					const routed = routeSend(send, channel.id, openBuffer);
+
+					if (routed) {
+						socket.emit("input", routed);
+					}
+				}
+			},
+		}));
+
+		return block.length > 0 ? [{type: "divider"}, ...block] : [];
+	};
+
 	const items: ContextMenuItem[] = [
 		...userContextMenuEntrys(),
 		{
@@ -508,7 +562,9 @@ export function generateUserContextMenu(
 			type: "item",
 			class: "action-query",
 			action() {
-				const chan = store.getters.findChannelOnCurrentNetwork(user.nick);
+				// On the clicked nick's network, which from Mentions may not be the open one
+				const nick = user.nick.toLowerCase();
+				const chan = network.channels.find((c) => c.name.toLowerCase() === nick);
 
 				if (chan) {
 					switchToChannel(chan);
@@ -521,6 +577,7 @@ export function generateUserContextMenu(
 			},
 		},
 		...additionalContextMenuEntrys(),
+		...userActionEntries(),
 		{
 			type: "divider",
 		},

@@ -259,6 +259,11 @@ const defaultConfig = {
 			applyCurrentNetworkStyles(store);
 		},
 	},
+	// Nick menu entries, JSON (see userActions.ts)
+	userActions: {
+		default: "",
+		sync: "always",
+	},
 	// Custom CSS per network, JSON keyed by network uuid (see networkStyles.ts)
 	networkStyles: {
 		default: "",

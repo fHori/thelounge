@@ -850,6 +850,10 @@ p.upload-note {
 	content: "\f591"; /* highlighter */
 }
 
+.settings-nav .icon-user-actions::before {
+	content: "\f0e7"; /* bolt */
+}
+
 .settings-nav .icon-uploads::before {
 	content: "\f093"; /* upload */
 }

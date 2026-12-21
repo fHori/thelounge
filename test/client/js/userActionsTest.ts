@@ -226,6 +226,14 @@ describe("User actions", function () {
 			});
 			expect(routeSend({to: "#staff", text: "/kick Hori"}, 5, open)).toBeNull();
 		});
+
+		it("messages a target that isn't open a line escaped with //", function () {
+			// "//" sends a line that starts with "/"; /msg sends its text as is
+			expect(routeSend({to: "#staff", text: "//shrug"}, 5, open)).toEqual({
+				target: 5,
+				text: "/msg #staff /shrug",
+			});
+		});
 	});
 
 	describe("stepPreview", function () {
@@ -279,6 +287,13 @@ describe("User actions", function () {
 			});
 		});
 
+		it("says a line escaped with //, also for a target that isn't open", function () {
+			expect(stepPreview({kind: "send", to: "#staff", text: "//shrug"}, ctx, open)).toEqual({
+				to: "#staff",
+				lines: [{kind: "says", text: "//shrug"}],
+			});
+		});
+
 		it("is skipped when the target fills in empty", function () {
 			expect(stepPreview({kind: "send", to: "{tracker}", text: "x"}, ctx, open)).toEqual({
 				to: "",
@@ -312,6 +327,10 @@ describe("User actions", function () {
 				{kind: "placeholder", text: "{nick}"},
 				{kind: "text", text: " spam"},
 			]);
+		});
+
+		it("doesn't mark a line escaped with // as a command", function () {
+			expect(templateTokens("//shrug", true)).toEqual([{kind: "text", text: "//shrug"}]);
 		});
 
 		it("leaves commands alone outside the lines field", function () {

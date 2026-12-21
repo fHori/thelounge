@@ -133,7 +133,7 @@ export function templateTokens(template: string, commands: boolean): TemplateTok
 		}
 	};
 
-	const pattern = commands ? /\{\{|\}\}|\{(\w+)\}|(?<=^|\n)\/\S+/g : /\{\{|\}\}|\{(\w+)\}/g;
+	const pattern = commands ? /\{\{|\}\}|\{(\w+)\}|(?<=^|\n)\/(?!\/)\S+/g : /\{\{|\}\}|\{(\w+)\}/g;
 	let at = 0;
 
 	for (const match of template.matchAll(pattern)) {
@@ -154,6 +154,9 @@ export function templateTokens(template: string, commands: boolean): TemplateTok
 	push("text", template.slice(at));
 	return tokens;
 }
+
+// A line the server runs as a command; "//text" is sent as "/text"
+const isCommand = (text: string) => text.startsWith("/") && !text.startsWith("//");
 
 // What an action sends, in order: each line and its target ("" for the
 // channel the menu was opened in). Lines are split before substitution,
@@ -185,9 +188,13 @@ export function routeSend(
 		return {target: buffer, text: send.text};
 	}
 
-	return send.text.startsWith("/")
-		? null
-		: {target: origin, text: `/msg ${send.to} ${send.text}`};
+	if (isCommand(send.text)) {
+		return null;
+	}
+
+	// /msg sends its text as typed, so take the escape off here
+	const text = send.text.startsWith("//") ? send.text.slice(1) : send.text;
+	return {target: origin, text: `/msg ${send.to} ${text}`};
 }
 
 // A send step's target and lines, filled in; null for a step that isn't a
@@ -237,7 +244,7 @@ export function stepPreview(
 	return {
 		to: expanded.to,
 		lines: expanded.lines.map((text) => ({
-			kind: !text.startsWith("/") ? "says" : reachable ? "runs" : "skip",
+			kind: !isCommand(text) ? "says" : reachable ? "runs" : "skip",
 			text,
 		})),
 	};

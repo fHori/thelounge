@@ -51,6 +51,7 @@ describe("Settings pages", function () {
 			"Trackers",
 			"Bouncers",
 			"Account",
+			"Experimental",
 		]);
 		expect(searchSettings("blocklist").map((e) => e.setting)).toEqual([
 			"previewBlockDomains",

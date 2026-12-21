@@ -5,6 +5,7 @@ import {
 	onHistoryBatch,
 	onTargetsBatch,
 	pageSize,
+	preferChathistory,
 	requestHistory,
 	requestTargets,
 } from "../../server/plugins/chathistory.js";
@@ -51,12 +52,23 @@ describe("chathistory", function () {
 		expect(pageSize(setup({isupport: "1000"}).network.irc!)).to.equal(100);
 	});
 
-	it("leaves ZNC to its own playback", function () {
+	it("uses chathistory when playback is enabled too", function () {
 		const {network, raw} = setup({caps: ["draft/chathistory", "znc.in/playback"]});
 
 		requestHistory(network, "#chan", 0);
 
-		expect(raw).to.deep.equal([]);
+		expect(raw).to.deep.equal([["CHATHISTORY", "LATEST", "#chan", "*", "100"]]);
+	});
+
+	it("drops the znc.in/playback request when chathistory is on offer", function () {
+		expect(preferChathistory(["batch", "znc.in/playback", "draft/chathistory"])).to.deep.equal([
+			"batch",
+			"draft/chathistory",
+		]);
+		expect(preferChathistory(["batch", "znc.in/playback"])).to.deep.equal([
+			"batch",
+			"znc.in/playback",
+		]);
 	});
 
 	it("asks for the next page after a full one", function () {

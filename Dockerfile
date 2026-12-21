@@ -18,7 +18,7 @@ WORKDIR /app
 # output is plain JS and CSS, so it is the same for every target platform.
 FROM --platform=$BUILDPLATFORM base AS build
 COPY package.json yarn.lock .yarnrc.yml ./
-COPY .yarn/patches ./.yarn/patches
+COPY packages ./packages
 RUN yarn install --immutable
 COPY . .
 # Release builds pass the version: it replaces the one in package.json, which
@@ -37,7 +37,7 @@ RUN if [ -n "$VERSION" ]; then \
 # Runtime dependencies for the target platform (better-sqlite3 is native).
 FROM base AS deps
 COPY package.json yarn.lock .yarnrc.yml ./
-COPY .yarn/patches ./.yarn/patches
+COPY packages ./packages
 RUN yarn workspaces focus --all --production \
 	&& yarn cache clean --all
 
@@ -47,6 +47,8 @@ ENV NODE_ENV=production \
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
+# irc-framework is a workspace package: node_modules links to it here
+COPY --from=deps /app/packages ./packages
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/public ./public
 COPY --from=build /app/index.js /app/package.json /app/.thelounge_home ./

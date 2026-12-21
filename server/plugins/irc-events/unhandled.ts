@@ -15,16 +15,19 @@ export default <IrcEventHandler>function (irc, network) {
 
 		let target = network.getLobby();
 
+		// A copy: other plugins listen to the same command
+		const params = command.params.slice();
+
 		// Do not display users own name
-		if (command.params.length > 0 && command.params[0] === network.irc.user.nick) {
-			command.params.shift();
+		if (params.length > 0 && params[0] === network.irc.user.nick) {
+			params.shift();
 		}
 
 		// Check the length again because we may shift the nick above
-		if (command.params.length > 0) {
+		if (params.length > 0) {
 			// If this numeric starts with a channel name that exists
 			// put this message in that channel
-			const channel = network.getChannel(command.params[0]);
+			const channel = network.getChannel(params[0]);
 
 			if (typeof channel !== "undefined") {
 				target = channel;
@@ -36,7 +39,7 @@ export default <IrcEventHandler>function (irc, network) {
 			new Msg({
 				type: MessageType.UNHANDLED,
 				command: command.command,
-				params: command.params,
+				params,
 			}),
 			true
 		);

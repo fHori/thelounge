@@ -217,6 +217,16 @@ export default [
 		},
 	},
 
+	// irc-framework keeps its own `arguments` forwarding and debug logging
+	{
+		files: ["packages/irc-framework/**/*.js"],
+		rules: {
+			"prefer-rest-params": "off",
+			"prefer-spread": "off",
+			"no-console": "off",
+		},
+	},
+
 	// Prettier must be last to override any conflicting rules
 	prettierConfig,
 ];

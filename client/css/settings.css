@@ -866,6 +866,10 @@ p.upload-note {
 	content: "\f007"; /* user */
 }
 
+.settings-nav .icon-experimental::before {
+	content: "\f0c3"; /* flask */
+}
+
 .settings-nav .icon-about::before {
 	content: "\f05a"; /* circle info */
 }

@@ -50,6 +50,9 @@
     "./dist/**/*.js",
     "./public/**"
   ],
+  "workspaces": [
+    "packages/*"
+  ],
   "dependencies": {
     "@fastify/busboy": "3.2.7",
     "@simplewebauthn/server": "14.2.0",
@@ -61,7 +64,7 @@
     "express-rate-limit": "8.7.6",
     "file-type": "22.3.0",
     "filenamify": "7.0.3",
-    "irc-framework": "patch:irc-framework@npm%3A4.14.0#~/.yarn/patches/irc-framework-npm-4.14.0-807fa50.patch",
+    "irc-framework": "workspace:*",
     "ldapts": "9.3.6",
     "linkify-it": "5.0.2",
     "lodash": "4.18.1",

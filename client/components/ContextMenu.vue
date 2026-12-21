@@ -216,7 +216,7 @@ export default defineComponent({
 				});
 			}
 
-			const newItems = generateChannelContextMenu(data.channel, data.network);
+			const newItems = generateChannelContextMenu(data.channel, data.network, data.event);
 			open(data.event, newItems);
 		};
 

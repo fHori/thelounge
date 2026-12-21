@@ -8,6 +8,14 @@ import {ChanType} from "../../../shared/types/chan";
 import {hasTrackerProfile, openTrackerProfile} from "./openTrackerProfile";
 import groupSlug from "./groupSlug";
 import {bouncerNetworkEditLink} from "./bouncerNetworkLink";
+import {
+	canCreateCategory,
+	categoriesEnabled,
+	categoryOf,
+	createCategory,
+	moveChannelToCategory,
+	networkCategories,
+} from "../channelCategories";
 
 type BaseContextMenuItem = {
 	label: string;
@@ -30,9 +38,48 @@ type ContextMenuDividerItem = {
 export type ContextMenuItem =
 	ContextMenuItemWithAction | ContextMenuItemWithLink | ContextMenuDividerItem;
 
+// The categories a channel can move to, as a second menu at the same spot
+function categoryMenu(
+	channel: ClientChan,
+	network: ClientNetwork,
+	event: MouseEvent
+): ContextMenuItem[] {
+	const current = categoryOf(network.uuid, channel);
+	const targets = [
+		...networkCategories(network.uuid).map((c) => ({id: c.id, name: c.name})),
+		{id: null, name: "No category"},
+	].filter((target) => target.id !== (current?.id ?? null));
+
+	if (targets.length === 1 && targets[0].id === null && !current) {
+		return [];
+	}
+
+	return [
+		{
+			label: "Move to category…",
+			type: "item",
+			class: "category",
+			action() {
+				eventbus.emit("contextmenu:items", {
+					event,
+					items: targets.map((target) => ({
+						label: target.name,
+						type: "item",
+						class: target.id ? "category" : "close",
+						action() {
+							moveChannelToCategory(network, channel, target.id);
+						},
+					})),
+				});
+			},
+		},
+	];
+}
+
 export function generateChannelContextMenu(
 	channel: ClientChan,
-	network: ClientNetwork
+	network: ClientNetwork,
+	event?: MouseEvent
 ): ContextMenuItem[] {
 	const closeChannel = useCloseChannel(channel);
 
@@ -102,6 +149,16 @@ export function generateChannelContextMenu(
 				class: "join",
 				action: () => (network.isJoinChannelShown = true),
 			},
+			...(categoriesEnabled() && canCreateCategory(network.uuid)
+				? [
+						{
+							label: "Create category",
+							type: "item",
+							class: "category-add",
+							action: () => createCategory(network),
+						},
+					]
+				: []),
 			{
 				label: "Browse channels",
 				type: "item",
@@ -157,6 +214,11 @@ export function generateChannelContextMenu(
 				switchToChannel(channel);
 			},
 		});
+
+		if (categoriesEnabled() && event) {
+			items.push(...categoryMenu(channel, network, event));
+		}
+
 		items.push({
 			label: "List banned users",
 			type: "item",

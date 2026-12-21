@@ -703,6 +703,18 @@ p {
 	/* https://fontawesome.com/icons/check?style=solid */
 }
 
+.context-menu-category::before {
+	content: "\f07b";
+
+	/* https://fontawesome.com/icons/folder?style=solid */
+}
+
+.context-menu-category-add::before {
+	content: "\f65e";
+
+	/* https://fontawesome.com/icons/folder-plus?style=solid */
+}
+
 .context-menu-pin::before {
 	content: "\f08d";
 

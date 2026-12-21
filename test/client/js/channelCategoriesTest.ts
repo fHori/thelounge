@@ -1,0 +1,125 @@
+// @vitest-environment jsdom
+import {expect, vi} from "vitest";
+
+const emit = vi.hoisted(() => vi.fn());
+
+vi.mock("../../../client/js/socket", () => ({
+	default: {on: vi.fn(), once: vi.fn(), off: vi.fn(), emit},
+}));
+
+import {store} from "../../../client/js/store.js";
+import {
+	applyDrop,
+	createCategory,
+	deleteCategory,
+	groupChannels,
+	moveChannelToCategory,
+	networkCategories,
+} from "../../../client/js/channelCategories";
+import {generateChannelContextMenu} from "../../../client/js/helpers/contextMenu";
+import {ChanType} from "../../../shared/types/chan";
+import type {ClientChan, ClientNetwork} from "../../../client/js/types";
+
+const chan = (id: number, name: string, type = ChanType.CHANNEL) =>
+	({id, name, type, unread: 0, highlight: 0}) as unknown as ClientChan;
+
+const makeNetwork = () =>
+	({
+		uuid: "net-1",
+		name: "Libera",
+		isCollapsed: false,
+		status: {connected: true},
+		channels: [
+			chan(1, "Libera", ChanType.LOBBY),
+			chan(2, "#alpha"),
+			chan(3, "#Beta"),
+			chan(4, "bob", ChanType.QUERY),
+			chan(5, "#gamma"),
+		],
+	}) as unknown as ClientNetwork;
+
+const names = (list: ClientChan[]) => list.map((c) => c.name);
+const labels = (network: ClientNetwork, channel: ClientChan) =>
+	generateChannelContextMenu(channel, network, new MouseEvent("contextmenu")).map((i) =>
+		"label" in i ? i.label : "-"
+	);
+
+describe("channel categories", function () {
+	beforeEach(async function () {
+		await store.dispatch("settings/update", {name: "channelCategories", value: "", sync: true});
+		await store.dispatch("settings/update", {
+			name: "channelCategoriesEnabled",
+			value: true,
+			sync: true,
+		});
+		emit.mockClear();
+	});
+
+	it("only offers category entries while the feature is on", async function () {
+		const network = makeNetwork();
+		expect(labels(network, network.channels[0])).toContain("Create category");
+
+		await store.dispatch("settings/update", {
+			name: "channelCategoriesEnabled",
+			value: false,
+			sync: true,
+		});
+		expect(labels(network, network.channels[0])).not.toContain("Create category");
+		expect(labels(network, network.channels[1])).not.toContain("Move to category…");
+	});
+
+	it("groups channels by name, case aside, and leaves out lobby and DMs", function () {
+		const network = makeNetwork();
+		createCategory(network);
+		const [category] = networkCategories("net-1");
+
+		expect(labels(network, network.channels[1])).toContain("Move to category…");
+		moveChannelToCategory(network, network.channels[2], category.id);
+
+		const {uncategorized, groups} = groupChannels(network, networkCategories("net-1"));
+		expect(names(uncategorized)).toEqual(["#alpha", "#gamma"]);
+		expect(groups.map((g) => [g.category.name, names(g.channels)])).toEqual([
+			["New category", ["#Beta"]],
+		]);
+		expect(networkCategories("net-1")[0].channels).toEqual(["#beta"]);
+	});
+
+	it("saves a drag into another category and the new channel order", function () {
+		const network = makeNetwork();
+		createCategory(network);
+		const [category] = networkCategories("net-1");
+
+		// #gamma dragged above #alpha... into the category
+		applyDrop(
+			network,
+			new Map([
+				["", [2, 3]],
+				[category.id, [5]],
+			])
+		);
+
+		expect(networkCategories("net-1")[0].channels).toEqual(["#gamma"]);
+		expect(network.channels.map((c) => c.id)).toEqual([1, 2, 3, 5, 4]);
+		expect(emit).toHaveBeenCalledWith("sort:channels", {
+			network: "net-1",
+			order: [1, 2, 3, 5, 4],
+		});
+	});
+
+	it("puts a deleted category's channels back at the top", function () {
+		const network = makeNetwork();
+		createCategory(network);
+		const [category] = networkCategories("net-1");
+		moveChannelToCategory(network, network.channels[1], category.id);
+
+		deleteCategory("net-1", category.id);
+
+		expect(networkCategories("net-1")).toEqual([]);
+		expect(store.state.settings.channelCategories).toEqual("");
+		expect(names(groupChannels(network, []).uncategorized)).toEqual([
+			"#alpha",
+			"#Beta",
+			"#gamma",
+		]);
+	});
+});

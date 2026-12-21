@@ -24,7 +24,8 @@ export function settingsPages(): SettingsPage[] {
 	pages.push(
 		{name: "Stylesheets", path: "stylesheets", group: "Look", icon: "stylesheets"},
 		{name: "Input and typing", path: "input", group: "Behaviour", icon: "input"},
-		{name: "Notifications", path: "notifications", group: "Behaviour", icon: "notifications"}
+		{name: "Notifications", path: "notifications", group: "Behaviour", icon: "notifications"},
+		{name: "User actions", path: "user-actions", group: "Behaviour", icon: "user-actions"}
 	);
 
 	if (!config()?.public) {
@@ -234,6 +235,12 @@ export const settingsIndex: SettingsEntry[] = [
 	{label: "Play a sound", page: "notifications", setting: "notification", words: "audio"},
 	{label: "Notify for every message", page: "notifications", setting: "notifyAllMessages"},
 	{label: "Push notifications", page: "notifications", setting: "pushNotifications"},
+	{
+		label: "User actions",
+		page: "user-actions",
+		setting: "userActions",
+		words: "nick menu right click context alias script",
+	},
 	{label: "Also highlight", page: "highlights", setting: "highlights", words: "mention"},
 	{
 		label: "Never highlight",

@@ -46,8 +46,9 @@ export default defineComponent({
 			type: Function as PropType<(user: UserInMessage) => void>,
 			required: false,
 		},
-		channel: {type: Object as PropType<ClientChan>, required: false},
-		network: {type: Object as PropType<ClientNetwork>, required: false},
+		// null: the nick's channel is known to be gone (see userMenuOrigin)
+		channel: {type: Object as PropType<ClientChan | null>, required: false},
+		network: {type: Object as PropType<ClientNetwork | null>, required: false},
 		includeStatusIcon: Boolean,
 		html: String,
 	},
@@ -85,7 +86,7 @@ export default defineComponent({
 
 		// Add to autocomplete for bridged users (need to switch channel after connect if channel active on connect)
 		if (store.state.settings.beautifyBridgedMessages && props.user.shoutbox) {
-			addBridgedUser(props.channel, props.user.nick!);
+			addBridgedUser(props.channel ?? undefined, props.user.nick!);
 		}
 
 		// Allow adjusting nick display via setting

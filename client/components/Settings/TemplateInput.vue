@@ -22,6 +22,7 @@
 			@scroll="syncScroll"
 			@focus="$emit('focus')"
 			@keydown="onKeydown"
+			@keyup.left.right.home.end="updateSuggest"
 			@click="updateSuggest"
 			@blur="closeSuggest"
 		/>
@@ -39,6 +40,7 @@
 			@scroll="syncScroll"
 			@focus="$emit('focus')"
 			@keydown="onKeydown"
+			@keyup.left.right.home.end="updateSuggest"
 			@click="updateSuggest"
 			@blur="closeSuggest"
 		/>
@@ -296,6 +298,11 @@ export default defineComponent({
 		};
 
 		const onKeydown = (event: KeyboardEvent) => {
+			// The caret may have moved since the list opened (arrow keys, Home)
+			if (suggest.value) {
+				updateSuggest();
+			}
+
 			if (!suggest.value || matches.value.length === 0) {
 				return;
 			}

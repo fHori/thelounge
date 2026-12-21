@@ -148,11 +148,23 @@ export default defineComponent({
 
 		// A new action gets one id for as long as this screen is open
 		const newDraft = blank();
-		const draft = computed<UserAction | null>(() =>
-			isNew.value
-				? newDraft
-				: (data.value.actions.find((a) => a.id === String(route.params.id)) ?? null)
-		);
+		// Kept when another device deletes the action meanwhile, so the edit
+		// isn't lost: saving adds it back
+		let lastFound: UserAction | null = null;
+		const draft = computed<UserAction | null>(() => {
+			if (isNew.value) {
+				return newDraft;
+			}
+
+			const id = String(route.params.id);
+			const found = data.value.actions.find((a) => a.id === id);
+
+			if (found) {
+				lastFound = found;
+			}
+
+			return found ?? (lastFound?.id === id ? lastFound : null);
+		});
 
 		const title = computed(() => (draft.value ? templateLabel(draft.value) : ""));
 		const crumbs = computed<Crumb[]>(() => [

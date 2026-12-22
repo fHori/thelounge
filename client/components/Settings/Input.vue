@@ -120,6 +120,13 @@
 				:checked="store.state.settings.stickerPicker"
 			/>
 			<SettingToggle
+				v-if="canCompress"
+				name="gifCompress"
+				label="Compress GIFs"
+				description="Sends GIFs and stickers as WebP when that's smaller"
+				:checked="store.state.settings.gifCompress"
+			/>
+			<SettingToggle
 				v-if="
 					store.state.serverConfiguration?.gifs?.length &&
 					store.state.serverConfiguration?.fileUpload &&
@@ -161,12 +168,16 @@
 </template>
 
 <script lang="ts">
-import {defineComponent} from "vue";
+import {computed, defineComponent} from "vue";
 import {useStore} from "../../js/store";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice, {type ChoiceValue} from "./SettingChoice.vue";
 import SettingToggle from "./SettingToggle.vue";
-import {gifProviderNames, stickerProviders} from "../../../shared/types/gifs";
+import {
+	compressedGifProviders,
+	gifProviderNames,
+	stickerProviders,
+} from "../../../shared/types/gifs";
 
 export default defineComponent({
 	name: "InputSettings",
@@ -181,7 +192,20 @@ export default defineComponent({
 		const save = (name: string, value: ChoiceValue) =>
 			store.dispatch("settings/update", {name, value, sync: true});
 
-		return {store, save, gifProviderNames, stickerProviders};
+		// Only for a provider that has WebP versions, the one the pickers use
+		const canCompress = computed(() => {
+			const {settings, serverConfiguration} = store.state;
+			const offered = serverConfiguration?.gifs || [];
+			const provider = offered.find((p) => p === settings.gifProvider) || offered[0];
+
+			return (
+				(settings.gifPicker || settings.stickerPicker) &&
+				!!provider &&
+				compressedGifProviders.includes(provider)
+			);
+		});
+
+		return {store, save, canCompress, gifProviderNames, stickerProviders};
 	},
 });
 </script>

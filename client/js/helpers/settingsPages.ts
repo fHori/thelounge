@@ -224,6 +224,12 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "giphy tenor klipy provider",
 	},
 	{label: "Sticker picker", page: "input", setting: "stickerPicker"},
+	{
+		label: "Compress GIFs",
+		page: "input",
+		setting: "gifCompress",
+		words: "compression webp smaller size",
+	},
 	{label: "Rehost GIFs", page: "input", setting: "gifRehost", words: "upload file host"},
 	{label: "Picker buttons", page: "input", setting: "pickerButtons"},
 	{

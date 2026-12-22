@@ -346,6 +346,10 @@ const defaultConfig = {
 	gifProvider: {
 		default: "",
 	},
+	// Sends the provider's WebP version of a GIF or sticker when it's smaller
+	gifCompress: {
+		default: false,
+	},
 	// Picked GIFs go to the user's file host first, and that link is sent
 	gifRehost: {
 		default: false,

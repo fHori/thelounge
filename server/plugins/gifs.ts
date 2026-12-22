@@ -165,6 +165,12 @@ const httpsUrl = (v: unknown) => {
 	return s.startsWith("https://") ? s : "";
 };
 
+/** {webp} when the WebP version is known to be smaller than the GIF, else nothing. */
+function smallerWebp(webp: unknown, webpSize: unknown, gifSize: unknown): {webp?: string} {
+	const url = httpsUrl(webp);
+	return url && num(webpSize) > 0 && num(webpSize) < num(gifSize) ? {webp: url} : {};
+}
+
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
 
@@ -195,6 +201,8 @@ export function parseGiphy(json: unknown): GifPage {
 				mp4: httpsUrl(small.mp4) || undefined,
 			},
 			url,
+			// Only the original comes as WebP
+			...smallerWebp(obj(images.original).webp, obj(images.original).webp_size, send.size),
 		});
 	}
 
@@ -264,6 +272,11 @@ export function parseKlipy(json: unknown): GifPage {
 		const send = obj(obj(file.md).gif).url ? obj(file.md) : obj(file.hd);
 		const preview = httpsUrl(obj(small.gif).url);
 		const url = httpsUrl(obj(send.gif).url);
+		// The larger size is often the smaller WebP file
+		const [webp] = [obj(obj(file.md).webp), obj(obj(file.hd).webp)]
+			.filter((w) => num(w.size) > 0)
+			.sort((a, b) => num(a.size) - num(b.size))
+			.concat({});
 
 		if (!preview || !url) {
 			continue;
@@ -279,6 +292,7 @@ export function parseKlipy(json: unknown): GifPage {
 				mp4: httpsUrl(obj(small.mp4).url) || undefined,
 			},
 			url,
+			...smallerWebp(webp.url, webp.size, obj(send.gif).size),
 		});
 	}
 

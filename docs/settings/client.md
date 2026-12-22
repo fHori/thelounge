@@ -102,6 +102,7 @@ Shown when link previews are enabled on the server.
 | **GIF picker**     | Off            | Adds a GIF search picker (GIFs are sent as links).                                                    |
 | **GIF search**     | Server default | Pick between server-configured providers (Giphy, Tenor, KLIPY) when more than one is enabled.         |
 | **Sticker picker** | Off            | Adds a stickers tab when using a provider that supports stickers.                                     |
+| **Compress GIFs**  | Off            | Sends GIFs and stickers as WebP when that's smaller (Giphy and KLIPY).                                |
 | **Rehost GIFs**    | Off            | Uploads picked GIFs to your file host (**Settings → Uploads**) and sends that link instead.           |
 | **Picker buttons** | Auto           | Choose **Auto** (one tabbed button on phones, separate on desktop), **One**, or **Separate** buttons. |
 

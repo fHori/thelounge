@@ -1856,17 +1856,10 @@ describe("SQLite Message Storage", function () {
 
 	afterAll(function () {
 		// Remove this test's database, with the -wal and -shm files SQLite can
-		// leave behind, then the logs folder if nothing else is in it. Other
-		// test files (sqliteThread.ts) run at the same time and keep their
-		// databases in the same folder, so it must not be removed under them.
+		// leave behind. The logs folder stays, even when empty: sqliteThread.ts
+		// runs at the same time and may be about to open a database in it.
 		for (const suffix of ["", "-wal", "-shm"]) {
 			fs.rmSync(expectedPath + suffix, {force: true});
-		}
-
-		try {
-			fs.rmdirSync(path.dirname(expectedPath));
-		} catch {
-			// Still in use by another test file, which cleans up after itself
 		}
 	});
 

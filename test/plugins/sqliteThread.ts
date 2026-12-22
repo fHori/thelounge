@@ -50,13 +50,8 @@ describe("SQLite message storage thread", function () {
 	afterAll(async function () {
 		await store.close();
 		await stopStorageThread();
+		// The logs folder stays: sqlite.ts runs at the same time and uses it too
 		removeDatabase();
-
-		try {
-			fs.rmdirSync(path.dirname(dbPath));
-		} catch {
-			// Still in use by another test file, which cleans up after itself
-		}
 	});
 
 	it("opens the database on the storage thread", function () {

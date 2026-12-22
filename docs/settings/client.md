@@ -25,7 +25,9 @@ Choose from seven built-in themes (**Default**, **Morning**, **Horizon**, **xsee
 
 ### Layout
 
-- **Sidebar**: **Compact sidebar**, **Jump to box in the sidebar**, **Filter box for direct messages**, **List every direct message** (instead of only recent ones), and **Hide unread counts on muted channels**.
+- **Sidebar**: **Compact sidebar**, **Jump to box in the sidebar**, **Filter box for direct messages**, **List every direct message** (instead of only recent ones), **Direct message order**, and **Hide unread counts on muted channels**.
+- **Channel categories** _(off)_: Groups a network's channels under collapsible headings. See [Channel categories](/settings/chat-features#channel-categories).
+- **Discover channels** _(off)_: Adds a sidebar footer button that lists the channels of all connected networks.
 - **Chat & menus**: **Show your nick in the input box**, **Enhanced user list** (groups users by server roles when supported), and **Enhanced menus for users and channels** (adds right-click actions like **Tracker Profile**).
 
 ### Names & status
@@ -104,6 +106,16 @@ Shown when link previews are enabled on the server.
 | **Sticker picker** | Off            | Adds a stickers tab when using a provider that supports stickers.                                     |
 | **Rehost GIFs**    | Off            | Uploads picked GIFs to your file host (**Settings → Uploads**) and sends that link instead.           |
 | **Picker buttons** | Auto           | Choose **Auto** (one tabbed button on phones, separate on desktop), **One**, or **Separate** buttons. |
+
+## User actions
+
+Your own entries in a nick's right-click menu. Each action has a label, the networks it shows on (all by default) and one or more steps. A step sends lines of text or commands to the current channel, or to the channel or nick in its **to** field.
+
+- `{nick}`, `{me}`, `{channel}` and `{network}` are filled in when you click the action.
+- If the target is open, the lines run there, commands included. If it isn't, text is sent as a private message and commands are skipped.
+- The preview under each step shows what every line will do.
+
+Actions are saved on the server and follow your account, also with settings sync turned off.
 
 ## Notifications
 

@@ -23,6 +23,15 @@ Built to keep busy networks tidy:
 - **Jump to**: Use the quick-jump box at the top of the sidebar to switch channels or DMs from the keyboard.
 - **Pinning & compact mode**: Pin important channels or DMs to the top, switch on **Compact sidebar**, and optionally hide unread counts on muted channels.
 
+## Channel categories
+
+Turn on **Settings → Appearance → Channel categories**, then right-click a network and choose **Create category**.
+
+- Drag channels into a category or onto its heading, or use **Move to category…** in a channel's right-click menu.
+- Drag a heading to reorder categories. Right-click it to rename or delete the category; its channels are kept.
+- A collapsed category still lists the open channel, channels with a mention, and unmuted channels with unread messages.
+- Categories sync across devices. Which ones are collapsed is kept per device.
+
 ## Replies
 
 - Hover over a message and click **Reply**, or long-press it on a phone.
@@ -58,7 +67,7 @@ Pickers are off by default. Turn them on in **Settings → Input and typing**.
 
 ## Link previews & inline YouTube player
 
-Link previews are on by default for new installs. You can set how many previews each message gets (`1–10`, default `5`) and whether older links in history fetch previews automatically under **Settings → Appearance → Layout**.
+Link previews are on by default for new installs. You can set how many previews each message gets (`1–10`, default `5`) and whether older links in history fetch previews automatically under **Settings → Link previews**.
 
 - Multiple images in one message sit side by side in a row instead of stacking.
 - Direct GIF and media links preview the file itself rather than a web page.

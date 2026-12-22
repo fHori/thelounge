@@ -120,11 +120,11 @@
 				:checked="store.state.settings.stickerPicker"
 			/>
 			<SettingToggle
-				v-if="canCompress"
-				name="gifCompress"
-				label="Compress GIFs"
-				description="Sends GIFs and stickers as WebP when that's smaller"
-				:checked="store.state.settings.gifCompress"
+				v-if="canSendWebp"
+				name="gifWebp"
+				label="Send GIFs as WebP"
+				description="Uses GIPHY's or KLIPY's WebP version when it's smaller. Applies to stickers too."
+				:checked="store.state.settings.gifWebp"
 			/>
 			<SettingToggle
 				v-if="
@@ -173,11 +173,7 @@ import {useStore} from "../../js/store";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice, {type ChoiceValue} from "./SettingChoice.vue";
 import SettingToggle from "./SettingToggle.vue";
-import {
-	compressedGifProviders,
-	gifProviderNames,
-	stickerProviders,
-} from "../../../shared/types/gifs";
+import {webpGifProviders, gifProviderNames, stickerProviders} from "../../../shared/types/gifs";
 
 export default defineComponent({
 	name: "InputSettings",
@@ -193,7 +189,7 @@ export default defineComponent({
 			store.dispatch("settings/update", {name, value, sync: true});
 
 		// Only for a provider that has WebP versions, the one the pickers use
-		const canCompress = computed(() => {
+		const canSendWebp = computed(() => {
 			const {settings, serverConfiguration} = store.state;
 			const offered = serverConfiguration?.gifs || [];
 			const provider = offered.find((p) => p === settings.gifProvider) || offered[0];
@@ -201,11 +197,11 @@ export default defineComponent({
 			return (
 				(settings.gifPicker || settings.stickerPicker) &&
 				!!provider &&
-				compressedGifProviders.includes(provider)
+				webpGifProviders.includes(provider)
 			);
 		});
 
-		return {store, save, canCompress, gifProviderNames, stickerProviders};
+		return {store, save, canSendWebp, gifProviderNames, stickerProviders};
 	},
 });
 </script>

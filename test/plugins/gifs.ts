@@ -203,7 +203,7 @@ describe("GIF search", function () {
 		expect(klipy(2000, 3000)).to.equal(undefined);
 	});
 
-	it("sends the WebP version only when compressing", function () {
+	it("sends the WebP version only with the setting on", function () {
 		const gif = {
 			id: "a",
 			title: "",

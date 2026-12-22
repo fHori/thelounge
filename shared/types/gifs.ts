@@ -21,12 +21,12 @@ export function stickerProviderFor(
 }
 
 // Providers with a WebP version of what gets sent (Tenor only has GIFs)
-export const compressedGifProviders: readonly GifProvider[] = ["giphy", "klipy"];
+export const webpGifProviders: readonly GifProvider[] = ["giphy", "klipy"];
 
 /** The address to send for a picked GIF: the smaller WebP version if wanted and there is one. */
-export function gifLink(gif: Gif, compress: boolean): string {
+export function gifLink(gif: Gif, webp: boolean): string {
 	// Favorites come from the browser's storage, so this is checked here too
-	return compress && typeof gif.webp === "string" && gif.webp.startsWith("https://")
+	return webp && typeof gif.webp === "string" && gif.webp.startsWith("https://")
 		? gif.webp
 		: gif.url;
 }
@@ -55,7 +55,7 @@ export type Gif = {
 	title: string;
 	preview: GifMedia; // small, for the picker
 	url: string; // what gets sent
-	webp?: string; // sent instead with "Compress GIFs" on; only set when smaller
+	webp?: string; // sent instead with "Send GIFs as WebP" on; only set when smaller
 };
 
 export type GifPage = {items: Gif[]; next: string | null};

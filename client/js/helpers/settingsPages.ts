@@ -225,10 +225,10 @@ export const settingsIndex: SettingsEntry[] = [
 	},
 	{label: "Sticker picker", page: "input", setting: "stickerPicker"},
 	{
-		label: "Compress GIFs",
+		label: "Send GIFs as WebP",
 		page: "input",
-		setting: "gifCompress",
-		words: "compression webp smaller size",
+		setting: "gifWebp",
+		words: "compress compression smaller size",
 	},
 	{label: "Rehost GIFs", page: "input", setting: "gifRehost", words: "upload file host"},
 	{label: "Picker buttons", page: "input", setting: "pickerButtons"},

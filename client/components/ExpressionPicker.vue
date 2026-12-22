@@ -797,7 +797,7 @@ export default defineComponent({
 				...stickerRecent.value.filter((s) => s.url !== sticker.url),
 			].slice(0, 16);
 			storage.set("stickerRecent", JSON.stringify(stickerRecent.value));
-			emit("send-gif", gifLink(sticker, store.state.settings.gifCompress));
+			emit("send-gif", gifLink(sticker, store.state.settings.gifWebp));
 			close(true);
 		};
 
@@ -847,7 +847,7 @@ export default defineComponent({
 		};
 
 		const sendGif = (gif: Gif) => {
-			emit("send-gif", gifLink(gif, store.state.settings.gifCompress));
+			emit("send-gif", gifLink(gif, store.state.settings.gifWebp));
 			close(true);
 		};
 

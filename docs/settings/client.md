@@ -96,14 +96,15 @@ Shown when link previews are enabled on the server.
 
 ### Pickers _(all off by default)_
 
-| Setting            | Default        | What it does                                                                                          |
-| ------------------ | -------------- | ----------------------------------------------------------------------------------------------------- |
-| **Emoji picker**   | Off            | Adds an emoji picker to the message box.                                                              |
-| **GIF picker**     | Off            | Adds a GIF search picker (GIFs are sent as links).                                                    |
-| **GIF search**     | Server default | Pick between server-configured providers (Giphy, Tenor, KLIPY) when more than one is enabled.         |
-| **Sticker picker** | Off            | Adds a stickers tab when using a provider that supports stickers.                                     |
-| **Rehost GIFs**    | Off            | Uploads picked GIFs to your file host (**Settings → Uploads**) and sends that link instead.           |
-| **Picker buttons** | Auto           | Choose **Auto** (one tabbed button on phones, separate on desktop), **One**, or **Separate** buttons. |
+| Setting               | Default        | What it does                                                                                          |
+| --------------------- | -------------- | ----------------------------------------------------------------------------------------------------- |
+| **Emoji picker**      | Off            | Adds an emoji picker to the message box.                                                              |
+| **GIF picker**        | Off            | Adds a GIF search picker (GIFs are sent as links).                                                    |
+| **GIF search**        | Server default | Pick between server-configured providers (Giphy, Tenor, KLIPY) when more than one is enabled.         |
+| **Sticker picker**    | Off            | Adds a stickers tab when using a provider that supports stickers.                                     |
+| **Send GIFs as WebP** | Off            | Uses the WebP version of GIFs and stickers when it's smaller (Giphy and KLIPY).                       |
+| **Rehost GIFs**       | Off            | Uploads picked GIFs to your file host (**Settings → Uploads**) and sends that link instead.           |
+| **Picker buttons**    | Auto           | Choose **Auto** (one tabbed button on phones, separate on desktop), **One**, or **Separate** buttons. |
 
 ## Notifications
 

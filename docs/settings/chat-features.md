@@ -62,6 +62,7 @@ Pickers are off by default. Turn them on in **Settings → Input and typing**.
 ![GIF, sticker, and emoji picker](/screenshots/pickers.png)
 
 - **GIF search** runs through your Horizon Lounge server (using Giphy, Tenor, or KLIPY) and sends picked GIFs as links.
+- **Shift-click** a GIF or sticker to add its link to the text box instead of sending it.
 - **Send GIFs as WebP** uses the provider's WebP version when it's smaller (Giphy and KLIPY).
 - With file uploads enabled, turn on **Rehost GIFs** to upload picked GIFs to your own file host first and send that link instead.
 - **Picker buttons** defaults to **Auto**: one tabbed button on phones and separate buttons on wider screens.

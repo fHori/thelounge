@@ -166,6 +166,9 @@ describe("Network", function () {
 				host: "irc.libera.chat",
 				nick: "alice",
 				highlights: "foo",
+				previewBlockChannels: "#old",
+				previewBlockDomains: "old.test",
+				previewBlockNicks: "old",
 			}) as NetworkWithIrcFramework;
 			network.validate({} as Client);
 			network.createIrcFramework({} as Client);
@@ -176,6 +179,9 @@ describe("Network", function () {
 				host: "",
 				nick: "bob",
 				highlights: "bar",
+				previewBlockChannels: "#new",
+				previewBlockDomains: "new.test",
+				previewBlockNicks: "new",
 			});
 
 			expect(network.name).to.equal("Libera");
@@ -186,6 +192,9 @@ describe("Network", function () {
 			expect(network.highlightRegex?.test("hi bob")).to.equal(false);
 			expect(network.irc.options.nick).to.equal("alice");
 			expect(network.highlights).to.equal("foo");
+			expect(network.previewBlockChannels).to.equal("#old");
+			expect(network.previewBlockDomains).to.equal("old.test");
+			expect(network.previewBlockNicks).to.equal("old");
 			expect(network.customHighlightRegex?.test("bar")).to.not.equal(true);
 		});
 	});

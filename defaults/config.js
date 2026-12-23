@@ -885,6 +885,9 @@ export default {
 	//   },
 	//   ```
 	//
+	// WEBIRC is not used for a network the user connects to through a SOCKS
+	// proxy, as the password would be sent to that proxy.
+	//
 	// This value is set to `null` to disable WEBIRC by default.
 	webirc: null,
 

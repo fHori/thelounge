@@ -1,5 +1,4 @@
 import pkg from "../package.json" with {type: "json"};
-import _ from "lodash";
 import path from "node:path";
 import os from "node:os";
 import net from "node:net";
@@ -10,6 +9,7 @@ import {
 	passwordRequiresUpdate,
 } from "./password.js";
 import {execSync} from "node:child_process";
+import {wildcardMatch} from "../shared/wildcard.js";
 
 export type Hostmask = {
 	nick: string;
@@ -27,6 +27,7 @@ const Helper = {
 	parseHostmask,
 	compareHostmask,
 	compareWithWildcard,
+	isValidPort,
 	catch_to_error,
 	unshiftMany,
 
@@ -188,23 +189,14 @@ function compareHostmask(a: Hostmask, b: Hostmask) {
 	);
 }
 
-function compareWithWildcard(a: string, b: string) {
+function compareWithWildcard(a: string, b: string | undefined) {
 	// we allow '*' and '?' wildcards in our comparison.
 	// this is mostly aligned with https://modern.ircdocs.horse/#wildcard-expressions
 	// but we do not support the escaping. The ABNF does not seem to be clear as to
 	// how to escape the escape char '\', which is valid in a nick,
 	// whereas the wildcards tend not to be (as per RFC1459).
 
-	// The "*" wildcard is ".*" in regex, "?" is "."
-	// so we tokenize and join with the proper char back together,
-	// escaping any other regex modifier
-	const wildmany_split = a.split("*").map((sub) => {
-		const wildone_split = sub.split("?").map((p) => _.escapeRegExp(p));
-		return wildone_split.join(".");
-	});
-	const user_regex = wildmany_split.join(".*");
-	const re = new RegExp(`^${user_regex}$`, "i"); // case insensitive
-	return re.test(b);
+	return wildcardMatch(a.toLowerCase(), (b ?? "").toLowerCase());
 }
 
 function catch_to_error(prefix: string, err: unknown): Error {
@@ -230,4 +222,8 @@ function unshiftMany<T>(target: T[], items: T[]): void {
 	for (let end = items.length; end > 0; end -= chunkSize) {
 		target.unshift(...items.slice(Math.max(0, end - chunkSize), end));
 	}
+}
+
+function isValidPort(port: number) {
+	return Number.isInteger(port) && port > 0 && port < 65536;
 }

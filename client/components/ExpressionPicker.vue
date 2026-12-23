@@ -167,7 +167,7 @@
 								class="sticker-picker-item"
 								:title="sticker.title || 'Send sticker'"
 								:aria-label="`Send ${sticker.title || 'sticker'}`"
-								@click="sendSticker(sticker)"
+								@click="sendSticker(sticker, $event)"
 							>
 								<img
 									:src="sticker.preview.url"
@@ -186,7 +186,7 @@
 							class="sticker-picker-item"
 							:title="sticker.title || 'Send sticker'"
 							:aria-label="`Send ${sticker.title || 'sticker'}`"
-							@click="sendSticker(sticker)"
+							@click="sendSticker(sticker, $event)"
 						>
 							<img :src="sticker.preview.url" :alt="sticker.title" loading="lazy" />
 						</button>
@@ -268,7 +268,7 @@
 									class="gif-picker-send"
 									:title="gif.title || 'Send GIF'"
 									:aria-label="`Send ${gif.title || 'GIF'}`"
-									@click="sendGif(gif)"
+									@click="sendGif(gif, $event)"
 								>
 									<video
 										v-if="gif.preview.mp4"
@@ -447,7 +447,7 @@ let requestCounter = 0;
 
 export default defineComponent({
 	name: "ExpressionPicker",
-	emits: ["pick", "send-gif"],
+	emits: ["pick", "send-gif", "insert-gif"],
 	setup(_props, {emit}) {
 		const store = useStore();
 		const open = ref(false);
@@ -791,14 +791,26 @@ export default defineComponent({
 			}
 		};
 
-		const sendSticker = (sticker: Gif) => {
+		// A click sends the link; shift-click puts it in the text box instead
+		const emitGif = (gif: Gif, e: MouseEvent) => {
+			const link = gifLink(gif, store.state.settings.gifWebp);
+
+			if (e.shiftKey) {
+				emit("insert-gif", link);
+			} else {
+				emit("send-gif", link);
+			}
+
+			close(true);
+		};
+
+		const sendSticker = (sticker: Gif, e: MouseEvent) => {
 			stickerRecent.value = [
 				sticker,
 				...stickerRecent.value.filter((s) => s.url !== sticker.url),
 			].slice(0, 16);
 			storage.set("stickerRecent", JSON.stringify(stickerRecent.value));
-			emit("send-gif", gifLink(sticker, store.state.settings.gifWebp));
-			close(true);
+			emitGif(sticker, e);
 		};
 
 		watch(stickerProvider, () => {
@@ -844,11 +856,6 @@ export default defineComponent({
 				? favorites.value.filter((f) => f.url !== gif.url)
 				: [gif, ...favorites.value].slice(0, 100);
 			storage.set("gifFavorites", JSON.stringify(favorites.value));
-		};
-
-		const sendGif = (gif: Gif) => {
-			emit("send-gif", gifLink(gif, store.state.settings.gifWebp));
-			close(true);
 		};
 
 		// --- Open / close ---
@@ -1029,7 +1036,7 @@ export default defineComponent({
 			onGifScroll,
 			isFavorite,
 			toggleFavorite,
-			sendGif,
+			sendGif: emitGif,
 			toggle,
 			toggleAny,
 			oneButton,

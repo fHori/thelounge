@@ -1,4 +1,3 @@
-import * as cheerio from "cheerio";
 import {URL} from "url";
 import mime from "mime";
 
@@ -22,6 +21,7 @@ import Network from "../../models/network.js";
 import outgoingFetch, {OutgoingFetchOptions} from "../outgoingFetch.js";
 import {NonPublicAddressError} from "../publicAddress.js";
 import * as youtube from "./youtube.js";
+import {readPageMeta, type PageMeta} from "./pageMeta.js";
 
 type FetchRequest = {
 	data: Buffer;
@@ -439,20 +439,14 @@ function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client, chan
 	// TODO:
 	// eslint-disable-next-line @typescript-eslint/no-misused-promises
 	return new Promise((resolve: (preview: FetchRequest | null) => void) => {
-		const $ = cheerio.load(res.data);
+		const page = readPageMeta(res.data.toString());
 
-		return parseHtmlMedia($, preview, client, chan)
+		return parseHtmlMedia(page, preview, client, chan)
 			.then((newRes) => resolve(newRes))
 			.catch(() => {
 				preview.type = "link";
-				preview.head =
-					$('meta[property="og:title"]').attr("content") ||
-					$("head > title, title").first().text() ||
-					"";
-				preview.body =
-					$('meta[property="og:description"]').attr("content") ||
-					$('meta[name="description"]').attr("content") ||
-					"";
+				preview.head = page.property("og:title")[0] || page.title;
+				preview.body = page.property("og:description")[0] || page.name("description") || "";
 
 				if (preview.head.length) {
 					preview.head = preview.head.substr(0, 100);
@@ -468,9 +462,9 @@ function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client, chan
 				}
 
 				let thumb =
-					$('meta[property="og:image"]').attr("content") ||
-					$('meta[name="twitter:image:src"]').attr("content") ||
-					$('link[rel="image_src"]').attr("href") ||
+					page.property("og:image")[0] ||
+					page.name("twitter:image:src") ||
+					page.imageSrc ||
 					"";
 
 				// Make sure thumbnail is a valid and absolute url
@@ -498,7 +492,7 @@ function parseHtml(preview: LinkPreview, res: FetchRequest, client: Client, chan
 }
 
 function parseHtmlMedia(
-	$: ReturnType<typeof cheerio.load>,
+	page: PageMeta,
 	preview: LinkPreview,
 	client: Client,
 	chan: Chan
@@ -510,7 +504,7 @@ function parseHtmlMedia(
 		}
 
 		let foundMedia = false;
-		const openGraphType = $('meta[property="og:type"]').attr("content");
+		const openGraphType = page.property("og:type")[0];
 
 		// Certain news websites may include video and audio tags,
 		// despite actually being an article (as indicated by og:type).
@@ -529,19 +523,17 @@ function parseHtmlMedia(
 				return;
 			}
 
-			$(`meta[property="og:${type}:type"]`).each(function (i: number) {
-				const mimeType = $(this).attr("content");
-
+			for (const [i, mimeType] of page.property(`og:${type}:type`).entries()) {
 				if (!mimeType) {
-					return;
+					continue;
 				}
 
 				if (mediaTypeRegex.test(mimeType)) {
 					// If we match a clean video or audio tag, parse that as a preview instead
-					let mediaUrl = $($(`meta[property="og:${type}"]`).get(i)).attr("content");
+					let mediaUrl = page.property(`og:${type}`)[i];
 
 					if (!mediaUrl) {
-						return;
+						continue;
 					}
 
 					// Make sure media is a valid url
@@ -549,7 +541,7 @@ function parseHtmlMedia(
 
 					// Make sure media is a valid url
 					if (!mediaUrl || previewBlocklist(client, chan).url(mediaUrl)) {
-						return;
+						continue;
 					}
 
 					foundMedia = true;
@@ -574,9 +566,9 @@ function parseHtmlMedia(
 						})
 						.catch(reject);
 
-					return false;
+					break;
 				}
-			});
+			}
 		});
 
 		if (!foundMedia) {
@@ -857,7 +849,10 @@ export function fetch(
 				.then(async (response) => {
 					const url = response.url || undefined;
 					contentLength = parseInt(response.headers.get("content-length") || "0", 10);
-					contentType = response.headers.get("content-type") || undefined;
+					// Without parameters, as in "image/png; charset=binary"
+					contentType =
+						response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ||
+						undefined;
 
 					if (contentType && imageTypeRegex.test(contentType)) {
 						// response is an image
@@ -916,14 +911,14 @@ export function fetch(
 						}
 					}
 
-					let type = "";
 					const size = Math.max(contentLength || 0, received);
 
-					if (contentType) {
-						type = contentType.split(/ *; */).shift() || "";
-					}
-
-					resolve({url, data: Buffer.concat(chunks, buffered), type, size});
+					resolve({
+						url,
+						data: Buffer.concat(chunks, buffered),
+						type: contentType ?? "",
+						size,
+					});
 				})
 				.catch((e) => reject(fetchError(e)));
 		} catch (e) {

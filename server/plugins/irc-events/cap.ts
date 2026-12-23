@@ -2,6 +2,7 @@ import {IrcEventHandler} from "../../client.js";
 
 import Msg from "../../models/msg.js";
 import STSPolicies from "../sts.js";
+import Helper from "../../helper.js";
 
 export default <IrcEventHandler>function (irc, network) {
 	const handleSTS = (data, shouldReconnect: boolean) => {
@@ -24,11 +25,18 @@ export default <IrcEventHandler>function (irc, network) {
 				return;
 			}
 
+			// Policies apply to every user, so they have to come from the host
+			// itself: not over an unverified connection, nor through a proxy
+			// the user chose, where even the port may not be the host's
+			if (!irc.connection.transport.socket.authorized || network.proxyEnabled) {
+				return;
+			}
+
 			STSPolicies.update(network.host, network.port, duration);
 		} else {
 			const port = parseInt(values.port ?? "", 10);
 
-			if (isNaN(port)) {
+			if (!Helper.isValidPort(port)) {
 				return;
 			}
 

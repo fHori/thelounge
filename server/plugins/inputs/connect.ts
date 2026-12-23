@@ -40,7 +40,8 @@ const input: PluginInputHandler = function (network, chan, cmd, args) {
 	}
 
 	const host = args[0];
-	this.connectToNetwork({host, port, tls});
+	// Only matters with TLS; the network's settings can turn it off
+	this.connectToNetwork({host, port, tls, rejectUnauthorized: true});
 
 	return true;
 };

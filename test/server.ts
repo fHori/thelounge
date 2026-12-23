@@ -3,10 +3,12 @@ import Config from "../server/config.js";
 import {expect, vi} from "vitest";
 import io from "socket.io-client";
 import changelog from "../server/plugins/changelog.js";
+import storage from "../server/plugins/storage.js";
 
 import sinon from "sinon";
 import type {AddressInfo} from "net";
 import ClientManager from "../server/clientManager.js";
+import Client from "../server/client.js";
 
 describe("Server", function () {
 	let serverInstance: import("../server/server.js").ServerInstance;
@@ -63,6 +65,26 @@ describe("Server", function () {
 			expect(response.headers.get("content-security-policy")).to.include(
 				"frame-src https://www.youtube-nocookie.com"
 			);
+		});
+
+		it("serves stored preview images so that an SVG can't act as a page", async () => {
+			const store = (data: string, extension: string) =>
+				new Promise<string>((resolve) => storage.store(data, extension, resolve));
+			const svg = await store("<svg xmlns='http://www.w3.org/2000/svg'/>", "svg");
+			const png = await store("png", "png");
+
+			try {
+				const response = await fetch(webURL() + svg);
+				expect(response.status).to.equal(200);
+				expect(response.headers.get("content-type")).to.include("image/svg+xml");
+				expect(response.headers.get("content-disposition")).to.equal("attachment");
+				expect(response.headers.get("content-security-policy")).to.include("sandbox");
+				const image = await fetch(webURL() + png);
+				expect(image.headers.get("content-disposition")).to.equal(null);
+			} finally {
+				storage.dereference(svg);
+				storage.dereference(png);
+			}
 		});
 
 		it("lets only the service worker fetch from other sites", async () => {
@@ -176,6 +198,32 @@ describe("Server", function () {
 					resolve();
 				});
 			}));
+
+		it("dismisses only the mention asked for", async () => {
+			// eslint-disable-next-line @typescript-eslint/unbound-method
+			const original = Client.prototype.connect;
+			let serverClient: Client | undefined;
+			const connectStub = sinon.stub(Client.prototype, "connect").callsFake(function (
+				this: Client
+			) {
+				// eslint-disable-next-line @typescript-eslint/no-this-alias
+				serverClient = this;
+				return original.call(this);
+			});
+
+			try {
+				await new Promise<void>((resolve) => client.on("init", () => resolve()));
+				const mentions = [{msgId: 1}, {msgId: 2}, {msgId: 3}];
+				serverClient!.mentions = mentions as unknown as Client["mentions"];
+
+				client.emit("mentions:dismiss", 99);
+				client.emit("mentions:dismiss", 2);
+				await vi.waitFor(() => expect(serverClient!.mentions).to.not.have.lengthOf(3));
+				expect(serverClient!.mentions.map((m) => m.msgId)).to.deep.equal([1, 3]);
+			} finally {
+				connectStub.restore();
+			}
+		});
 
 		it("should emit push subscription state message", () =>
 			new Promise<void>((resolve) => {

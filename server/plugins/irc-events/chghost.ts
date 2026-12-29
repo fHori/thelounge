@@ -4,6 +4,7 @@ import Msg from "../../models/msg.js";
 import type User from "../../models/user.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType} from "../../../shared/types/chan.js";
+import {historyBatch, pushReplayed, replayTarget} from "../eventPlayback.js";
 
 // https://ircv3.net/specs/extensions/chghost
 // extended-monitor lets us also receive CHGHOST for nicks we don't share a
@@ -26,7 +27,21 @@ export default <IrcEventHandler>function (irc, network) {
 				new_host: data.hostname !== data.new_hostname ? data.new_hostname : "",
 				self: data.nick === irc.user.nick,
 				from,
+				msgid: data.tags?.msgid,
 			});
+
+		const replay = historyBatch(data);
+
+		// History of one buffer: the user keeps the host they have now
+		if (replay) {
+			const chan = replayTarget(network, replay);
+
+			if (chan) {
+				pushReplayed(this, network, chan, buildMsg(chan.getUser(data.nick)));
+			}
+
+			return;
+		}
 
 		let touchedSharedChannel = false;
 

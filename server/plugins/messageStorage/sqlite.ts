@@ -1684,6 +1684,58 @@ class SqliteMessageStorage implements SearchableMessageStorage {
 	}
 
 	/**
+	 * Moves the history of a renamed channel (draft/channel-rename) to its
+	 * new name. Rows the new name already has by msgid are dropped, and rows
+	 * of a clear still in progress stay behind to be deleted.
+	 */
+	async renameChannel(network: Pick<Network, "uuid">, oldName: string, newName: string) {
+		await this.initDone.promise;
+
+		if (!this.isEnabled) {
+			return;
+		}
+
+		const networkUuid = network.uuid;
+		const from = oldName.toLowerCase();
+		const to = newName.toLowerCase();
+
+		if (from === to) {
+			return;
+		}
+
+		// Queued rows carry the old name
+		await this.flushBatch(true);
+
+		const oldClear = this.clears.get(clearKey(networkUuid, from));
+		const newClear = this.clears.get(clearKey(networkUuid, to));
+		const after = oldClear?.upto ?? 0;
+
+		this.database.transaction(() => {
+			// A clear of the new name would take the moved rows with it:
+			// finish it first
+			if (newClear) {
+				this.database
+					.prepare("DELETE FROM messages WHERE network = ? AND channel = ? AND id <= ?")
+					.run(networkUuid, to, newClear.upto);
+				this.clears.delete(clearKey(networkUuid, to));
+			}
+
+			this.database
+				.prepare(
+					"UPDATE OR IGNORE messages SET channel = ? WHERE network = ? AND channel = ? AND id > ?"
+				)
+				.run(to, networkUuid, from, after);
+			this.database
+				.prepare("DELETE FROM messages WHERE network = ? AND channel = ? AND id > ?")
+				.run(networkUuid, from, after);
+		})();
+
+		if (newClear) {
+			this.saveHistoryClears();
+		}
+	}
+
+	/**
 	 * Does the next piece of clearing history: deletes a batch of rows of a
 	 * cleared channel or, once none are left, merges a little of the search
 	 * index. Returns true once there is nothing left to do.

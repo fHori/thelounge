@@ -298,6 +298,26 @@ const handlers = {
 			topic: topic,
 			time: time,
 			tags: command.tags,
+			batch: command.batch,
+		});
+	},
+
+	// https://ircv3.net/specs/extensions/channel-rename
+	RENAME(command, handler) {
+		if (!command.params[0] || !command.params[1]) {
+			return;
+		}
+
+		handler.emit("channel rename", {
+			nick: command.nick,
+			ident: command.ident,
+			hostname: command.hostname,
+			channel: command.params[0],
+			new_channel: command.params[1],
+			message: command.params[2] || "",
+			time: command.getServerTime(),
+			tags: command.tags,
+			batch: command.batch,
 		});
 	},
 

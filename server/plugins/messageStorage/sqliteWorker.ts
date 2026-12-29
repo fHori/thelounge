@@ -91,6 +91,8 @@ const methods = {
 	indexRow: (store: number, row: StoredRow) => get(store).indexRow(row),
 	deleteChannel: (store: number, networkUuid: string, channelName: string) =>
 		get(store).deleteChannel({uuid: networkUuid}, {name: channelName}),
+	renameChannel: (store: number, networkUuid: string, oldName: string, newName: string) =>
+		get(store).renameChannel({uuid: networkUuid}, oldName, newName),
 	getChannelHistory: (store: number, networkUuid: string, channelName: string, limit: number) =>
 		get(store).getChannelHistory(networkUuid, channelName, limit),
 	getMaxMessageId: (store: number) => get(store).getMaxMessageId(),

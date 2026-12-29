@@ -342,6 +342,10 @@ export default class ThreadedSqliteMessageStorage implements MessageProvider {
 		await this.openThread()?.call(this.store, "deleteChannel", network.uuid, channel.name);
 	}
 
+	async renameChannel(network: Network, oldName: string, newName: string) {
+		await this.openThread()?.call(this.store, "renameChannel", network.uuid, oldName, newName);
+	}
+
 	async getMessages(
 		network: Network,
 		channel: Channel,

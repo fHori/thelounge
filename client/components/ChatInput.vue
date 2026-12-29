@@ -40,7 +40,7 @@
 			:value="channel.pendingMessage"
 			:placeholder="getInputPlaceholder(channel)"
 			@input="setPendingMessage"
-			@keypress.enter.exact.prevent="onSubmit"
+			@keypress.enter.exact.prevent="onEnter"
 			@blur="onBlur"
 		/>
 		<span
@@ -65,7 +65,7 @@
 				:disabled="!store.state.isConnected"
 			/>
 		</span>
-		<ExpressionPicker @pick="insertText" @send-gif="sendGif" />
+		<ExpressionPicker @pick="insertText" @send-gif="sendGif" @insert-gif="insertGif" />
 		<span
 			id="submit-tooltip"
 			class="tooltipped tooltipped-w tooltipped-no-touch"
@@ -263,14 +263,11 @@ export default defineComponent({
 		// The input can't show formatting, so a line above it does
 		const showPreview = computed(() => hasFormatting(props.channel.pendingMessage));
 
-		// A GIF from the picker goes out right away, as a link: the provider's, or
-		// with rehosting on, one from the user's file host (the server fetches the GIF)
-		const sendGif = (url: string) => {
-			const target = props.channel.id;
-			const send = (link: string) => socket.emit("input", {target, text: link});
-
+		// Hands over the link for a picked GIF: the provider's, or with rehosting on,
+		// one from the user's file host (the server fetches the GIF)
+		const withGifLink = (url: string, then: (link: string) => void) => {
 			if (!store.state.settings.gifRehost || !store.state.serverConfiguration?.fileUpload) {
-				send(url);
+				then(url);
 				return;
 			}
 
@@ -296,7 +293,7 @@ export default defineComponent({
 				const file = new File([data.data as BlobPart], `${id}.${ext}`, {
 					type: data.type || "image/gif",
 				});
-				upload.uploadThen(file, send);
+				upload.uploadThen(file, then);
 			};
 
 			socket.on("gifs:file", onFile);
@@ -322,6 +319,31 @@ export default defineComponent({
 					el.focus();
 					el.selectionStart = el.selectionEnd = start + text.length;
 				}
+			});
+		};
+
+		// A GIF from the picker goes out right away
+		const sendGif = (url: string) => {
+			const target = props.channel.id;
+			withGifLink(url, (link) => socket.emit("input", {target, text: link}));
+		};
+
+		// Or, shift-clicked, its link goes in the text box, spaced from the text around it
+		const insertGif = (url: string) => {
+			const channel = props.channel;
+
+			withGifLink(url, (link) => {
+				const value = channel.pendingMessage || "";
+
+				// Rehosting takes a moment: the user may be in another channel by now
+				if (props.channel !== channel || !input.value) {
+					channel.pendingMessage = value + (/\S$/.test(value) ? " " : "") + link + " ";
+					return;
+				}
+
+				const before = value.slice(0, input.value.selectionStart);
+				const after = value.slice(input.value.selectionEnd);
+				insertText((/\S$/.test(before) ? " " : "") + link + (/^\s/.test(after) ? "" : " "));
 			});
 		};
 
@@ -432,6 +454,14 @@ export default defineComponent({
 
 			sendTypingStatus("done");
 			lastTypingSent = 0;
+		};
+
+		// The suggestion list takes Enter on keydown, but misses it when the browser
+		// reports another key code (229, from input methods): don't send then either
+		const onEnter = () => {
+			if (!autocompletionRef.value?.pick()) {
+				onSubmit();
+			}
 		};
 
 		const onUploadInputChange = () => {
@@ -707,9 +737,11 @@ export default defineComponent({
 			getInputPlaceholder,
 			showPreview,
 			onSubmit,
+			onEnter,
 			setPendingMessage,
 			insertText,
 			sendGif,
+			insertGif,
 			cancelReply,
 		};
 	},

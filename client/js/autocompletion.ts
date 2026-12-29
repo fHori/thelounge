@@ -276,6 +276,10 @@ function enableAutocomplete(input: HTMLTextAreaElement) {
 		hide() {
 			textcomplete.hide();
 		},
+		/** Picks the highlighted suggestion. False if the list isn't open. */
+		pick() {
+			return textcomplete.isShown() && editor.emitEnterEvent().defaultPrevented;
+		},
 		destroy() {
 			textcomplete.destroy();
 			store.commit("isAutoCompleting", false);

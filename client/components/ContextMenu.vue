@@ -69,6 +69,7 @@ import {ClientChan, ClientMessage, ClientNetwork, ClientUser} from "../js/types"
 import {useStore} from "../js/store";
 import {useRouter} from "vue-router";
 import {lookupUser} from "../js/metadata";
+import {askAwayMessage} from "../js/helpers/awayMessage";
 
 export default defineComponent({
 	name: "ContextMenu",
@@ -248,6 +249,7 @@ export default defineComponent({
 			};
 
 			lookupUser(network.uuid, user.nick);
+			askAwayMessage(network, channel, user.nick);
 
 			const newItems = generateUserContextMenu(
 				store,

@@ -1,24 +1,26 @@
 <template>
 	<div
-		v-if="!(awayStyle && label === 'Online')"
+		v-if="!(awayStyle && status === 'online')"
 		:class="[
 			'status-icon',
-			'tooltipped tooltipped-no-touch',
-			tooltipDirClass,
+			longLabel ? null : ['tooltipped tooltipped-no-touch', tooltipDirClass],
 			{'status-style-away': awayStyle},
 		]"
-		:data-tooltip="label"
+		:data-tooltip="longLabel ? undefined : label"
+		:title="longLabel ? label : undefined"
 		role="img"
 		:aria-label="label"
+		@mouseenter="startHover"
+		@mouseleave="endHover"
 	>
 		<span
-			v-if="awayStyle && label === 'Away'"
+			v-if="awayStyle && status === 'away'"
 			class="status-zzz"
 			aria-hidden="true"
 			translate="no"
 			><i>z</i><i>z</i><i>z</i></span
 		>
-		<span v-else :class="statusClass" />
+		<span v-else :class="`status-${status}`" />
 	</div>
 </template>
 
@@ -85,7 +87,8 @@
 </style>
 
 <script lang="ts">
-import {computed, PropType, defineComponent} from "vue";
+import {computed, defineComponent, onBeforeUnmount, PropType} from "vue";
+import {awayLabel} from "../js/helpers/awayMessage";
 import {useStore} from "../js/store";
 
 export default defineComponent({
@@ -93,9 +96,11 @@ export default defineComponent({
 	props: {
 		online: Boolean,
 		away: Boolean,
+		awayMessage: String as PropType<string | null>,
 		tooltipDir: String as PropType<"n" | "s" | "e" | "w">,
 	},
-	setup(props) {
+	emits: ["hover"],
+	setup(props, {emit}) {
 		const store = useStore();
 		const awayStyle = computed(() => store.state.settings.statusStyle === "away");
 
@@ -103,23 +108,38 @@ export default defineComponent({
 			() => `tooltipped-${props.tooltipDir ? props.tooltipDir : "w"}`
 		);
 
+		const status = computed(() => (props.away ? "away" : props.online ? "online" : "offline"));
+
 		const label = computed(() => {
-			if (props.away) {
-				return "Away";
-			} else if (props.online) {
-				return "Online";
+			if (status.value === "away") {
+				return awayLabel(props.awayMessage);
 			}
 
-			return "Offline";
+			return status.value === "online" ? "Online" : "Offline";
 		});
 
-		const statusClass = computed(() => `status-${label.value.toLowerCase()}`);
+		// The user list would cut off a wide tooltip, but not the browser's own
+		const longLabel = computed(() => label.value.length > 22);
+
+		// Not for a pointer that's only passing over
+		let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+		const endHover = () => clearTimeout(hoverTimer);
+
+		const startHover = () => {
+			endHover();
+			hoverTimer = setTimeout(() => emit("hover"), 250);
+		};
+
+		onBeforeUnmount(endHover);
 
 		return {
 			awayStyle,
 			tooltipDirClass,
-			statusClass,
+			status,
 			label,
+			longLabel,
+			startHover,
+			endHover,
 		};
 	},
 });

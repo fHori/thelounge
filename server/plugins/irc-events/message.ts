@@ -5,12 +5,14 @@ import Client, {IrcEventHandler} from "../../client.js";
 import Chan from "../../models/chan.js";
 import User from "../../models/user.js";
 import {MessageType} from "../../../shared/types/msg.js";
-import {ChanType} from "../../../shared/types/chan.js";
+import {ChanState, ChanType} from "../../../shared/types/chan.js";
 import {bridgedSender} from "../../../shared/shoutbox-bridge/sender.js";
 import {MessageEventArgs} from "irc-framework";
 import {messageEvent} from "../packages/advanced.js";
 import {requestReadMarker, scheduleReadMarker, wasReadElsewhere} from "../readMarker.js";
 import {chathistoryEnabled} from "../chathistory.js";
+import {lazyNamesEnabled} from "../lazyNames.js";
+import {whoChannel} from "../channelWho.js";
 
 const nickRegExp = /(?:\x03[0-9]{1,2}(?:,[0-9]{1,2})?)?([\p{Letter}\p{Number}_[\]\\`^{|}-]+)/gu;
 
@@ -150,10 +152,20 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 					showInActive = true;
 					chan = network.getLobby();
 				} else {
-					chan = this.createChannel({
-						type: ChanType.QUERY,
-						name: target,
-					});
+					// Some servers put people in a channel without telling them (SAJOIN),
+					// so its first message is how we find out
+					const isChannel = network.serverOptions.CHANTYPES.includes(target[0]);
+
+					chan = this.createChannel(
+						isChannel
+							? {
+									type: ChanType.CHANNEL,
+									name: target,
+									// Our own message says nothing about being in there
+									state: self ? ChanState.PARTED : ChanState.JOINED,
+								}
+							: {type: ChanType.QUERY, name: target}
+					);
 
 					this.emit("join", {
 						network: network.uuid,
@@ -166,6 +178,16 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 					chan.loadMessages(this, network, false, isChathistory(data.batch));
 					// Started while The Lounge was away, it may have been read elsewhere
 					requestReadMarker(network, chan);
+
+					if (isChannel && !self) {
+						irc.raw("MODE", chan.name);
+
+						// Otherwise asked for once a browser shows it
+						if (!lazyNamesEnabled(network)) {
+							irc.raw("NAMES", chan.name);
+							whoChannel(this, network, chan);
+						}
+					}
 				}
 			}
 

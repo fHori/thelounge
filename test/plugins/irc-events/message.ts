@@ -451,3 +451,62 @@ describe("message event channel-context", function () {
 		expect(whisper(setup())).to.deep.equal(["bob"]);
 	});
 });
+
+describe("message to a channel we weren't told we joined", function () {
+	const setupRaw = () => {
+		const made = setup();
+		const raw: string[][] = [];
+		const who: string[] = [];
+		Object.assign(made.irc, {
+			raw: (...args: string[]) => raw.push(args),
+			who: (name: string) => who.push(name),
+		});
+		made.network.irc = made.irc as unknown as Network["irc"];
+		return {...made, raw, who};
+	};
+
+	it("opens it as a channel and asks who is there", function () {
+		const {network, client, say, raw, who} = setupRaw();
+		const messages: {text: string; highlight: boolean}[] = [];
+		Object.assign(client, {
+			emit(event: string, data: {msg: {text: string; highlight: boolean}}) {
+				if (event === "msg") {
+					messages.push(data.msg);
+				}
+			},
+		});
+		say("hello", {target: "#spam"});
+
+		const chan = network.getChannel("#spam")!;
+		expect(chan.type).to.equal(ChanType.CHANNEL);
+		expect(chan.state).to.equal(ChanState.JOINED);
+		expect(messages).to.have.length(1);
+		expect(messages[0].text).to.equal("hello");
+		expect(!!messages[0].highlight).to.equal(false);
+		expect(raw).to.deep.equal([
+			["MODE", "#spam"],
+			["NAMES", "#spam"],
+		]);
+		expect(who).to.deep.equal(["#spam"]);
+
+		say("again", {target: "#spam"});
+		expect(raw).to.have.length(2);
+	});
+
+	it("doesn't take our own message for being in there", function () {
+		const {network, say, raw} = setupRaw();
+		say("hello", {nick: "me", target: "#spam"});
+
+		const chan = network.getChannel("#spam")!;
+		expect(chan.type).to.equal(ChanType.CHANNEL);
+		expect(chan.state).to.equal(ChanState.PARTED);
+		expect(raw).to.deep.equal([]);
+	});
+
+	it("still opens people as private conversations", function () {
+		const {network, say, raw} = setupRaw();
+		say("hello", {target: "me"});
+		expect(network.getChannel("bob")?.type).to.equal(ChanType.QUERY);
+		expect(raw).to.deep.equal([]);
+	});
+});

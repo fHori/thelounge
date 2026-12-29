@@ -131,6 +131,27 @@ export function removeRegistration(name: SlotName, id: number) {
 	);
 }
 
+// Calls to packages' server methods waiting for an answer
+const pendingRpc = new Map<string, (r: {result?: unknown; error?: string}) => void>();
+const pushListeners = new Map<string, ((data: unknown) => void)[]>(); // `${pkg} ${event}`
+let rpcCounter = 0;
+
+socket.on("package:rpc:result", (r) => {
+	pendingRpc.get(r.id)?.(r);
+	pendingRpc.delete(r.id);
+});
+
+socket.on("package:push", (p) => {
+	for (const fn of pushListeners.get(`${p.pkg} ${p.event}`) || []) {
+		try {
+			fn(p.data);
+		} catch (e) {
+			// eslint-disable-next-line no-console
+			console.error(`Package ${p.pkg}: ${p.event} listener failed`, e);
+		}
+	}
+});
+
 export function onAuthenticatedConnection(fn: () => void) {
 	return watch(
 		() => store.state.isConnected,
@@ -189,6 +210,37 @@ export function apiFor(theme: string) {
 	const pkg = decodeURIComponent(theme);
 
 	return Object.freeze({
+		rpc(method: string, args?: unknown): Promise<unknown> {
+			return new Promise((resolve, reject) => {
+				const id = `p${++rpcCounter}`;
+				const timer = setTimeout(() => {
+					pendingRpc.delete(id);
+					reject(new Error("timed out"));
+				}, 30000);
+
+				pendingRpc.set(id, (r) => {
+					clearTimeout(timer);
+
+					if (r.error) {
+						reject(new Error(r.error));
+					} else {
+						resolve(r.result);
+					}
+				});
+				socket.emit("package:rpc", {pkg, id, method, args});
+			});
+		},
+		onPush(event: string, fn: (data: unknown) => void) {
+			const key = `${pkg} ${event}`;
+			pushListeners.set(key, [...(pushListeners.get(key) || []), fn]);
+
+			return () => {
+				pushListeners.set(
+					key,
+					(pushListeners.get(key) || []).filter((listener) => listener !== fn)
+				);
+			};
+		},
 		onInit: onAuthenticatedConnection,
 		socketConnected: () => socket.connected,
 		version: themeApiVersion,
@@ -238,6 +290,37 @@ export function apiFor(theme: string) {
 		networks: Object.freeze({
 			// The site icon of the network's domain, a data: URL, or null
 			favicon: (network: string) => networkFavicon(network),
+		}),
+		privateAssets: Object.freeze({
+			async get(path: string): Promise<Blob | null> {
+				if (!socket.connected || !store.state.isConnected) {
+					return null;
+				}
+
+				try {
+					const token = await socket
+						.timeout(5000)
+						.emitWithAck("package:asset:ticket", {pkg, path});
+
+					if (!token) {
+						return null;
+					}
+
+					const url = new URL(
+						`storage/package-private/${theme}/${path.split("/").map(encodeURIComponent).join("/")}`,
+						document.baseURI
+					);
+					const response = await fetch(url, {
+						headers: {Authorization: `Bearer ${token}`},
+						redirect: "error",
+						cache: "no-store",
+						signal: AbortSignal.timeout(10000),
+					});
+					return response.ok ? await response.blob() : null;
+				} catch {
+					return null;
+				}
+			},
 		}),
 		networkPages: Object.freeze({
 			register(id: string, label: string, component: Component) {

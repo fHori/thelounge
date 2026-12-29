@@ -9,13 +9,18 @@ import packageJsonImport from "package-json";
 import fs from "node:fs";
 import fspromises from "node:fs/promises";
 import path from "node:path";
+import readline from "node:readline";
+import {isAllowed, setAllowed, wantsAdvancedApi} from "../plugins/packages/advanced.js";
 
 interface CustomMetadata {
 	name: string;
 	version?: string;
 	thelounge?: {
 		supports?: string;
+		api?: unknown;
 	};
+	author?: unknown;
+	repository?: unknown;
 }
 
 const program = new Command("install");
@@ -25,8 +30,12 @@ program
 		"package to install. Use `file:$path_to_package_dir` to install a local package"
 	)
 	.description("Install a theme or a package")
+	.option(
+		"--allow-server-code",
+		"allow the package to run server code (advanced package API) without asking"
+	)
 	.on("--help", Utils.extraHelp)
-	.action(function (packageName: string) {
+	.action(function (packageName: string, options: {allowServerCode?: boolean}) {
 		if (!fs.existsSync(Config.getConfigPath())) {
 			log.error(`${Config.getConfigPath()} does not exist.`);
 			return;
@@ -37,12 +46,15 @@ program
 		let readFile: Promise<CustomMetadata>;
 		let isLocalFile = false;
 		let packageVersion = "latest";
+		// What the package manager gets, when it isn't name@version
+		let installSpec: string | null = null;
 
 		if (packageName.startsWith("file:")) {
 			isLocalFile = true;
 			// our yarn invocation sets $HOME to the cachedir, so we must expand ~ now
 			// else the path will be invalid when npm expands it.
 			packageName = expandTildeInLocalPath(packageName);
+			installSpec = packageName;
 			readFile = fspromises
 				.readFile(path.join(packageName.substring("file:".length), "package.json"), "utf-8")
 				.then((data): CustomMetadata => JSON.parse(data) as CustomMetadata);
@@ -88,34 +100,152 @@ program
 					process.exit(2);
 				}
 
-				log.info(`Installing ${colors.green(humanVersion)}...`);
-				const yarnVersion = isLocalFile ? packageName : `${json.name}@${version}`;
-				return Utils.executeYarnCommand("add", "--exact", yarnVersion)
-					.then(() => {
-						log.info(`${colors.green(humanVersion)} has been successfully installed.`);
+				const wantsServer = wantsAdvancedApi(json.thelounge);
 
-						if (isLocalFile) {
-							// yarn v1 is buggy if a local filepath is used and doesn't update
-							// the lockfile properly. We need to run an install in that case
-							// even though that's supposed to be done by the add subcommand
-							return Utils.executeYarnCommand("install").catch((err) => {
-								throw new Error(
-									`Failed to update lockfile after package install ${err}`
-								);
-							});
-						}
-					})
-					.catch((code) => {
-						throw new Error(
-							`Failed to install ${colors.red(humanVersion)}. Exit code: ${code}`
-						);
-					});
+				if (wantsServer && !json.version) {
+					throw new Error(
+						`${json.name} must declare a version to request server code approval.`
+					);
+				}
+
+				const alreadyAllowed = keepsApproval(json.name, installSpec ?? version);
+
+				return (
+					wantsServer
+						? askToAllow(
+								json,
+								humanVersion,
+								Boolean(options.allowServerCode),
+								alreadyAllowed
+							)
+						: Promise.resolve(alreadyAllowed)
+				).then((allowed) => install(json, version, humanVersion, wantsServer, allowed));
 			})
 			.catch((e) => {
 				log.error(`${e}`);
 				process.exit(1);
 			});
+
+		function install(
+			json: CustomMetadata,
+			version: string,
+			humanVersion: string,
+			wantsServer: boolean,
+			allowed: boolean
+		) {
+			log.info(`Installing ${colors.green(humanVersion)}...`);
+
+			// Before it's there: a server starting meanwhile must not run it
+			if (!allowed) {
+				setAllowed(json.name, null);
+			}
+
+			const yarnVersion = installSpec ?? `${json.name}@${version}`;
+			return Utils.executeYarnCommand("add", "--exact", yarnVersion)
+				.then(() => {
+					log.info(`${colors.green(humanVersion)} has been successfully installed.`);
+
+					if (isLocalFile) {
+						// yarn v1 is buggy if a local filepath is used and doesn't update
+						// the lockfile properly. We need to run an install in that case
+						// even though that's supposed to be done by the add subcommand
+						return Utils.executeYarnCommand("install").catch((err) => {
+							throw new Error(
+								`Failed to update lockfile after package install ${err}`
+							);
+						});
+					}
+				})
+				.then(() => {
+					if (!wantsServer) {
+						return;
+					}
+
+					if (allowed) {
+						setAllowed(json.name, json.version ?? null);
+					}
+
+					log.info(
+						allowed
+							? `${json.name} may run server code. Restart The Lounge to start it.`
+							: `${json.name} won't run server code. Allow it later with: thelounge packages allow ${json.name}`
+					);
+				})
+				.catch((code) => {
+					throw new Error(
+						`Failed to install ${colors.red(humanVersion)}. Exit code: ${code}`
+					);
+				});
+		}
 	});
+
+/** Where a dependency comes from: a folder, the npm registry, or another address. */
+const sourceOf = (dependency: string) => {
+	if (dependency.startsWith("file:")) {
+		return "file:" + path.resolve(Config.getPackagesPath(), dependency.slice("file:".length));
+	}
+
+	return /[:/]/.test(dependency) ? dependency : "npm";
+};
+
+/** Whether an installed package may run server code, and is installed again from the same place. */
+export function keepsApproval(name: string, spec: string) {
+	if (!isAllowed(name)) {
+		return false;
+	}
+
+	try {
+		const {dependencies} = JSON.parse(
+			fs.readFileSync(path.join(Config.getPackagesPath(), "package.json"), "utf-8")
+		) as {dependencies?: Record<string, string>};
+
+		return (
+			Object.hasOwn(dependencies ?? {}, name) &&
+			sourceOf(dependencies![name]) === sourceOf(spec)
+		);
+	} catch {
+		return false;
+	}
+}
+
+/** Asks the admin whether a package may run server code (the advanced package API). */
+async function askToAllow(
+	json: CustomMetadata,
+	humanVersion: string,
+	preApproved: boolean,
+	alreadyAllowed: boolean
+) {
+	const by =
+		typeof json.author === "string" ? json.author : (json.author as {name?: string})?.name;
+	const source =
+		typeof json.repository === "string"
+			? json.repository
+			: (json.repository as {url?: string} | undefined)?.url;
+
+	log.warn(
+		`${colors.bold(humanVersion)}${by ? ` by ${by}` : ""} wants to run server code with full access to The Lounge.` +
+			(source ? ` Source: ${source}` : "")
+	);
+
+	if (preApproved) {
+		return true;
+	}
+
+	if (!process.stdin.isTTY) {
+		if (alreadyAllowed) {
+			log.info("Not asking (no terminal); it was allowed before and stays allowed.");
+			return true;
+		}
+
+		log.info("Not asking (no terminal); it won't run server code unless allowed later.");
+		return false;
+	}
+
+	const rl = readline.createInterface({input: process.stdin, output: process.stdout});
+	const answer = await new Promise<string>((resolve) => rl.question("Allow it? [y/N] ", resolve));
+	rl.close();
+	return /^y(es)?$/i.test(answer.trim());
+}
 
 function expandTildeInLocalPath(packageName: string): string {
 	const localPath = packageName.substring("file:".length);

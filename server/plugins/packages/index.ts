@@ -5,6 +5,7 @@ import path from "path";
 import Helper from "../../helper.js";
 import Config from "../../config.js";
 import themes from "./themes.js";
+import {advancedApiFor, forgetPackage, isAllowed, wantsAdvancedApi} from "./advanced.js";
 import {packageSupport} from "./compat.js";
 import {scriptFilePattern} from "../../../shared/packageFiles.js";
 import type {LoadedPlugin} from "../../../shared/types/config.js";
@@ -206,7 +207,16 @@ async function loadPackage(packageName: string) {
 			);
 		}
 
-		if (packageInfo.thelounge.type === "theme") {
+		// Packages asking for the advanced API run only once the admin allowed them
+		if (wantsAdvancedApi(packageInfo.thelounge) && !isAllowed(packageName)) {
+			log.warn(
+				`Package ${colors.bold(packageName)} wants to run server code with full access and was not started. ` +
+					`To allow it: ${colors.green(`thelounge packages allow ${packageName}`)}`
+			);
+			return;
+		}
+
+		if (packageInfo.thelounge.type === "theme" && !wantsAdvancedApi(packageInfo.thelounge)) {
 			packageFile = {};
 		} else {
 			// ESM requires importing a file, not a directory
@@ -263,7 +273,19 @@ async function loadPackage(packageName: string) {
 	};
 
 	if (packageFile.onServerStart) {
-		packageFile.onServerStart(packageApis(packageInfo));
+		const api = packageApis(packageInfo);
+
+		if (wantsAdvancedApi(packageInfo)) {
+			Object.assign(api, {Advanced: advancedApiFor(packageName)});
+		}
+
+		try {
+			packageFile.onServerStart(api);
+		} catch (error) {
+			forgetPackage(packageName);
+			log.error(`Package ${colors.bold(packageName)} failed to start: ${String(error)}`);
+			return;
+		}
 	}
 
 	packageMap.set(packageName, packageFile);

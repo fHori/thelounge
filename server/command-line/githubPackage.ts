@@ -6,16 +6,28 @@
  */
 
 import path from "node:path";
+import outgoingFetch from "../plugins/outgoingFetch.js";
 
-export type GithubSource = {owner: string; repo: string; ref?: string};
+export type GithubSource = {
+	owner: string;
+	repo: string;
+	ref?: string;
+	// `ref` is known to be a branch, not a tag of the same name
+	branch?: boolean;
+};
 
-export type GithubPackage = {
-	metadata: {name: string; version?: string; [key: string]: unknown};
+export type GithubCommit = {
 	// What the package manager installs
 	archive: string;
 	commit: string;
 	// The release, branch or commit it came from
 	ref: string;
+};
+
+export type GithubPackage = GithubCommit & {
+	metadata: {name: string; version?: string; [key: string]: unknown};
+	// Where it came from, with `branch` filled in
+	source: GithubSource;
 };
 
 const timeoutMs = 30 * 1000;
@@ -59,7 +71,7 @@ async function get(url: string, accept: string): Promise<Response> {
 	let response: Response;
 
 	try {
-		response = await fetch(url, {
+		response = await outgoingFetch(url, {
 			headers: {Accept: accept, "User-Agent": "thelounge-install"},
 			signal: AbortSignal.timeout(timeoutMs),
 		});
@@ -77,8 +89,13 @@ async function get(url: string, accept: string): Promise<Response> {
 	return response;
 }
 
-/** Finds the commit to install (without a ref: the latest release, else the default branch) and reads its package.json. */
-export async function resolveGithubPackage(source: GithubSource): Promise<GithubPackage> {
+const notFound = (response: Response) => [404, 409, 422].includes(response.status);
+
+const getCommit = (api: string, ref: string) =>
+	get(`${api}/commits/${encodeURIComponent(ref)}`, "application/vnd.github.sha");
+
+/** Finds the commit to install. Without a ref: the latest release, else the default branch. */
+export async function resolveGithubCommit(source: GithubSource): Promise<GithubCommit> {
 	const name = `${source.owner}/${source.repo}`;
 	const api = `https://api.github.com/repos/${name}`;
 	let ref = source.ref;
@@ -101,14 +118,11 @@ export async function resolveGithubPackage(source: GithubSource): Promise<Github
 		}
 	}
 
-	const commitResponse = await get(
-		`${api}/commits/${encodeURIComponent(ref ?? "HEAD")}`,
-		"application/vnd.github.sha"
-	);
+	const commitResponse = await getCommit(api, source.branch ? `heads/${ref}` : (ref ?? "HEAD"));
 
 	if (!commitResponse.ok) {
 		throw new Error(
-			[404, 409, 422].includes(commitResponse.status)
+			notFound(commitResponse)
 				? `${name}${ref ? `#${ref}` : ""} was not found on GitHub, or is private`
 				: `Could not look up ${name}: HTTP ${commitResponse.status}`
 		);
@@ -120,8 +134,40 @@ export async function resolveGithubPackage(source: GithubSource): Promise<Github
 		throw new Error(`GitHub gave no commit for ${name}`);
 	}
 
+	return {
+		archive: `https://github.com/${name}/archive/${commit}.tar.gz`,
+		commit,
+		ref: ref ?? "default branch",
+	};
+}
+
+/** Whether the ref asked for is a branch, which moves on, and not a tag or commit. */
+async function isBranch({owner, repo, ref}: GithubSource, commit: string): Promise<boolean> {
+	if (ref === undefined || ref.toLowerCase() === commit) {
+		return false;
+	}
+
+	const response = await getCommit(
+		`https://api.github.com/repos/${owner}/${repo}`,
+		`heads/${ref}`
+	);
+
+	if (!response.ok && !notFound(response)) {
+		throw new Error(`Could not look up ${owner}/${repo}#${ref}: HTTP ${response.status}`);
+	}
+
+	// A tag of the same name comes first, and is on another commit
+	return response.ok && (await response.text()).trim().toLowerCase() === commit;
+}
+
+/** Finds the commit to install and reads its package.json. */
+export async function resolveGithubPackage(source: GithubSource): Promise<GithubPackage> {
+	const name = `${source.owner}/${source.repo}`;
+	const found = await resolveGithubCommit(source);
+	const branch = source.branch || (await isBranch(source, found.commit));
+
 	const response = await get(
-		`https://raw.githubusercontent.com/${name}/${commit}/package.json`,
+		`https://raw.githubusercontent.com/${name}/${found.commit}/package.json`,
 		"text/plain"
 	);
 
@@ -146,12 +192,7 @@ export async function resolveGithubPackage(source: GithubSource): Promise<Github
 		throw new Error(`package.json of ${name} is not valid`);
 	}
 
-	return {
-		metadata,
-		archive: `https://github.com/${name}/archive/${commit}.tar.gz`,
-		commit,
-		ref: ref ?? "default branch",
-	};
+	return {...found, metadata, source: {...source, branch}};
 }
 
 /**

@@ -205,10 +205,16 @@ When a netsplit or mass reconnect floods a channel with joins, parts, quits, or 
 thelounge install thelounge-theme-example       # from npm
 thelounge install github:owner/repo             # latest release, else the default branch
 thelounge install github:owner/repo#v1.2.0      # a tag, branch or commit
+thelounge outdated                              # check for updates
+thelounge upgrade                               # install them
 thelounge uninstall thelounge-theme-example
 ```
 
-Restart Horizon Lounge afterwards. `thelounge upgrade` updates packages from npm; install a GitHub package again to update it. GitHub repositories have to be public. In Docker, see [Docker](/DOCKER#managing-packages).
+Restart Horizon Lounge afterwards. GitHub repositories have to be public.
+
+Packages from GitHub get the latest release, or the newest commit of the default branch when there are no releases. One installed with a branch gets that branch's newest commit, and one installed with a tag or commit stays there until you install it again. The same goes for GitHub packages installed with 2027.1.0-rc.1: install them once more to get updates.
+
+In Docker, see [Docker](/DOCKER#managing-packages).
 
 Packages can run code on the server, with the same access as Horizon Lounge itself, so only install ones you trust. Those made for the [server API](/theme-api/server) need your permission first: you're asked when installing, and `thelounge packages allow <name>`, `deny <name>` and `list` manage it later. Plugins made for The Lounge 4.x run without asking.
 

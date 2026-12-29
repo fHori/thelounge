@@ -7,6 +7,7 @@ import Helper from "../../helper.js";
 import Config from "../../config.js";
 import themes from "./themes.js";
 import {advancedApiFor, forgetPackage, isAllowed, wantsAdvancedApi} from "./advanced.js";
+import {findGithubUpdates, unknownPinMessage} from "./githubPins.js";
 import {packageSupport} from "./compat.js";
 import {scriptFilePattern} from "../../../shared/packageFiles.js";
 import type {LoadedPlugin} from "../../../shared/types/config.js";
@@ -80,9 +81,7 @@ const clientModules: {name: string; client: string}[] = [];
 
 const TIME_TO_LIVE = 15 * 60 * 1000; // 15 minutes, in milliseconds
 
-const cache = {
-	outdated: undefined,
-};
+const cache: {outdated?: boolean; pending?: Promise<boolean>} = {};
 
 let experimentalWarningPrinted = false;
 let packageWatcher: fs.FSWatcher | null = null;
@@ -415,38 +414,70 @@ async function outdated(cacheTimeout = TIME_TO_LIVE) {
 		return false;
 	}
 
-	// Packages from GitHub or a folder have no registry version to compare with,
-	// and Yarn 1 lists them as outdated or crashes on them
-	const fromRegistry = Object.entries<string>(packagesList)
-		.filter(([, spec]) => semver.validRange(spec))
-		.map(([name]) => name);
-
-	if (!fromRegistry.length) {
-		return false;
-	}
-
-	// npm outdated returns exit code 1 when packages are outdated, 0 when all up to date
-	// executeYarnCommand resolves with the exit code for both
-	// A failed check is not reported as outdated packages; the CLI says it failed
-	await Utils.executeYarnCommand("outdated", ...fromRegistry)
-		.then((code) => updateOutdated(code === 1))
-		.catch((error) => {
-			updateOutdated(false);
-
-			if (!cacheTimeout) {
-				throw error;
+	// Browsers asking at the same time share one check
+	cache.pending ??= findOutdated(packagesList, !cacheTimeout)
+		.then((found) => {
+			if (cacheTimeout > 0) {
+				cache.outdated = found;
+				setTimeout(() => {
+					delete cache.outdated;
+				}, cacheTimeout);
 			}
+
+			return found;
+		})
+		.finally(() => {
+			delete cache.pending;
 		});
 
-	if (cacheTimeout > 0) {
-		setTimeout(() => {
-			delete cache.outdated;
-		}, cacheTimeout);
-	}
-
-	return cache.outdated;
+	return cache.pending;
 }
 
-function updateOutdated(outdatedPackages) {
-	cache.outdated = outdatedPackages;
+/** A failed check is not reported as outdated packages; the CLI says it failed. */
+async function findOutdated(packagesList: Record<string, string>, cli: boolean) {
+	// Only the registry has versions to compare with; Yarn 1 lists other
+	// packages as outdated or crashes on them
+	const fromRegistry = Object.entries(packagesList)
+		.filter(([, spec]) => semver.validRange(spec))
+		.map(([name]) => name);
+	let failure: Error | undefined;
+
+	const [registryOutdated, github] = await Promise.all([
+		// npm outdated returns exit code 1 when packages are outdated, 0 when all up to date
+		// executeYarnCommand resolves with the exit code for both
+		fromRegistry.length > 0 &&
+			Utils.executeYarnCommand("outdated", ...fromRegistry).then(
+				(code) => code === 1,
+				(error: Error) => {
+					failure = error;
+					return false;
+				}
+			),
+		findGithubUpdates(packagesList),
+	]);
+
+	for (const {name, error} of github.failed) {
+		log.warn(`Could not check ${colors.green(name)} for updates: ${error.message}`);
+		failure ??= error;
+	}
+
+	if (cli) {
+		for (const {name, found} of github.updates) {
+			log.info(
+				`${colors.green(name)} has an update: ${found.ref} (commit ${found.commit.slice(0, 10)})`
+			);
+		}
+
+		for (const {name, repository} of github.unknown) {
+			log.info(unknownPinMessage(name, repository));
+		}
+	}
+
+	const found = registryOutdated || github.updates.length > 0;
+
+	if (cli && !found && failure) {
+		throw failure;
+	}
+
+	return found;
 }

@@ -1,7 +1,7 @@
 import {expect} from "chai";
 import IrcFramework from "irc-framework";
 import {EventEmitter} from "events";
-import {detectServerSoftware} from "../../server/plugins/serverSoftware.js";
+import {detectServerSoftware, versionFromMyInfo} from "../../server/plugins/serverSoftware.js";
 import {preferChathistory} from "../../server/plugins/chathistory.js";
 
 const caps = (list: string) => new Map(list.split(" ").map((c) => [c.split("=")[0], ""]));
@@ -109,5 +109,16 @@ describe("capability request filter", function () {
 
 		expect(requested).to.include("znc.in/playback");
 		expect(requested).not.to.include("draft/chathistory");
+	});
+
+	it("finds the version in a 004", function () {
+		const version = "example-irc-1.0.0";
+		expect(versionFromMyInfo(["me", "irc.example.com", version, "iosw", "bkl"])).to.equal(
+			version
+		);
+		// All in one parameter
+		expect(versionFromMyInfo(["me", `irc.example.com ${version} iosw bkl`])).to.equal(version);
+		expect(versionFromMyInfo(["me", "irc.example.com"])).to.equal(undefined);
+		expect(versionFromMyInfo(["me"])).to.equal(undefined);
 	});
 });

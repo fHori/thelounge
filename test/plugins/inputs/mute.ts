@@ -42,4 +42,19 @@ describe("/mute", function () {
 		expect(pushMessage.called).to.equal(false);
 		expect(chan.muted).to.equal(true);
 	});
+
+	it("mutes the whole network from its lobby", function () {
+		const network = new Network({
+			name: "net",
+			host: "irc.example.com",
+			channels: [new Chan({name: "#a"}), new Chan({name: "#b"})],
+		}) as NetworkWithIrcFramework;
+		const client = {emit: sinon.stub(), save: sinon.stub()} as unknown as Client;
+
+		mute.input.call(client, network, network.getLobby(), "mute", []);
+		expect(network.channels.map((c) => c.muted)).to.deep.equal([true, true, true]);
+
+		mute.input.call(client, network, network.getLobby(), "unmute", []);
+		expect(network.channels.map((c) => c.muted)).to.deep.equal([false, false, false]);
+	});
 });

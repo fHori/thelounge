@@ -3,6 +3,8 @@
 // the user's own (two synced settings) and each network's (saved with the
 // network) all apply.
 
+import {wildcardMatch} from "./wildcard.js";
+
 export const previewBlockSettings = {
 	domains: "previewBlockDomains",
 	nicks: "previewBlockNicks",
@@ -107,21 +109,6 @@ function ircLower(text: string): string {
 		.replace(/[[\]\\~]/g, (c) => ({"[": "{", "]": "}", "\\": "|", "~": "^"})[c] as string);
 }
 
-function nickPattern(entry: string): RegExp | string {
-	const lower = ircLower(entry);
-
-	if (!/[*?]/.test(lower)) {
-		return lower;
-	}
-
-	const source = lower
-		.split("")
-		.map((c) => (c === "*" ? ".*" : c === "?" ? "." : c.replace(/[.+^${}()|[\]\\]/g, "\\$&")))
-		.join("");
-
-	return new RegExp(`^${source}$`);
-}
-
 function hostOf(link: string): string | null {
 	try {
 		const host = new URL(link).hostname;
@@ -137,9 +124,9 @@ export function compilePreviewBlocklist(
 ): PreviewBlockMatcher {
 	const domains = new Set<string>();
 	const nickNames = new Set<string>();
-	const nickRegexes: RegExp[] = [];
+	const nickWildcards: string[] = [];
 	const chanNames = new Set<string>();
-	const chanRegexes: RegExp[] = [];
+	const chanWildcards: string[] = [];
 
 	for (const list of lists) {
 		for (const entry of parseBlockEntries(list.domains)) {
@@ -151,22 +138,22 @@ export function compilePreviewBlocklist(
 		}
 
 		for (const entry of parseBlockEntries(list.nicks)) {
-			const pattern = nickPattern(entry);
+			const pattern = ircLower(entry);
 
-			if (typeof pattern === "string") {
-				nickNames.add(pattern);
+			if (/[*?]/.test(pattern)) {
+				nickWildcards.push(pattern);
 			} else {
-				nickRegexes.push(pattern);
+				nickNames.add(pattern);
 			}
 		}
 
 		for (const entry of parseBlockEntries(list.channels)) {
-			const pattern = nickPattern(entry);
+			const pattern = ircLower(entry);
 
-			if (typeof pattern === "string") {
-				chanNames.add(pattern);
+			if (/[*?]/.test(pattern)) {
+				chanWildcards.push(pattern);
 			} else {
-				chanRegexes.push(pattern);
+				chanNames.add(pattern);
 			}
 		}
 	}
@@ -175,9 +162,9 @@ export function compilePreviewBlocklist(
 		empty:
 			!domains.size &&
 			!nickNames.size &&
-			!nickRegexes.length &&
+			!nickWildcards.length &&
 			!chanNames.size &&
-			!chanRegexes.length,
+			!chanWildcards.length,
 		url(link) {
 			if (!domains.size) {
 				return false;
@@ -208,7 +195,7 @@ export function compilePreviewBlocklist(
 			}
 
 			const lower = ircLower(nick);
-			return nickNames.has(lower) || nickRegexes.some((rx) => rx.test(lower));
+			return nickNames.has(lower) || nickWildcards.some((p) => wildcardMatch(p, lower));
 		},
 		channel(name) {
 			if (!name) {
@@ -216,7 +203,7 @@ export function compilePreviewBlocklist(
 			}
 
 			const lower = ircLower(name);
-			return chanNames.has(lower) || chanRegexes.some((rx) => rx.test(lower));
+			return chanNames.has(lower) || chanWildcards.some((p) => wildcardMatch(p, lower));
 		},
 	};
 }

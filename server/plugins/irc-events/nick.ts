@@ -34,8 +34,7 @@ export default <IrcEventHandler>function (irc, network) {
 					chan.type === ChanType.QUERY &&
 					chan.name.toLowerCase() === data.nick.toLowerCase()
 				) {
-					network.renameMonitor(chan.name, data.new_nick);
-					chan.name = data.new_nick;
+					const existing = network.getChannel(data.new_nick);
 
 					const nickMsg = new Msg({
 						time: data.time,
@@ -43,6 +42,17 @@ export default <IrcEventHandler>function (irc, network) {
 						type: MessageType.NICK,
 						new_nick: data.new_nick,
 					});
+
+					// A conversation with that nick is already open, a second one
+					// with the same name would never get a message
+					if (existing && existing !== chan) {
+						chan.pushMessage(this, nickMsg);
+						return;
+					}
+
+					// Renamed first, so the line is stored under the new name
+					network.renameMonitor(chan.name, data.new_nick);
+					chan.name = data.new_nick;
 					chan.pushMessage(this, nickMsg);
 
 					this.emit("channel:rename", {

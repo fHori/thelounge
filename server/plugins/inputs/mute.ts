@@ -31,12 +31,12 @@ function args_to_channels(network: Network, args: string[]) {
 	return {targets, missing};
 }
 
-function change_mute_state(client: Client, target: Chan, valueToSet: boolean) {
+function change_mute_state(client: Client, network: Network, target: Chan, valueToSet: boolean) {
 	if (target.type === ChanType.SPECIAL) {
 		return;
 	}
 
-	target.setMuteStatus(valueToSet);
+	network.setMuteStatus(target, valueToSet);
 	client.emit("mute:changed", {
 		target: target.id,
 		status: valueToSet,
@@ -47,7 +47,7 @@ const input: PluginInputHandler = function (network, chan, cmd, args) {
 	const valueToSet = cmd === "mute" ? true : false;
 
 	if (args.length === 0) {
-		change_mute_state(this, chan, valueToSet);
+		change_mute_state(this, network, chan, valueToSet);
 		this.save();
 		return;
 	}
@@ -68,7 +68,7 @@ const input: PluginInputHandler = function (network, chan, cmd, args) {
 	}
 
 	for (const target of targets) {
-		change_mute_state(this, target, valueToSet);
+		change_mute_state(this, network, target, valueToSet);
 	}
 
 	this.save();

@@ -18,9 +18,19 @@ const input: PluginInputHandler = function ({irc}, chan, cmd, args) {
 		return;
 	}
 
-	if (args.length !== 0) {
-		irc.raw("KICK", chan.name, args[0], args.slice(1).join(" "));
+	if (args.length === 0) {
+		chan.pushMessage(
+			this,
+			new Msg({
+				type: MessageType.ERROR,
+				text: `Usage: /${cmd} <nick> [reason]`,
+			})
+		);
+
+		return;
 	}
+
+	irc.raw("KICK", chan.name, args[0], args.slice(1).join(" "));
 
 	return true;
 };

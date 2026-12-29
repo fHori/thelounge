@@ -24,6 +24,7 @@ import {READ_MARKER_CAP} from "../plugins/readMarker.js";
 import {CHATHISTORY_CAPS} from "../plugins/chathistory.js";
 import {BOUNCER_NETWORKS_CAP} from "../plugins/bouncerAttrs.js";
 import {installBouncerBindHook} from "../plugins/irc-events/bouncer.js";
+import {containIrcErrors} from "../plugins/ircErrors.js";
 
 type NetworkIrcOptions = {
 	host: string;
@@ -405,6 +406,14 @@ class Network {
 			return false;
 		}
 
+		if (
+			!Helper.isValidPort(this.port) ||
+			(this.proxyEnabled && !Helper.isValidPort(this.proxyPort))
+		) {
+			error(this, "Port must be between 1 and 65535.");
+			return false;
+		}
+
 		const stsPolicy = STSPolicies.get(this.host);
 
 		if (stsPolicy && !this.tls) {
@@ -438,6 +447,14 @@ class Network {
 
 			// TODO: this type should be set after setIrcFrameworkOptions
 		}) as NetworkWithIrcFramework["irc"];
+
+		containIrcErrors(this.irc, `${this.name} (user ${client.name || "guest"})`, (error) => {
+			this.getLobby().pushMessage(
+				client,
+				new Msg({type: MessageType.ERROR, text: `Could not connect: ${error.message}`}),
+				true
+			);
+		});
 
 		this.setIrcFrameworkOptions(client);
 
@@ -519,6 +536,8 @@ class Network {
 	createWebIrc(client: Client) {
 		if (
 			!Config.values.webirc ||
+			// The password would go to a proxy the user chose
+			this.proxyEnabled ||
 			!Object.prototype.hasOwnProperty.call(Config.values.webirc, this.host)
 		) {
 			return null;
@@ -590,6 +609,9 @@ class Network {
 			"highlightExceptions",
 			"ignoreGlobalHighlights",
 			"highlightIgnoreNicks",
+			"previewBlockChannels",
+			"previewBlockDomains",
+			"previewBlockNicks",
 			"sasl",
 			"saslAccount",
 			"saslPassword",
@@ -720,6 +742,17 @@ class Network {
 
 	isIgnoredUser(data: Hostmask) {
 		return this.ignoreList.some((entry) => Helper.compareHostmask(entry, data));
+	}
+
+	/** Mutes one channel, or the whole network when given its lobby */
+	setMuteStatus(target: Chan, muted: boolean) {
+		const channels = target.type === ChanType.LOBBY ? this.channels : [target];
+
+		for (const channel of channels) {
+			if (channel.type !== ChanType.SPECIAL) {
+				channel.setMuteStatus(muted);
+			}
+		}
 	}
 
 	setNick(this: Network, nick: string) {

@@ -20,7 +20,7 @@
 	>
 		<span class="reply-context-icon" aria-hidden="true" />
 		<template v-if="nick">
-			<span class="reply-context-nick">{{ nick }}</span>
+			<span class="reply-context-nick" :data-name="nick" :style="avatarVars">{{ nick }}</span>
 			<span v-if="text" class="reply-context-text">{{ text }}</span>
 		</template>
 		<span v-else class="reply-context-unknown">In reply to a message</span>
@@ -29,13 +29,15 @@
 
 <script lang="ts">
 import {computed, defineComponent, PropType} from "vue";
-import type {ClientMessage} from "../js/types";
+import type {ClientMessage, ClientNetwork} from "../js/types";
+import {avatarStyle} from "../js/avatars";
 import type {ReplyParent} from "../../shared/types/msg";
 
 export default defineComponent({
 	name: "ReplyContext",
 	props: {
 		message: {type: Object as PropType<ClientMessage>, required: true},
+		network: {type: Object as PropType<ClientNetwork>, default: undefined},
 		parentInHistory: {type: Boolean, required: true},
 		// Looked up by the server, for a reply stored without its parent's text
 		parent: {type: Object as PropType<ReplyParent | null>, default: null},
@@ -49,7 +51,10 @@ export default defineComponent({
 			props.message.replyToNick ? props.message.replyToText : props.parent?.text
 		);
 
-		return {nick, text};
+		// For themes that draw pictures
+		const avatarVars = computed(() => avatarStyle(props.network?.uuid, nick.value));
+
+		return {nick, text, avatarVars};
 	},
 });
 </script>

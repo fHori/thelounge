@@ -53,6 +53,7 @@
 				<ReplyContext
 					v-if="message.replyTo && !sameReplyAsPrevious"
 					:message="message"
+					:network="network"
 					:parent-in-history="parentInHistory"
 					:parent="replyParent"
 					@scroll-to-parent="scrollToParent"
@@ -60,6 +61,7 @@
 				<ReplyContext
 					v-else-if="quoteReply"
 					:message="message"
+					:network="network"
 					:parent-in-history="true"
 					:parent="quoteParent"
 					:unverified="!quoteFound"
@@ -119,6 +121,7 @@
 				<ReplyContext
 					v-if="message.replyTo && !sameReplyAsPrevious"
 					:message="message"
+					:network="network"
 					:parent-in-history="parentInHistory"
 					:parent="replyParent"
 					@scroll-to-parent="scrollToParent"
@@ -126,6 +129,7 @@
 				<ReplyContext
 					v-else-if="quoteReply"
 					:message="message"
+					:network="network"
 					:parent-in-history="true"
 					:parent="quoteParent"
 					:unverified="!quoteFound"

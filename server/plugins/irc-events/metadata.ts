@@ -3,14 +3,17 @@ import {foldName} from "../../../shared/metadata.js";
 import {
 	echoReply,
 	enabledMetadataCap,
-	flushUpdate,
 	isChannelName,
 	isRelevantUser,
 	keysToSubscribe,
 	metadataEnabled,
 	metadataFor,
+	metadataState,
 	parseMetadataCap,
 	scheduleUpdate,
+	userOffline,
+	userOnline,
+	watchUnseen,
 } from "../metadata.js";
 
 type MetadataEvent = {
@@ -29,17 +32,30 @@ export default <IrcEventHandler>function (irc, network) {
 
 	const changed = () => scheduleUpdate(client, network);
 
+	// The nick rules the browsers were last told, which their lookups use
+	let sentCasemapping = "";
+
+	// Browsers ignore updates for a network until they have its state
+	const sendState = () => {
+		const data = metadataState(client, network);
+		sentCasemapping = data.casemapping;
+
+		if (metadataEnabled(client)) {
+			client.emit("metadata:state", data);
+		}
+	};
+
 	irc.on("registered", () => {
 		const cap = enabledMetadataCap(irc);
 		const meta = state();
 		meta.reset();
+		sendState();
 
 		if (!cap || !metadataEnabled(client)) {
 			return;
 		}
 
-		meta.capInfo = parseMetadataCap(irc.network.cap.available.get(cap));
-		const keys = keysToSubscribe(meta.capInfo);
+		const keys = keysToSubscribe(parseMetadataCap(irc.network.cap.available.get(cap)));
 
 		if (keys.length > 0) {
 			irc.raw("METADATA", "*", "SUB", ...keys);
@@ -68,20 +84,19 @@ export default <IrcEventHandler>function (irc, network) {
 		const casemapping = String(irc.network.supports("CASEMAPPING") || "rfc1459");
 		const meta = state();
 
-		if (meta.casemapping === casemapping) {
-			return;
+		if (meta.casemapping !== casemapping) {
+			meta.casemapping = casemapping;
+
+			for (const map of [meta.users, meta.channels]) {
+				const entries = [...map.values()];
+				map.clear();
+				entries.forEach((entry) => map.set(foldName(entry.name, casemapping), entry));
+			}
 		}
 
-		meta.casemapping = casemapping;
-
-		for (const map of [meta.users, meta.channels]) {
-			const entries = [...map.values()];
-			map.clear();
-			entries.forEach((entry) => map.set(foldName(entry.name, casemapping), entry));
-		}
-
-		if (metadataEnabled(client)) {
-			flushUpdate(client, network);
+		// Not only when changed above: with no users yet, state() updates it
+		if (sentCasemapping !== casemapping) {
+			sendState();
 		}
 	});
 
@@ -122,6 +137,10 @@ export default <IrcEventHandler>function (irc, network) {
 
 		if (state().set(target, data.key, data.value, isChannel)) {
 			changed();
+
+			if (!isChannel) {
+				watchUnseen(client, network, target);
+			}
 		}
 	});
 
@@ -185,6 +204,13 @@ export default <IrcEventHandler>function (irc, network) {
 		changed();
 	});
 
+	irc.on("users offline", (data: {nicks: string[]}) =>
+		data.nicks.forEach((nick) => userOffline(client, network, nick))
+	);
+	irc.on("users online", (data: {nicks: string[]}) =>
+		data.nicks.forEach((nick) => userOnline(client, network, nick))
+	);
+
 	const left = (nick: string, channel: string) => {
 		const meta = state();
 
@@ -198,10 +224,14 @@ export default <IrcEventHandler>function (irc, network) {
 					!isRelevantUser(network, entry.name)
 				) {
 					meta.removeUser(entry.name);
+				} else {
+					watchUnseen(client, network, entry.name);
 				}
 			}
 		} else if (!isRelevantUser(network, nick)) {
 			meta.removeUser(nick);
+		} else {
+			watchUnseen(client, network, nick);
 		}
 
 		changed();

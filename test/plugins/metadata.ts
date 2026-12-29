@@ -3,6 +3,7 @@ import {vi} from "vitest";
 import {EventEmitter} from "events";
 import IrcFramework from "irc-framework";
 import util from "../util";
+import type Client from "../../server/client";
 import Chan from "../../server/models/chan";
 import User from "../../server/models/user";
 import Config from "../../server/config";
@@ -19,6 +20,7 @@ import {
 	metadataFor,
 	parseMetadataCap,
 	SUBSCRIBE_KEYS,
+	trackAvatars,
 } from "../../server/plugins/metadata";
 import {avatarUrl, cleanText, foldName, safeUrl, userTextFields} from "../../shared/metadata";
 import {ChanType} from "../../shared/types/chan";
@@ -101,6 +103,42 @@ describe("IRCv3 metadata", function () {
 				filterMetadataCaps(requested, new Map([["draft/metadata-2", ""]]), true)
 			).to.deep.equal(["batch", "draft/metadata-2"]);
 			expect(filterMetadataCaps(requested, new Map(), true)).to.deep.equal(["batch"]);
+		});
+	});
+
+	describe("capabilities offered later", function () {
+		const offer = (enabled: string[], offered: string, on = true) => {
+			const written: string[] = [];
+			const irc: any = new IrcFramework.Client({});
+			irc.options.cap_request_filter = (names: string[], available: Map<string, string>) =>
+				filterMetadataCaps(names, available, on);
+			irc.connection.options = irc.options;
+
+			irc.connection.write = (line: string) => {
+				written.push(line);
+			};
+
+			irc.command_handler.requestExtraCaps(["draft/metadata-3", "draft/metadata-2"]);
+			irc.network.cap.enabled = enabled;
+			enabled.forEach((name) => {
+				irc.network.cap.available.set(name, "");
+			});
+			irc.command_handler.dispatch(parseLine(`:srv CAP me NEW :${offered}`));
+			return written;
+		};
+
+		it("go through the request filter too", function () {
+			expect(
+				offer([], "draft/metadata-2=max-subs=5 setname away-notify", false)
+			).to.deep.equal(["CAP REQ :away-notify"]);
+			expect(offer([], "draft/metadata-2 draft/metadata-3")).to.deep.equal([
+				"CAP REQ :draft/metadata-3",
+			]);
+			expect(offer(["draft/metadata-3"], "draft/metadata-2")).to.deep.equal([]);
+		});
+
+		it("are not asked for when already enabled", function () {
+			expect(offer(["draft/metadata-2"], "draft/metadata-2=max-keys=9")).to.deep.equal([]);
 		});
 	});
 
@@ -309,6 +347,28 @@ describe("IRCv3 metadata", function () {
 			]);
 		});
 
+		it("sends the browsers a state to update on connect, and again with other nick rules", function () {
+			const states: {casemapping: string}[] = [];
+			let casemapping = "rfc1459";
+			client.on("metadata:state", (data: any) => states.push(data));
+			irc.network.supports = (token: string) =>
+				token === "CASEMAPPING" ? casemapping : false;
+
+			irc.emit("registered");
+			expect(states).to.deep.equal([
+				{network: network.uuid, casemapping: "rfc1459", users: {}, channels: {}},
+			]);
+
+			casemapping = "ascii";
+			irc.emit("server options");
+			irc.emit("server options");
+			expect(states.map((data) => data.casemapping)).to.deep.equal(["rfc1459", "ascii"]);
+
+			client.config.clientSettings.experimentalMetadata = false;
+			irc.emit("registered");
+			expect(states).to.have.length(2);
+		});
+
 		it("doesn't subscribe with the experiment off or without the capability", function () {
 			client.config.clientSettings.experimentalMetadata = false;
 			irc.emit("registered");
@@ -444,6 +504,47 @@ describe("IRCv3 metadata", function () {
 			expect(raw).to.have.length(20);
 		});
 
+		const reply = (nick: string, value: string) =>
+			meta(nick, "pronouns", value, {
+				push: false,
+				batch: {type: "metadata", params: [nick]},
+			});
+
+		it("forgets users it wouldn't see leaving after a while, and asks again for a query", function () {
+			network.channels.push(new Chan({name: "zed", type: ChanType.QUERY}));
+			irc.emit("metadata subs", {action: "sub", keys: ["pronouns"]});
+			reply("zed", "old");
+			reply("stranger", "old");
+			reply("alice", "kept");
+			vi.advanceTimersByTime(9 * 60 * 1000);
+			expect([...metadataFor(network).users.keys()]).to.deep.equal([
+				"zed",
+				"stranger",
+				"alice",
+			]);
+
+			vi.advanceTimersByTime(2 * 60 * 1000);
+			expect([...metadataFor(network).users.keys()]).to.deep.equal(["alice"]);
+			expect(updates.at(-1).users).to.deep.equal({zed: null, stranger: null});
+			expect(raw).to.deep.equal([["METADATA", "zed", "GET", "pronouns"]]);
+		});
+
+		it("keeps monitored queries until they go offline, and asks once they are back", function () {
+			network.channels.push(new Chan({name: "zed", type: ChanType.QUERY}));
+			network.monitorList = ["zed"];
+			irc.emit("metadata subs", {action: "sub", keys: ["pronouns"]});
+			reply("zed", "old");
+			vi.advanceTimersByTime(25 * 60 * 1000);
+			expect(metadataFor(network).users.has("zed")).to.equal(true);
+
+			irc.emit("users online", {nicks: ["zed"]});
+			expect(raw).to.deep.equal([]);
+			irc.emit("users offline", {nicks: ["zed", "alice"]});
+			expect(metadataFor(network).users.has("zed")).to.equal(false);
+			irc.emit("users online", {nicks: ["zed"]});
+			expect(raw).to.deep.equal([["METADATA", "zed", "GET", "pronouns"]]);
+		});
+
 		it("shows FAIL METADATA only for a /metadata command", function () {
 			expect(metadataErrorsWanted(network)).to.equal(false);
 			expectReplies(network, "*", chan.id);
@@ -470,15 +571,21 @@ describe("IRCv3 metadata", function () {
 		]);
 		const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>');
 		let prefetchStorage: boolean;
+		let dropped: string[];
 
 		beforeEach(function () {
 			prefetchStorage = Config.values.prefetchStorage;
 			Config.values.prefetchStorage = true;
 			avatars.reset();
+			avatars.inUse = () => new Set();
+			avatars.replaced = () => undefined;
 			vi.spyOn(storage, "store").mockImplementation((data, extension, callback) =>
 				callback(`storage/aa/bb/${"c".repeat(60)}.${extension}`)
 			);
-			vi.spyOn(storage, "dereference").mockImplementation(() => undefined);
+			dropped = [];
+			vi.spyOn(storage, "dereference").mockImplementation((path: string) => {
+				dropped.push(path);
+			});
 		});
 
 		afterEach(function () {
@@ -511,6 +618,92 @@ describe("IRCv3 metadata", function () {
 			avatars.fetcher = () =>
 				Promise.resolve({data: png, type: "image/png", size: png.length + 10});
 			expect(await loaded("https://example.com/big.png")).to.equal(undefined);
+		});
+
+		const image = (text: string) => {
+			const data = Buffer.concat([png, Buffer.from(text)]);
+			return {data, type: "image/png", size: data.length};
+		};
+
+		const storeByContent = () =>
+			vi
+				.spyOn(storage, "store")
+				.mockImplementation((data, extension, callback) =>
+					callback(`storage/${data.subarray(png.length)}.${extension}`)
+				);
+
+		// Asks again each time it is told to, as a browser update does
+		const loadedWhenAsked = (url: string) =>
+			new Promise<string>((resolve) => {
+				const ask = () => {
+					const path = avatars.get(url, ask);
+
+					if (path) {
+						resolve(path);
+					}
+				};
+
+				ask();
+			});
+
+		it("fetches what didn't fit in the queue once there is room", async function () {
+			storeByContent();
+			avatars.fetcher = (url) => Promise.resolve(image(url.slice(-4)));
+			const urls = Array.from({length: 1000}, (_, i) => `https://example.com/${1000 + i}`);
+			const paths = await Promise.all(urls.map((url) => loadedWhenAsked(url)));
+			expect(new Set(paths).size).to.equal(1000);
+		});
+
+		it("drops old copies nobody is shown, and never one in use", async function () {
+			storeByContent();
+			avatars.fetcher = (url) => Promise.resolve(image(url.slice(-4)));
+			const url = (i: number) => `https://example.com/${1000 + i}`;
+			let used = new Set([url(0), url(1)]);
+			avatars.inUse = () => used;
+
+			for (let i = 0; i < 2000; i++) {
+				await loadedWhenAsked(url(i));
+			}
+
+			await loadedWhenAsked(url(2000));
+			expect(dropped).to.have.length(200);
+			expect(dropped).to.not.include("storage/1000.png");
+			expect(dropped).to.include("storage/1002.png");
+
+			// All in use: nothing goes, and nothing new comes
+			for (let i = 2001; i < 2200; i++) {
+				await loadedWhenAsked(url(i));
+			}
+
+			used = new Set(Array.from({length: 2200}, (_, i) => url(i)));
+			dropped = [];
+			expect(avatars.get(url(5000))).to.equal(undefined);
+			expect(dropped).to.have.length(0);
+		});
+
+		it("tells everyone shown a picture when it changed", async function () {
+			storeByContent();
+			const client: any = util.createClient();
+			client.config.clientSettings.experimentalMetadata = true;
+			const network: any = util.createNetwork();
+			client.networks = [network];
+			trackAvatars(() => [client as Client]);
+			const url = "https://example.com/a.png";
+			metadataFor(network).set("alice", "avatar", url, false);
+			metadataFor(network).changedUsers.clear();
+			expect([...avatars.inUse()]).to.deep.equal([url]);
+
+			avatars.fetcher = () => Promise.resolve(image("one"));
+			await loadedWhenAsked(url);
+			expect(metadataFor(network).changedUsers.size).to.equal(0);
+
+			const now = Date.now();
+			vi.spyOn(Date, "now").mockReturnValue(now + 25 * 60 * 60 * 1000);
+			avatars.fetcher = () => Promise.resolve(image("two"));
+			avatars.get(url);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			expect([...metadataFor(network).changedUsers]).to.deep.equal(["alice"]);
+			metadataFor(network).reset();
 		});
 
 		it("fetches nothing without prefetch storage", function () {

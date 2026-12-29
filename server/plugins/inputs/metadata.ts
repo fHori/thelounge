@@ -7,7 +7,7 @@ import {
 	expectReplies,
 	isValidKey,
 	metadataEnabled,
-	metadataFor,
+	parseMetadataCap,
 } from "../metadata.js";
 
 const commands = ["metadata"];
@@ -84,7 +84,11 @@ const input: PluginInputHandler = function (network, chan, cmd, args) {
 				return;
 			}
 
-			const maxBytes = metadataFor(network).capInfo.maxValueBytes;
+			// As offered now: a bouncer's limits change with the server behind it
+			const cap = enabledMetadataCap(network.irc);
+			const maxBytes = parseMetadataCap(
+				cap && network.irc?.network.cap.available.get(cap)
+			).maxValueBytes;
 
 			if (sub === "set" && maxBytes !== null && Buffer.byteLength(value) > maxBytes) {
 				error(`That value is too long for this network (${maxBytes} bytes at most).`);

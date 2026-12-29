@@ -33,6 +33,9 @@ const NICK_LIKE = /^[^\s,*?!@#&:][^\s,*?!@]{0,63}$/;
 
 const UPDATE_MS = 250;
 const LOOKUP_AGAIN_MS = 10 * 60 * 1000;
+// How long to keep someone we share no channel with and don't monitor: nothing
+// says when they leave, and someone else may take the nick
+const UNSEEN_MS = 10 * 60 * 1000;
 const LOOKUPS_PER_MINUTE = 20;
 const SYNC_ATTEMPTS = 5;
 const SYNC_MAX_DELAY_S = 120;
@@ -137,7 +140,6 @@ export class NetworkMetadata {
 	users = new Map<string, Entry>();
 	channels = new Map<string, Entry>();
 	subscribed = new Set<string>();
-	capInfo: MetadataCapInfo = parseMetadataCap("");
 
 	// Sync-later retries by folded target
 	syncAttempts = new Map<string, number>();
@@ -146,6 +148,12 @@ export class NetworkMetadata {
 	// Lazy lookups: when each nick was last asked about, and recent requests
 	lookedUp = new Map<string, number>();
 	lookupTimes: number[] = [];
+
+	// Users we may not see leaving, by folded nick, and until when to keep them
+	unseen = new Map<string, number>();
+	unseenTimer: ReturnType<typeof setTimeout> | null = null;
+	// Queries forgotten when they went offline, asked about once they are back
+	offline = new Set<string>();
 
 	// A /metadata command's replies are shown until then, for that target
 	echo: {until: number; target: string; chanId: number} | null = null;
@@ -289,6 +297,11 @@ export class NetworkMetadata {
 			clearTimeout(this.updateTimer);
 			this.updateTimer = null;
 		}
+
+		if (this.unseenTimer) {
+			clearTimeout(this.unseenTimer);
+			this.unseenTimer = null;
+		}
 	}
 
 	reset() {
@@ -298,6 +311,8 @@ export class NetworkMetadata {
 		this.subscribed.clear();
 		this.syncAttempts.clear();
 		this.lookedUp.clear();
+		this.unseen.clear();
+		this.offline.clear();
 		this.lookupTimes = [];
 		this.echo = null;
 		this.changedUsers.clear();
@@ -325,15 +340,138 @@ export function isChannelName(network: Network, name: string) {
 	return network.serverOptions.CHANTYPES.includes(name[0]);
 }
 
+export function sharesChannel(network: Network, nick: string) {
+	return network.channels.some((chan) => chan.type === ChanType.CHANNEL && !!chan.findUser(nick));
+}
+
+function hasQuery(network: Network, nick: string) {
+	return network.channels.some(
+		(chan) => chan.type === ChanType.QUERY && chan.name.toLowerCase() === nick.toLowerCase()
+	);
+}
+
 /** Whether `nick` shares a channel with us, or has a query open */
 export function isRelevantUser(network: Network, nick: string) {
-	return network.channels.some((chan) => {
-		if (chan.type === ChanType.CHANNEL) {
-			return !!chan.findUser(nick);
+	return sharesChannel(network, nick) || hasQuery(network, nick);
+}
+
+/** Forgets `nick` after a while, unless something will tell when they leave */
+export function watchUnseen(client: Client, network: Network, nick: string) {
+	const state = metadataFor(network);
+	const folded = state.fold(nick);
+
+	if (
+		!state.users.has(folded) ||
+		state.unseen.has(folded) ||
+		state.same(nick, network.irc?.user?.nick ?? network.nick) ||
+		sharesChannel(network, nick)
+	) {
+		return;
+	}
+
+	state.unseen.set(folded, Date.now() + UNSEEN_MS);
+	state.unseenTimer ??= setTimeout(() => forgetUnseen(client, network), UNSEEN_MS);
+}
+
+function forgetUnseen(client: Client, network: Network) {
+	const state = metadataFor(network);
+	const now = Date.now();
+	state.unseenTimer = null;
+
+	for (const [folded, until] of state.unseen) {
+		// Set in this order, so the rest are later
+		if (until > now) {
+			state.unseenTimer ??= setTimeout(() => forgetUnseen(client, network), until - now);
+			break;
 		}
 
-		return chan.type === ChanType.QUERY && chan.name.toLowerCase() === nick.toLowerCase();
-	});
+		state.unseen.delete(folded);
+		const nick = state.users.get(folded)?.name;
+
+		if (!nick || sharesChannel(network, nick)) {
+			continue;
+		}
+
+		if (network.monitorList.some((monitored) => state.same(monitored, nick))) {
+			// userOffline() is told, unless they are taken off the list first
+			watchUnseen(client, network, nick);
+			continue;
+		}
+
+		state.removeUser(nick);
+		scheduleUpdate(client, network);
+
+		if (hasQuery(network, nick)) {
+			lookupUser(client, network, nick);
+		}
+	}
+}
+
+/** MONITOR says `nick` left: whoever has the nick next may be someone else */
+export function userOffline(client: Client, network: Network, nick: string) {
+	const state = metadataFor(network);
+
+	if (state.users.has(state.fold(nick)) && !sharesChannel(network, nick)) {
+		state.removeUser(nick);
+		state.offline.add(state.fold(nick));
+		scheduleUpdate(client, network);
+	}
+}
+
+export function userOnline(client: Client, network: Network, nick: string) {
+	const state = metadataFor(network);
+
+	if (state.offline.delete(state.fold(nick)) && hasQuery(network, nick)) {
+		lookupUser(client, network, nick);
+	}
+}
+
+/** Lets the avatar store know which copies are shown, and update those who see one */
+export function trackAvatars(clients: () => Client[]) {
+	const eachEntry = (
+		fn: (
+			url: string,
+			client: Client,
+			network: Network,
+			folded: string,
+			channel: boolean
+		) => void
+	) => {
+		for (const client of clients()) {
+			if (!avatarsWanted(client)) {
+				continue;
+			}
+
+			for (const network of client.networks) {
+				const state = states.get(network);
+
+				for (const map of state ? [state.users, state.channels] : []) {
+					for (const [folded, entry] of map) {
+						const url = avatarUrl(entry.values.avatar);
+
+						if (url) {
+							fn(url, client, network, folded, map === state!.channels);
+						}
+					}
+				}
+			}
+		}
+	};
+
+	avatars.inUse = () => {
+		const urls = new Set<string>();
+		eachEntry((url) => urls.add(url));
+		return urls;
+	};
+
+	avatars.replaced = (replaced) =>
+		eachEntry((url, client, network, folded, channel) => {
+			if (url === replaced) {
+				const state = metadataFor(network);
+				(channel ? state.changedChannels : state.changedUsers).add(folded);
+				scheduleUpdate(client, network);
+			}
+		});
 }
 
 function userView(client: Client, network: Network, entry: Entry): UserMetadata | null {

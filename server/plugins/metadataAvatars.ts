@@ -12,6 +12,10 @@ const MAX_BYTES = 512 * 1024;
 const MAX_ENTRIES = 2000;
 const MAX_ACTIVE = 2;
 const MAX_WAITING = 200;
+// Callers told to ask again once the queue is empty
+const MAX_SKIPPED = 10000;
+// With every stored copy in use, how long until looking again
+const FULL_MS = 60 * 1000;
 const KEEP_MS = 24 * 60 * 60 * 1000;
 const FAILED_MS = 60 * 60 * 1000;
 
@@ -52,6 +56,13 @@ class MetadataAvatars {
 	private entries = new Map<string, Entry>();
 	private queue: string[] = [];
 	private active = 0;
+	private skipped: Array<() => void> = [];
+	private fullUntil = 0;
+
+	/** The addresses browsers may be showing now (see trackAvatars) */
+	inUse: () => Set<string> = () => new Set();
+	/** Called when the stored copy of an address is another file than before */
+	replaced: (url: string) => void = () => undefined;
 
 	// Replaced in tests
 	fetcher = (url: string) =>
@@ -63,7 +74,8 @@ class MetadataAvatars {
 
 	/**
 	 * The stored copy of `url`, if there is one now. Otherwise starts fetching
-	 * it (unless it failed recently) and calls `ready` once it is stored.
+	 * it (unless it failed recently) and calls `ready` once it is stored, or
+	 * when there is room to ask again.
 	 */
 	get(url: string, ready?: () => void): string | undefined {
 		if (!this.enabled()) {
@@ -85,14 +97,23 @@ class MetadataAvatars {
 
 				return entry.path;
 			}
-		} else {
-			entry = {until: 0, pending: false, waiters: []};
-			this.entries.set(url, entry);
-			this.evict();
 		}
 
 		if (this.queue.length >= MAX_WAITING) {
-			return entry.path;
+			if (ready && this.skipped.length < MAX_SKIPPED) {
+				this.skipped.push(ready);
+			}
+
+			return entry?.path;
+		}
+
+		if (!entry) {
+			if (!this.makeRoom(now)) {
+				return undefined;
+			}
+
+			entry = {until: 0, pending: false, waiters: []};
+			this.entries.set(url, entry);
 		}
 
 		entry.pending = true;
@@ -107,13 +128,25 @@ class MetadataAvatars {
 		return entry.path;
 	}
 
-	private evict() {
+	/** Drops the oldest copies nobody is shown; false when there are none. */
+	private makeRoom(now: number) {
+		if (this.entries.size < MAX_ENTRIES) {
+			return true;
+		}
+
+		if (now < this.fullUntil) {
+			return false;
+		}
+
+		const inUse = this.inUse();
+
 		for (const [url, entry] of this.entries) {
-			if (this.entries.size <= MAX_ENTRIES) {
+			// A few more than needed, so this doesn't run for each new one
+			if (this.entries.size <= MAX_ENTRIES * 0.9) {
 				break;
 			}
 
-			if (entry.pending) {
+			if (entry.pending || (entry.path && inUse.has(url))) {
 				continue;
 			}
 
@@ -123,6 +156,13 @@ class MetadataAvatars {
 				storage.dereference(entry.path);
 			}
 		}
+
+		if (this.entries.size < MAX_ENTRIES) {
+			return true;
+		}
+
+		this.fullUntil = now + FULL_MS;
+		return false;
 	}
 
 	private next() {
@@ -133,6 +173,10 @@ class MetadataAvatars {
 				this.active--;
 				this.next();
 			});
+		}
+
+		if (this.queue.length === 0 && this.skipped.length > 0) {
+			this.skipped.splice(0, MAX_WAITING).forEach((fn) => fn());
 		}
 	}
 
@@ -164,6 +208,8 @@ class MetadataAvatars {
 			return;
 		}
 
+		const previous = entry.path;
+
 		if (path) {
 			if (entry.path && entry.path !== path) {
 				storage.dereference(entry.path);
@@ -183,6 +229,10 @@ class MetadataAvatars {
 		const waiters = entry.waiters;
 		entry.waiters = [];
 		waiters.forEach((fn) => fn());
+
+		if (previous && previous !== entry.path) {
+			this.replaced(url);
+		}
 	}
 
 	private store(data: Buffer, extension: string) {
@@ -194,6 +244,8 @@ class MetadataAvatars {
 		this.entries.clear();
 		this.queue = [];
 		this.active = 0;
+		this.skipped = [];
+		this.fullUntil = 0;
 	}
 }
 

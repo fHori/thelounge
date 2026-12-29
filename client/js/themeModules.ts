@@ -22,6 +22,7 @@ import {feature} from "./features";
 import {browseChannels, backToConversation} from "./helpers/browseChannels";
 import {getProfile, toggleProfilePanel} from "./profiles";
 import {openConversation, sendMessage} from "./helpers/openConversation";
+import eventbus from "./eventbus";
 import socket from "./socket";
 import ProfileCard from "../components/ProfileCard.vue";
 import {
@@ -268,6 +269,9 @@ export function apiFor(theme: string) {
 			toggleUserlist: () => store.commit("toggleUserlist"),
 			toggleProfilePanel,
 			openQuickSwitcher: () => store.commit("quickSwitcherOpen", true),
+			toggleMentions() {
+				eventbus.emit("mentions:toggle");
+			},
 			openConversation: (network: string, nick: string, text?: string) =>
 				withNetwork(network, (found) => openConversation(found, nick, text)),
 			sendMessage: (channel: number, text: string) =>

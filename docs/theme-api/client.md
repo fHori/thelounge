@@ -74,6 +74,7 @@ Networks are given by `uuid`, channels by `id`.
 | `navigate(name, params?)`                                         | Opens a page, such as `Connect`, `Appearance`, `Help` or `Discover`                  |
 | `backToConversation()`                                            | Leaves settings, help and the like                                                   |
 | `toggleUserlist()`, `toggleProfilePanel()`, `openQuickSwitcher()` |                                                                                      |
+| `toggleMentions()`                                                | Opens or closes the recent mentions                                                  |
 
 ## Profile pictures
 

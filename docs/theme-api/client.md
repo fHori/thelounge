@@ -86,7 +86,7 @@ api.avatars.set([{network: uuid, nick: "sable", url: "packages/my-package/x/img/
 - `set(entries)` adds or changes pictures; `url: null` removes one. `clear()` removes all of the package's.
 - Pictures must be served by this Lounge, from `packages/` or `storage/`. Others are ignored, so that a picture can't make browsers contact another site.
 - `url(network, nick)` is someone's picture or `null`. `style(network, nick)` is what a theme that draws pictures puts on an element of its own (see the [CSS contract](./css.md#profile-pictures)).
-- When several packages have a picture for someone, the first by package name wins. Users can turn pictures off.
+- When several packages have a picture for someone, the first by package name wins. People no package has a picture for get the avatar they set on IRC, with **Profile metadata** (Settings → Experimental) on. `url`, `style` and what core draws include those, so a theme needs nothing for them. Users can turn pictures off.
 
 ## Storage
 

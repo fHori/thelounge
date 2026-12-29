@@ -91,6 +91,12 @@ class TextFileMessageStorage implements MessageStorage {
 				// [2014-01-01 00:00:00] *** Arnold changed topic to: welcome everyone!
 				line += `*** ${msg.from.nick} changed topic to '${msg.text}'`;
 				break;
+			case MessageType.RENAME:
+				// [2014-01-01 00:00:00] *** Arnold renamed #old to #new (reason)
+				// The file of the old name keeps the lines from before
+				line += `*** ${msg.from.nick || "The server"} renamed ${msg.params[0]} to ${msg.params[1]}`;
+				line += msg.text ? ` (${msg.text})` : "";
+				break;
 
 			default:
 				// unhandled events will not be logged

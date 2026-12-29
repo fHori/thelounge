@@ -51,6 +51,9 @@
     "./shared/types/theme-view.d.ts",
     "./public/**"
   ],
+  "workspaces": [
+    "packages/*"
+  ],
   "dependencies": {
     "@fastify/busboy": "3.2.7",
     "@simplewebauthn/server": "14.2.0",
@@ -62,7 +65,7 @@
     "file-type": "22.3.0",
     "filenamify": "7.0.3",
     "htmlparser2": "12.0.0",
-    "irc-framework": "patch:irc-framework@npm%3A4.14.0#~/.yarn/patches/irc-framework-npm-4.14.0-807fa50.patch",
+    "irc-framework": "workspace:*",
     "ldapts": "9.3.6",
     "linkify-it": "5.0.2",
     "lodash": "4.18.1",

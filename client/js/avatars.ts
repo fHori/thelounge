@@ -1,10 +1,12 @@
 import {computed, reactive} from "vue";
 import {store} from "./store";
+import {hasUserAvatars, metadataOn, userAvatar} from "./metadata";
 import {selectedTheme} from "./themeOptions";
 
 /**
  * Profile pictures. Packages say which pictures they have (api.avatars), by
- * network and nick; core shows them before names in messages and the user
+ * network and nick. People without one there get the avatar they set on IRC
+ * (metadata.ts), if any. Core shows them before names in messages and the user
  * list. A theme that draws avatars its own way sets "drawsAvatars": then core
  * draws none and gives names, private-message rows and their headers the
  * picture as `--tl-avatar`, or else initials as `--tl-initials`.
@@ -21,8 +23,8 @@ const sources = reactive(new Map<string, Map<string, string>>());
 const networksWithPictures = reactive(new Set<string>());
 const sourceNames = computed(() => [...sources.keys()].sort());
 
-/** Whether any package gives pictures, so the setting is worth showing. */
-export const hasAvatarSources = computed(() => sources.size > 0);
+/** Whether pictures can come from anywhere, so the setting is worth showing. */
+export const hasAvatarSources = computed(() => sources.size > 0 || metadataOn());
 
 /**
  * The absolute address of a picture this Lounge serves: a package's own files
@@ -99,7 +101,7 @@ export function avatarUrl(network: string | undefined, nick: string | undefined)
 		}
 	}
 
-	return null;
+	return usableAvatarUrl(userAvatar(network, nick));
 }
 
 const themeDraws = computed(() => selectedTheme(store)?.drawsAvatars === true);
@@ -112,7 +114,7 @@ export function coreAvatarUrl(network: string | undefined, nick: string | undefi
 /** Whether to keep room for a picture, so names with and without one line up. */
 export const roomForAvatar = (network: string | undefined) =>
 	Boolean(network && store.state.settings.showAvatars && !themeDraws.value) &&
-	networksWithPictures.has(network!);
+	(networksWithPictures.has(network!) || hasUserAvatars(network!));
 
 /** "BlueMoon" → "BM", "sable" → "S" */
 export function initialsFor(nick: string): string {

@@ -53,6 +53,14 @@ import * as oidc from "./oidc.js";
 import {requestOrigin} from "./requestOrigin.js";
 import {precompressed, setStaticHeaders} from "./staticAssets.js";
 import {setBrowserVisible} from "./plugins/readMarker.js";
+import {
+	lookupUser,
+	METADATA_AVATARS_SETTING,
+	METADATA_EXPERIMENT,
+	metadataEnabled,
+	metadataState,
+	trackAvatars,
+} from "./plugins/metadata.js";
 import * as youtube from "./plugins/irc-events/youtube.js";
 import {
 	allowGifSearch,
@@ -466,6 +474,7 @@ export default async function (
 				});
 
 				manager = new ClientManager();
+				trackAvatars(() => manager?.clients || []);
 
 				// How packages with the advanced API reach users and their browsers
 				setTransport({
@@ -1607,6 +1616,18 @@ function initializeClient(
 
 	// Ident and hostname of a user, for a tracker profile link that needs
 	// them. Always answers, so a client waiting on it doesn't wait forever.
+	socket.on("metadata:lookup", (data) => {
+		if (!_.isPlainObject(data) || typeof data.nick !== "string") {
+			return;
+		}
+
+		const network = client.networks.find((n) => n.uuid === data.network);
+
+		if (network) {
+			lookupUser(client, network, data.nick);
+		}
+	});
+
 	socket.on("tracker:user", (data) => {
 		if (!_.isPlainObject(data) || typeof data.nick !== "string") {
 			return;
@@ -1760,6 +1781,16 @@ function initializeClient(
 					}
 
 					client.awayMessage = newSetting.value as string;
+				} else if (
+					(newSetting.name === METADATA_AVATARS_SETTING ||
+						newSetting.name === METADATA_EXPERIMENT) &&
+					metadataEnabled(client)
+				) {
+					// Turned on, or avatars come or go: the browsers get every network's
+					// metadata (again), which they need before they take updates
+					client.networks.forEach((network) =>
+						client.emit("metadata:state", metadataState(client, network))
+					);
 				}
 			}
 		});
@@ -2035,6 +2066,12 @@ function initializeClient(
 		});
 		socket.emit("storage:write-status", client.storageWriteStatus);
 		socket.emit("commands", inputs.getCommands());
+
+		if (metadataEnabled(client)) {
+			client.networks.forEach((network) =>
+				socket.emit("metadata:state", metadataState(client, network))
+			);
+		}
 	};
 
 	if (Config.values.public) {

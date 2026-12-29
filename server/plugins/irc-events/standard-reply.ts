@@ -2,6 +2,7 @@ import {IrcEventHandler} from "../../client.js";
 
 import Msg from "../../models/msg.js";
 import {MessageType} from "../../../shared/types/msg.js";
+import {metadataErrorsWanted} from "../metadata.js";
 
 const typeMap: Record<string, MessageType> = {
 	FAIL: MessageType.ERROR,
@@ -32,6 +33,11 @@ export default <IrcEventHandler>function (irc, network) {
 	const client = this;
 
 	irc.on("standard reply", function (data) {
+		// Replies to lookups made in the background aren't shown, those to /metadata are
+		if (data.command === "METADATA" && !metadataErrorsWanted(network)) {
+			return;
+		}
+
 		const type = typeMap[data.type] || MessageType.ERROR;
 
 		let target = network.getLobby();

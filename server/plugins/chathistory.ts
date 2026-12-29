@@ -32,12 +32,21 @@ export function chathistoryEnabled(irc: Irc | undefined) {
 		return false;
 	}
 
-	// ZNC has its own playback, a bouncer offering both is asked through that
-	if (cap.isEnabled("znc.in/playback")) {
-		return false;
+	return CHATHISTORY_CAPS.some((name) => cap.isEnabled(name));
+}
+
+/**
+ * The capability request filter: with chathistory on offer, znc.in/playback
+ * is not asked for. Ergo offers both, and so does ZNC with the znc-ircv3
+ * chathistory module next to the playback module; chathistory is the better
+ * of the two on either, and stock ZNC never offers it.
+ */
+export function preferChathistory(requested: string[]) {
+	if (CHATHISTORY_CAPS.some((name) => requested.includes(name))) {
+		return requested.filter((name) => name !== "znc.in/playback");
 	}
 
-	return CHATHISTORY_CAPS.some((name) => cap.isEnabled(name));
+	return requested;
 }
 
 export function pageSize(irc: Irc) {
@@ -120,6 +129,17 @@ export function onHistoryBatch(
 
 	request.pages++;
 	irc.raw("CHATHISTORY", "AFTER", target, timestamp(lastTime), String(request.limit));
+}
+
+/** A request for a channel renamed before its batch came keeps paging on. */
+export function renameRequest(network: Network, oldName: string, newName: string) {
+	const map = pending.get(network);
+	const request = map?.get(oldName.toLowerCase());
+
+	if (map && request) {
+		map.delete(oldName.toLowerCase());
+		map.set(newName.toLowerCase(), request);
+	}
 }
 
 export function forgetRequests(network: Network) {

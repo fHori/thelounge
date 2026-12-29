@@ -31,7 +31,7 @@ on:
         type: string
         default: ""
       prerelease:
-        description: Release candidate (-rc.N; publishes :next, not :latest)
+        description: Release candidate (-rc.N; moves :next if it is the newest version, never :latest)
         type: boolean
         default: false
       dry_run:
@@ -97,6 +97,7 @@ jobs:
       exists: ${{ steps.plan.outputs.exists }}
       latest: ${{ steps.plan.outputs.latest }}
       line_latest: ${{ steps.plan.outputs.line_latest }}
+      next: ${{ steps.plan.outputs.next }}
       previous_tag: ${{ steps.plan.outputs.previous_tag }}
       first_base: ${{ steps.plan.outputs.first_base }}
       base_sha: ${{ steps.plan.outputs.base_sha }}
@@ -359,6 +360,7 @@ jobs:
       commit: ${{ needs.plan.outputs.release_commit }}
       latest: ${{ needs.plan.outputs.latest == 'true' }}
       line_latest: ${{ needs.plan.outputs.line_latest == 'true' }}
+      next: ${{ needs.plan.outputs.next == 'true' }}
       # The release commit becomes master's newest commit, and Build skips
       # it, so the release image is also edge. Not for a refresh or a
       # hotfix from a release/* branch, which are not master's newest code.

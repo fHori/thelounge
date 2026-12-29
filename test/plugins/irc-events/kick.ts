@@ -20,18 +20,6 @@ function setup(captured = false) {
 		idMsg: 1,
 		attachedClients: {},
 		messageStorage: [],
-		massEventAggregator: {
-			processMessage(_network: unknown, _chan: unknown, _msg: unknown, update: () => void) {
-				if (captured) {
-					update();
-				}
-
-				return captured;
-			},
-		},
-		usersChanged(changed: Chan) {
-			emitted.push({event: "users", data: {chan: changed.id}});
-		},
 		emit(event: string, data: unknown) {
 			emitted.push({event, data});
 		},

@@ -1,5 +1,5 @@
 import {expect} from "vitest";
-import {NetworkConfig} from "../server/models/network.js";
+import Network, {NetworkConfig} from "../server/models/network.js";
 import {ChanType} from "../shared/types/chan.js";
 import ClientManager from "../server/clientManager.js";
 import Client from "../server/client.js";
@@ -501,5 +501,47 @@ describe("Client push subscriptions", function () {
 
 		expect(() => client.unregisterPushSubscription("nope")).to.not.throw();
 		expect(() => client.unregisterPushSubscription(undefined as any)).to.not.throw();
+	});
+});
+
+describe("Client channels and mentions", function () {
+	function setup() {
+		const client = new Client(new ClientManager(), "lists-test", {
+			log: false,
+			password: "foo",
+			sessions: {},
+			clientSettings: {},
+			networks: [],
+		});
+		const network = new Network({
+			host: "example.org",
+			channels: [1, 2, 3].map((n) => client.createChannel({name: `#c${n}`})),
+		});
+		client.networks.push(network);
+		sinon.stub(client, "save");
+
+		sinon.stub(client, "emit");
+
+		return {client, network};
+	}
+
+	it("puts a channel missing from the submitted order last", function () {
+		const {client, network} = setup();
+		const [lobby, one, two, three] = network.channels;
+
+		client.sortChannels(network.uuid, [lobby.id, three.id, two.id]);
+
+		expect(network.channels).to.deep.equal([lobby, three, two, one]);
+	});
+
+	it("forgets the mentions of a removed network", function () {
+		const {client, network} = setup();
+		sinon.stub(network, "quit");
+		const mention = (chanId: number) => ({chanId}) as (typeof client.mentions)[number];
+		client.mentions = [mention(network.channels[1].id), mention(99999)];
+
+		client.removeNetwork(network);
+
+		expect(client.mentions.map((m) => m.chanId)).to.deep.equal([99999]);
 	});
 });

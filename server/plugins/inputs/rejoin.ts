@@ -19,7 +19,7 @@ const input: PluginInputHandler = function ({irc}, chan) {
 	}
 
 	irc.part(chan.name, "Rejoining");
-	irc.join(chan.name);
+	irc.join(chan.name, chan.key);
 
 	return true;
 };

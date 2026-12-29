@@ -747,6 +747,12 @@ function initializeClient(
 	openChannel: number,
 	browserVisible?: boolean
 ) {
+	// Gone while its password or passkey was being checked: "disconnect" has
+	// already fired, so nothing would ever detach it again
+	if (!socket.connected) {
+		return;
+	}
+
 	socket.off("auth:perform", performAuthentication);
 	socket.off("auth:passkey:options", passkeySignInOptions);
 	socket.off("auth:passkey:second", passkeySecondFactor);
@@ -1217,6 +1223,10 @@ function initializeClient(
 					})
 					.catch((error: Error) => {
 						log.error(`Error while checking users password. Error: ${error.message}`);
+						socket.emit("change-password", {
+							error: "update_failed",
+							success: false,
+						});
 					});
 			}
 		});
@@ -1598,18 +1608,7 @@ function initializeClient(
 
 			const {chan, network} = networkAndChan;
 
-			// If the user mutes the lobby, we mute the entire network.
-			if (chan.type === ChanType.LOBBY) {
-				for (const channel of network.channels) {
-					if (channel.type !== ChanType.SPECIAL) {
-						channel.setMuteStatus(setMutedTo);
-					}
-				}
-			} else {
-				if (chan.type !== ChanType.SPECIAL) {
-					chan.setMuteStatus(setMutedTo);
-				}
-			}
+			network.setMuteStatus(chan, setMutedTo);
 
 			for (const attachedClient of Object.keys(client.attachedClients)) {
 				manager!.sockets.in(attachedClient).emit("mute:changed", {

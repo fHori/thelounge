@@ -744,6 +744,17 @@ class Network {
 		return this.ignoreList.some((entry) => Helper.compareHostmask(entry, data));
 	}
 
+	/** Mutes one channel, or the whole network when given its lobby */
+	setMuteStatus(target: Chan, muted: boolean) {
+		const channels = target.type === ChanType.LOBBY ? this.channels : [target];
+
+		for (const channel of channels) {
+			if (channel.type !== ChanType.SPECIAL) {
+				channel.setMuteStatus(muted);
+			}
+		}
+	}
+
 	setNick(this: Network, nick: string) {
 		this.nick = nick;
 		this.highlightRegex = new RegExp(

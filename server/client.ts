@@ -313,7 +313,13 @@ class Client {
 				let delay = this.manager.clients.length * 500;
 				this.networks.forEach((network) => {
 					setTimeout(() => {
-						if (!network.userDisconnected && network.irc) {
+						// It may have been removed, or connected by hand, since
+						if (
+							!network.userDisconnected &&
+							network.irc &&
+							!network.irc.connected &&
+							this.networks.includes(network)
+						) {
 							network.irc.connect();
 						}
 					}, delay);
@@ -1279,6 +1285,12 @@ class Client {
 			return;
 		}
 
+		// A channel the browser didn't list, e.g. joined meanwhile, goes last
+		const position = (chan: Chan) => {
+			const index = order.indexOf(chan.id);
+			return index === -1 ? order.length : index;
+		};
+
 		network.channels.sort((a, b) => {
 			// Always sort lobby to the top regardless of what the client has sent
 			// Because there's a lot of code that presumes channels[0] is the lobby
@@ -1288,7 +1300,7 @@ class Client {
 				return 1;
 			}
 
-			return order.indexOf(a.id) - order.indexOf(b.id);
+			return position(a) - position(b);
 		});
 		this.save();
 		// Sync order to connected clients
@@ -1413,7 +1425,10 @@ class Client {
 			});
 		}
 
+		const chanIds = new Set(network.channels.map((chan) => chan.id));
+
 		this.networks = _.without(this.networks, network);
+		this.mentions = this.mentions.filter((msg) => !chanIds.has(msg.chanId));
 		network.destroy(this);
 
 		if (!opts.silent) {

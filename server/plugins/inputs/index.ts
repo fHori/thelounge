@@ -82,6 +82,7 @@ const builtInInputs = [
 	"topic",
 	"whois",
 	"mute",
+	"metadata",
 ];
 
 for (const input of builtInInputs) {

@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import log from "../log.js";
 import Config from "../config.js";
+import Helper from "../helper.js";
 
 type PolicyOption = {
 	port: number;
@@ -33,7 +34,7 @@ class STSPolicies {
 		const now = Date.now();
 
 		storedPolicies.forEach((value) => {
-			if (value.expires > now) {
+			if (value.expires > now && Helper.isValidPort(value.port)) {
 				this.policies.set(value.host, {
 					port: value.port,
 					duration: value.duration,

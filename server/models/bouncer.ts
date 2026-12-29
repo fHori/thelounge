@@ -14,6 +14,7 @@ import {
 } from "../../shared/types/bouncer.js";
 import type Client from "../client.js";
 import Config from "../config.js";
+import {containIrcErrors} from "../plugins/ircErrors.js";
 import log from "../log.js";
 import Msg from "./msg.js";
 import {MessageType} from "../../shared/types/msg.js";
@@ -375,6 +376,8 @@ export class Bouncer {
 					outgoing_addr: Config.values.bind,
 					auto_reconnect: false,
 				});
+
+		containIrcErrors(irc, `bouncer ${this.name}`);
 
 		const authOptions = buildBouncerAuthOptions({
 			username: this.username,

@@ -81,6 +81,25 @@ export function createDraftStore(getBackend: () => Backend, delay = 500) {
 			write(key, "");
 		},
 
+		// A renamed channel (or query after a nick change) keeps its draft
+		rename(networkUuid: string, chan: DraftChan, newName: string) {
+			const from = draftKey(networkUuid, chan);
+			const to = draftKey(networkUuid, {...chan, name: newName});
+
+			if (from === to) {
+				return;
+			}
+
+			const entry = pending.get(from);
+			const text = entry?.text ?? attempt((b) => b.getItem(from), null);
+			cancel(from);
+			write(from, "");
+
+			if (text) {
+				write(to, text);
+			}
+		},
+
 		flush() {
 			for (const [key, entry] of pending) {
 				clearTimeout(entry.timer);

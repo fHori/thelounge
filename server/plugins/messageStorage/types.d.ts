@@ -21,6 +21,9 @@ interface MessageStorage {
 
 	deleteChannel(network: Network, channel: Channel): Promise<void>;
 
+	// Stores that keep history by channel name and can move it (SQLite)
+	renameChannel?(network: Network, oldName: string, newName: string): Promise<void>;
+
 	getMessages(
 		network: Network,
 		channel: Channel,

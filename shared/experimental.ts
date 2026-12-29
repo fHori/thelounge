@@ -22,7 +22,26 @@ export type ExperimentalFeature = {
 	words?: string;
 };
 
-export const experimentalFeatures: ExperimentalFeature[] = [];
+export const experimentalFeatures: ExperimentalFeature[] = [
+	{
+		key: "experimentalEventPlayback",
+		label: "Joins and parts in history",
+		description: "Shows the joins, parts, nick, topic and mode changes missed while away.",
+		applies: "reconnect",
+		caps: ["draft/event-playback"],
+		requestsCaps: ["draft/event-playback"],
+		words: "event playback chathistory",
+	},
+	{
+		key: "experimentalLazyNames",
+		label: "Load user lists on open",
+		description: "Skips every channel's user list when connecting.",
+		applies: "reconnect",
+		caps: ["no-implicit-names"],
+		requestsCaps: ["no-implicit-names"],
+		words: "names nicklist no-implicit-names",
+	},
+];
 
 export function isExperimentalEnabled(
 	settings: Record<string, unknown> | undefined,

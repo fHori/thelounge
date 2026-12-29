@@ -93,7 +93,8 @@ socket.on("msg", function (data) {
 		trimMessages(channel, liveMessageLimit(channel, Boolean(isActiveChannel)));
 	}
 
-	if (channel.type === ChanType.CHANNEL) {
+	// A replayed part or quit is history, the user may well be here now
+	if (channel.type === ChanType.CHANNEL && !data.msg.replayed) {
 		updateUserList(channel, data.msg);
 	}
 });

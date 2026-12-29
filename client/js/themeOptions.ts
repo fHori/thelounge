@@ -12,6 +12,7 @@ import type {ConfigTheme} from "../../shared/types/config";
  * Applies the selected theme's options (see shared/themeOptions.ts): data
  * attributes on <html>, CSS variables, and option stylesheets right after the
  * theme's own. Whatever the previous theme or value set is removed first.
+ * `onStylesheet` runs when a stylesheet added here has loaded.
  */
 
 const appliedAttributes = new Set<string>();
@@ -28,7 +29,7 @@ export function themeOptionValues(store: TypedStore, theme: ConfigTheme): ThemeO
 	return resolveThemeOptionValues(theme.options || {}, stored);
 }
 
-export function applyThemeOptions(store: TypedStore) {
+export function applyThemeOptions(store: TypedStore, onStylesheet: () => void) {
 	const root = document.documentElement;
 	const theme = selectedTheme(store);
 	const options = theme?.options || {};
@@ -100,6 +101,7 @@ export function applyThemeOptions(store: TypedStore) {
 			link = document.createElement("link");
 			link.rel = "stylesheet";
 			link.dataset.themeOption = "";
+			link.addEventListener("load", onStylesheet, {once: true});
 			link.setAttribute("href", href);
 		}
 

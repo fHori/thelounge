@@ -10,8 +10,13 @@ import fs from "node:fs";
 import fspromises from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
-import {setAllowed, wantsAdvancedApi} from "../plugins/packages/advanced.js";
-import {parseGithubSource, resolveGithubPackage, type GithubSource} from "./githubPackage.js";
+import {isAllowed, setAllowed, wantsAdvancedApi} from "../plugins/packages/advanced.js";
+import {
+	parseGithubSource,
+	resolveGithubPackage,
+	sameSource,
+	type GithubSource,
+} from "./githubPackage.js";
 import {parseRecommends} from "../plugins/packages/themes.js";
 
 interface CustomMetadata {
@@ -128,10 +133,17 @@ program
 					);
 				}
 
+				const alreadyAllowed = keepsApproval(json.name, installSpec ?? version);
+
 				return (
 					wantsServer
-						? askToAllow(json, humanVersion, Boolean(options.allowServerCode))
-						: Promise.resolve(false)
+						? askToAllow(
+								json,
+								humanVersion,
+								Boolean(options.allowServerCode),
+								alreadyAllowed
+							)
+						: Promise.resolve(alreadyAllowed)
 				).then((allowed) => install(json, version, humanVersion, wantsServer, allowed));
 			})
 			.catch((e) => {
@@ -147,6 +159,12 @@ program
 			allowed: boolean
 		) {
 			log.info(`Installing ${colors.green(humanVersion)}...`);
+
+			// Before it's there: a server starting meanwhile must not run it
+			if (!allowed) {
+				setAllowed(json.name, null);
+			}
+
 			const yarnVersion = installSpec ?? `${json.name}@${version}`;
 			return Utils.executeYarnCommand("add", "--exact", yarnVersion)
 				.then(() => {
@@ -181,7 +199,10 @@ program
 						return;
 					}
 
-					setAllowed(json.name, allowed ? (json.version ?? null) : null);
+					if (allowed) {
+						setAllowed(json.name, json.version ?? null);
+					}
+
 					log.info(
 						allowed
 							? `${json.name} may run server code. Restart The Lounge to start it.`
@@ -196,8 +217,33 @@ program
 		}
 	});
 
+/** Whether an installed package may run server code, and is installed again from the same place. */
+export function keepsApproval(name: string, spec: string) {
+	if (!isAllowed(name)) {
+		return false;
+	}
+
+	try {
+		const {dependencies} = JSON.parse(
+			fs.readFileSync(path.join(Config.getPackagesPath(), "package.json"), "utf-8")
+		) as {dependencies?: Record<string, string>};
+
+		return (
+			Object.hasOwn(dependencies ?? {}, name) &&
+			sameSource(dependencies![name], spec, Config.getPackagesPath())
+		);
+	} catch {
+		return false;
+	}
+}
+
 /** Asks the admin whether a package may run server code (the advanced package API). */
-async function askToAllow(json: CustomMetadata, humanVersion: string, preApproved: boolean) {
+async function askToAllow(
+	json: CustomMetadata,
+	humanVersion: string,
+	preApproved: boolean,
+	alreadyAllowed: boolean
+) {
 	const by =
 		typeof json.author === "string" ? json.author : (json.author as {name?: string})?.name;
 	const source =
@@ -215,6 +261,11 @@ async function askToAllow(json: CustomMetadata, humanVersion: string, preApprove
 	}
 
 	if (!process.stdin.isTTY) {
+		if (alreadyAllowed) {
+			log.info("Not asking (no terminal); it was allowed before and stays allowed.");
+			return true;
+		}
+
 		log.info("Not asking (no terminal); it won't run server code unless allowed later.");
 		return false;
 	}

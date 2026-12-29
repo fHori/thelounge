@@ -6598,9 +6598,14 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 #chat .details-member-names {
 	display: flex;
 	flex-direction: column;
+	min-width: 0;
 }
 
+/* One line: DetailsMembers.vue needs these rows to have the same height */
 #chat .details-member-status {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	color: var(--body-color-muted);
 	font-size: 12px;
 }

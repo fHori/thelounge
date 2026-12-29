@@ -24,6 +24,10 @@ export const applyCurrentThemeColors = (store: TypedStore) => {
 	);
 };
 
+// Options and their stylesheets can change the colours the accent is derived from
+const applyOptions = (store: TypedStore) =>
+	applyThemeOptions(store, () => applyCurrentThemeColors(store));
+
 // The main Custom stylesheet and the active network's own
 export const applyCurrentNetworkStyles = (store: TypedStore) => {
 	const network = store.state.activeChannel?.network;
@@ -212,13 +216,13 @@ const defaultConfig = {
 			void store.dispatch("settings/ownByTheme");
 
 			if (hrefAttr.value === themeUrl) {
-				applyThemeOptions(store);
+				applyOptions(store);
 				applyCurrentThemeColors(store);
 				return;
 			}
 
 			hrefAttr.value = themeUrl;
-			applyThemeOptions(store);
+			applyOptions(store);
 			// The accent is derived from the theme's colours, so wait for them
 			themeEl.addEventListener("load", () => applyCurrentThemeColors(store), {once: true});
 			applyCurrentThemeColors(store);
@@ -263,7 +267,8 @@ const defaultConfig = {
 	themeOptions: {
 		default: "",
 		apply(store: TypedStore) {
-			applyThemeOptions(store);
+			applyOptions(store);
+			applyCurrentThemeColors(store);
 		},
 	},
 	media: {

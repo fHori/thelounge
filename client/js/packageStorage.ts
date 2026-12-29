@@ -10,6 +10,10 @@ import {store} from "./store";
 
 const stores = reactive(new Map<string, Record<string, unknown>>());
 
+let markReady: () => void;
+/** Resolves once the saved values have arrived, after the page's first connection. */
+export const packageStorageReady = new Promise<void>((resolve) => (markReady = resolve));
+
 export function packageStore(pkg: string): Record<string, unknown> {
 	let s = stores.get(pkg);
 
@@ -37,6 +41,8 @@ socket.on("package:storage:all", (all) => {
 			}
 		}
 	}
+
+	markReady();
 });
 
 socket.on("package:storage:changed", ({pkg, key, value}) => {
@@ -54,10 +60,19 @@ socket.on("package:storage:changed", ({pkg, key, value}) => {
 });
 
 // On every (re)connection, and now if this loads after it
-socket.on("init", () => socket.emit("package:storage:get"));
+const load = () => {
+	socket.emit("package:storage:get");
+
+	// Nothing is saved in public mode, and the server doesn't answer
+	if (store.state.serverConfiguration?.public) {
+		markReady();
+	}
+};
+
+socket.on("init", load);
 
 if (store.state.appLoaded) {
-	socket.emit("package:storage:get");
+	load();
 }
 
 export async function setPackageStorage(
@@ -90,7 +105,9 @@ export async function setPackageStorage(
 	}
 }
 
-// Site icons of networks' domains, asked once per page load
+// Site icons of networks' domains, asked once per page load. None is asked for
+// again after a while: the site may have been down.
+const retryFaviconMs = 5 * 60 * 1000;
 const favicons = new Map<string, Promise<string | null>>();
 const waiting = new Map<string, (dataUrl: string | null) => void>();
 
@@ -116,6 +133,16 @@ export function networkFavicon(uuid: string): Promise<string | null> {
 			}, 20000);
 		});
 		favicons.set(uuid, result);
+		const asked = result;
+		void asked.then((dataUrl) => {
+			if (!dataUrl) {
+				setTimeout(() => {
+					if (favicons.get(uuid) === asked) {
+						favicons.delete(uuid);
+					}
+				}, retryFaviconMs);
+			}
+		});
 	}
 
 	return result;

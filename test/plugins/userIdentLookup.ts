@@ -1,4 +1,5 @@
 import {expect} from "chai";
+import {vi} from "vitest";
 
 import Chan from "../../server/models/chan.js";
 import User from "../../server/models/user.js";
@@ -190,6 +191,56 @@ describe("UserIdentLookup", function () {
 
 		network.irc!.connected = false;
 		expect(await lookup.lookup(network, "frank")).to.equal(null);
+	});
+
+	it("forgets the last reply when the user turns out to be gone", async function () {
+		const {lookup, sent, network} = setup();
+		const reply = {nick: "bob", ident: "~bob", hostname: "h"};
+		const first = lookup.profile(network, "bob");
+		lookup.handleWhois(network, reply);
+		expect((await first)?.ident).to.equal("~bob");
+
+		vi.useFakeTimers({now: Date.now() + 6 * 60 * 1000, toFake: ["Date"]});
+
+		try {
+			const second = lookup.profile(network, "bob");
+			expect(sent).to.have.lengthOf(2);
+			lookup.handleWhois(network, {nick: "bob", error: true});
+			expect(await second).to.equal(null);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("doesn't pass an old profile off as the answer when none comes", async function () {
+		const {lookup, network} = setup({answerMs: 5, lateReplyMs: 5});
+		lookup.handleWhois(network, {nick: "bob", ident: "~bob", hostname: "h"});
+		vi.useFakeTimers({now: Date.now() + 6 * 60 * 1000, toFake: ["Date"]});
+
+		try {
+			expect(await lookup.profile(network, "bob")).to.equal(null);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("asks again on refresh, but not every time", async function () {
+		const {lookup, sent, network} = setup();
+		lookup.handleWhois(network, {nick: "bob", ident: "~bob", hostname: "h"});
+		expect((await lookup.profile(network, "bob", true))?.ident).to.equal("~bob");
+		expect(sent).to.have.lengthOf(0);
+		vi.useFakeTimers({now: Date.now() + 60 * 1000, toFake: ["Date"]});
+
+		try {
+			expect((await lookup.profile(network, "bob"))?.ident).to.equal("~bob");
+			expect(sent).to.have.lengthOf(0);
+			const refreshed = lookup.profile(network, "bob", true);
+			expect(sent).to.have.lengthOf(1);
+			lookup.handleWhois(network, {nick: "bob", ident: "~new", hostname: "h"});
+			expect((await refreshed)?.ident).to.equal("~new");
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

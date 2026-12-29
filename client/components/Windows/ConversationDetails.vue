@@ -73,38 +73,12 @@
 						</button>
 					</nav>
 
-					<!-- Members, grouped by rank like Discord's roles -->
-					<div v-if="tab === 'members'" class="details-members">
-						<template v-for="group in memberGroups" :key="group.label">
-							<div class="details-group">
-								{{ group.label }} — {{ group.users.length }}
-							</div>
-							<div class="details-card">
-								<div
-									v-for="m in group.users"
-									:key="m.nick"
-									class="details-member"
-									:class="{away: !!m.away}"
-								>
-									<span
-										class="user details-member-avatar"
-										:class="colorOf(m.nick)"
-										:data-name="m.nick"
-										:style="avatarStyle(network?.uuid, m.nick)"
-										aria-hidden="true"
-									/>
-									<span class="details-member-names">
-										<Username :user="m" :channel="channel" :network="network">{{
-											m.nick
-										}}</Username>
-										<span v-if="m.away" class="details-member-status">{{
-											m.away
-										}}</span>
-									</span>
-								</div>
-							</div>
-						</template>
-					</div>
+					<DetailsMembers
+						v-if="tab === 'members'"
+						:key="channel.id"
+						:network="network"
+						:channel="channel"
+					/>
 
 					<!-- Media -->
 					<div v-else-if="tab === 'media'" class="details-media">
@@ -195,7 +169,7 @@ import {ChanType} from "../../../shared/types/chan";
 import type {ConversationLink} from "../../../shared/types/profile";
 import type {LinkPreview} from "../../../shared/types/msg";
 import ProfileCard from "../ProfileCard.vue";
-import Username from "../Username.vue";
+import DetailsMembers from "../DetailsMembers.vue";
 import ParsedMessage from "../ParsedMessage.vue";
 
 type Tab = "members" | "media" | "links" | "files";
@@ -207,7 +181,7 @@ const uploadPath = /\/uploads\/[a-z0-9]+\/[^/?#]+/i;
 
 export default defineComponent({
 	name: "ConversationDetails",
-	components: {ProfileCard, Username, ParsedMessage},
+	components: {ProfileCard, DetailsMembers, ParsedMessage},
 	setup() {
 		const store = useStore();
 		const route = useRoute();
@@ -233,45 +207,6 @@ export default defineComponent({
 		let autoPages = 0;
 		const minItems = 30;
 		const maxAutoPages = 10;
-
-		const rankLabels: Record<string, string> = {
-			"~": "Owners",
-			"&": "Admins",
-			"@": "Operators",
-			"%": "Half-operators",
-			"+": "Voiced",
-		};
-
-		const memberGroups = computed(() => {
-			if (!channel.value || !network.value) {
-				return [];
-			}
-
-			if (isQuery.value) {
-				return [
-					{
-						label: "Members",
-						users: [
-							{nick: network.value.nick, away: ""},
-							{nick: channel.value.name, away: ""},
-						],
-					},
-				];
-			}
-
-			const byName = (a: {nick: string}, b: {nick: string}) =>
-				a.nick.localeCompare(b.nick, undefined, {sensitivity: "base"});
-			const groups = new Map<string, typeof channel.value.users>();
-
-			for (const user of channel.value.users) {
-				const label = rankLabels[user.modes[0] || ""] || "Members";
-				groups.set(label, [...(groups.get(label) || []), user]);
-			}
-
-			return [...Object.values(rankLabels), "Members"]
-				.filter((label) => groups.has(label))
-				.map((label) => ({label, users: groups.get(label)!.sort(byName)}));
-		});
 
 		const previewOf = (item: ConversationLink) =>
 			item.preview || previews.get(item.url) || null;
@@ -381,21 +316,36 @@ export default defineComponent({
 		// Previews for links from older history, a few at a time
 		const queue: string[] = [];
 		let inFlight = 0;
+		let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
 		const pump = () => {
-			while (inFlight < 3 && queue.length) {
+			while (channel.value && !retryTimer && inFlight < 3 && queue.length) {
 				const url = queue.shift()!;
 				inFlight++;
-				socket.emit("details:preview", {url});
+				socket.emit("details:preview", {target: channel.value.id, url});
 			}
 		};
 
-		const onPreview = (data: {url: string; preview: LinkPreview | null}) => {
-			if (!previews.has(data.url) || previews.get(data.url) === undefined) {
-				previews.set(data.url, data.preview);
+		const onPreview = (data: {
+			target: number;
+			url: string;
+			preview: LinkPreview | null;
+			busy?: boolean;
+		}) => {
+			inFlight = Math.max(0, inFlight - 1);
+
+			if (data.target === channel.value?.id) {
+				if (data.busy) {
+					queue.unshift(data.url);
+					retryTimer ??= setTimeout(() => {
+						retryTimer = undefined;
+						pump();
+					}, 10000);
+				} else if (!previews.get(data.url)) {
+					previews.set(data.url, data.preview);
+				}
 			}
 
-			inFlight = Math.max(0, inFlight - 1);
 			pump();
 		};
 
@@ -449,6 +399,9 @@ export default defineComponent({
 			} else {
 				offset = 0;
 				items.value = [];
+				// Another conversation's
+				queue.length = 0;
+				previews.clear();
 			}
 
 			loading.value = true;
@@ -481,6 +434,7 @@ export default defineComponent({
 		onBeforeUnmount(() => {
 			socket.off("details:links", onLinks);
 			socket.off("details:preview", onPreview);
+			clearTimeout(retryTimer);
 		});
 
 		return {
@@ -490,7 +444,6 @@ export default defineComponent({
 			isQuery,
 			tab,
 			tabs,
-			memberGroups,
 			toggleMute,
 			searchHere,
 			media,

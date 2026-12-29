@@ -24,6 +24,46 @@ export function rowsInView(
 	return [clamp(start, count), clamp(end, count)];
 }
 
+/** Where each row starts, and where the last one ends, for rows that differ in height. */
+export function rowOffsets<T>(rows: readonly T[], heightOf: (row: T) => number): number[] {
+	const offsets = [0];
+
+	for (const row of rows) {
+		offsets.push(offsets[offsets.length - 1] + heightOf(row));
+	}
+
+	return offsets;
+}
+
+/** The rows of `offsets` between two positions, relative to the first row. */
+export function rowsBetween(offsets: readonly number[], top: number, bottom: number): RowRange {
+	const count = offsets.length - 1;
+
+	if (count === 0 || bottom <= top || bottom <= 0 || top >= offsets[count]) {
+		return [0, 0];
+	}
+
+	// The first row that ends after `position`
+	const rowAt = (position: number) => {
+		let low = 0;
+		let high = count;
+
+		while (low < high) {
+			const middle = (low + high) >> 1;
+
+			if (offsets[middle + 1] > position) {
+				high = middle;
+			} else {
+				low = middle + 1;
+			}
+		}
+
+		return low;
+	};
+
+	return [rowAt(top), clamp(rowAt(bottom) + 1, count)];
+}
+
 /**
  * The rows to draw for a group: `current` while it still has every row in
  * view, otherwise the rows in view with OVERSCAN_ROWS on either side.

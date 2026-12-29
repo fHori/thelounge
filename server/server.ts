@@ -70,13 +70,13 @@ import {
 } from "../shared/types/config.js";
 import {userTrackerLimits, userTrackersSetting} from "../shared/trackers.js";
 import {sanitizeThemeOptionsSetting} from "../shared/themeOptions.js";
-import {previewFor} from "./plugins/irc-events/link.js";
+import {offerLink, previewFor} from "./plugins/irc-events/link.js";
 import {setPackageStorage} from "../shared/packageStorage.js";
 import {faviconFor} from "./plugins/favicon.js";
 import {findLinksWithSchema} from "../shared/linkify.js";
 import {cleanIrcMessage} from "../shared/irc.js";
 import type {ConversationLink, UserProfile} from "../shared/types/profile.js";
-import {MessageType, type LinkPreview} from "../shared/types/msg.js";
+import {MessageType, type LinkPreview, type SharedMsg} from "../shared/types/msg.js";
 import {
 	clampPreviewsPerMessage,
 	previewsPerMessage,
@@ -781,6 +781,26 @@ function indexRequest(_req: Request, res: Response) {
 	}
 }
 
+/** Whether one more request is within `max` in the last minute. */
+function perMinute(max: number) {
+	const times: number[] = [];
+
+	return () => {
+		const now = Date.now();
+
+		while (times.length && now - times[0] > 60000) {
+			times.shift();
+		}
+
+		if (times.length >= max) {
+			return false;
+		}
+
+		times.push(now);
+		return true;
+	};
+}
+
 function initializeClient(
 	socket: Socket,
 	client: Client,
@@ -873,22 +893,10 @@ function initializeClient(
 	});
 
 	// Profiles and conversation details (a DM's profile panel, the details page)
-	const detailRequests: number[] = [];
-
-	const allowDetailRequest = () => {
-		const now = Date.now();
-
-		while (detailRequests.length && now - detailRequests[0] > 60000) {
-			detailRequests.shift();
-		}
-
-		if (detailRequests.length >= 120) {
-			return false;
-		}
-
-		detailRequests.push(now);
-		return true;
-	};
+	const allowAssetTicket = perMinute(120);
+	const allowProfile = perMinute(120);
+	const allowLinks = perMinute(120);
+	const allowPreview = perMinute(240);
 
 	socket.on("package:asset:ticket", (data, ack) => {
 		if (typeof ack !== "function") {
@@ -900,7 +908,7 @@ function initializeClient(
 				_.isPlainObject(data) &&
 				typeof data.pkg === "string" &&
 				typeof data.path === "string" &&
-				allowDetailRequest()
+				allowAssetTicket()
 				? issueAssetTicket(client, socket.id, data.pkg, data.path)
 				: null
 		);
@@ -915,12 +923,12 @@ function initializeClient(
 		const reply = (profile: UserProfile | null) =>
 			socket.emit("profile:info", {target: data.target, nick: data.nick, profile});
 
-		if (!found || !allowDetailRequest()) {
+		if (!found || !allowProfile()) {
 			return reply(null);
 		}
 
 		client.userIdentLookup
-			.profile(found.network, data.nick)
+			.profile(found.network, data.nick, data.refresh === true)
 			.then(reply)
 			.catch(() => reply(null));
 	});
@@ -937,7 +945,7 @@ function initializeClient(
 		const reply = (items: ConversationLink[], more: boolean) =>
 			socket.emit("details:links", {target: data.target, offset, items, more});
 
-		if (!found || !allowDetailRequest()) {
+		if (!found || !allowLinks()) {
 			return reply([], false);
 		}
 
@@ -945,21 +953,25 @@ function initializeClient(
 		const seen = new Set<string>();
 		const items: ConversationLink[] = [];
 
-		const add = (
-			text: string,
-			msgId: number,
-			time: number,
-			from: string,
-			previews: LinkPreview[] = []
-		) => {
-			for (const {link} of findLinksWithSchema(text)) {
+		const add = (msg: SharedMsg, previews: LinkPreview[] = []) => {
+			for (const {link} of findLinksWithSchema(cleanIrcMessage(msg.text || ""))) {
 				if (seen.has(link) || items.length >= 500) {
 					continue;
 				}
 
 				seen.add(link);
 				const preview = previews.find((p) => p.link === link && p.type !== "loading");
-				items.push({url: link, msgId, time, from, ...(preview ? {preview} : {})});
+				items.push({
+					url: link,
+					msgId: msg.id,
+					time: new Date(msg.time).getTime(),
+					from: msg.from?.nick || "",
+					...(preview ? {preview} : {}),
+				});
+
+				if (!preview) {
+					offerLink(client, chan, msg, link);
+				}
 			}
 		};
 
@@ -967,13 +979,7 @@ function initializeClient(
 			if (offset === 0) {
 				for (const msg of [...chan.messages].reverse()) {
 					if (msg.type === MessageType.MESSAGE || msg.type === MessageType.ACTION) {
-						add(
-							cleanIrcMessage(msg.text),
-							msg.id,
-							new Date(msg.time).getTime(),
-							msg.from?.nick || "",
-							msg.previews
-						);
+						add(msg, msg.previews);
 					}
 				}
 			}
@@ -990,12 +996,7 @@ function initializeClient(
 			});
 
 			for (const msg of res.results) {
-				add(
-					cleanIrcMessage(msg.text || ""),
-					msg.id,
-					new Date(msg.time).getTime(),
-					msg.from?.nick || ""
-				);
+				add(msg);
 			}
 
 			return res.results.length >= 100;
@@ -1011,14 +1012,22 @@ function initializeClient(
 			return;
 		}
 
+		const target = Number(data.target);
+		const found = client.find(target);
 		const reply = (preview: LinkPreview | null) =>
-			socket.emit("details:preview", {url: data.url, preview});
+			socket.emit("details:preview", {target, url: data.url, preview});
 
-		if (!allowDetailRequest()) {
+		if (!found) {
 			return reply(null);
 		}
 
-		previewFor(client, data.url)
+		// Not the same as having no preview: the client asks again later
+		if (!allowPreview()) {
+			socket.emit("details:preview", {target, url: data.url, preview: null, busy: true});
+			return;
+		}
+
+		previewFor(client, found.chan, data.url)
 			.then(reply)
 			.catch(() => reply(null));
 	});

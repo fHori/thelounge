@@ -716,17 +716,6 @@
 						<NetworkStyles :network="defaults.uuid" />
 					</section>
 
-					<!-- Pages themes and packages add (api.networkPages); they save as you change them -->
-					<section
-						v-for="page in extensionPages"
-						:key="page.id"
-						v-bind="sectionAttrs('ext-' + page.id)"
-						class="network-extension"
-					>
-						<h2>{{ heading("ext-" + page.id) }}</h2>
-						<component :is="page.component" :network="extensionView" />
-					</section>
-
 					<p v-if="errorMessage" class="error network-form-error" role="alert">
 						{{ errorMessage }}
 					</p>
@@ -739,6 +728,20 @@
 						</button>
 					</div>
 				</form>
+
+				<!-- Pages themes and packages add (api.networkPages); they save as you
+				     change them. Outside the form: their buttons must not submit it. -->
+				<div v-if="extensionPages.length > 0" class="settings-page-inner network-form">
+					<section
+						v-for="page in extensionPages"
+						:key="page.id"
+						v-bind="sectionAttrs('ext-' + page.id)"
+						class="network-extension"
+					>
+						<h2>{{ heading("ext-" + page.id) }}</h2>
+						<component :is="page.component" :network="extensionView" />
+					</section>
+				</div>
 			</div>
 		</div>
 	</div>

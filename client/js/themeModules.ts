@@ -23,7 +23,12 @@ import {getProfile, toggleProfilePanel} from "./profiles";
 import {openConversation, sendMessage} from "./helpers/openConversation";
 import socket from "./socket";
 import ProfileCard from "../components/ProfileCard.vue";
-import {networkFavicon, packageStore, setPackageStorage} from "./packageStorage";
+import {
+	networkFavicon,
+	packageStorageReady,
+	packageStore,
+	setPackageStorage,
+} from "./packageStorage";
 import type {ClientChan, ClientNetwork} from "./types";
 import {trackerProfileHooks, type ThemeTrackerProfileQuery} from "./trackerProfileHooks";
 
@@ -60,8 +65,8 @@ export type NickClick = {
 	event: MouseEvent;
 	element: Element;
 	nick: string;
-	network: ClientNetwork | undefined;
-	channel: ClientChan | undefined;
+	network: ClientNetwork | null | undefined;
+	channel: ClientChan | null | undefined;
 };
 
 // What modules get: the same with views
@@ -182,6 +187,7 @@ const ModuleProfileCard = defineComponent({
 const capabilities = new Set<string>([
 	...slotNames.map((name) => `slot:${name}`),
 	...hookNames.map((name) => `hook:${name}`),
+	"storage.ready",
 ]);
 
 const withNetwork = (uuid: string, fn: (network: ClientNetwork) => void) => {
@@ -238,7 +244,7 @@ export function apiFor(theme: string) {
 		onInit: onAuthenticatedConnection,
 		socketConnected: () => socket.connected,
 		version: themeApiVersion,
-		/** Whether this Lounge has a slot ("slot:chat.overlay") or hook ("hook:nick.open"). */
+		/** Whether this Lounge has a slot ("slot:chat.overlay"), hook ("hook:nick.open") or "storage.ready". */
 		has: (capability: string) => capabilities.has(capability),
 		// Components use setup(); the options API (mounted, methods...) is off in this build
 		vue: Object.freeze({
@@ -281,6 +287,8 @@ export function apiFor(theme: string) {
 		components: Object.freeze({ProfileCard: markRaw(ModuleProfileCard)}),
 		// Per user, the same in each of their browsers: small JSON values by key
 		storage: Object.freeze({
+			// Resolves once the saved values are here: until then get() has none
+			ready: packageStorageReady,
 			get: (key: string) => packageStore(pkg)[key],
 			set: (key: string, value: unknown) => setPackageStorage(pkg, key, value),
 			// Reactive: read it in a computed or render to follow changes

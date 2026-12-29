@@ -6,6 +6,8 @@ import type {UserProfile} from "../../shared/types/profile.js";
 
 // How long a WHOIS reply is kept for profiles
 const profileCacheMs = 5 * 60 * 1000;
+// Refresh skips replies older than this
+const profileRefreshMs = 10 * 1000;
 const maxProfiles = 200;
 
 const str = (v: unknown, max = 300) => (typeof v === "string" ? v.slice(0, max) : undefined);
@@ -111,9 +113,9 @@ class UserIdentLookup {
 
 	/**
 	 * A user's profile from WHOIS, without showing the reply. Recent replies
-	 * are reused.
+	 * are reused; with `refresh`, only those of the last few seconds.
 	 */
-	async profile(network: Network, nick: string): Promise<UserProfile | null> {
+	async profile(network: Network, nick: string, refresh = false): Promise<UserProfile | null> {
 		if (!nickLike.test(nick)) {
 			return null;
 		}
@@ -121,12 +123,16 @@ class UserIdentLookup {
 		const key = this.key(network, nick);
 		const cached = this.profiles.get(key);
 
-		if (cached && Date.now() - cached.at < profileCacheMs) {
+		if (cached && Date.now() - cached.at < (refresh ? profileRefreshMs : profileCacheMs)) {
 			return cached.profile;
 		}
 
+		const asked = Date.now();
 		await this.send(network, nick);
-		return this.profiles.get(key)?.profile ?? null;
+
+		// Without an answer, an old profile would pass for a current one
+		const answer = this.profiles.get(key);
+		return answer && answer.at >= asked ? answer.profile : null;
 	}
 
 	private send(network: Network, nick: string): Promise<UserIdent | null> {
@@ -218,8 +224,9 @@ class UserIdentLookup {
 
 		const key = this.key(network, data.nick);
 
+		this.profiles.delete(key);
+
 		if (!data.error) {
-			this.profiles.delete(key);
 			this.profiles.set(key, {at: Date.now(), profile: profileFromWhois(data)});
 
 			if (this.profiles.size > maxProfiles) {

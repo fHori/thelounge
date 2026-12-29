@@ -33,7 +33,7 @@
 					:data-name="
 						item.type === 'query' || item.type === 'start' ? item.label : undefined
 					"
-					@mouseenter="selected = i"
+					@mouseenter="selectedKey = item.key"
 					@click="choose(item)"
 				>
 					<span
@@ -100,7 +100,7 @@ export default defineComponent({
 	setup() {
 		const store = useStore();
 		const query = ref("");
-		const selected = ref(0);
+		const selectedKey = ref("");
 		const input = ref<HTMLInputElement | null>(null);
 
 		const items = computed<Item[]>(() =>
@@ -161,13 +161,22 @@ export default defineComponent({
 			return found;
 		});
 
-		watch(results, () => (selected.value = 0));
+		// By key: messages arriving meanwhile reorder the list
+		const selected = computed(() =>
+			Math.max(
+				0,
+				results.value.findIndex((i) => i.key === selectedKey.value)
+			)
+		);
+		const selectFirst = () => (selectedKey.value = results.value[0]?.key ?? "");
+
+		watch(query, selectFirst);
 
 		const move = (by: number) => {
 			const n = results.value.length;
 
 			if (n) {
-				selected.value = (selected.value + by + n) % n;
+				selectedKey.value = results.value[(selected.value + by + n) % n].key;
 			}
 		};
 
@@ -193,7 +202,7 @@ export default defineComponent({
 			(open) => {
 				if (open) {
 					query.value = "";
-					selected.value = 0;
+					selectFirst();
 					void nextTick(() => input.value?.focus());
 				}
 			}
@@ -205,6 +214,7 @@ export default defineComponent({
 			store,
 			query,
 			selected,
+			selectedKey,
 			input,
 			results,
 			hasUnread,

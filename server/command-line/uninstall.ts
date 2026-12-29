@@ -5,6 +5,7 @@ import Config from "../config.js";
 import Utils from "./utils.js";
 import fs from "node:fs/promises";
 import path from "node:path";
+import {setAllowed} from "../plugins/packages/advanced.js";
 
 const program = new Command("uninstall");
 program
@@ -28,6 +29,8 @@ program
 
 		try {
 			await Utils.executeYarnCommand("remove", packageName);
+			// Whatever gets this name next has to ask again
+			setAllowed(packageName, null);
 			log.info(`${colors.green(packageName)} has been successfully uninstalled.`);
 		} catch (code_1) {
 			// eslint-disable-next-line @typescript-eslint/restrict-template-expressions

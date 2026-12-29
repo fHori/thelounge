@@ -14,20 +14,20 @@ Themes that are only CSS, and plugins made for The Lounge 4.x, keep working as t
 
 ### Theme fields available now
 
-| Field          | What it does                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------ |
-| `css`          | The theme's stylesheet                                                                           |
-| `themeColor`   | Browser toolbar colour                                                                           |
-| `files`        | Other files the theme serves (fonts, extra stylesheets, its client module)                       |
-| `client`       | Its client module, see [Client API](./client.md)                                                 |
-| `options`      | Settings under Appearance, in sections by `group` (see [CSS contract](./css.md#options))         |
-| `styles`       | Style switches (see [CSS contract](./css.md#style-switches))                                     |
-| `preview`      | Colours of its tile under Appearance                                                             |
-| `drawsAvatars` | `true` if the theme draws profile pictures itself, see [CSS contract](./css.md#profile-pictures) |
-| `customColors` | Which of the user's Accent and Custom colours it supports                                        |
-| `coreSettings` | Core settings it sets while selected, see below                                                  |
-| `features`     | Optional features it turns on by default for its users, see below                                |
-| `recommends`   | Packages that go well with it, shown under Appearance                                            |
+| Field          | What it does                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `css`          | The theme's stylesheet                                                                                                                 |
+| `themeColor`   | Browser toolbar colour                                                                                                                 |
+| `files`        | Other files the theme serves (fonts, extra stylesheets, its client module)                                                             |
+| `client`       | Its client module, see [Client API](./client.md)                                                                                       |
+| `options`      | Settings under Appearance, in sections by `group` (see [CSS contract](./css.md#options))                                               |
+| `styles`       | Style switches (see [CSS contract](./css.md#style-switches))                                                                           |
+| `preview`      | Colours of its tile under Appearance                                                                                                   |
+| `drawsAvatars` | `true` if the theme draws profile pictures itself, see [CSS contract](./css.md#profile-pictures)                                       |
+| `customColors` | Which of the user's Accent and Custom colours it supports                                                                              |
+| `coreSettings` | Core settings it sets while selected, see below                                                                                        |
+| `features`     | Optional features it turns on by default for its users, see below                                                                      |
+| `recommends`   | Packages that go well with it, shown under Appearance. `install` can be `thelounge install` with a package name or `github:owner/repo` |
 
 ### Core settings
 

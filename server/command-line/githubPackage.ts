@@ -5,6 +5,8 @@
  * for a git dependency, even with --ignore-scripts).
  */
 
+import path from "node:path";
+
 export type GithubSource = {owner: string; repo: string; ref?: string};
 
 export type GithubPackage = {
@@ -19,7 +21,7 @@ export type GithubPackage = {
 const timeoutMs = 30 * 1000;
 const maxPackageJson = 1024 * 1024;
 const nameRegex = /^[A-Za-z0-9_.-]+$/;
-const refRegex = /^(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9_./+-]*$/;
+const refRegex = /^(?!.*\.\.)[A-Za-z0-9_@][A-Za-z0-9_./+@-]*$/;
 const packageNameRegex = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 const commitRegex = /^[0-9a-f]{40}$/;
 
@@ -35,9 +37,9 @@ export function parseGithubSource(input: string): GithubSource | null {
 	}
 
 	const hash = match[1].indexOf("#");
-	const path = (hash === -1 ? match[1] : match[1].slice(0, hash)).replace(/\/$/, "");
+	const repoPath = (hash === -1 ? match[1] : match[1].slice(0, hash)).replace(/\/$/, "");
 	const ref = hash === -1 ? undefined : match[1].slice(hash + 1);
-	const [owner, repoName, ...rest] = path.split("/");
+	const [owner, repoName, ...rest] = repoPath.split("/");
 	const repo = repoName?.replace(/\.git$/, "");
 	const usable = (name: string | undefined) =>
 		Boolean(name && nameRegex.test(name) && !/^\.+$/.test(name));
@@ -86,7 +88,14 @@ export async function resolveGithubPackage(source: GithubSource): Promise<Github
 
 		if (response.ok) {
 			const tag = ((await response.json()) as {tag_name?: unknown}).tag_name;
-			ref = typeof tag === "string" && refRegex.test(tag) ? tag : undefined;
+
+			if (typeof tag !== "string" || !refRegex.test(tag)) {
+				throw new Error(
+					`The latest release of ${name} has a tag that can't be used. Choose what to install with github:${name}#<tag, branch or commit>`
+				);
+			}
+
+			ref = tag;
 		} else if (response.status !== 404) {
 			throw new Error(`Could not look up releases of ${name}: HTTP ${response.status}`);
 		}
@@ -143,6 +152,27 @@ export async function resolveGithubPackage(source: GithubSource): Promise<Github
 		commit,
 		ref: ref ?? "default branch",
 	};
+}
+
+/**
+ * Whether two entries of packages/package.json come from the same place: the
+ * npm registry, one GitHub repository or one folder. Relative folders are
+ * relative to `packagesPath`.
+ */
+export function sameSource(a: string, b: string, packagesPath: string): boolean {
+	const sourceOf = (dependency: string) => {
+		if (dependency.startsWith("file:")) {
+			return "file:" + path.resolve(packagesPath, dependency.slice("file:".length));
+		}
+
+		// Other addresses are only the same as themselves
+		return (
+			githubSourceOf(dependency)?.toLowerCase() ??
+			(/[:/]/.test(dependency) ? dependency : "npm")
+		);
+	};
+
+	return sourceOf(a) === sourceOf(b);
 }
 
 /** "github:owner/repo" for a package installed from GitHub (its entry in packages/package.json), else null. */

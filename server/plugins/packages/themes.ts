@@ -1,3 +1,4 @@
+import {parseGithubSource} from "../../command-line/githubPackage.js";
 import fs from "fs";
 import path from "path";
 import _ from "lodash";
@@ -88,6 +89,33 @@ export function parsePreview(raw: unknown): ThemePreview | undefined {
 
 const packageNameRegex = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 
+const versionRegex = /^[A-Za-z0-9][A-Za-z0-9.+-]*$/;
+// Control characters and those that reorder text: these are printed in a terminal
+const unprintable = /[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu;
+
+/** Whether a recommended install command names a package and nothing else: people paste it into a shell. */
+function isInstallCommand(command: string) {
+	const source = /^thelounge install (\S+)$/.exec(command)?.[1];
+
+	// An option isn't a package, though the name's pattern allows it
+	if (!source || source.startsWith("-")) {
+		return false;
+	}
+
+	if (source.startsWith("github:")) {
+		try {
+			return parseGithubSource(source) !== null;
+		} catch {
+			return false;
+		}
+	}
+
+	const at = source.indexOf("@", 1);
+	return at === -1
+		? packageNameRegex.test(source)
+		: packageNameRegex.test(source.slice(0, at)) && versionRegex.test(source.slice(at + 1));
+}
+
 /** A theme's "recommends": package names, or {name, description, install}. */
 export function parseRecommends(raw: unknown): ThemeRecommendation[] {
 	if (!Array.isArray(raw)) {
@@ -115,13 +143,13 @@ export function parseRecommends(raw: unknown): ThemeRecommendation[] {
 		const rec: ThemeRecommendation = {name: item.name};
 
 		if (typeof item.description === "string" && item.description.length <= 200) {
-			rec.description = item.description;
+			rec.description = item.description.replace(unprintable, " ").trim();
 		}
 
 		if (
 			typeof item.install === "string" &&
 			item.install.length <= 200 &&
-			/^thelounge install \S+$/.test(item.install)
+			isInstallCommand(item.install)
 		) {
 			rec.install = item.install;
 		}

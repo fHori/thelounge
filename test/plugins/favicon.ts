@@ -1,12 +1,8 @@
 import {expect} from "chai";
 import {vi} from "vitest";
+import dns from "node:dns";
 import {fetch, Response} from "undici";
-import {
-	faviconDomains,
-	faviconFor,
-	iconFromHtml,
-	isPrivateAddress,
-} from "../../server/plugins/favicon.js";
+import {faviconDomains, faviconFor, iconFromHtml} from "../../server/plugins/favicon.js";
 
 vi.mock("undici", async (importOriginal) => ({
 	...(await importOriginal<typeof import("undici")>()),
@@ -14,31 +10,6 @@ vi.mock("undici", async (importOriginal) => ({
 }));
 
 describe("network favicons", function () {
-	it("tells private addresses from public ones", function () {
-		for (const address of [
-			"127.0.0.1",
-			"10.1.2.3",
-			"172.16.0.1",
-			"192.168.1.1",
-			"169.254.1.1",
-			"100.64.0.1",
-			"0.0.0.0",
-			"224.0.0.1",
-			"::1",
-			"::",
-			"fd00::1",
-			"fe80::1",
-			"::ffff:127.0.0.1",
-			"not an address",
-		]) {
-			expect(isPrivateAddress(address), address).to.equal(true);
-		}
-
-		for (const address of ["185.199.110.153", "172.32.0.1", "2001:db8::1", "::ffff:8.8.8.8"]) {
-			expect(isPrivateAddress(address), address).to.equal(false);
-		}
-	});
-
 	it("tries the parent domain first, and nothing for IPs or single names", function () {
 		expect(faviconDomains("irc.libera.chat")).to.deep.equal(["libera.chat", "irc.libera.chat"]);
 		expect(faviconDomains("Libera.Chat.")).to.deep.equal(["libera.chat"]);
@@ -88,5 +59,58 @@ describe("network favicons", function () {
 			iconFromHtml(`<link rel="icon" href="javascript:alert(1)">`, "https://e.org/")
 		).to.equal(null);
 		expect(iconFromHtml("<p>nothing</p>", "https://e.org/")).to.equal(null);
+	});
+
+	it("connects to public addresses only, whatever the preview settings allow", async function () {
+		const {fetch: realFetch} = await vi.importActual<typeof import("undici")>("undici");
+		const request = vi.mocked(fetch);
+		request.mockReset();
+		request.mockImplementation(realFetch);
+
+		// NAT64 for 127.0.0.1, 6to4 for 10.0.0.1, and a site-local address
+		for (const [i, address] of ["64:ff9b::7f00:1", "2002:a00:1::1", "fec0::1"].entries()) {
+			const lookup = vi
+				.spyOn(dns, "lookup")
+				.mockImplementation(((
+					_host: string,
+					_options: unknown,
+					callback: (e: null, a: dns.LookupAddress[]) => void
+				) => callback(null, [{address, family: 6}])) as never);
+
+			expect(await faviconFor(`rebind${i}.test`)).to.equal(null);
+			expect(lookup.mock.calls.length).to.be.greaterThan(0);
+			const failures = await Promise.allSettled(
+				request.mock.results.map((r) => r.value as Promise<unknown>)
+			);
+			expect(
+				failures.every(
+					(f) =>
+						f.status === "rejected" &&
+						(f.reason as {cause?: {code?: string}}).cause?.code === "ENONPUBLIC"
+				),
+				address
+			).to.equal(true);
+			lookup.mockRestore();
+		}
+	});
+
+	it("makes lookups over the limit wait instead of answering that there is no icon", async function () {
+		const request = vi.mocked(fetch);
+		request.mockReset();
+		let running = 0;
+		let most = 0;
+		request.mockImplementation(async () => {
+			most = Math.max(most, ++running);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			running--;
+			return new Response("icon", {headers: {"content-type": "image/png"}});
+		});
+
+		const icons = await Promise.all(
+			Array.from({length: 20}, (_, i) => faviconFor(`busy${i}.test`))
+		);
+
+		expect(icons.every((icon) => icon?.startsWith("data:image/png"))).to.equal(true);
+		expect(most).to.be.at.most(8);
 	});
 });

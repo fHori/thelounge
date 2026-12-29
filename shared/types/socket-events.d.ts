@@ -178,7 +178,13 @@ interface ServerToClientEvents {
 		items: import("./profile").ConversationLink[];
 		more: boolean;
 	}>;
-	"details:preview": EventHandler<{url: string; preview: import("./msg").LinkPreview | null}>;
+	"details:preview": EventHandler<{
+		target: number;
+		url: string;
+		preview: import("./msg").LinkPreview | null;
+		// Too many requests: ask again later
+		busy?: boolean;
+	}>;
 
 	// Packages with the advanced API (see server/plugins/packages/advanced.ts)
 	"package:push": EventHandler<{pkg: string; event: string; data: unknown}>;
@@ -346,9 +352,9 @@ interface ClientToServerEvents {
 		ack: (token: string | null) => void
 	) => void;
 	"package:rpc": EventHandler<{pkg: string; id: string; method: string; args?: unknown}>;
-	"profile:get": EventHandler<{target: number; nick: string}>;
+	"profile:get": EventHandler<{target: number; nick: string; refresh?: boolean}>;
 	"details:links": EventHandler<{target: number; offset: number}>;
-	"details:preview": EventHandler<{url: string}>;
+	"details:preview": EventHandler<{target: number; url: string}>;
 	"gifs:search": EventHandler<{
 		id: string;
 		q: string;

@@ -5,7 +5,7 @@
 </template>
 
 <script lang="ts">
-import {computed, defineComponent, onErrorCaptured, PropType} from "vue";
+import {computed, defineComponent, getCurrentInstance, onErrorCaptured, PropType} from "vue";
 import {channelView, networkView} from "../js/themeView";
 import type {ClientChan, ClientNetwork} from "../js/types";
 import {removeRegistration, slots, type SlotName} from "../js/themeModules";
@@ -31,9 +31,18 @@ export default defineComponent({
 			...(p.props.channel ? {channel: channelView(p.props.channel)} : {}),
 		}));
 
-		// A component that throws is taken out, the rest of the page carries on
+		const self = getCurrentInstance();
+
+		// A component that throws, itself or something inside it, is taken out;
+		// the rest of the page carries on
 		onErrorCaptured((err, instance) => {
-			const reg = registrations.value.find((r) => instance?.$.type === r.component);
+			let failed = instance?.$ ?? null;
+
+			while (failed && failed.parent !== self) {
+				failed = failed.parent;
+			}
+
+			const reg = registrations.value.find((r) => r.id === failed?.vnode.key);
 			// eslint-disable-next-line no-console
 			console.error(`Theme slot ${p.name}: a component failed and was removed`, err);
 

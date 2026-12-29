@@ -4,6 +4,7 @@ import {
 	githubSourceOf,
 	parseGithubSource,
 	resolveGithubPackage,
+	sameSource,
 } from "../../../server/command-line/githubPackage.js";
 
 const commit = "a".repeat(40);
@@ -117,5 +118,44 @@ describe("packages from GitHub", function () {
 		expect(
 			await failure(resolveGithubPackage({owner: "o", repo: "r", ref: "main"}))
 		).to.contain("not valid");
+	});
+
+	it("installs releases whose tag has an @, as monorepos make them", async function () {
+		const tag = "@scope/theme@1.2.0";
+		answer({
+			"https://api.github.com/repos/o/r/releases/latest": Response.json({tag_name: tag}),
+			[`https://api.github.com/repos/o/r/commits/${encodeURIComponent(tag)}`]: new Response(
+				commit
+			),
+			[`https://raw.githubusercontent.com/o/r/${commit}/package.json`]: Response.json({
+				name: "r",
+			}),
+		});
+
+		expect((await resolveGithubPackage({owner: "o", repo: "r"})).ref).to.equal(tag);
+		expect(parseGithubSource("github:o/r#theme@1.2.0")?.ref).to.equal("theme@1.2.0");
+	});
+
+	it("doesn't fall back to the default branch when the release's tag is unusable", async function () {
+		const fetched = answer({
+			"https://api.github.com/repos/o/r/releases/latest": Response.json({tag_name: "a b"}),
+		});
+
+		expect(await failure(resolveGithubPackage({owner: "o", repo: "r"}))).to.include(
+			"latest release"
+		);
+		expect(fetched.mock.calls).to.have.lengthOf(1);
+	});
+
+	it("tells whether a package is installed again from the same place", function () {
+		const archive = (repo: string, c: string) =>
+			`https://github.com/${repo}/archive/${c.repeat(40)}.tar.gz`;
+
+		expect(sameSource("1.0.0", "1.1.0", "/p")).to.equal(true);
+		expect(sameSource(archive("o/r", "a"), archive("O/r", "b"), "/p")).to.equal(true);
+		expect(sameSource("file:../theme", "file:/theme", "/p")).to.equal(true);
+		expect(sameSource("1.0.0", archive("o/r", "a"), "/p")).to.equal(false);
+		expect(sameSource(archive("o/r", "a"), archive("x/r", "a"), "/p")).to.equal(false);
+		expect(sameSource("file:/a", "file:/b", "/p")).to.equal(false);
 	});
 });

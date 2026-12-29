@@ -12,7 +12,7 @@ import {
 	PreviewBlockMatcher,
 } from "../../../shared/previewBlocklist.js";
 import {bridgedSender} from "../../../shared/shoutbox-bridge/sender.js";
-import {LinkPreview, MessageType} from "../../../shared/types/msg.js";
+import {LinkPreview, MessageType, SharedMsg} from "../../../shared/types/msg.js";
 import storage from "../storage.js";
 import Client from "../../client.js";
 import Chan from "../../models/chan.js";
@@ -35,7 +35,9 @@ const currentFetchPromises = new Map<string, Promise<FetchRequest>>();
 // Previews asked for on their own (not for a new message): who to give them to,
 // and recent results
 const onDemand = new WeakMap<LinkPreview, (preview: LinkPreview | null) => void>();
-const onDemandCache = new Map<string, {at: number; preview: LinkPreview | null}>();
+// Per blocklist: what it blocks also applies to a page's redirects and picture
+type OnDemandCache = Map<string, {at: number; preview: LinkPreview | null}>;
+const onDemandCaches = new WeakMap<PreviewBlockMatcher, OnDemandCache>();
 const onDemandCacheMs = 60 * 60 * 1000;
 const imageTypeRegex = /^image\/.+/;
 const mediaTypeRegex = /^(audio|video)\/.+/;
@@ -155,7 +157,7 @@ export function previewBlocklist(client: Client, chan?: Chan): PreviewBlockMatch
  * bridge relayed is also checked against the user it names, who the client
  * shows as its sender (see bridgedSender).
  */
-function senderBlocked(client: Client, chan: Chan, msg: Msg, blocklist: PreviewBlockMatcher) {
+function senderBlocked(client: Client, chan: Chan, msg: SharedMsg, blocklist: PreviewBlockMatcher) {
 	if (blocklist.nick(msg.from?.nick)) {
 		return true;
 	}
@@ -984,23 +986,62 @@ function normalizeURL(link: string, baseLink?: string, disallowHttp = false) {
 	return undefined;
 }
 
+// The links a client was given for a conversation's details page, with the
+// message each is from. Only these can be asked a preview for.
+const offeredLinks = new WeakMap<Client, Map<string, SharedMsg>>();
+const maxOfferedLinks = 5000;
+const offeredKey = (chan: Chan, link: string) => `${chan.id} ${link}`;
+
+export function offerLink(client: Client, chan: Chan, msg: SharedMsg, link: string) {
+	let offered = offeredLinks.get(client);
+
+	if (!offered) {
+		offered = new Map();
+		offeredLinks.set(client, offered);
+	}
+
+	const key = offeredKey(chan, link);
+	offered.delete(key);
+	offered.set(key, msg);
+
+	if (offered.size > maxOfferedLinks) {
+		offered.delete(offered.keys().next().value!);
+	}
+}
+
 /**
  * The preview of a link from older history, which has none stored (previews
- * are made when a message arrives). Same fetching and storage as for new
- * messages; results are kept for an hour.
+ * are made when a message arrives). Same rules, fetching and storage as for new
+ * messages; results are kept for an hour. The link must have been offered.
  */
-export function previewFor(client: Client, link: string): Promise<LinkPreview | null> {
-	if (!Config.values.prefetch) {
+export function previewFor(client: Client, chan: Chan, link: string): Promise<LinkPreview | null> {
+	const from = offeredLinks.get(client)?.get(offeredKey(chan, link));
+
+	if (!Config.values.prefetch || !from) {
 		return Promise.resolve(null);
 	}
 
 	const url = normalizeURL(link);
+	const blocklist = previewBlocklist(client, chan);
 
-	if (!url) {
+	if (
+		!url ||
+		blocklist.channel(chan.name) ||
+		blocklist.url(url) ||
+		senderBlocked(client, chan, from, blocklist)
+	) {
 		return Promise.resolve(null);
 	}
 
-	const cached = onDemandCache.get(url);
+	let onDemandCache = onDemandCaches.get(blocklist);
+
+	if (!onDemandCache) {
+		onDemandCache = new Map();
+		onDemandCaches.set(blocklist, onDemandCache);
+	}
+
+	const cache = onDemandCache;
+	const cached = cache.get(url);
 
 	if (cached && Date.now() - cached.at < onDemandCacheMs) {
 		return Promise.resolve(cached.preview);
@@ -1017,7 +1058,6 @@ export function previewFor(client: Client, link: string): Promise<LinkPreview | 
 	};
 	// Only what parse() and the storage step look at
 	const msg = {id: -1, previews: [preview]} as unknown as Msg;
-	const chan = {id: -1} as unknown as Chan;
 
 	return new Promise((resolve) => {
 		let timer: NodeJS.Timeout | undefined = undefined;
@@ -1027,11 +1067,11 @@ export function previewFor(client: Client, link: string): Promise<LinkPreview | 
 			const usable =
 				result && result.type !== "error" && result.type !== "loading" ? result : null;
 
-			if (onDemandCache.size > 500) {
-				onDemandCache.delete(onDemandCache.keys().next().value!);
+			if (cache.size > 500) {
+				cache.delete(cache.keys().next().value!);
 			}
 
-			onDemandCache.set(url, {at: Date.now(), preview: usable});
+			cache.set(url, {at: Date.now(), preview: usable});
 			resolve(usable);
 		};
 
@@ -1046,7 +1086,16 @@ export function previewFor(client: Client, link: string): Promise<LinkPreview | 
 			accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 			language: client.config.browser?.language || "",
 		})
-			.then((res) => parse(msg, chan, preview, res, client))
+			.then((res) => {
+				// Redirected to a blocked domain
+				if (res.url && blocklist.url(res.url)) {
+					onDemand.delete(preview);
+					finish(null);
+					return;
+				}
+
+				parse(msg, chan, preview, res, client);
+			})
 			.catch(() => {
 				onDemand.delete(preview);
 				finish(null);

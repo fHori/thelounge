@@ -115,8 +115,9 @@ export default defineComponent({
 					event,
 					element: event.currentTarget,
 					nick: props.user.nick!,
-					network: props.network ?? active?.network,
-					channel: props.channel ?? active?.channel,
+					// null is one that's gone, not the open one
+					network: props.network === undefined ? active?.network : props.network,
+					channel: props.channel === undefined ? active?.channel : props.channel,
 				});
 
 			if (!taken) {

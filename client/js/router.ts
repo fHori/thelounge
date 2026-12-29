@@ -8,6 +8,7 @@ import ConversationDetails from "../components/Windows/ConversationDetails.vue";
 import Discover from "../components/Windows/Discover.vue";
 import RoutedChat from "../components/RoutedChat.vue";
 import {store} from "./store";
+import {feature} from "./features";
 
 import {ClientChan} from "./types";
 import {leaveHistorySlice, trimMessages} from "./chan";
@@ -340,7 +341,7 @@ router.beforeEach((to) => {
 	// Discover asks every network for its channel list, so not with it turned
 	// off (a bookmark, or going back after turning it off). At page load the
 	// settings already hold the last known value from local storage.
-	if (to.name === "Discover" && !store.state.settings.discoverChannels) {
+	if (to.name === "Discover" && !feature("discover")) {
 		return false;
 	}
 

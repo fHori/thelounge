@@ -10,7 +10,12 @@ import type {UserProfile} from "../../shared/types/profile";
 
 type Entry = {loading: boolean; profile: UserProfile | null; at: number};
 
+// The server gives up on the WHOIS sooner than this
+const answerTimeout = 10 * 1000;
+
 const profiles = reactive(new Map<string, Entry>());
+const unanswered = new Set<string>();
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const key = (target: number, nick: string) => `${target}:${nick.toLowerCase()}`;
 
 socket.on("profile:info", (data) => {
@@ -18,11 +23,41 @@ socket.on("profile:info", (data) => {
 		return;
 	}
 
-	profiles.set(key(Number(data.target), data.nick), {
+	const k = key(Number(data.target), data.nick);
+	clearTimeout(timers.get(k));
+	timers.delete(k);
+	profiles.set(k, {
 		loading: false,
 		profile: data.profile && typeof data.profile === "object" ? data.profile : null,
 		at: Date.now(),
 	});
+});
+
+// No answer (the connection went away): not loading any more. Asked again on the
+// next connection, or with Refresh.
+function giveUp(k: string) {
+	clearTimeout(timers.get(k));
+	timers.delete(k);
+	unanswered.add(k);
+	const entry = profiles.get(k);
+
+	if (entry) {
+		profiles.set(k, {...entry, loading: false, at: Date.now()});
+	}
+}
+
+socket.on("disconnect", () => [...timers.keys()].forEach(giveUp));
+
+socket.on("init", () => {
+	for (const k of unanswered) {
+		const entry = profiles.get(k);
+
+		if (entry && !entry.loading) {
+			profiles.set(k, {...entry, at: 0});
+		}
+	}
+
+	unanswered.clear();
 });
 
 /** The profile of `nick`, asking the server when unknown or older than a few minutes. */
@@ -32,7 +67,12 @@ export function getProfile(target: number, nick: string, refresh = false): Entry
 
 	if (!entry || (!entry.loading && (refresh || Date.now() - entry.at > 5 * 60 * 1000))) {
 		profiles.set(k, {loading: true, profile: entry?.profile ?? null, at: Date.now()});
-		socket.emit("profile:get", {target, nick});
+		unanswered.delete(k);
+		timers.set(
+			k,
+			setTimeout(() => giveUp(k), answerTimeout)
+		);
+		socket.emit("profile:get", {target, nick, refresh});
 	}
 
 	return profiles.get(k)!;

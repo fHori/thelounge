@@ -323,13 +323,12 @@
 							<label for="connect:nick">Nick</label>
 							<input
 								id="connect:nick"
-								v-model="defaults.nick"
+								v-model="nick"
 								class="input nick"
 								name="nick"
 								pattern="[^\s:!@]+"
 								maxlength="100"
 								required
-								@input="onNickChanged"
 							/>
 						</div>
 						<template v-if="!config?.useHexIp && !defaults.bouncerManaged">
@@ -337,7 +336,6 @@
 								<label for="connect:username">Username</label>
 								<input
 									id="connect:username"
-									ref="usernameInput"
 									v-model.trim="defaults.username"
 									class="input username"
 									name="username"
@@ -381,8 +379,8 @@
 								<textarea
 									id="connect:commands"
 									ref="commandsInput"
+									v-model="commandsText"
 									autocomplete="off"
-									:value="defaults.commands ? defaults.commands.join('\n') : ''"
 									class="input"
 									name="commands"
 									@input="resizeCommandsInput"
@@ -973,7 +971,7 @@ export default defineComponent({
 	setup(props) {
 		const store = useStore();
 		const config = ref(store.state.serverConfiguration);
-		const previousUsername = ref(props.defaults?.username);
+		const initialUsername = props.defaults?.username;
 		const displayPasswordField = ref(false);
 
 		const publicPassword = ref<HTMLInputElement | null>(null);
@@ -1300,13 +1298,19 @@ export default defineComponent({
 			)}px`;
 		};
 
+		// Typed text lives here: the form re-renders while you scroll, and a
+		// one-way bound field would go back to the saved commands each time
+		const commandsText = ref("");
+
 		watch(
 			() => props.defaults?.commands,
-			() => {
+			(commands) => {
+				commandsText.value = commands?.join("\n") ?? "";
 				void nextTick(() => {
 					resizeCommandsInput();
 				});
-			}
+			},
+			{immediate: true}
 		);
 
 		watch(
@@ -1329,21 +1333,36 @@ export default defineComponent({
 			}
 		};
 
-		const usernameInput = ref<HTMLInputElement | null>(null);
+		// The username follows the nick until it is set to something else. A new
+		// network starts with a default username, which the nick replaces; a
+		// saved one only follows if it was the same as the nick.
+		const usernameFollowsNick = () => {
+			const network = props.defaults;
 
-		const onNickChanged = (event: Event) => {
-			if (!usernameInput.value) {
-				return;
+			if (!network || network.bouncerManaged || config.value?.useHexIp) {
+				return false;
 			}
 
-			const usernameRef = usernameInput.value;
-
-			if (!usernameRef.value || usernameRef.value === previousUsername.value) {
-				usernameRef.value = (event.target as HTMLInputElement)?.value;
-			}
-
-			previousUsername.value = (event.target as HTMLInputElement)?.value;
+			return (
+				network.username === network.nick ||
+				(!network.uuid && (!network.username || network.username === initialUsername))
+			);
 		};
+
+		const nick = computed({
+			get: () => props.defaults?.nick,
+			set(value) {
+				if (!props.defaults) {
+					return;
+				}
+
+				if (usernameFollowsNick()) {
+					props.defaults.username = value;
+				}
+
+				props.defaults.nick = value;
+			},
+		});
 
 		const onSubmit = (event: Event) => {
 			const formData = new FormData(event.target as HTMLFormElement);
@@ -1382,10 +1401,10 @@ export default defineComponent({
 			displayPasswordField,
 			publicPassword,
 			commandsInput,
+			commandsText,
 			resizeCommandsInput,
 			setSaslAuth,
-			usernameInput,
-			onNickChanged,
+			nick,
 			onSubmit,
 		};
 	},

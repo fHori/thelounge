@@ -59,3 +59,5 @@ thelounge install file:/path/to/thelounge-theme-example
 A package from GitHub is pinned to the commit it was installed from, and needs a public repository. None of its scripts run, so commit built files. `thelounge upgrade` leaves it alone: install it again to update it.
 
 Packages with server code ask for permission (`--allow-server-code` gives it without asking). `thelounge packages allow|deny <name>` changes it later.
+
+See [Themes & packages](/settings/server#themes-packages) for admins.

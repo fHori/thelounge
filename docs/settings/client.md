@@ -23,6 +23,8 @@ Choose from seven built-in themes (**Default**, **Morning**, **Horizon**, **xsee
 - **Theme style**: Toggle individual theme effects: **Theme font**, **Rounded corners**, **Glows**, **Shadows**, and **Layout details**. Only switches used by the active theme are shown; turning them off keeps the theme's colours.
 - **Custom colours**: Fine-tune background, sidebar, menus, borders, text, and mentions, with live contrast warnings and one-click reset.
 
+Installed themes can add options of their own, and set some of the settings below. Those are hidden while the theme is selected, and your own values come back when you switch.
+
 ### Layout
 
 - **Sidebar**: **Compact sidebar**, **Jump to box in the sidebar**, **Filter box for direct messages**, **List every direct message** (instead of only recent ones), **Direct message order**, and **Hide unread counts on muted channels**.
@@ -30,11 +32,21 @@ Choose from seven built-in themes (**Default**, **Morning**, **Horizon**, **xsee
 - **Discover channels** _(off)_: Adds a sidebar footer button that lists the channels of all connected networks.
 - **Chat & menus**: **Show your nick in the input box**, **Enhanced user list** (groups users by server roles when supported), and **Enhanced menus for users and channels** (adds right-click actions like **Tracker Profile**).
 
+### Features
+
+All off by default. A theme can turn them on for its users; your own choice wins.
+
+- **Quick switcher**: <kbd>Ctrl</kbd>+<kbd>K</kbd> and the **Jump to** box open a dialog to go to any channel, conversation, or network, or to start a conversation. <kbd>Ctrl</kbd>+<kbd>K</kbd> then no longer inserts a colour code.
+- **Conversation details**: Clicking a channel or conversation's name shows its members, media, links, and files.
+- **Profile next to conversations**: Shows who you're talking to next to a private conversation.
+- **All conversations in one place**: Private conversations of every network in one list.
+
 ### Names & status
 
 - **Coloured nicknames**: Give each user a consistent colour.
 - **Online status dots**: Choose **Off**, **Live only** (default: skips the user list on servers that don't report live away changes, avoiding stale dots and keeping large channels fast), or **Always**.
 - **Status style**: **Dots** (green online, grey away, red offline) or **zzz when away** (clean when online, small `zzz` when away).
+- **Profile pictures**: Shown before names. Only there when an installed package provides pictures.
 
 ### App
 

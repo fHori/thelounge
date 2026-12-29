@@ -65,7 +65,7 @@ export default defineConfig({
 				],
 			},
 			{
-				text: "Theme Module API (Draft)",
+				text: "Theme API",
 				items: [
 					{text: "Overview & manifest", link: "/theme-api/"},
 					{text: "Server API", link: "/theme-api/server"},

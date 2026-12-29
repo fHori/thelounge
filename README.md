@@ -23,6 +23,7 @@ Modern self-hosted web IRC built on The Lounge, with fast full-history search, b
 - **Cleaner chat & sidebar**: Collapsed netsplits, a dedicated pinnable DM sidebar, clickable threaded or quoted replies, typing indicators, live away dots, read-state sync across clients, plus `/rainbow` and `/cleartopic`
 - **Flexible file uploads**: Host files locally with 1–7 day auto-expiry, or upload straight to Catbox, Zipline, rustypaste, and other favourite hosts
 - **Modern Settings, Help & 4.x plugins**: Press `/` to search any setting, browse the redesigned Help menu, and keep using plugins and themes made for The Lounge 4.x
+- **Theme API**: Themes and packages can add options, layout and features, and install from npm or GitHub ([Theme API](docs/theme-api/index.md))
 - **Hardened out of the box**: Login throttling, authenticated uploads, safer input handling, and a rootless-friendly Docker image
 
 ### Screenshots

@@ -2,8 +2,34 @@ import storage from "./localStorage";
 import socket from "./socket";
 import {config, createState, SettingsState} from "./settings";
 import {Store} from "vuex";
+import {reactive} from "vue";
 import {State} from "./store";
 import {migrateRenamedSettings} from "../../shared/settings";
+
+// Settings the selected theme owns ("coreSettings"): the state holds the
+// theme's value, and the user's own waits here. It's what is saved and
+// synced, and comes back when they switch to a theme that doesn't own it.
+const userValues = reactive(new Map<string, unknown>());
+
+/** Whether the selected theme sets this setting (its row is hidden then). */
+export const themeOwnsSetting = (name: string) => userValues.has(name);
+
+// What to save or sync for a setting: the user's value, not a theme's
+const ownValue = (state: SettingsState, name: string) =>
+	userValues.has(name) ? userValues.get(name) : (state as Record<string, unknown>)[name];
+
+/** The settings a theme may own from its coreSettings, with the right types. */
+export function themeSettingValues(raw: Record<string, unknown> | undefined) {
+	const result: Record<string, unknown> = {};
+
+	for (const [name, value] of Object.entries(raw ?? {})) {
+		if (config[name]?.themeable && typeof value === typeof config[name].default) {
+			result[name] = value;
+		}
+	}
+
+	return result;
+}
 
 export function createSettingsStore(store: Store<State>) {
 	return {
@@ -24,7 +50,34 @@ export function createSettingsStore(store: Store<State>) {
 
 				for (const name in state) {
 					if (config[name].sync !== "never" && config[name].sync !== "server") {
-						socket.emit("setting:set", {name, value: state[name]});
+						socket.emit("setting:set", {name, value: ownValue(state, name)});
+					}
+				}
+			},
+			// The selected theme's coreSettings take over; ones it no longer sets
+			// go back to the user's
+			ownByTheme({state, commit}) {
+				const theme = store.state.serverConfiguration?.themes.find(
+					(t) => t.name === state.theme
+				);
+				const owned = themeSettingValues(theme?.coreSettings);
+
+				for (const [name, value] of [...userValues]) {
+					if (!(name in owned)) {
+						userValues.delete(name);
+						commit("set", {name, value});
+						config[name].apply(store, value);
+					}
+				}
+
+				for (const [name, value] of Object.entries(owned)) {
+					if (!userValues.has(name)) {
+						userValues.set(name, state[name]);
+					}
+
+					if (state[name] !== value) {
+						commit("set", {name, value});
+						config[name].apply(store, value);
 					}
 				}
 			},
@@ -34,7 +87,7 @@ export function createSettingsStore(store: Store<State>) {
 				}
 			},
 			update({state, commit}, {name, value, sync = false}) {
-				if (state[name] === value) {
+				if (ownValue(state, name) === value) {
 					return;
 				}
 
@@ -57,9 +110,15 @@ export function createSettingsStore(store: Store<State>) {
 					return;
 				}
 
-				commit("set", {name, value});
-				saveToLocalStorage(state);
-				settingConfig.apply(store, value);
+				// The theme's value stays in use; the user's is kept for later
+				if (userValues.has(name)) {
+					userValues.set(name, value);
+					saveToLocalStorage(state);
+				} else {
+					commit("set", {name, value});
+					saveToLocalStorage(state);
+					settingConfig.apply(store, value);
+				}
 
 				if (!sync) {
 					return;
@@ -82,7 +141,7 @@ function saveToLocalStorage(state: SettingsState) {
 
 	for (const name in state) {
 		if (config[name]?.sync !== "server") {
-			stored[name] = state[name];
+			stored[name] = ownValue(state, name);
 		}
 	}
 

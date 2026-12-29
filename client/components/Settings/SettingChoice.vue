@@ -1,5 +1,5 @@
 <template>
-	<div class="setting-row" :data-setting="name">
+	<div v-if="!themeOwnsSetting(name)" class="setting-row" :data-setting="name">
 		<div class="setting-row-text">
 			<div :id="'setting-' + name + '-label'" class="setting-row-label">
 				{{ label
@@ -36,6 +36,7 @@
 <script lang="ts">
 import {defineComponent, PropType, ref} from "vue";
 import SettingHelp from "./SettingHelp.vue";
+import {themeOwnsSetting} from "../../js/store-settings";
 
 export type ChoiceValue = string | boolean;
 
@@ -58,7 +59,7 @@ export default defineComponent({
 	},
 	emits: ["select"],
 	setup() {
-		return {helpOpen: ref(false)};
+		return {helpOpen: ref(false), themeOwnsSetting};
 	},
 });
 </script>

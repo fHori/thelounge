@@ -1,10 +1,22 @@
+import type {ThemeOptions} from "../themeOptions";
+
 export type ConfigTheme = {
 	displayName: string;
 	name: string;
 	themeColor: string | null;
+	options?: ThemeOptions;
+	author?: string;
+	repositoryUrl?: string;
 	// Style groups the theme changes beyond colour, each of which the user can turn off
 	styles?: ThemeStyleGroup[];
+	// Colours of the theme's tile in Settings
+	preview?: ThemePreview;
+	// Core colour settings the theme supports; undefined is all of them
+	customColors?: import("../themeOptions").ThemeColorKey[];
+	// Core settings the theme sets while it's selected
+	coreSettings?: import("../themeOptions").ThemeCoreSettings;
 };
+export type ThemePreview = {side: string; window: string; line: string; accent: string};
 export type ThemeStyleGroup = "font" | "rounded" | "glow" | "shadows" | "layout" | "ripples";
 // A server plugin, shown on the Help page. upstream: made for The Lounge 4.x, not this fork
 export type LoadedPlugin = {

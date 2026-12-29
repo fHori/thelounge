@@ -28,7 +28,12 @@
 			<!-- Only the rows in view are drawn, spacers stand in for the others:
 			     drawing every user of a channel with thousands took long enough
 			     to freeze switching to it -->
-			<div v-for="(group, index) in shownGroups" :key="group.key" :class="group.classes">
+			<div
+				v-for="(group, index) in shownGroups"
+				:key="group.key"
+				:class="group.classes"
+				:data-count="group.count"
+			>
 				<div
 					v-if="group.header !== null && group.count > 0"
 					:class="['custom-group-header', 'group-header-' + getGroupSlug(group.header)]"

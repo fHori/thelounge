@@ -4,6 +4,9 @@ import {expect, vi} from "vitest";
 import io from "socket.io-client";
 import changelog from "../server/plugins/changelog.js";
 import storage from "../server/plugins/storage.js";
+import packages from "../server/plugins/packages/index.js";
+import fs from "fs";
+import path from "path";
 
 import sinon from "sinon";
 import type {AddressInfo} from "net";
@@ -88,8 +91,8 @@ describe("Server", function () {
 		});
 
 		it("lets only the service worker fetch from other sites", async () => {
-			const policy = async (path: string) =>
-				(await fetch(webURL() + path)).headers.get("content-security-policy");
+			const policy = async (page: string) =>
+				(await fetch(webURL() + page)).headers.get("content-security-policy");
 
 			expect(await policy("service-worker.js")).to.include("connect-src 'self' https:;");
 			expect(await policy("")).to.include("connect-src 'self' ws: wss:;");
@@ -112,6 +115,32 @@ describe("Server", function () {
 			);
 
 			expect(response.status).to.equal(404);
+		});
+
+		it("serves listed package files in folders, and nothing outside the package", async () => {
+			const name = "thelounge-package-foo";
+			const folder = path.join(Config.getPackageModulePath(name), "assets");
+			const listed = sinon
+				.stub(packages, "getFiles")
+				.returns([`${name}/assets/fonts/a.css`, `${name}/../../package.json`]);
+			const get = (file: string) => fetch(`${webURL()}packages/${name}/${file}`);
+
+			fs.mkdirSync(path.join(folder, "fonts"), {recursive: true});
+			fs.writeFileSync(path.join(folder, "fonts", "a.css"), "a {}");
+			fs.writeFileSync(path.join(folder, "secret.css"), "b {}");
+
+			try {
+				const response = await get("assets/fonts/a.css");
+				expect(response.status).to.equal(200);
+				expect(await response.text()).to.equal("a {}");
+				expect((await get("assets/secret.css")).status).to.equal(404);
+				expect((await get("assets/fonts")).status).to.equal(404);
+				// Listed, but outside the package's folder
+				expect((await get("..%2F..%2Fpackage.json")).status).to.equal(403);
+			} finally {
+				listed.restore();
+				fs.rmSync(folder, {recursive: true, force: true});
+			}
 		});
 
 		it("should rate limit single sign-on requests", async () => {

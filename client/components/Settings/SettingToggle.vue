@@ -1,5 +1,5 @@
 <template>
-	<div class="setting-row" :data-setting="name">
+	<div v-if="!themeOwnsSetting(name)" class="setting-row" :data-setting="name">
 		<div class="setting-row-text">
 			<label :for="'setting-' + name" class="setting-row-label">{{
 				label
@@ -31,6 +31,7 @@
 <script lang="ts">
 import {defineComponent, ref} from "vue";
 import SettingHelp from "./SettingHelp.vue";
+import {themeOwnsSetting} from "../../js/store-settings";
 
 export default defineComponent({
 	name: "SettingToggle",
@@ -43,7 +44,7 @@ export default defineComponent({
 		disabled: {type: Boolean, default: false},
 	},
 	setup() {
-		return {helpOpen: ref(false)};
+		return {helpOpen: ref(false), themeOwnsSetting};
 	},
 });
 </script>

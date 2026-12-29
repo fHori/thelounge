@@ -1,6 +1,10 @@
 <template>
 	<span
-		:class="['user', {[nickColor]: store.state.settings.coloredNicks}, {active: active}]"
+		:class="[
+			'user',
+			{[nickColor]: store.state.settings.coloredNicks},
+			{active: active, away: includeStatusIcon && !!user.away},
+		]"
 		:data-name="user.nick"
 		translate="no"
 		role="button"

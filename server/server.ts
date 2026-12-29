@@ -69,6 +69,7 @@ import {
 	LockedConfigNetDefaults,
 } from "../shared/types/config.js";
 import {userTrackerLimits, userTrackersSetting} from "../shared/trackers.js";
+import {sanitizeThemeOptionsSetting} from "../shared/themeOptions.js";
 import {
 	clampPreviewsPerMessage,
 	previewsPerMessage,
@@ -268,24 +269,18 @@ export default async function (
 		validate: {xForwardedForHeader: false},
 	});
 
-	app.get("/packages/:package/:filename", packageFileLimit, (req, res) => {
-		const wanted = `${String(req.params.package)}/${String(req.params.filename)}`;
+	app.get("/packages/:package/*file", packageFileLimit, (req, res) => {
+		const packageName = String(req.params.package);
+		const wanted = `${packageName}/${([] as string[]).concat(req.params.file).join("/")}`;
 		// The path comes from the loaded packages' own file list, not the URL
 		const entry = packages.getFiles().find((file) => file === wanted);
 
-		if (!entry) {
-			return res.status(404).send("Not found");
-		}
-
-		const slash = entry.lastIndexOf("/");
-		const packageName = entry.slice(0, slash);
-
-		if (!packages.getPackage(packageName)) {
+		if (!entry || !packages.getPackage(packageName)) {
 			return res.status(404).send("Not found");
 		}
 
 		// root keeps the file inside the package folder
-		return res.sendFile(entry.slice(slash + 1), {
+		return res.sendFile(entry.slice(packageName.length + 1), {
 			root: Config.getPackageModulePath(packageName),
 		});
 	});
@@ -1388,6 +1383,7 @@ function initializeClient(
 			lookupUser(client, network, data.nick);
 		}
 	});
+
 	socket.on("tracker:user", (data) => {
 		if (!_.isPlainObject(data) || typeof data.nick !== "string") {
 			return;
@@ -1477,6 +1473,20 @@ function initializeClient(
 					newSetting.value.length > userTrackerLimits.storedLength)
 			) {
 				return;
+			}
+
+			// Theme options are checked against the installed themes' declared options
+			if (newSetting.name === "themeOptions") {
+				const clean = sanitizeThemeOptionsSetting(newSetting.value, (name) => {
+					const theme = themes.getByName(name);
+					return theme ? theme.options || {} : undefined;
+				});
+
+				if (clean === null) {
+					return;
+				}
+
+				newSetting.value = clean;
 			}
 
 			if (

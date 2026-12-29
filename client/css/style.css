@@ -3935,6 +3935,17 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	white-space: normal;
 }
 
+/* One line, no wider than the rest of the menu */
+.context-menu-user-away {
+	box-sizing: border-box;
+	width: 0;
+	min-width: 100%;
+	overflow: hidden;
+	opacity: 0.7;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .user-bot-indicator {
 	color: var(--body-color-muted);
 	font-size: 0.85em;

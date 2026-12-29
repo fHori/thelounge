@@ -26,7 +26,13 @@
 			><template v-if="html"><span class="nick" v-html="html"></span></template
 			><template v-else>{{ displayNick }}</template></slot
 		><span v-if="user.isBot" class="user-bot-indicator" title="Bot"> [bot]</span
-		><StatusIcon v-if="includeStatusIcon" :away="!!user.away" tooltip-dir="w" :online="true"
+		><StatusIcon
+			v-if="includeStatusIcon"
+			:away="!!user.away"
+			:away-message="user.away"
+			tooltip-dir="w"
+			:online="true"
+			@hover="askAway"
 	/></span>
 </template>
 
@@ -40,6 +46,7 @@ import StatusIcon from "./StatusIcon.vue";
 import {useStore} from "../js/store";
 import {runNickClick} from "../js/themeModules";
 import {avatarStyle, coreAvatarUrl, roomForAvatar} from "../js/avatars";
+import {askAwayMessage} from "../js/helpers/awayMessage";
 import {addBridgedUser} from "../js/helpers/bridgedUsers";
 
 type UsernameUser = Partial<UserInMessage> & {
@@ -125,6 +132,15 @@ export default defineComponent({
 			}
 		};
 
+		const askAway = () => {
+			const network = props.network ?? store.state.activeChannel?.network;
+			const channel = props.channel ?? store.state.activeChannel?.channel;
+
+			if (network && channel) {
+				askAwayMessage(network, channel, props.user.nick!);
+			}
+		};
+
 		const networkId = computed(() =>
 			props.network === null
 				? undefined
@@ -163,6 +179,7 @@ export default defineComponent({
 		});
 
 		return {
+			askAway,
 			avatarVars,
 			picture,
 			failedPicture,

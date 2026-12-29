@@ -5,7 +5,9 @@
 			v-if="showStatusIcon"
 			:online="channel.isOnline ?? undefined"
 			:away="channel.userAway !== null && channel.userAway !== undefined"
+			:away-message="channel.userAway"
 			tooltip-dir="e"
+			@hover="askAwayMessage(network, channel, channel.name)"
 		/>
 		<span class="name">{{ channel.name }}</span>
 		<span
@@ -47,6 +49,7 @@ import {ChanType} from "../../shared/types/chan";
 import {useStore} from "../js/store";
 import ChannelWrapper from "./ChannelWrapper.vue";
 import StatusIcon from "./StatusIcon.vue";
+import {askAwayMessage} from "../js/helpers/awayMessage";
 
 export default defineComponent({
 	name: "Channel",
@@ -89,6 +92,7 @@ export default defineComponent({
 			unreadCount,
 			mentionCount,
 			showStatusIcon,
+			askAwayMessage,
 			close,
 		};
 	},

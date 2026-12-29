@@ -1,3 +1,4 @@
+import {learnAwayMessage} from "../awayMessage.js";
 import Client, {IrcEventHandler} from "../../client.js";
 
 import Msg from "../../models/msg.js";
@@ -28,6 +29,10 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 	});
 
 	function handleWhois(this: Client, data: WhoisData) {
+		if (!data.whowas && !data.error) {
+			learnAwayMessage(this, network, data.nick, data.away);
+		}
+
 		// A reply to a lookup made for a tracker profile link, which the user
 		// didn't ask to see
 		if (this.userIdentLookup.handleWhois(network, data)) {

@@ -25,6 +25,7 @@ import {
 	type ActionContext,
 } from "../userActions";
 import {userMetadata} from "../metadata";
+import {awayIn, awayLabel} from "./awayMessage";
 
 type BaseContextMenuItem = {
 	label: string;
@@ -553,6 +554,21 @@ export function generateUserContextMenu(
 		return block.length > 0 ? [{type: "divider"}, ...block] : [];
 	};
 
+	const awayEntry = (): ContextMenuItem[] =>
+		awayIn(channel, user.nick)
+			? [
+					{
+						// Read while drawing: the message may come after the menu opens
+						get label() {
+							return awayLabel(awayIn(channel, user.nick));
+						},
+						type: "item",
+						class: "user-away",
+						action() {},
+					},
+				]
+			: [];
+
 	// Pronouns and status from IRC metadata, when known
 	const metadataEntries = (): ContextMenuItem[] => {
 		const meta = userMetadata(network.uuid, user.nick);
@@ -564,6 +580,7 @@ export function generateUserContextMenu(
 
 	const items: ContextMenuItem[] = [
 		...userContextMenuEntrys(),
+		...awayEntry(),
 		...metadataEntries(),
 		{
 			type: "divider",

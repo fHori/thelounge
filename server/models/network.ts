@@ -825,12 +825,17 @@ class Network {
 				this.host,
 				this.bouncerNetId || bouncerNetworkName(this.username, this.password)
 			),
-			trackers: Config.getTrackersForHost(
-				this.host,
-				this.irc?.network?.server,
-				this.bouncerUuid && this.bouncerNetId ? this.bouncerUpstreamHost : undefined
-			),
+			trackers: this.getTrackers(),
 		};
+	}
+
+	/** The trackers whose users chat on this network, also when it's behind a bouncer. */
+	getTrackers() {
+		return Config.getTrackersForHost(
+			this.host,
+			this.irc?.network?.server,
+			this.bouncerUuid && this.bouncerNetId ? this.bouncerUpstreamHost : undefined
+		);
 	}
 
 	/** Sends getTrackerInfo() again, after something it depends on changed */

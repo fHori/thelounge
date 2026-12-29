@@ -69,6 +69,10 @@ const defaultConfig = {
 		themeable: true,
 		default: true,
 	},
+	// Pictures from packages (see avatars.ts)
+	showAvatars: {
+		default: true,
+	},
 	statusIndicators: {
 		default: true,
 	},
@@ -188,7 +192,7 @@ const defaultConfig = {
 	},
 	theme: {
 		default: document.getElementById("theme")?.dataset.serverTheme,
-		apply(store: TypedStore, value: string, auto = false) {
+		apply(store: TypedStore, value: string) {
 			const themeEl = document.getElementById("theme");
 			const themeUrl = `themes/${value}.css`;
 
@@ -203,7 +207,7 @@ const defaultConfig = {
 			}
 
 			// The theme's client module, if any (see themeModules.ts)
-			void import("./themeModules").then((m) => m.loadThemeModule(!auto));
+			void import("./themeModules").then((m) => m.loadThemeModule());
 
 			void store.dispatch("settings/ownByTheme");
 

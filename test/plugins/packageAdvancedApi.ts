@@ -11,6 +11,7 @@ import {
 	wantsAdvancedApi,
 } from "../../server/plugins/packages/advanced.js";
 import type Client from "../../server/client.js";
+import {clientView} from "../../server/plugins/packages/packageViews.js";
 
 describe("advanced package API", function () {
 	afterEach(function () {
@@ -86,5 +87,49 @@ describe("advanced package API", function () {
 
 		emitEvent("socket:connect", {client: {name: "alice", networks: []}, socketId: "s9"});
 		expect(seen).to.deep.equal(["s9"]);
+	});
+
+	it("shows packages networks without credentials or the models", async function () {
+		const api = advancedApiFor("test-pkg");
+		const network = {
+			uuid: "n1",
+			name: "Net",
+			host: "irc.example.org",
+			nick: "alice",
+			password: "hunter2",
+			saslPassword: "hunter3",
+			irc: {connected: true},
+			channels: [{id: 5, name: "#a", type: "channel", messages: ["private"], key: "k"}],
+			getTrackers: () => [{id: "T", name: "Tracker"}],
+		};
+		const client = {name: "alice", config: {password: "x"}, networks: [network]};
+
+		api.rpc.register("networks", (ctx) => ctx.client.networks);
+
+		const {result} = await callMethod(
+			client as unknown as Client,
+			"s1",
+			"test-pkg",
+			"networks",
+			null
+		);
+		expect(JSON.parse(JSON.stringify(result))).to.deep.equal([
+			{
+				uuid: "n1",
+				name: "Net",
+				host: "irc.example.org",
+				nick: "alice",
+				connected: true,
+				channels: [{id: 5, name: "#a", type: "channel"}],
+				trackers: [{id: "T", name: "Tracker"}],
+			},
+		]);
+
+		// Live, and the same object each time
+		const view = clientView(client as unknown as Client);
+		network.nick = "alice2";
+		expect(view.networks[0].nick).to.equal("alice2");
+		expect(clientView(client as unknown as Client)).to.equal(view);
+		expect(view.networks[0]).to.not.have.property("password");
 	});
 });

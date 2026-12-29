@@ -7,7 +7,7 @@ import {
 } from "../../../../client/js/helpers/openTrackerProfile";
 import {ChanType} from "../../../../shared/types/chan";
 import type {ClientChan, ClientNetwork} from "../../../../client/js/types";
-import type {TrackerProfileQuery} from "../../../../client/js/trackerProfileHooks";
+import type {ThemeTrackerProfileQuery} from "../../../../client/js/trackerProfileHooks";
 
 const network = {
 	uuid: "n1",
@@ -35,7 +35,7 @@ describe("tracker profiles found by a module", function () {
 		lookup = vi.fn(() => Promise.resolve<string | null>("https://digitalcore.club/user/9/bob"));
 		remove = apiFor("lookup-test").hooks.register(
 			"tracker.profile",
-			(q: TrackerProfileQuery) =>
+			(q: ThemeTrackerProfileQuery) =>
 				q.network.trackers?.some((t) => t.id === "DC") && q.channel.name === "#dc"
 					? lookup
 					: undefined

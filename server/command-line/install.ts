@@ -11,6 +11,7 @@ import fspromises from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
 import {setAllowed, wantsAdvancedApi} from "../plugins/packages/advanced.js";
+import {parseGithubSource, resolveGithubPackage, type GithubSource} from "./githubPackage.js";
 import {parseRecommends} from "../plugins/packages/themes.js";
 
 interface CustomMetadata {
@@ -29,7 +30,7 @@ const program = new Command("install");
 program
 	.argument(
 		"<package>",
-		"package to install. Use `file:$path_to_package_dir` to install a local package"
+		"package to install: a name on npm, `github:owner/repo[#tag, branch or commit]`, or `file:$path_to_package_dir`"
 	)
 	.description("Install a theme or a package")
 	.option(
@@ -43,17 +44,37 @@ program
 			return;
 		}
 
+		let github: GithubSource | null;
+
+		try {
+			github = parseGithubSource(packageName);
+		} catch (e) {
+			log.error((e as Error).message);
+			process.exit(1);
+		}
+
 		log.info("Retrieving information about the package...");
 
 		let readFile: Promise<CustomMetadata>;
 		let isLocalFile = false;
 		let packageVersion = "latest";
+		// What the package manager gets, when it isn't name@version
+		let installSpec: string | null = null;
 
-		if (packageName.startsWith("file:")) {
+		if (github) {
+			readFile = resolveGithubPackage(github).then((found) => {
+				installSpec = found.archive;
+				log.info(
+					`Found ${colors.green(found.metadata.name)} at ${found.ref} (commit ${found.commit.slice(0, 10)}).`
+				);
+				return found.metadata as CustomMetadata;
+			});
+		} else if (packageName.startsWith("file:")) {
 			isLocalFile = true;
 			// our yarn invocation sets $HOME to the cachedir, so we must expand ~ now
 			// else the path will be invalid when npm expands it.
 			packageName = expandTildeInLocalPath(packageName);
+			installSpec = packageName;
 			readFile = fspromises
 				.readFile(path.join(packageName.substring("file:".length), "package.json"), "utf-8")
 				.then((data): CustomMetadata => JSON.parse(data) as CustomMetadata);
@@ -126,7 +147,7 @@ program
 			allowed: boolean
 		) {
 			log.info(`Installing ${colors.green(humanVersion)}...`);
-			const yarnVersion = isLocalFile ? packageName : `${json.name}@${version}`;
+			const yarnVersion = installSpec ?? `${json.name}@${version}`;
 			return Utils.executeYarnCommand("add", "--exact", yarnVersion)
 				.then(() => {
 					log.info(`${colors.green(humanVersion)} has been successfully installed.`);

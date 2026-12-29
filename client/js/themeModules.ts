@@ -10,9 +10,12 @@ import {
 	ref,
 	watch,
 	type Component,
+	type PropType,
 } from "vue";
 import {store} from "./store";
-import {themeView} from "./themeView";
+import {channelView, networkView, themeView} from "./themeView";
+import {avatarStyle, avatarUrl, clearAvatars, setAvatars, type AvatarEntry} from "./avatars";
+import type {ThemeChannel, ThemeNetwork} from "../../shared/types/theme-view";
 import {navigate, switchToChannel} from "./router";
 import {feature} from "./features";
 import {browseChannels, backToConversation} from "./helpers/browseChannels";
@@ -22,49 +25,16 @@ import socket from "./socket";
 import ProfileCard from "../components/ProfileCard.vue";
 import {networkFavicon, packageStore, setPackageStorage} from "./packageStorage";
 import type {ClientChan, ClientNetwork} from "./types";
-import {trackerProfileHooks, type TrackerProfileQuery} from "./trackerProfileHooks";
-import type {SharedUser} from "../../shared/types/user";
+import {trackerProfileHooks, type ThemeTrackerProfileQuery} from "./trackerProfileHooks";
 
 /**
- * Theme client modules (version 1). A theme package can name a client module in
- * package.json ("thelounge": {"client": "client.js"}, listed in "files"); while
- * the theme is selected it is loaded once and its default export is called with
- * the API below. Modules add small components to named slots in the interface:
+ * Client modules (API version 1, documented in docs/theme-api/client.md). A
+ * theme's module loads while the theme is selected, other packages' load for
+ * everyone; the default export is called once with the API below.
  *
- *   sidebar.rail.end   after the network list
- *   network.header     for each network, after its lobby   props {network}
- *   footer.start       start of the sidebar footer
- *   chat.header.title  after a conversation's title        props {network, channel}
- *   settings.top       top of the settings window
- *   help.top           top of the help window
- *   connect.top        top of the Connect and Edit network window (network when editing)
- *   chat.overlay       inside the open conversation, for   props {network, channel}
- *                      popovers (position: fixed)
- *
- * Components are plain Vue components using the Vue functions passed in (the
- * module must not bundle its own Vue), written with setup(): the options API
- * (mounted, methods...) is turned off in this build. A component that throws is
- * removed.
- *
- * Hooks let a module take over a decision of core's (api.hooks.register):
- *
- *   nick.click        a left-click on a name; return true to stop the user menu
- *                     ({event, element, nick, user, network, channel})
- *   tracker.profile   a nick's tracker profile core can't link to by itself;
- *                     return a function that finds its address, or nothing
- *                     ({network, channel, nick, tracker})
- *
- * The module also gets profile lookups (api.profiles), core components to
- * reuse (api.components.ProfileCard), actions to open a conversation or send
- * a message, its own storage (api.storage), networks' site icons
- * (api.networks.favicon) and pages of its own in a network's settings, under
- * Extensions (api.networkPages).
- * Switching away from a theme with a module reloads the page.
- *
- * Other packages can have a client module too (same field); those load for
- * everyone. Packages with the advanced server API also get rpc() for their
- * server methods, onPush() for messages their server sends, and onInit() run
- * on every (re)connection.
+ * What a module gets is what the API promises to keep: read-only views (see
+ * themeView.ts) instead of the store and its objects, and actions that take
+ * ids. Additions don't change the version; api.has() tells what is there.
  */
 
 export const themeApiVersion = 1;
@@ -90,20 +60,43 @@ export type NickClick = {
 	event: MouseEvent;
 	element: Element;
 	nick: string;
-	user: Partial<SharedUser> & {nick: string};
 	network: ClientNetwork | undefined;
 	channel: ClientChan | undefined;
 };
 
-const hookNames = ["nick.click", "tracker.profile"] as const;
+// What modules get: the same with views
+type NickClickArgs = Omit<NickClick, "network" | "channel"> & {
+	network: ThemeNetwork | null;
+	channel: ThemeChannel | null;
+};
+
+const hookNames = ["nick.click", "nick.open", "tracker.profile"] as const;
 type HookName = (typeof hookNames)[number];
-const nickClickHooks: {theme: string; id: number; fn: (click: NickClick) => unknown}[] = [];
+type Hook<T> = {theme: string; id: number; fn: (arg: T) => unknown};
+const nickClickHooks: Hook<NickClickArgs>[] = [];
+const nickOpenHooks: Hook<Omit<NickClickArgs, "event" | "element">>[] = [];
 
 /** Whether a module took this click on a name (returned true). */
-export function runNickClick(click: NickClick): boolean {
+export function runNickClick({network, channel, ...click}: NickClick): boolean {
+	const args = Object.freeze({
+		...click,
+		network: network ? networkView(network) : null,
+		channel: channel ? channelView(channel) : null,
+	});
+
+	// Every module hears that someone was opened, whoever takes the click
+	for (const hook of [...nickOpenHooks]) {
+		try {
+			hook.fn(Object.freeze({nick: args.nick, network: args.network, channel: args.channel}));
+		} catch (e) {
+			// eslint-disable-next-line no-console
+			console.error(`Theme ${hook.theme}: nick.open hook failed`, e);
+		}
+	}
+
 	for (const hook of [...nickClickHooks]) {
 		try {
-			if (hook.fn(click) === true) {
+			if (hook.fn(args) === true) {
 				return true;
 			}
 		} catch (e) {
@@ -171,6 +164,42 @@ export function onAuthenticatedConnection(fn: () => void) {
 	);
 }
 
+// The profile card for modules, which have views and not the store's objects
+const ModuleProfileCard = defineComponent({
+	name: "ModuleProfileCard",
+	props: {
+		channel: {type: Object as PropType<ThemeChannel>, required: true},
+		nick: {type: String, required: true},
+	},
+	setup(props, {slots: children}) {
+		return () => {
+			const found = store.getters.findChannel(props.channel.id);
+			return found ? h(ProfileCard, {...found, nick: props.nick}, children) : null;
+		};
+	},
+});
+
+const capabilities = new Set<string>([
+	...slotNames.map((name) => `slot:${name}`),
+	...hookNames.map((name) => `hook:${name}`),
+]);
+
+const withNetwork = (uuid: string, fn: (network: ClientNetwork) => void) => {
+	const network = store.getters.findNetwork(uuid);
+
+	if (network) {
+		fn(network);
+	}
+};
+
+const withChannel = (id: number, fn: (channel: ClientChan) => void) => {
+	const channel = store.getters.findChannel(id)?.channel;
+
+	if (channel) {
+		fn(channel);
+	}
+};
+
 export function apiFor(theme: string) {
 	const pkg = decodeURIComponent(theme);
 
@@ -198,10 +227,18 @@ export function apiFor(theme: string) {
 		onPush(event: string, fn: (data: unknown) => void) {
 			const key = `${pkg} ${event}`;
 			pushListeners.set(key, [...(pushListeners.get(key) || []), fn]);
+			return () => {
+				pushListeners.set(
+					key,
+					(pushListeners.get(key) || []).filter((listener) => listener !== fn)
+				);
+			};
 		},
 		onInit: onAuthenticatedConnection,
 		socketConnected: () => socket.connected,
 		version: themeApiVersion,
+		/** Whether this Lounge has a slot ("slot:chat.overlay") or hook ("hook:nick.open"). */
+		has: (capability: string) => capabilities.has(capability),
 		// Components use setup(); the options API (mounted, methods...) is off in this build
 		vue: Object.freeze({
 			h,
@@ -213,33 +250,34 @@ export function apiFor(theme: string) {
 			onMounted,
 			onBeforeUnmount,
 		}),
-		store,
 		view: themeView,
 		feature,
 		actions: Object.freeze({
-			switchToChannel,
-			openChannel(id: number) {
-				const channel = store.getters.findChannel(id)?.channel;
-
-				if (channel) {
-					switchToChannel(channel);
-				}
-			},
+			openChannel: (id: number) => withChannel(id, switchToChannel),
 			navigate,
-			browseChannels,
+			browseChannels: (network: string) => withNetwork(network, browseChannels),
 			backToConversation,
 			toggleUserlist: () => store.commit("toggleUserlist"),
 			toggleProfilePanel,
 			openQuickSwitcher: () => store.commit("quickSwitcherOpen", true),
-			openConversation,
-			sendMessage,
+			openConversation: (network: string, nick: string, text?: string) =>
+				withNetwork(network, (found) => openConversation(found, nick, text)),
+			sendMessage: (channel: number, text: string) =>
+				withChannel(channel, (found) => sendMessage(found, text)),
+		}),
+		// Profile pictures this package has, shown by core or by the theme
+		avatars: Object.freeze({
+			set: (entries: readonly AvatarEntry[]) => setAvatars(pkg, entries),
+			clear: () => clearAvatars(pkg),
+			url: (network: string, nick: string) => avatarUrl(network, nick),
+			style: (network: string, nick: string) => avatarStyle(network, nick),
 		}),
 		// Who someone is (WHOIS, asked quietly): reactive {loading, profile}
 		profiles: Object.freeze({
 			get: (channelId: number, nick: string, refresh = false) =>
 				getProfile(channelId, nick, refresh),
 		}),
-		components: Object.freeze({ProfileCard: markRaw(ProfileCard)}),
+		components: Object.freeze({ProfileCard: markRaw(ModuleProfileCard)}),
 		// Per user, the same in each of their browsers: small JSON values by key
 		storage: Object.freeze({
 			get: (key: string) => packageStore(pkg)[key],
@@ -249,7 +287,7 @@ export function apiFor(theme: string) {
 		}),
 		networks: Object.freeze({
 			// The site icon of the network's domain, a data: URL, or null
-			favicon: (network: {uuid: string}) => networkFavicon(network.uuid),
+			favicon: (network: string) => networkFavicon(network),
 		}),
 		privateAssets: Object.freeze({
 			async get(path: string): Promise<Blob | null> {
@@ -320,7 +358,9 @@ export function apiFor(theme: string) {
 		hooks: Object.freeze({
 			register(
 				name: HookName,
-				fn: ((click: NickClick) => unknown) | ((query: TrackerProfileQuery) => unknown)
+				fn:
+					| ((click: NickClickArgs) => unknown)
+					| ((query: ThemeTrackerProfileQuery) => unknown)
 			) {
 				if (!(hookNames as readonly string[]).includes(name) || typeof fn !== "function") {
 					// eslint-disable-next-line no-console
@@ -328,8 +368,11 @@ export function apiFor(theme: string) {
 					return;
 				}
 
-				const list: {theme: string; id: number; fn: (arg: never) => unknown}[] =
-					name === "nick.click" ? nickClickHooks : trackerProfileHooks;
+				const list: {theme: string; id: number; fn: (arg: never) => unknown}[] = {
+					"nick.click": nickClickHooks,
+					"nick.open": nickOpenHooks,
+					"tracker.profile": trackerProfileHooks,
+				}[name];
 				const hook = {theme, fn, id: nextId++};
 				list.push(hook);
 				list.sort(registrationOrder);
@@ -365,7 +408,7 @@ export function apiFor(theme: string) {
 }
 
 /** Loads the selected theme's client module, if it has one. */
-export async function loadThemeModule(isChange = false) {
+export async function loadThemeModule() {
 	const theme = store.state.serverConfiguration?.themes.find(
 		(t) => t.name === store.state.settings.theme
 	);
@@ -376,7 +419,7 @@ export async function loadThemeModule(isChange = false) {
 	}
 
 	// A module can't be unloaded: start over without it (or with the new one)
-	if (loadedTheme !== null || (isChange && name === null && loadedTheme !== null)) {
+	if (loadedTheme !== null) {
 		window.location.reload();
 		return;
 	}

@@ -1,5 +1,5 @@
 import {expect} from "vitest";
-import {cssUrl, dominantColor} from "../../../../client/js/helpers/avatarColor";
+import {dominantColor} from "../../../../client/js/helpers/avatarColor";
 
 const pixels = (...colors: [number, number, number, number, number][]) =>
 	new Uint8ClampedArray(
@@ -9,12 +9,6 @@ const pixels = (...colors: [number, number, number, number, number][]) =>
 	);
 
 describe("Avatar colour", function () {
-	it("reads the url out of a background-image value", function () {
-		expect(cssUrl('url("https://x.test/a.png")')).toBe("https://x.test/a.png");
-		expect(cssUrl("linear-gradient(red, blue), url(a.png)")).toBe("a.png");
-		expect(cssUrl("none")).toBeNull();
-	});
-
 	it("picks the logo's colour over a larger dark or white background", function () {
 		const color = dominantColor(
 			pixels([10, 10, 12, 255, 300], [255, 255, 255, 255, 100], [40, 120, 230, 255, 60])

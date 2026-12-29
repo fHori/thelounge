@@ -134,6 +134,12 @@
 				:disabled="statusDots === 'off'"
 				@select="(value) => save('statusStyle', value)"
 			/>
+			<SettingToggle
+				v-if="hasAvatarSources"
+				name="showAvatars"
+				label="Profile pictures"
+				:checked="store.state.settings.showAvatars"
+			/>
 		</SettingCard>
 
 		<SettingCard v-if="canRegisterProtocol || hasInstallPromptEvent" title="App">
@@ -170,6 +176,7 @@ import ThemeOptions from "./ThemeOptions.vue";
 import ThemeOptionGroups from "./ThemeOptionGroups.vue";
 import FeatureSettings from "./Features.vue";
 import {feature, setFeature} from "../../js/features";
+import {hasAvatarSources} from "../../js/avatars";
 import {dmSortOptions} from "../../js/helpers/dmSort";
 
 type ThemeInfo = {
@@ -304,6 +311,7 @@ export default defineComponent({
 			canRegisterProtocol,
 			discoverOn,
 			onDiscoverChange,
+			hasAvatarSources,
 			hasInstallPromptEvent,
 			nativeInstallPrompt,
 			registerProtocol,

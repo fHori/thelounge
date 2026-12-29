@@ -9,7 +9,14 @@ import type Client from "../../client.js";
 import type Network from "../../models/network.js";
 import type Chan from "../../models/chan.js";
 import type Msg from "../../models/msg.js";
-import type {TrackerInfo} from "../../../shared/types/network.js";
+import {
+	channelView,
+	clientView,
+	networkView,
+	type PackageChannel,
+	type PackageClient,
+	type PackageNetwork,
+} from "./packageViews.js";
 
 /**
  * The advanced package API (version 1): events, methods a package's client
@@ -19,7 +26,8 @@ import type {TrackerInfo} from "../../../shared/types/network.js";
  * "thelounge": {"api": ["server"]}; without permission its code isn't run.
  *
  * Packages with server code can do anything The Lounge can, so this is about
- * the admin knowing which ones run, not a sandbox.
+ * the admin knowing which ones run, not a sandbox. Experimental: unlike the
+ * client API, it may change between releases.
  */
 
 export const advancedApiVersion = 1;
@@ -86,15 +94,10 @@ export function wantsAdvancedApi(thelounge: unknown) {
 
 // --- Registry ---
 
-export type PackageClient = {
-	name: string;
-	networks: Network[];
-};
-
 export type MessageEvent = {
 	client: PackageClient;
-	network: Network;
-	channel: {name: string; type: string};
+	network: PackageNetwork;
+	channel: PackageChannel;
 	message: {type: string; nick: string; text: string; self: boolean};
 };
 
@@ -129,8 +132,6 @@ export function setTransport(t: Transport) {
 	transport = t;
 }
 
-const view = (client: Client): PackageClient => ({name: client.name, networks: client.networks});
-
 function findClient(name: string) {
 	return transport?.clients().find((c) => c.name === name);
 }
@@ -152,9 +153,9 @@ export function messageEvent(client: Client, network: Network, chan: Chan, msg: 
 	}
 
 	emitEvent("message", {
-		client: view(client),
-		network,
-		channel: {name: chan.name, type: chan.type},
+		client: clientView(client),
+		network: networkView(network),
+		channel: channelView(chan),
 		message: {
 			type: msg.type,
 			nick: msg.from?.nick || "",
@@ -169,7 +170,7 @@ export function socketEvent(
 	client: Client,
 	socketId: string
 ) {
-	emitEvent(name, {client: view(client), socketId});
+	emitEvent(name, {client: clientView(client), socketId});
 }
 
 /** A method call from a package's client module. Answers with {result} or {error}. */
@@ -195,7 +196,7 @@ export async function callMethod(
 			return {error: "invalid arguments"};
 		}
 
-		return {result: await registered.handler({client: view(client), socketId}, args)};
+		return {result: await registered.handler({client: clientView(client), socketId}, args)};
 	} catch (e) {
 		log.error(`[${pkg}] method ${method} failed: ${String(e)}`);
 		return {error: "failed"};
@@ -291,17 +292,13 @@ export function advancedApiFor(pkg: string) {
 			},
 		}),
 		users: Object.freeze({
-			list: (): PackageClient[] => (transport?.clients() || []).map(view),
+			list: (): PackageClient[] => (transport?.clients() || []).map(clientView),
 		}),
 		trackers: Object.freeze({
 			/** A tracker from config.js by id, or null. */
 			get(id: string): {id: string; name: string} | null {
 				const t = Config.values.trackers?.[id];
 				return t && !t.disabled ? {id, name: t.name || id} : null;
-			},
-			/** Trackers of a network, as the client gets them. */
-			forNetwork(network: Network): TrackerInfo[] {
-				return Config.getTrackersForHost(network.host, network.irc?.network?.server) || [];
 			},
 		}),
 		/** This package's settings from config.js: packageConfig["<package>"]. */

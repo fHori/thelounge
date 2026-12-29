@@ -21,6 +21,8 @@ describe("client package modules", function () {
 		const second = vi.fn(() => true);
 		const removeSecond = later.hooks.register("nick.click", second);
 		const removeFirst = earlier.hooks.register("nick.click", first);
+		const opened = vi.fn();
+		const removeOpened = later.hooks.register("nick.open", opened);
 		const page = earlier.networkPages.register("test", "Test page", extensionComponent);
 
 		try {
@@ -36,12 +38,13 @@ describe("client package modules", function () {
 				event: new MouseEvent("click"),
 				element: document.body,
 				nick: "test",
-				user: {nick: "test"},
 				network: undefined,
 				channel: undefined,
 			};
 			expect(runNickClick(click)).toBe(true);
 			expect(first).toHaveBeenCalledOnce();
+			// Told about it although another module took the click
+			expect(opened).toHaveBeenCalledWith({nick: "test", network: null, channel: null});
 			expect(second).not.toHaveBeenCalled();
 			removeFirst?.();
 			expect(runNickClick(click)).toBe(true);
@@ -55,6 +58,7 @@ describe("client package modules", function () {
 			removeExtension?.();
 			removeFirst?.();
 			removeSecond?.();
+			removeOpened?.();
 			page?.();
 		}
 	});

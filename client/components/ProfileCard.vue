@@ -6,12 +6,13 @@
 	>
 		<div class="profile-banner" :class="nickColor" />
 		<span
-			ref="avatar"
 			class="user profile-avatar"
 			:class="nickColor"
 			:data-name="nick"
+			:style="avatarStyle(network.uuid, nick)"
 			aria-hidden="true"
 		/>
+		<img v-if="corePicture" class="profile-picture" :src="corePicture" alt="" />
 		<div class="profile-names">
 			<div class="profile-nick">{{ nick }}</div>
 			<div v-if="profile?.ident && profile?.hostname" class="profile-mask">
@@ -102,8 +103,9 @@
 </template>
 
 <script lang="ts">
-import {computed, defineComponent, nextTick, onBeforeUnmount, PropType, ref, watch} from "vue";
-import {avatarColor, elementAvatarUrl} from "../js/helpers/avatarColor";
+import {computed, defineComponent, PropType, ref, watch} from "vue";
+import {avatarStyle, avatarUrl, coreAvatarUrl} from "../js/avatars";
+import {avatarColor} from "../js/helpers/avatarColor";
 import {getProfile} from "../js/profiles";
 import {hasTrackerProfile, openTrackerProfile} from "../js/helpers/openTrackerProfile";
 import colorClass from "../js/helpers/colorClass";
@@ -125,43 +127,22 @@ export default defineComponent({
 		const isConnected = computed(() => props.network.status.connected);
 		const nickColor = computed(() => colorClass(props.nick));
 
-		// The avatar's main colour as --profile-color, for themes' banners. The
-		// avatar's stylesheet may come a moment later, so look again once
-		const avatar = ref<HTMLElement | null>(null);
+		// The picture's main colour as --profile-color, for themes' banners
+		const picture = computed(() => avatarUrl(props.network.uuid, props.nick));
+		const corePicture = computed(() => coreAvatarUrl(props.network.uuid, props.nick));
 		const profileColor = ref<string | null>(null);
-		let retry: ReturnType<typeof setTimeout> | undefined;
-
-		const readColor = async (again: boolean) => {
-			const url = avatar.value ? elementAvatarUrl(avatar.value) : null;
-
-			if (!url) {
-				profileColor.value = null;
-
-				if (again) {
-					retry = setTimeout(() => void readColor(false), 1000);
-				}
-
-				return;
-			}
-
-			const nick = props.nick;
-			const color = await avatarColor(url);
-
-			if (nick === props.nick) {
-				profileColor.value = color;
-			}
-		};
 
 		watch(
-			() => props.nick,
-			() => {
-				clearTimeout(retry);
-				void nextTick(() => readColor(true));
+			picture,
+			async (url) => {
+				const color = url ? await avatarColor(url) : null;
+
+				if (url === picture.value) {
+					profileColor.value = color;
+				}
 			},
 			{immediate: true}
 		);
-
-		onBeforeUnmount(() => clearTimeout(retry));
 
 		const badges = computed(() => {
 			const p = profile.value;
@@ -247,7 +228,8 @@ export default defineComponent({
 		};
 
 		return {
-			avatar,
+			avatarStyle,
+			corePicture,
 			profileColor,
 			entry,
 			profile,

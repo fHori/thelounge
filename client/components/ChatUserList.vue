@@ -49,7 +49,9 @@
 						:active="user.original === activeUser"
 						:user="user.original"
 						:html="user.string"
+						:network="network"
 						:include-status-icon="showStatusIndicators"
+						avatar
 					/>
 				</template>
 				<template v-else>
@@ -59,7 +61,9 @@
 						:on-hover="hoverUser"
 						:active="user === activeUser"
 						:user="user"
+						:network="network"
 						:include-status-icon="showStatusIndicators"
+						avatar
 					/>
 				</template>
 				<div :style="{height: group.after + 'px'}" />

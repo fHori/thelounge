@@ -2448,6 +2448,21 @@ html.webkit #chat .chat {
 	color: #50a656;
 }
 
+/* Profile picture before a name; sized to the line */
+.user-avatar {
+	display: inline-block;
+	width: 1.2em;
+	height: 1.2em;
+	margin-right: 0.3em;
+	border-radius: 50%;
+	object-fit: cover;
+	vertical-align: -0.25em;
+}
+
+#chat .names .user-avatar {
+	flex: none;
+}
+
 .user.color-1 {
 	color: #107ead;
 }
@@ -6277,6 +6292,15 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 .profile-avatar {
 	display: none;
+}
+
+.profile-picture {
+	display: block;
+	width: 72px;
+	height: 72px;
+	margin-bottom: 8px;
+	border-radius: 50%;
+	object-fit: cover;
 }
 
 .profile-nick {

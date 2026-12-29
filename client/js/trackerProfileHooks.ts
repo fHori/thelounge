@@ -1,3 +1,5 @@
+import {channelView, networkView} from "./themeView";
+import type {ThemeChannel, ThemeNetwork} from "../../shared/types/theme-view";
 import type {ClientChan, ClientNetwork} from "./types";
 
 /**
@@ -14,19 +16,35 @@ export type TrackerProfileQuery = {
 	tracker?: string;
 };
 
+// The same for modules
+export type ThemeTrackerProfileQuery = Omit<TrackerProfileQuery, "network" | "channel"> & {
+	network: ThemeNetwork;
+	channel: ThemeChannel;
+};
+
 // Finds the profile's address: null when there is none, throws with a message
 // to show when the lookup can't be done
 export type TrackerProfileLookup = () => Promise<string | null>;
 
-type Hook = {theme: string; id: number; fn: (q: TrackerProfileQuery) => unknown};
+type Hook = {theme: string; id: number; fn: (q: ThemeTrackerProfileQuery) => unknown};
 
 export const trackerProfileHooks: Hook[] = [];
 
 /** The first module lookup offered for this nick, or null. */
 export function moduleProfileLookup(query: TrackerProfileQuery): TrackerProfileLookup | null {
+	if (trackerProfileHooks.length === 0) {
+		return null;
+	}
+
+	const args = Object.freeze({
+		...query,
+		network: networkView(query.network),
+		channel: channelView(query.channel),
+	});
+
 	for (const hook of [...trackerProfileHooks]) {
 		try {
-			const lookup = hook.fn(query);
+			const lookup = hook.fn(args);
 
 			if (typeof lookup === "function") {
 				return lookup as TrackerProfileLookup;

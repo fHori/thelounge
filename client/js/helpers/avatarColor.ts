@@ -2,12 +2,6 @@
 
 const cache = new Map<string, Promise<string | null>>();
 
-// The first url(...) in a background-image value
-export function cssUrl(value: string): string | null {
-	const match = /url\(\s*(['"]?)(.*?)\1\s*\)/.exec(value);
-	return match ? match[2] : null;
-}
-
 // The most common colour, counting bright saturated pixels more so a logo on a
 // white or black background gives the logo's colour
 export function dominantColor(pixels: Uint8ClampedArray): string | null {
@@ -96,18 +90,4 @@ export function avatarColor(url: string): Promise<string | null> {
 	}
 
 	return result;
-}
-
-// The avatar a theme or package drew on `element`, as a background on it or
-// on its ::before or ::after
-export function elementAvatarUrl(element: Element): string | null {
-	for (const pseudo of [null, "::before", "::after"]) {
-		const url = cssUrl(getComputedStyle(element, pseudo).backgroundImage);
-
-		if (url) {
-			return url;
-		}
-	}
-
-	return null;
 }

@@ -1,56 +1,128 @@
-import {computed} from "vue";
+import {reactive, toRaw} from "vue";
 import {store} from "./store";
-import type {ClientChan, ClientNetwork} from "./types";
-import type {ThemeChannel, ThemeNetwork, ThemeView} from "../../shared/types/theme-view";
+import type {ClientChan, ClientNetwork, NetChan} from "./types";
+import type {
+	ThemeChannel,
+	ThemeConversation,
+	ThemeNetwork,
+	ThemeView,
+} from "../../shared/types/theme-view";
 
-function channelView(channel: ClientChan): ThemeChannel {
-	return Object.freeze({
-		id: channel.id,
-		name: channel.name,
-		type: channel.type,
-		unread: channel.unread,
-		mentions: channel.highlight,
-		muted: channel.muted,
-	});
+/**
+ * The read-only side of the client module API. Modules never get the store's
+ * own objects: each network and channel has one frozen view whose getters read
+ * the store, so reading a field tracks just that field.
+ */
+
+const channelViews = new WeakMap<ClientChan, ThemeChannel>();
+const networkViews = new WeakMap<ClientNetwork, ThemeNetwork>();
+
+export function channelView(channel: ClientChan): ThemeChannel {
+	let view = channelViews.get(toRaw(channel));
+
+	if (!view) {
+		channel = reactive(channel) as ClientChan;
+		view = Object.freeze({
+			get id() {
+				return channel.id;
+			},
+			get name() {
+				return channel.name;
+			},
+			get type() {
+				return channel.type;
+			},
+			get topic() {
+				return channel.topic;
+			},
+			get unread() {
+				return channel.unread;
+			},
+			get mentions() {
+				return channel.highlight;
+			},
+			get muted() {
+				return channel.muted;
+			},
+			get memberCount() {
+				return channel.users.length;
+			},
+			get onlineCount() {
+				return channel.users.reduce((sum, user) => sum + (user.away ? 0 : 1), 0);
+			},
+		});
+		channelViews.set(toRaw(channel), view);
+	}
+
+	return view;
 }
 
-function networkView(network: ClientNetwork): ThemeNetwork {
-	const channels = network.channels.map(channelView);
+export function networkView(network: ClientNetwork): ThemeNetwork {
+	let view = networkViews.get(toRaw(network));
 
-	return Object.freeze({
-		uuid: network.uuid,
-		name: network.name,
-		nick: network.nick,
-		connected: network.status.connected,
-		channels: Object.freeze(channels),
-		mentions: channels.reduce(
-			(sum, channel) => sum + (channel.muted ? 0 : channel.mentions),
-			0
-		),
-	});
+	if (!view) {
+		network = reactive(network) as ClientNetwork;
+		view = Object.freeze({
+			get uuid() {
+				return network.uuid;
+			},
+			get name() {
+				return network.name;
+			},
+			get nick() {
+				return network.nick;
+			},
+			get connected() {
+				return network.status.connected;
+			},
+			get lobby() {
+				return channelView(network.channels[0]);
+			},
+			get channels() {
+				return Object.freeze(network.channels.map(channelView));
+			},
+			get mentions() {
+				return network.channels.reduce(
+					(sum, channel) => sum + (channel.muted ? 0 : channel.highlight),
+					0
+				);
+			},
+			get trackers() {
+				return Object.freeze(
+					(network.trackers || []).map(({id, name, channels}) =>
+						Object.freeze({
+							id,
+							name,
+							...(channels ? {channels: Object.freeze([...channels])} : {}),
+						})
+					)
+				);
+			},
+		});
+		networkViews.set(toRaw(network), view);
+	}
+
+	return view;
 }
 
-const networks = computed(() => Object.freeze(store.state.networks.map(networkView)));
-const active = computed(() => {
-	const activeChannel = store.state.activeChannel;
-
-	return activeChannel
+export function conversationView(found: NetChan | null | undefined): ThemeConversation | null {
+	return found
 		? Object.freeze({
-				networkId: activeChannel.network.uuid,
-				channel: channelView(activeChannel.channel),
+				network: networkView(found.network),
+				channel: channelView(found.channel),
 			})
 		: null;
-});
+}
 
 export const themeView: ThemeView = Object.freeze({
 	get networks() {
-		return networks.value;
+		return Object.freeze(store.state.networks.map(networkView));
 	},
 	get active() {
-		return active.value;
+		return conversationView(store.state.activeChannel);
 	},
-	get lastNetworkId() {
-		return store.state.lastActiveChannel?.network.uuid ?? null;
+	get last() {
+		return conversationView(store.state.activeChannel ?? store.state.lastActiveChannel);
 	},
 	get connected() {
 		return store.state.isConnected;
@@ -63,5 +135,12 @@ export const themeView: ThemeView = Object.freeze({
 			coloredNicks,
 			statusStyle,
 		});
+	},
+	network(uuid: string) {
+		const network = store.getters.findNetwork(uuid);
+		return network ? networkView(network) : null;
+	},
+	channel(id: number) {
+		return conversationView(store.getters.findChannel(id));
 	},
 });

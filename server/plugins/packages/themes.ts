@@ -32,6 +32,7 @@ type ThemeModule = Module & {
 	recommends?: unknown;
 	styles?: unknown;
 	preview?: unknown;
+	drawsAvatars?: unknown;
 	customColors?: unknown;
 	coreSettings?: unknown;
 	// From package.json itself, not its "thelounge" field
@@ -147,6 +148,8 @@ export type ThemeForClient = {
 	repositoryUrl?: string;
 	styles?: ThemeStyleGroup[];
 	preview?: ThemePreview;
+	// The theme draws profile pictures itself, so core doesn't (see client/js/avatars.ts)
+	drawsAvatars?: true;
 	// Core colour settings the theme supports; undefined is all of them
 	customColors?: ThemeColorKey[];
 	// Core settings the theme sets while it's selected
@@ -226,6 +229,7 @@ function getAll() {
 				"themeColor",
 				"styles",
 				"preview",
+				"drawsAvatars",
 				"customColors",
 				"coreSettings",
 				"options",
@@ -312,6 +316,10 @@ function makePackageThemeObject(
 
 	if (preview) {
 		theme.preview = preview;
+	}
+
+	if (module.drawsAvatars === true) {
+		theme.drawsAvatars = true;
 	}
 
 	const recommends = parseRecommends(module.recommends);

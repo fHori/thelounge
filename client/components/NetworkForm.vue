@@ -4,7 +4,7 @@
 			<SidebarToggle />
 			<span class="title">{{ defaults.uuid ? "Edit network" : "Connect" }}</span>
 		</div>
-		<ThemeSlot name="connect.top" :network="defaults.uuid ? extensionNetwork : null" />
+		<ThemeSlot name="connect.top" :props="{network: extensionNetwork}" />
 		<div class="settings-shell">
 			<nav v-if="sectioned" class="settings-nav network-menu" aria-label="Network sections">
 				<ul>
@@ -724,7 +724,7 @@
 						class="network-extension"
 					>
 						<h2>{{ heading("ext-" + page.id) }}</h2>
-						<component :is="page.component" :network="extensionNetwork" />
+						<component :is="page.component" :network="extensionView" />
 					</section>
 
 					<p v-if="errorMessage" class="error network-form-error" role="alert">
@@ -918,6 +918,7 @@ import {
 } from "vue";
 import {useStore} from "../js/store";
 import {networkPages} from "../js/themeModules";
+import {networkView} from "../js/themeView";
 import {ClientNetwork} from "../js/types";
 import {dismissDetectedBouncer, isDetectedBouncerDismissed} from "../js/helpers/bouncerDismiss";
 import ActiveRules, {ActiveRule, ActiveRuleGroup, ActiveRuleSource} from "./ActiveRules.vue";
@@ -1038,6 +1039,11 @@ export default defineComponent({
 		);
 		const extensionNetwork = computed(() =>
 			props.defaults?.uuid ? store.getters.findNetwork(props.defaults.uuid) : null
+		);
+
+		// Pages get the read-only view
+		const extensionView = computed(() =>
+			extensionNetwork.value ? networkView(extensionNetwork.value) : null
 		);
 
 		type Section = {id: string; name: string; connectName: string; group: string};
@@ -1431,6 +1437,7 @@ export default defineComponent({
 			jumpTo,
 			extensionPages,
 			extensionNetwork,
+			extensionView,
 			onInvalid,
 			activeHighlights,
 			activePreviewBlocks,

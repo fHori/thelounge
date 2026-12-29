@@ -1,5 +1,6 @@
 import {expect} from "chai";
 import {vi} from "vitest";
+import Config from "../../../server/config.js";
 import {
 	githubSourceOf,
 	parseGithubSource,
@@ -25,8 +26,17 @@ const failure = async (promise: Promise<unknown>) =>
 	);
 
 describe("packages from GitHub", function () {
+	let bind: string | undefined;
+
+	beforeEach(function () {
+		// A bound request goes through undici's fetch, not the mocked global one
+		bind = Config.values.bind;
+		Config.values.bind = undefined;
+	});
+
 	afterEach(function () {
 		vi.restoreAllMocks();
+		Config.values.bind = bind;
 	});
 
 	it("reads the ways to write a repository", function () {

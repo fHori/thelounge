@@ -56,7 +56,7 @@ thelounge install github:owner/repo#v1.2.0           # a tag, branch or commit
 thelounge install file:/path/to/thelounge-theme-example
 ```
 
-A package from GitHub is pinned to the commit it was installed from, and needs a public repository. None of its scripts run, so commit built files. `thelounge upgrade` leaves it alone: install it again to update it.
+A package from GitHub is pinned to the commit it was installed from, and needs a public repository. None of its scripts run, so commit built files. `thelounge outdated` and `thelounge upgrade` compare that commit with the latest release, or with the default branch when there are no releases. A package installed with a branch follows that branch, and one installed with a tag or commit stays there.
 
 Packages with server code ask for permission (`--allow-server-code` gives it without asking). `thelounge packages allow|deny <name>` changes it later.
 

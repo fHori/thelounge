@@ -15,8 +15,10 @@ import {
 	parseGithubSource,
 	resolveGithubPackage,
 	sameSource,
+	type GithubPackage,
 	type GithubSource,
 } from "./githubPackage.js";
+import {rememberGithubInstall} from "../plugins/packages/githubPins.js";
 import {parseRecommends} from "../plugins/packages/themes.js";
 import {maskedLinksAsText} from "../../shared/maskedLinks.js";
 
@@ -30,6 +32,27 @@ interface CustomMetadata {
 	};
 	author?: unknown;
 	repository?: unknown;
+}
+
+type InstallOptions = {
+	json: CustomMetadata;
+	version: string;
+	humanVersion: string;
+	// What the package manager gets, when it isn't name@version
+	spec?: string;
+	isLocalFile?: boolean;
+	github?: GithubPackage;
+	// Whether it may run server code, given whether it already could
+	allow: (alreadyAllowed: boolean) => boolean | Promise<boolean>;
+};
+
+class InstallError extends Error {
+	constructor(
+		message: string,
+		public exitCode: number
+	) {
+		super(message);
+	}
 }
 
 const program = new Command("install");
@@ -64,12 +87,13 @@ program
 		let readFile: Promise<CustomMetadata>;
 		let isLocalFile = false;
 		let packageVersion = "latest";
-		// What the package manager gets, when it isn't name@version
-		let installSpec: string | null = null;
+		let spec: string | undefined;
+		let fromGithub: GithubPackage | undefined;
 
 		if (github) {
 			readFile = resolveGithubPackage(github).then((found) => {
-				installSpec = found.archive;
+				spec = found.archive;
+				fromGithub = found;
 				log.info(
 					`Found ${colors.green(found.metadata.name)} at ${found.ref} (commit ${found.commit.slice(0, 10)}).`
 				);
@@ -80,7 +104,7 @@ program
 			// our yarn invocation sets $HOME to the cachedir, so we must expand ~ now
 			// else the path will be invalid when npm expands it.
 			packageName = expandTildeInLocalPath(packageName);
-			installSpec = packageName;
+			spec = packageName;
 			readFile = fspromises
 				.readFile(path.join(packageName.substring("file:".length), "package.json"), "utf-8")
 				.then((data): CustomMetadata => JSON.parse(data) as CustomMetadata);
@@ -105,118 +129,121 @@ program
 				const version = json.version || packageVersion;
 				const humanVersion = isLocalFile ? packageName : `${json.name} v${version}`;
 
-				if (!json.thelounge) {
-					log.error(`${colors.red(humanVersion)} does not have The Lounge metadata.`);
-
-					process.exit(1);
-				}
-
-				if (
-					json.thelounge.supports &&
-					!supportsThisVersion(json.thelounge.supports, Helper.getVersionNumber())
-				) {
-					log.error(
-						`${colors.red(
-							humanVersion
-						)} does not support The Lounge v${Helper.getVersionNumber()}. Supported version(s): ${
-							json.thelounge.supports
-						}`
-					);
-
-					process.exit(2);
-				}
-
-				const wantsServer = wantsAdvancedApi(json.thelounge);
-
-				if (wantsServer && !json.version) {
-					throw new Error(
-						`${json.name} must declare a version to request server code approval.`
-					);
-				}
-
-				const alreadyAllowed = keepsApproval(json.name, installSpec ?? version);
-
-				return (
-					wantsServer
-						? askToAllow(
-								json,
-								humanVersion,
-								Boolean(options.allowServerCode),
-								alreadyAllowed
-							)
-						: Promise.resolve(alreadyAllowed)
-				).then((allowed) => install(json, version, humanVersion, wantsServer, allowed));
+				return installPackage({
+					json,
+					version,
+					humanVersion,
+					spec,
+					isLocalFile,
+					github: fromGithub,
+					allow: (alreadyAllowed) =>
+						askToAllow(
+							json,
+							humanVersion,
+							Boolean(options.allowServerCode),
+							alreadyAllowed
+						),
+				});
 			})
 			.catch((e) => {
-				log.error(`${e}`);
-				process.exit(1);
+				log.error(e instanceof InstallError ? e.message : `${e}`);
+				process.exit(e instanceof InstallError ? e.exitCode : 1);
 			});
+	});
 
-		function install(
-			json: CustomMetadata,
-			version: string,
-			humanVersion: string,
-			wantsServer: boolean,
-			allowed: boolean
-		) {
-			log.info(`Installing ${colors.green(humanVersion)}...`);
+/** Checks that a package can run here and installs it. */
+export async function installPackage({
+	json,
+	version,
+	humanVersion,
+	spec,
+	isLocalFile,
+	github,
+	allow,
+}: InstallOptions) {
+	if (!json.thelounge) {
+		throw new InstallError(`${colors.red(humanVersion)} does not have The Lounge metadata.`, 1);
+	}
 
-			// Before it's there: a server starting meanwhile must not run it
-			if (!allowed) {
-				setAllowed(json.name, null);
+	if (
+		json.thelounge.supports &&
+		!supportsThisVersion(json.thelounge.supports, Helper.getVersionNumber())
+	) {
+		throw new InstallError(
+			`${colors.red(
+				humanVersion
+			)} does not support The Lounge v${Helper.getVersionNumber()}. Supported version(s): ${
+				json.thelounge.supports
+			}`,
+			2
+		);
+	}
+
+	const wantsServer = wantsAdvancedApi(json.thelounge);
+
+	if (wantsServer && !json.version) {
+		throw new Error(`${json.name} must declare a version to request server code approval.`);
+	}
+
+	const alreadyAllowed = keepsApproval(json.name, spec ?? version);
+	const allowed = wantsServer ? await allow(alreadyAllowed) : alreadyAllowed;
+
+	log.info(`Installing ${colors.green(humanVersion)}...`);
+
+	// Before it's there: a server starting meanwhile must not run it
+	if (!allowed) {
+		setAllowed(json.name, null);
+	}
+
+	try {
+		await Utils.executeYarnCommand("add", "--exact", spec ?? `${json.name}@${version}`);
+		log.info(`${colors.green(humanVersion)} has been successfully installed.`);
+
+		if (github) {
+			rememberGithubInstall(github);
+		}
+
+		if (isLocalFile) {
+			// yarn v1 is buggy if a local filepath is used and doesn't update
+			// the lockfile properly. We need to run an install in that case
+			// even though that's supposed to be done by the add subcommand
+			await Utils.executeYarnCommand("install").catch((err) => {
+				throw new Error(`Failed to update lockfile after package install ${err}`);
+			});
+		}
+
+		// Packages that go well with this one (never installed automatically)
+		for (const rec of parseRecommends(json.thelounge.recommends)) {
+			if (fs.existsSync(Config.getPackageModulePath(rec.name))) {
+				continue;
 			}
 
-			const yarnVersion = installSpec ?? `${json.name}@${version}`;
-			return Utils.executeYarnCommand("add", "--exact", yarnVersion)
-				.then(() => {
-					log.info(`${colors.green(humanVersion)} has been successfully installed.`);
-
-					if (isLocalFile) {
-						// yarn v1 is buggy if a local filepath is used and doesn't update
-						// the lockfile properly. We need to run an install in that case
-						// even though that's supposed to be done by the add subcommand
-						return Utils.executeYarnCommand("install").catch((err) => {
-							throw new Error(
-								`Failed to update lockfile after package install ${err}`
-							);
-						});
-					}
-				})
-				.then(() => {
-					// Packages that go well with this one (never installed automatically)
-					for (const rec of parseRecommends(json.thelounge?.recommends)) {
-						if (fs.existsSync(Config.getPackageModulePath(rec.name))) {
-							continue;
-						}
-
-						log.info(
-							`${json.name} recommends ${colors.bold(rec.name)}${
-								rec.description ? ` (${maskedLinksAsText(rec.description)})` : ""
-							}: ${colors.green(rec.install || `thelounge install ${rec.name}`)}`
-						);
-					}
-
-					if (!wantsServer) {
-						return;
-					}
-
-					if (allowed) {
-						setAllowed(json.name, json.version ?? null);
-					}
-
-					log.info(
-						allowed
-							? `${json.name} may run server code. Restart The Lounge to start it.`
-							: `${json.name} won't run server code. Allow it later with: thelounge packages allow ${json.name}`
-					);
-				})
-				.catch((code) => {
-					throw new Error(
-						`Failed to install ${colors.red(humanVersion)}. Exit code: ${code}`
-					);
-				});
+			log.info(
+				`${json.name} recommends ${colors.bold(rec.name)}${
+					rec.description ? ` (${maskedLinksAsText(rec.description)})` : ""
+				}: ${colors.green(rec.install || `thelounge install ${rec.name}`)}`
+			);
 		}
-	});
+
+		if (!wantsServer) {
+			return;
+		}
+
+		if (allowed) {
+			setAllowed(json.name, json.version ?? null);
+		}
+
+		log.info(
+			allowed
+				? `${json.name} may run server code. Restart The Lounge to start it.`
+				: `${json.name} won't run server code. Allow it later with: thelounge packages allow ${json.name}`
+		);
+	} catch (code) {
+		throw new Error(
+			`Failed to install ${colors.red(humanVersion)}. Exit code: ${String(code)}`
+		);
+	}
+}
 
 /** Whether an installed package may run server code, and is installed again from the same place. */
 export function keepsApproval(name: string, spec: string) {

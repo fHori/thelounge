@@ -15,6 +15,7 @@ import {compileHighlightRegex} from "./highlights.js";
 import {compileNickMatcher, type NickMatcher} from "../shared/previewBlocklist.js";
 import {migrateRenamedSettings} from "../shared/settings.js";
 import {messageKey} from "../shared/messageKey.js";
+import {renameInChannelCategories} from "../shared/channelCategories.js";
 import {MessageType, type ReplyParent} from "../shared/types/msg.js";
 import {SharedMention} from "../shared/types/mention.js";
 
@@ -1029,21 +1030,36 @@ class Client {
 
 	/**
 	 * Moves what is kept by channel name to the new name of a renamed channel.
-	 * The time history was cleared at goes along, the rest is on the channel.
+	 * The time history was cleared at and its category go along, the rest is
+	 * on the channel.
 	 */
 	renameChannelState(network: Network, oldName: string, newName: string) {
+		const settings = this.config.clientSettings;
+		const categories = renameInChannelCategories(
+			settings.channelCategories,
+			network.uuid,
+			oldName,
+			newName
+		);
+		const categoriesChanged = categories !== (settings.channelCategories ?? "");
+
+		if (categoriesChanged) {
+			settings.channelCategories = categories;
+			this.emit("setting:new", {name: "channelCategories", value: categories});
+		}
+
 		const cleared = this.config.historyClearedAt;
 		const oldKey = `${network.uuid}:${oldName.toLowerCase()}`;
 		const newKey = `${network.uuid}:${newName.toLowerCase()}`;
 
-		if (!cleared || !(oldKey in cleared) || oldKey === newKey) {
-			return;
+		const clearedChanged = !!cleared && oldKey in cleared && oldKey !== newKey;
+
+		if (clearedChanged) {
+			const {[oldKey]: at, ...rest} = cleared;
+			this.config.historyClearedAt = {...rest, [newKey]: Math.max(at, rest[newKey] ?? 0)};
 		}
 
-		const {[oldKey]: at, ...rest} = cleared;
-		this.config.historyClearedAt = {...rest, [newKey]: Math.max(at, rest[newKey] ?? 0)};
-
-		if (!Config.values.public) {
+		if ((categoriesChanged || clearedChanged) && !Config.values.public) {
 			this.manager.saveUser(this);
 		}
 	}

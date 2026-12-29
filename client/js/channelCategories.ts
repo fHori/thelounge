@@ -9,6 +9,7 @@ import {
 	type ChannelCategory,
 	channelCategoryLimits,
 	parseChannelCategories,
+	renameInChannelCategories,
 	serializeChannelCategories,
 } from "../../shared/channelCategories";
 
@@ -133,6 +134,22 @@ export function sortCategories(uuid: string, ids: string[]) {
 export function categoryOf(uuid: string, channel: ClientChan): ChannelCategory | undefined {
 	const name = key(channel.name);
 	return networkCategories(uuid).find((c) => c.channels.includes(name));
+}
+
+// A channel the server renamed stays in its category. The server does the same
+// to its copy; this is for settings kept only in this browser (public mode, or
+// settings sync turned off).
+export function renameChannelInCategories(uuid: string, oldName: string, newName: string) {
+	void store.dispatch("settings/update", {
+		name: "channelCategories",
+		value: renameInChannelCategories(
+			store.state.settings.channelCategories,
+			uuid,
+			oldName,
+			newName
+		),
+		sync: true,
+	});
 }
 
 export function moveChannelToCategory(

@@ -1,6 +1,6 @@
 import {expect} from "chai";
 import IrcFramework from "irc-framework";
-import type Client from "../../server/client.js";
+import Client from "../../server/client.js";
 import Chan from "../../server/models/chan.js";
 import Config from "../../server/config.js";
 import Msg from "../../server/models/msg.js";
@@ -134,6 +134,40 @@ describe("draft/channel-rename", function () {
 		expect(rows("#old")).to.deep.equal([]);
 		expect(rows("#new")).to.have.members(["z", "b", "a", "c", null]);
 		await store.close();
+	});
+
+	it("keeps the channel in its sidebar category, and saves and syncs that", function () {
+		const network = new Network({host: "example.com"});
+		const categories = (channel: string) =>
+			JSON.stringify({[network.uuid]: [{id: "a", name: "A", channels: [channel]}]});
+		const emitted: unknown[] = [];
+		let saved = 0;
+		const client = {
+			config: {clientSettings: {channelCategories: categories("#old")}} as {
+				clientSettings: Record<string, unknown>;
+			},
+			manager: {saveUser: () => saved++},
+			emit: (event: string, data: unknown) => emitted.push([event, data]),
+		};
+		const renameState = (from: string, to: string) =>
+			Client.prototype.renameChannelState.call(
+				client as unknown as Client,
+				network,
+				from,
+				to
+			);
+
+		renameState("#Old", "#New");
+		expect(client.config.clientSettings.channelCategories).to.equal(categories("#new"));
+		expect(emitted).to.deep.equal([
+			["setting:new", {name: "channelCategories", value: categories("#new")}],
+		]);
+		expect(saved).to.equal(1);
+
+		// In no category, and never cleared: nothing to write
+		renameState("#other", "#another");
+		expect(emitted).to.have.length(1);
+		expect(saved).to.equal(1);
 	});
 
 	it("leaves rows of an unfinished clear of the old name behind", async function () {

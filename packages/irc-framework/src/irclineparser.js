@@ -6,10 +6,27 @@ const helpers = require("./helpers");
 
 module.exports = parseIrcLine;
 
-const newline_regex = /^[\r\n]+|[\r\n]+$/g;
+const isNewline = (char) => char === "\r" || char === "\n";
+
+// Not a regular expression: /[\r\n]+$/ takes quadratic time on a long run of
+// newlines in the middle of a line
+function trimNewlines(input) {
+	let start = 0;
+	let end = input.length;
+
+	while (start < end && isNewline(input[start])) {
+		start++;
+	}
+
+	while (end > start && isNewline(input[end - 1])) {
+		end--;
+	}
+
+	return input.substring(start, end);
+}
 
 function parseIrcLine(input_) {
-	const input = input_.replace(newline_regex, "");
+	const input = trimNewlines(input_);
 	let cPos = 0;
 	let inParams = false;
 

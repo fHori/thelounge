@@ -80,6 +80,7 @@ export type State = {
 					prerelease: boolean;
 					url: string;
 				};
+				packageUpdates?: string[];
 				current?: {
 					version: string;
 					prerelease: boolean;

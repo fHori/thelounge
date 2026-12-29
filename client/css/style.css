@@ -4131,26 +4131,116 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	justify-content: space-between;
 }
 
-#help .help-plugins {
-	padding-left: 0;
+#help .help-packages {
+	margin: 0 0 24px;
+	padding: 0;
 	list-style: none;
 }
 
-#help .help-plugins li {
-	margin-bottom: 8px;
+#help .help-package {
+	display: flex;
+	gap: 14px;
+	padding: 14px 0;
+	border-top: 1px solid var(--border-color);
 }
 
-#help .help-plugin-upstream {
-	margin-left: 8px;
+#help .help-package-icon {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 44px;
+	height: 44px;
+	margin: 0;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius);
+	color: var(--body-color-muted);
+}
+
+#help .help-package-icon.theme-preview {
+	align-items: stretch;
+	justify-content: flex-start;
+	overflow: hidden;
+}
+
+#help .help-package-icon.theme-preview i {
+	padding: 9px 5px;
+	gap: 4px;
+}
+
+#help .help-package-icon.theme-preview u {
+	height: 4px;
+}
+
+#help .help-package-icon:not(.theme-preview)::before {
+	content: "\f12e";
+	font: normal normal 900 18px/1 "Font Awesome 7 Pro";
+
+	/* https://fontawesome.com/icons/puzzle-piece?style=solid */
+}
+
+#help .help-package-icon.is-command:not(.theme-preview)::before {
+	content: "\f120";
+
+	/* https://fontawesome.com/icons/terminal?style=solid */
+}
+
+#help .help-package-body {
+	flex: 1;
+	min-width: 0;
+}
+
+#help .help-package-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+}
+
+#help .help-package-name {
+	font-size: 15px;
+	font-weight: bold;
+	overflow-wrap: anywhere;
+}
+
+#help .help-package-tag {
+	padding: 1px 7px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius);
+	color: var(--body-color-muted);
+	font-size: 12px;
 	white-space: nowrap;
+}
+
+#help .help-package-tag.is-update {
+	border-color: currentcolor;
+	color: var(--link-color);
+}
+
+#help .help-package p {
+	margin: 4px 0 0;
+	font-size: 14px;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+#help .help-package-commands {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+#help .help-package .help-package-note,
+#help .help-package .help-package-meta {
 	color: var(--body-color-muted);
 	font-size: 13px;
 }
 
-#help .help-plugin-note {
-	margin: 4px 0 0;
-	color: var(--body-color-muted);
-	font-size: 13px;
+#help .help-package-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 14px;
 }
 
 #help .help-item {

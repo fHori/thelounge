@@ -12,4 +12,6 @@ export type SharedChangelogData = {
 		url: string;
 	};
 	packages?: boolean;
+	// Names of the packages with an update
+	packageUpdates?: string[];
 };

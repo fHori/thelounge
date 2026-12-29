@@ -7,6 +7,7 @@ import SearchResults from "../components/Windows/SearchResults.vue";
 import ConversationDetails from "../components/Windows/ConversationDetails.vue";
 import Discover from "../components/Windows/Discover.vue";
 import RoutedChat from "../components/RoutedChat.vue";
+import {hasPackages} from "./helpers/installedPackages";
 import {store} from "./store";
 import {feature} from "./features";
 
@@ -234,7 +235,7 @@ const router = createRouter({
 					path: "plugins",
 					component: HelpPlugins,
 					beforeEnter(to, from, next) {
-						if (!store.state.serverConfiguration?.plugins?.length) {
+						if (!hasPackages()) {
 							next({name: "Help"});
 							return;
 						}

@@ -208,6 +208,17 @@ describe("updates of packages from GitHub", function () {
 		at("HEAD", newer);
 		vi.advanceTimersByTime(15 * 60 * 1000);
 		expect(await packages.outdated()).to.equal(true);
+		expect(packages.getOutdated()).to.deep.equal([name]);
+	});
+
+	it("names each package with an update", async function () {
+		installed({"thelounge-a": "1.0.0", "thelounge-b": "1.0.0", "thelounge-c": "1.0.0"});
+		yarn.mockImplementation((_command: string, ...names: string[]) =>
+			Promise.resolve(names.includes("thelounge-b") ? 1 : 0)
+		);
+		vi.advanceTimersByTime(15 * 60 * 1000);
+		expect(await packages.outdated()).to.equal(true);
+		expect(packages.getOutdated()).to.deep.equal(["thelounge-b"]);
 	});
 
 	it("tells the command line that a check failed, unless another found an update", async function () {

@@ -5,7 +5,7 @@ import colors from "../../colors.js";
 import path from "path";
 import Helper from "../../helper.js";
 import Config from "../../config.js";
-import themes from "./themes.js";
+import themes, {authorName, descriptionText, sourceUrl} from "./themes.js";
 import {advancedApiFor, forgetPackage, isAllowed, wantsAdvancedApi} from "./advanced.js";
 import {findGithubUpdates, unknownPinMessage} from "./githubPins.js";
 import {packageSupport} from "./compat.js";
@@ -66,6 +66,7 @@ export type PackageInfo = {
 	author?: unknown;
 	repository?: unknown;
 	homepage?: unknown;
+	description?: unknown;
 	// Legacy support
 	name?: string;
 	// Theme-specific fields (present when type === "theme")
@@ -83,6 +84,8 @@ const TIME_TO_LIVE = 15 * 60 * 1000; // 15 minutes, in milliseconds
 
 const cache: {outdated?: boolean; pending?: Promise<boolean>} = {};
 
+let outdatedNames: string[] = [];
+
 let experimentalWarningPrinted = false;
 let packageWatcher: fs.FSWatcher | null = null;
 
@@ -98,6 +101,7 @@ export default {
 	getPackage,
 	loadPackages,
 	outdated,
+	getOutdated,
 	stopWatching,
 	clearPackages,
 };
@@ -153,8 +157,20 @@ function getPackage(name: string) {
 }
 
 // Plugins (not themes) that loaded, for the Help page
-function getLoadedPlugins() {
-	return loadedPlugins;
+function getLoadedPlugins(): LoadedPlugin[] {
+	return loadedPlugins.map((plugin) => {
+		const commands = [...inputs.pluginCommands]
+			.filter(([, {packageInfo}]) => packageInfo.packageName === plugin.name)
+			.map(([command]) => command)
+			.sort();
+
+		return commands.length > 0 ? {...plugin, commands} : plugin;
+	});
+}
+
+/** Names of the packages the last check found an update for. */
+function getOutdated() {
+	return outdatedNames;
 }
 
 function clearPackages() {
@@ -265,7 +281,7 @@ async function loadPackage(packageName: string) {
 	}
 
 	const version = packageInfo.version;
-	const {author, repository, homepage} = packageInfo;
+	const {author, repository, homepage, description} = packageInfo;
 	packageInfo = {
 		...packageInfo.thelounge,
 		packageName: packageName,
@@ -297,6 +313,7 @@ async function loadPackage(packageName: string) {
 			author,
 			repository,
 			homepage,
+			description,
 		});
 	}
 
@@ -325,6 +342,9 @@ async function loadPackage(packageName: string) {
 			displayName: packageInfo.name || packageName,
 			version,
 			upstream,
+			description: descriptionText(description),
+			author: authorName(author),
+			repositoryUrl: sourceUrl(repository) || sourceUrl(homepage),
 		});
 	}
 
@@ -433,6 +453,24 @@ async function outdated(cacheTimeout = TIME_TO_LIVE) {
 	return cache.pending;
 }
 
+/** Which of these the registry has a newer version of; at least one. */
+async function outdatedAmong(names: string[]) {
+	if (names.length === 1) {
+		return names;
+	}
+
+	const found: string[] = [];
+
+	// The package manager only says whether any of those asked about is
+	for (const name of names) {
+		if ((await Utils.executeYarnCommand("outdated", name).catch(() => null)) === 1) {
+			found.push(name);
+		}
+	}
+
+	return found;
+}
+
 /** A failed check is not reported as outdated packages; the CLI says it failed. */
 async function findOutdated(packagesList: Record<string, string>, cli: boolean) {
 	// Only the registry has versions to compare with; Yarn 1 lists other
@@ -474,6 +512,13 @@ async function findOutdated(packagesList: Record<string, string>, cli: boolean) 
 	}
 
 	const found = registryOutdated || github.updates.length > 0;
+
+	if (!cli) {
+		outdatedNames = [
+			...(registryOutdated ? await outdatedAmong(fromRegistry) : []),
+			...github.updates.map(({name}) => name),
+		];
+	}
 
 	if (cli && !found && failure) {
 		throw failure;

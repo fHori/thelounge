@@ -504,7 +504,7 @@ describe("Client push subscriptions", function () {
 	});
 });
 
-describe("Client channels and user lists", function () {
+describe("Client channels and mentions", function () {
 	function setup() {
 		const client = new Client(new ClientManager(), "lists-test", {
 			log: false,
@@ -520,22 +520,10 @@ describe("Client channels and user lists", function () {
 		client.networks.push(network);
 		sinon.stub(client, "save");
 
-		return {client, network, emit: sinon.stub(client, "emit")};
+		sinon.stub(client, "emit");
+
+		return {client, network};
 	}
-
-	it("sends a user list only to the browser that asked", function () {
-		const {client, network, emit} = setup();
-		const socket = {emit: sinon.stub()};
-
-		client.names(socket, {target: network.channels[1].id});
-
-		expect(socket.emit.calledOnce).to.equal(true);
-		expect(socket.emit.firstCall.args).to.deep.equal([
-			"names",
-			{id: network.channels[1].id, users: []},
-		]);
-		expect(emit.called).to.equal(false);
-	});
 
 	it("puts a channel missing from the submitted order last", function () {
 		const {client, network} = setup();

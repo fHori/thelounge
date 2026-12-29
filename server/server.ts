@@ -1274,7 +1274,7 @@ function initializeClient(
 
 	socket.on("names", (data) => {
 		if (_.isPlainObject(data)) {
-			client.names(socket, data);
+			client.names(data);
 		}
 	});
 

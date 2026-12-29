@@ -42,16 +42,18 @@ export default <IrcEventHandler>function (irc, network) {
 						type: MessageType.NICK,
 						new_nick: data.new_nick,
 					});
-					chan.pushMessage(this, nickMsg);
 
 					// A conversation with that nick is already open, a second one
 					// with the same name would never get a message
 					if (existing && existing !== chan) {
+						chan.pushMessage(this, nickMsg);
 						return;
 					}
 
+					// Renamed first, so the line is stored under the new name
 					network.renameMonitor(chan.name, data.new_nick);
 					chan.name = data.new_nick;
+					chan.pushMessage(this, nickMsg);
 
 					this.emit("channel:rename", {
 						chan: chan.id,

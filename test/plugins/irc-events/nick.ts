@@ -38,6 +38,16 @@ describe("nick event", function () {
 		expect(channels[0].name).to.equal("bob");
 	});
 
+	it("adds the line once renamed, so it is stored under the new nick", function () {
+		const {irc, channels} = setup("bob_");
+		const names: string[] = [];
+		sinon.stub(channels[0], "pushMessage").callsFake(() => names.push(channels[0].name));
+
+		irc.emit("nick", {nick: "bob_", new_nick: "bob"});
+
+		expect(names).to.deep.equal(["bob"]);
+	});
+
 	it("follows a change of case", function () {
 		const {irc, channels} = setup("bob");
 

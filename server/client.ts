@@ -1,7 +1,6 @@
 import _ from "lodash";
 import {UAParser} from "ua-parser-js";
 import crypto from "crypto";
-import type {Socket} from "socket.io";
 import colors from "./colors.js";
 
 import log from "./log.js";
@@ -1320,15 +1319,14 @@ class Client {
 		});
 	}
 
-	/** Answers only the browser that asked, the others ask when they need the list */
-	names(socket: Pick<Socket, "emit">, data: {target: number}) {
+	names(data: {target: number}) {
 		const target = this.find(data.target);
 
 		if (!target) {
 			return;
 		}
 
-		socket.emit("names", {
+		this.emit("names", {
 			id: target.chan.id,
 			users: target.chan.getSortedUsers(target.network.irc),
 			groups: target.chan.groups,

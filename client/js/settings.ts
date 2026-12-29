@@ -256,6 +256,10 @@ const defaultConfig = {
 			applyCurrentThemeColors(store);
 		},
 	},
+	// The user's choices of optional features, as JSON (see shared/features.ts)
+	features: {
+		default: "",
+	},
 	// Options of each theme, as JSON (see shared/themeOptions.ts)
 	themeOptions: {
 		default: "",

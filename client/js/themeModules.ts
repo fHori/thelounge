@@ -10,15 +10,19 @@ import {
 	ref,
 	watch,
 	type Component,
+	type PropType,
 } from "vue";
 import {store} from "./store";
 import {channelView, networkView, themeView} from "./themeView";
 import type {ThemeChannel, ThemeNetwork} from "../../shared/types/theme-view";
 import {packageFileUrl} from "../../shared/packageFiles";
 import {navigate, switchToChannel} from "./router";
+import {feature} from "./features";
 import {browseChannels, backToConversation} from "./helpers/browseChannels";
+import {getProfile, toggleProfilePanel} from "./profiles";
 import {openConversation, sendMessage} from "./helpers/openConversation";
 import socket from "./socket";
+import ProfileCard from "../components/ProfileCard.vue";
 import {
 	networkFavicon,
 	packageStorageReady,
@@ -144,6 +148,21 @@ export function onAuthenticatedConnection(fn: () => void) {
 	);
 }
 
+// The profile card for modules, which have views and not the store's objects
+const ModuleProfileCard = defineComponent({
+	name: "ModuleProfileCard",
+	props: {
+		channel: {type: Object as PropType<ThemeChannel>, required: true},
+		nick: {type: String, required: true},
+	},
+	setup(props, {slots: children}) {
+		return () => {
+			const found = store.getters.findChannel(props.channel.id);
+			return found ? h(ProfileCard, {...found, nick: props.nick}, children) : null;
+		};
+	},
+});
+
 const capabilities = new Set<string>([
 	...slotNames.map((name) => `slot:${name}`),
 	...hookNames.map((name) => `hook:${name}`),
@@ -187,17 +206,26 @@ export function apiFor(theme: string) {
 			onBeforeUnmount,
 		}),
 		view: themeView,
+		feature,
 		actions: Object.freeze({
 			openChannel: (id: number) => withChannel(id, switchToChannel),
 			navigate,
 			browseChannels: (network: string) => withNetwork(network, browseChannels),
 			backToConversation,
 			toggleUserlist: () => store.commit("toggleUserlist"),
+			toggleProfilePanel,
+			openQuickSwitcher: () => store.commit("quickSwitcherOpen", true),
 			openConversation: (network: string, nick: string, text?: string) =>
 				withNetwork(network, (found) => openConversation(found, nick, text)),
 			sendMessage: (channel: number, text: string) =>
 				withChannel(channel, (found) => sendMessage(found, text)),
 		}),
+		// Who someone is (WHOIS, asked quietly): reactive {loading, profile}
+		profiles: Object.freeze({
+			get: (channelId: number, nick: string, refresh = false) =>
+				getProfile(channelId, nick, refresh),
+		}),
+		components: Object.freeze({ProfileCard: markRaw(ModuleProfileCard)}),
 		// Per user, the same in each of their browsers: small JSON values by key
 		storage: Object.freeze({
 			// Resolves once the saved values are here: until then get() has none

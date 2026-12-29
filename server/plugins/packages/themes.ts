@@ -14,6 +14,7 @@ import {
 	ThemeOptions,
 } from "../../../shared/themeOptions.js";
 import {scriptFilePattern} from "../../../shared/packageFiles.js";
+import {parseFeatureValues, type FeatureValues} from "../../../shared/features.js";
 import type {ThemePreview, ThemeStyleGroup} from "../../../shared/types/config.js";
 
 type Module = {
@@ -27,6 +28,7 @@ type ThemeModule = Module & {
 	css: string;
 	files?: string[];
 	options?: unknown;
+	features?: unknown;
 	client?: unknown;
 	styles?: unknown;
 	preview?: unknown;
@@ -81,6 +83,8 @@ export type ThemeForClient = {
 	name: string;
 	themeColor: string | null;
 	options?: ThemeOptions;
+	// Feature defaults for this theme's users (see shared/features.ts)
+	features?: FeatureValues;
 	// The theme's client module, a file among its public files
 	client?: string;
 	author?: string;
@@ -169,6 +173,7 @@ function getAll() {
 				"customColors",
 				"coreSettings",
 				"options",
+				"features",
 				"client",
 				"author",
 				"repositoryUrl",
@@ -250,6 +255,12 @@ function makePackageThemeObject(
 
 	if (preview) {
 		theme.preview = preview;
+	}
+
+	const featureDefaults = parseFeatureValues(module.features);
+
+	if (Object.keys(featureDefaults).length > 0) {
+		theme.features = featureDefaults;
 	}
 
 	if (module.client !== undefined) {

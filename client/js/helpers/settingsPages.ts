@@ -1,5 +1,6 @@
 import {store} from "../store";
 import {themeOwnsSetting} from "../store-settings";
+import {featureNames, features} from "../../../shared/features";
 import {experimentalFeatures} from "../../../shared/experimental";
 
 export type SettingsPage = {
@@ -281,6 +282,13 @@ export const settingsIndex: SettingsEntry[] = [
 		words: "sync",
 	},
 	{label: "Sessions", page: "account", setting: "", words: "devices sign out logout"},
+	// Optional features, on Appearance
+	...featureNames.map((name) => ({
+		label: features[name].label,
+		page: "",
+		setting: `feature-${name}`,
+		words: "feature",
+	})),
 	...experimentalFeatures.map((feature) => ({
 		label: feature.label,
 		page: "experimental",

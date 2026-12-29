@@ -266,9 +266,17 @@ export function apiFor(theme: string) {
 			navigate,
 			browseChannels: (network: string) => withNetwork(network, browseChannels),
 			backToConversation,
+			toggleSidebar: () => store.commit("toggleSidebar"),
 			toggleUserlist: () => store.commit("toggleUserlist"),
 			toggleProfilePanel,
 			openQuickSwitcher: () => store.commit("quickSwitcherOpen", true),
+			openHome() {
+				if (feature("homeDms")) {
+					store.commit("homeOpen", true);
+					// Home is in the sidebar
+					store.commit("sidebarOpen", true);
+				}
+			},
 			toggleMentions() {
 				eventbus.emit("mentions:toggle");
 			},

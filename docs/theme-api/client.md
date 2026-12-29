@@ -52,12 +52,12 @@ Check `api.has("slot:chat.overlay")` or `api.has("hook:nick.open")` before relyi
 
 `api.view` is live: read it inside a computed or render function to follow changes. Slots, hooks and network pages get the same objects. A network or channel keeps its object until the connection is made again, so keep ids, not objects.
 
-|              |                                                                                                                                                                                    |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `view`       | `networks`, `active` and `last` (`{network, channel}` or `null`: the open conversation; the open one or the one before), `connected`, `appearance`, `network(uuid)`, `channel(id)` |
-| Network      | `uuid`, `name`, `nick`, `connected`, `lobby`, `channels` (the lobby first), `mentions`, `trackers`                                                                                 |
-| Channel      | `id`, `name`, `type`, `topic`, `unread`, `mentions`, `muted`, `memberCount`, `onlineCount`                                                                                         |
-| `appearance` | `theme`, `compactSidebar`, `coloredNicks`, `statusStyle`                                                                                                                           |
+|              |                                                                                                                                                                                                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `view`       | `networks`, `active` and `last` (`{network, channel}` or `null`: the open conversation; the open one or the one before), `connected`, `homeOpen` (whether the sidebar shows every network's direct messages), `updateAvailable` (a newer version is out), `appearance`, `network(uuid)`, `channel(id)` |
+| Network      | `uuid`, `name`, `nick`, `connected`, `lobby`, `channels` (the lobby first), `mentions`, `trackers`                                                                                                                                                                                                     |
+| Channel      | `id`, `name`, `type`, `topic`, `unread`, `mentions`, `muted`, `memberCount`, `onlineCount`                                                                                                                                                                                                             |
+| `appearance` | `theme`, `compactSidebar`, `coloredNicks`, `statusStyle`                                                                                                                                                                                                                                               |
 
 TypeScript types are in `thelounge/shared/types/theme-view`.
 
@@ -65,16 +65,17 @@ TypeScript types are in `thelounge/shared/types/theme-view`.
 
 Networks are given by `uuid`, channels by `id`.
 
-| Action                                                            |                                                                                      |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `openChannel(id)`                                                 | Shows a channel or conversation                                                      |
-| `openConversation(network, nick, text?)`                          | Opens the conversation with `nick`, starting it if needed, and sends `text` if given |
-| `sendMessage(channel, text)`                                      | Sends as if typed into the channel's input                                           |
-| `browseChannels(network)`                                         | Lists the network's channels                                                         |
-| `navigate(name, params?)`                                         | Opens a page, such as `Connect`, `Appearance`, `Help` or `Discover`                  |
-| `backToConversation()`                                            | Leaves settings, help and the like                                                   |
-| `toggleUserlist()`, `toggleProfilePanel()`, `openQuickSwitcher()` |                                                                                      |
-| `toggleMentions()`                                                | Opens or closes the recent mentions                                                  |
+| Action                                                                               |                                                                                      |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `openChannel(id)`                                                                    | Shows a channel or conversation                                                      |
+| `openConversation(network, nick, text?)`                                             | Opens the conversation with `nick`, starting it if needed, and sends `text` if given |
+| `sendMessage(channel, text)`                                                         | Sends as if typed into the channel's input                                           |
+| `browseChannels(network)`                                                            | Lists the network's channels                                                         |
+| `navigate(name, params?)`                                                            | Opens a page, such as `Connect`, `Appearance`, `Help` or `Discover`                  |
+| `backToConversation()`                                                               | Leaves settings, help and the like                                                   |
+| `toggleSidebar()`, `toggleUserlist()`, `toggleProfilePanel()`, `openQuickSwitcher()` |                                                                                      |
+| `openHome()`                                                                         | Shows every network's direct messages in the sidebar, with the `homeDms` feature     |
+| `toggleMentions()`                                                                   | Opens or closes the recent mentions                                                  |
 
 ## Profile pictures
 

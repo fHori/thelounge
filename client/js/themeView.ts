@@ -1,4 +1,5 @@
 import {reactive, toRaw} from "vue";
+import {feature} from "./features";
 import {store} from "./store";
 import type {ClientChan, ClientNetwork, NetChan} from "./types";
 import type {
@@ -126,6 +127,12 @@ export const themeView: ThemeView = Object.freeze({
 	},
 	get connected() {
 		return store.state.isConnected;
+	},
+	get homeOpen() {
+		return feature("homeDms") && store.state.homeOpen;
+	},
+	get updateAvailable() {
+		return Boolean(store.state.serverConfiguration?.isUpdateAvailable);
 	},
 	get appearance() {
 		const {theme, compactSidebar, coloredNicks, statusStyle} = store.state.settings;

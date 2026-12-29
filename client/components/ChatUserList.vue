@@ -51,6 +51,8 @@
 						:html="user.string"
 						:network="network"
 						:include-status-icon="showStatusIndicators"
+						avatar
+						align-avatar
 					/>
 				</template>
 				<template v-else>
@@ -62,6 +64,8 @@
 						:user="user"
 						:network="network"
 						:include-status-icon="showStatusIndicators"
+						avatar
+						align-avatar
 					/>
 				</template>
 				<div :style="{height: group.after + 'px'}" />

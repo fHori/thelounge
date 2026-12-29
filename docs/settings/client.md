@@ -46,6 +46,7 @@ All off by default. A theme can turn them on for its users; your own choice wins
 - **Coloured nicknames**: Give each user a consistent colour.
 - **Online status dots**: Choose **Off**, **Live only** (default: skips the user list on servers that don't report live away changes, avoiding stale dots and keeping large channels fast), or **Always**.
 - **Status style**: **Dots** (green online, grey away, red offline) or **zzz when away** (clean when online, small `zzz` when away).
+- **Profile pictures**: Shown before names. Only there when an installed package provides pictures, or with **Profile metadata** on under Experimental.
 
 ### App
 

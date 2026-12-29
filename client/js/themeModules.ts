@@ -14,6 +14,7 @@ import {
 } from "vue";
 import {store} from "./store";
 import {channelView, networkView, themeView} from "./themeView";
+import {avatarStyle, avatarUrl, clearAvatars, setAvatars, type AvatarEntry} from "./avatars";
 import type {ThemeChannel, ThemeNetwork} from "../../shared/types/theme-view";
 import {packageFileUrl} from "../../shared/packageFiles";
 import {navigate, switchToChannel} from "./router";
@@ -271,6 +272,13 @@ export function apiFor(theme: string) {
 				withNetwork(network, (found) => openConversation(found, nick, text)),
 			sendMessage: (channel: number, text: string) =>
 				withChannel(channel, (found) => sendMessage(found, text)),
+		}),
+		// Profile pictures this package has, shown by core or by the theme
+		avatars: Object.freeze({
+			set: (entries: readonly AvatarEntry[]) => setAvatars(pkg, entries),
+			clear: () => clearAvatars(pkg),
+			url: (network: string, nick: string) => avatarUrl(network, nick),
+			style: (network: string, nick: string) => avatarStyle(network, nick),
 		}),
 		// Who someone is (WHOIS, asked quietly): reactive {loading, profile}
 		profiles: Object.freeze({

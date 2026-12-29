@@ -6,12 +6,23 @@
 			{active: active, away: includeStatusIcon && !!user.away},
 		]"
 		:data-name="user.nick"
+		:style="avatarVars"
 		translate="no"
 		role="button"
 		v-on="onHover ? {mouseenter: hover} : {}"
 		@click.prevent="onClick"
 		@contextmenu.prevent="openContextMenu"
-		><slot
+		><img
+			v-if="picture"
+			class="user-avatar"
+			:src="picture"
+			alt=""
+			loading="lazy"
+			decoding="async"
+			@error="failedPicture = picture" /><span
+			v-else-if="avatarRoom"
+			class="user-avatar"
+			aria-hidden="true" /><slot
 			><template v-if="html"><span class="nick" v-html="html"></span></template
 			><template v-else>{{ displayNick }}</template></slot
 		><span v-if="user.isBot" class="user-bot-indicator" title="Bot"> [bot]</span
@@ -20,7 +31,7 @@
 </template>
 
 <script lang="ts">
-import {computed, defineComponent, PropType} from "vue";
+import {computed, defineComponent, PropType, ref} from "vue";
 import {UserInMessage} from "../../shared/types/msg";
 import eventbus from "../js/eventbus";
 import colorClass from "../js/helpers/colorClass";
@@ -28,6 +39,7 @@ import type {ClientChan, ClientNetwork} from "../js/types";
 import StatusIcon from "./StatusIcon.vue";
 import {useStore} from "../js/store";
 import {runNickClick} from "../js/themeModules";
+import {avatarStyle, coreAvatarUrl, roomForAvatar} from "../js/avatars";
 import {addBridgedUser} from "../js/helpers/bridgedUsers";
 
 type UsernameUser = Partial<UserInMessage> & {
@@ -55,6 +67,10 @@ export default defineComponent({
 		channel: {type: Object as PropType<ClientChan | null>, required: false},
 		network: {type: Object as PropType<ClientNetwork | null>, required: false},
 		includeStatusIcon: Boolean,
+		// Show their picture before the name, if there is one
+		avatar: Boolean,
+		// Keep its place when there is none (lists of names)
+		alignAvatar: Boolean,
 		html: String,
 	},
 	setup(props) {
@@ -109,6 +125,22 @@ export default defineComponent({
 			}
 		};
 
+		const networkId = computed(() =>
+			props.network === null
+				? undefined
+				: (props.network ?? store.state.activeChannel?.network)?.uuid
+		);
+		const avatarVars = computed(() => avatarStyle(networkId.value, props.user.nick));
+
+		// A picture that failed to load isn't tried again until it changes
+		const failedPicture = ref<string | null>(null);
+		const picture = computed(() => {
+			const url = props.avatar ? coreAvatarUrl(networkId.value, props.user.nick) : null;
+			return url === failedPicture.value ? null : url;
+		});
+
+		const avatarRoom = computed(() => props.alignAvatar && roomForAvatar(networkId.value));
+
 		// Add to autocomplete for bridged users (need to switch channel after connect if channel active on connect)
 		if (store.state.settings.beautifyBridgedMessages && props.user.shoutbox) {
 			addBridgedUser(props.channel ?? undefined, props.user.nick!);
@@ -131,6 +163,10 @@ export default defineComponent({
 		});
 
 		return {
+			avatarVars,
+			picture,
+			failedPicture,
+			avatarRoom,
 			displayNick,
 			mode,
 			nickColor,

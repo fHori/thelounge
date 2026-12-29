@@ -19,6 +19,11 @@
 				<div
 					class="header"
 					:data-name="channel.type === 'query' ? channel.name : undefined"
+					:style="
+						channel.type === 'query'
+							? avatarStyle(network.uuid, channel.name)
+							: undefined
+					"
 				>
 					<SidebarToggle />
 					<span
@@ -190,6 +195,7 @@ import ThemeSlot from "./ThemeSlot.vue";
 import {feature} from "../js/features";
 import {profilePanel, toggleProfilePanel} from "../js/profiles";
 import {navigate} from "../js/router";
+import {avatarStyle} from "../js/avatars";
 import {defineComponent, PropType, ref, computed, watch, nextTick, onMounted, Component} from "vue";
 import type {ClientNetwork, ClientChan} from "../js/types";
 import {useStore} from "../js/store";
@@ -350,6 +356,7 @@ export default defineComponent({
 		});
 
 		return {
+			avatarStyle,
 			SpecialChanType,
 			profilePanel,
 			toggleProfilePanel,

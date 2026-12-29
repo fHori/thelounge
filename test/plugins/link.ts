@@ -6,6 +6,8 @@ import Config from "../../server/config.js";
 import link, {
 	fetch as fetchLink,
 	fetchRequestedPreview,
+	offerLink,
+	previewFor,
 	previewAccept,
 	requestLimits,
 } from "../../server/plugins/irc-events/link.js";
@@ -1503,6 +1505,73 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 			expect(requested()).to.have.length(1);
 		});
 	});
+	describe("previews for the details page", function () {
+		let hits: number;
+
+		beforeEach(function () {
+			hits = 0;
+			app.get("/page", function (req, res) {
+				hits++;
+				res.send("<title>a page</title>");
+			});
+			app.get("/elsewhere", function (req, res) {
+				res.redirect(`http://localhost:${port}/page`);
+			});
+			irc.networks = [network];
+		});
+
+		afterEach(function () {
+			Config.values.prefetchBlocklist = {domains: [], channels: [], nicks: []} as never;
+		});
+
+		const offered = (url: string) => {
+			const chan = network.channels[0] as Chan;
+			offerLink(irc, chan, irc.createMessage({text: url, from: {nick: "bob"}}), url);
+			return chan;
+		};
+
+		it("fetches a link it offered, once", async function () {
+			const url = _makeUrl("page");
+			const chan = offered(url);
+			expect(await previewFor(irc, chan, url)).toMatchObject({head: "a page"});
+			expect(await previewFor(irc, chan, url)).toMatchObject({head: "a page"});
+			expect(hits).toBe(1);
+		});
+
+		it("fetches nothing else", async function () {
+			const chan = network.channels[0];
+			expect(await previewFor(irc, chan, _makeUrl("page"))).toBe(null);
+			// Offered in another conversation
+			offered(_makeUrl("page"));
+			const other = new Chan({id: 77, name: "#other"});
+			expect(await previewFor(irc, other, _makeUrl("page"))).toBe(null);
+			expect(hits).toBe(0);
+		});
+
+		it("follows the blocklist, also for what was fetched before", async function () {
+			const url = _makeUrl("page");
+			const chan = offered(url);
+			expect(await previewFor(irc, chan, url)).toMatchObject({head: "a page"});
+
+			for (const blocklist of [
+				{domains: [host]},
+				{nicks: ["bob"]},
+				{channels: [chan.name]},
+			]) {
+				Config.values.prefetchBlocklist = blocklist;
+				expect(await previewFor(irc, chan, url)).toBe(null);
+			}
+
+			expect(hits).toBe(1);
+		});
+
+		it("shows nothing for a redirect to a blocked domain", async function () {
+			Config.values.prefetchBlocklist = {domains: ["localhost"]};
+			const url = _makeUrl("elsewhere");
+			expect(await previewFor(irc, offered(url), url)).toBe(null);
+		});
+	});
+
 	describe("non-public addresses", function () {
 		const blockedMessage = "Link points to a non-public address and was not fetched.";
 		let hits: number;

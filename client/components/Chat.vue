@@ -21,10 +21,27 @@
 					:data-name="channel.type === 'query' ? channel.name : undefined"
 				>
 					<SidebarToggle />
-					<span class="title" :aria-label="'Currently open ' + channel.type">{{
-						channel.name
-					}}</span>
+					<span
+						class="title"
+						:class="{'has-details': detailsOn}"
+						:aria-label="'Currently open ' + channel.type"
+						:role="detailsOn ? 'button' : undefined"
+						:tabindex="detailsOn ? 0 : undefined"
+						:title="detailsOn ? 'Show details' : undefined"
+						@click="detailsOn && openDetails()"
+						@keydown.enter="detailsOn && openDetails()"
+						>{{ channel.name }}</span
+					>
 					<ThemeSlot name="chat.header.title" :props="{network, channel}" />
+					<button
+						v-if="channel.type === 'query' && profilePanelOn"
+						type="button"
+						class="profile-toggle"
+						:aria-pressed="profilePanel.open ? 'true' : 'false'"
+						:aria-label="profilePanel.open ? 'Hide profile' : 'Show profile'"
+						:title="profilePanel.open ? 'Hide profile' : 'Show profile'"
+						@click="toggleProfilePanel"
+					/>
 					<div v-if="channel.editTopic === true" class="topic-container">
 						<input
 							ref="topicInput"
@@ -108,6 +125,14 @@
 						:network="network"
 						:channel="channel"
 					/>
+					<!-- "Profile next to conversations" (the profilePanel feature) -->
+					<aside
+						v-if="channel.type === 'query' && profilePanelOn && profilePanel.open"
+						class="profile-panel"
+						aria-label="Profile"
+					>
+						<ProfileCard :network="network" :channel="channel" :nick="channel.name" />
+					</aside>
 					<ThemeSlot name="chat.overlay" :props="{network, channel}" />
 					<MessageList
 						ref="messageList"
@@ -160,7 +185,11 @@ import ListBans from "./Special/ListBans.vue";
 import ListInvites from "./Special/ListInvites.vue";
 import ListChannels from "./Special/ListChannels.vue";
 import ListIgnored from "./Special/ListIgnored.vue";
+import ProfileCard from "./ProfileCard.vue";
 import ThemeSlot from "./ThemeSlot.vue";
+import {feature} from "../js/features";
+import {profilePanel, toggleProfilePanel} from "../js/profiles";
+import {navigate} from "../js/router";
 import {defineComponent, PropType, ref, computed, watch, nextTick, onMounted, Component} from "vue";
 import type {ClientNetwork, ClientChan} from "../js/types";
 import {useStore} from "../js/store";
@@ -178,6 +207,7 @@ export default defineComponent({
 		TypingIndicator,
 		SidebarToggle,
 		MessageSearchForm,
+		ProfileCard,
 		ThemeSlot,
 	},
 	props: {
@@ -193,6 +223,13 @@ export default defineComponent({
 		const messageList = ref<InstanceType<typeof MessageList> | null>(null);
 		const topicInput = ref<HTMLInputElement | null>(null);
 
+		const openDetails = () => void navigate("ConversationDetails", {id: props.channel.id});
+		const detailsOn = computed(
+			() =>
+				feature("conversationDetails") &&
+				(props.channel.type === ChanType.CHANNEL || props.channel.type === ChanType.QUERY)
+		);
+		const profilePanelOn = computed(() => feature("profilePanel"));
 		// The strip above the input is kept only where typing can show up, so
 		// the space isn't wasted on servers without typing indicators
 		const showTypingIndicator = computed(
@@ -314,6 +351,11 @@ export default defineComponent({
 
 		return {
 			SpecialChanType,
+			profilePanel,
+			toggleProfilePanel,
+			openDetails,
+			detailsOn,
+			profilePanelOn,
 			showTypingIndicator,
 			store,
 			messageList,

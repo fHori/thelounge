@@ -74,12 +74,15 @@
 				:model-value="store.state.settings.dmSort"
 				@select="(value) => save('dmSort', value)"
 			/>
-			<SettingToggle
-				name="discoverChannels"
-				label="Discover channels"
-				description="A button in the sidebar footer to browse channels on all your networks at once"
-				:checked="store.state.settings.discoverChannels"
-			/>
+			<!-- Saved as a feature choice too, so it wins over the theme's default -->
+			<div @change.stop="onDiscoverChange">
+				<SettingToggle
+					name="discoverChannels"
+					label="Discover channels"
+					description="A button in the sidebar footer to browse channels on all your networks at once"
+					:checked="discoverOn"
+				/>
+			</div>
 			<SettingToggle
 				name="disableMutedUnread"
 				label="Hide unread counts on muted channels"
@@ -98,6 +101,8 @@
 				:checked="store.state.settings.enhancedContextMenuEnabled"
 			/>
 		</SettingCard>
+
+		<FeatureSettings />
 
 		<SettingCard title="Names and status">
 			<SettingToggle
@@ -163,6 +168,8 @@ import ThemeColors from "./ThemeColors.vue";
 import {parseThemeCustom, supportedThemeColors} from "../../js/themeColors";
 import ThemeOptions from "./ThemeOptions.vue";
 import ThemeOptionGroups from "./ThemeOptionGroups.vue";
+import FeatureSettings from "./Features.vue";
+import {feature, setFeature} from "../../js/features";
 import {dmSortOptions} from "../../js/helpers/dmSort";
 
 type ThemeInfo = {
@@ -209,10 +216,14 @@ export default defineComponent({
 		ThemeColors,
 		ThemeOptions,
 		ThemeOptionGroups,
+		FeatureSettings,
 	},
 	setup() {
 		const store = useStore();
 		const canRegisterProtocol = ref(false);
+		const discoverOn = computed(() => feature("discover"));
+		const onDiscoverChange = (event: Event) =>
+			setFeature("discover", (event.target as HTMLInputElement).checked);
 		const hasInstallPromptEvent = ref(installPromptEvent !== null);
 
 		onMounted(() => {
@@ -291,6 +302,8 @@ export default defineComponent({
 			statusDots,
 			setStatusDots,
 			canRegisterProtocol,
+			discoverOn,
+			onDiscoverChange,
 			hasInstallPromptEvent,
 			nativeInstallPrompt,
 			registerProtocol,

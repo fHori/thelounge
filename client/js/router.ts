@@ -4,9 +4,11 @@ import {createRouter, createWebHashHistory, type RouteParamsRawGeneric} from "vu
 import SignIn from "../components/Windows/SignIn.vue";
 import Connect from "../components/Windows/Connect.vue";
 import SearchResults from "../components/Windows/SearchResults.vue";
+import ConversationDetails from "../components/Windows/ConversationDetails.vue";
 import Discover from "../components/Windows/Discover.vue";
 import RoutedChat from "../components/RoutedChat.vue";
 import {store} from "./store";
+import {feature} from "./features";
 
 import {ClientChan} from "./types";
 import {leaveHistorySlice, trimMessages} from "./chan";
@@ -312,6 +314,11 @@ const router = createRouter({
 			path: "/discover",
 			component: Discover,
 		},
+		{
+			name: "ConversationDetails",
+			path: "/chan-:id/details",
+			component: ConversationDetails,
+		},
 	],
 });
 
@@ -349,7 +356,7 @@ router.beforeEach((to) => {
 	// Discover asks every network for its channel list, so not with it turned
 	// off (a bookmark, or going back after turning it off). At page load the
 	// settings already hold the last known value from local storage.
-	if (to.name === "Discover" && !store.state.settings.discoverChannels) {
+	if (to.name === "Discover" && !feature("discover")) {
 		return false;
 	}
 

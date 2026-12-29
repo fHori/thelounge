@@ -38,3 +38,4 @@ Horizon Lounge builds on The Lounge with a focus on speed, modern chat features,
 ## Themes & packages that add more
 
 - **Theme API**: Themes can have their own options and layout, and packages can add to the interface ([Theme API](/theme-api/)).
+- **Optional features**: Quick switcher, conversation details, profiles next to private conversations, and all conversations in one list ([Features](/settings/client#features)).

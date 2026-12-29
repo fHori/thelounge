@@ -32,6 +32,15 @@ Installed themes can add options of their own, and set some of the settings belo
 - **Discover channels** _(off)_: Adds a sidebar footer button that lists the channels of all connected networks.
 - **Chat & menus**: **Show your nick in the input box**, **Enhanced user list** (groups users by server roles when supported), and **Enhanced menus for users and channels** (adds right-click actions like **Tracker Profile**).
 
+### Features
+
+All off by default. A theme can turn them on for its users; your own choice wins.
+
+- **Quick switcher**: <kbd>Ctrl</kbd>+<kbd>K</kbd> and the **Jump to** box open a dialog to go to any channel, conversation, or network, or to start a conversation. <kbd>Ctrl</kbd>+<kbd>K</kbd> then no longer inserts a colour code.
+- **Conversation details**: Clicking a channel or conversation's name shows its members, media, links, and files.
+- **Profile next to conversations**: Shows who you're talking to next to a private conversation.
+- **All conversations in one place**: Private conversations of every network in one list.
+
 ### Names & status
 
 - **Coloured nicknames**: Give each user a consistent colour.

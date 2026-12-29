@@ -171,6 +171,26 @@ interface ServerToClientEvents {
 
 	nick: EventHandler<{network: string; nick: string}>;
 
+	// Profiles and conversation details
+	"profile:info": EventHandler<{
+		target: number;
+		nick: string;
+		profile: import("./profile").UserProfile | null;
+	}>;
+	"details:links": EventHandler<{
+		target: number;
+		offset: number;
+		items: import("./profile").ConversationLink[];
+		more: boolean;
+	}>;
+	"details:preview": EventHandler<{
+		target: number;
+		url: string;
+		preview: import("./msg").LinkPreview | null;
+		// Too many requests: ask again later
+		busy?: boolean;
+	}>;
+
 	open: (id: number) => void;
 
 	"channel:unread": EventHandler<{
@@ -330,6 +350,9 @@ interface ClientToServerEvents {
 	// Look up a user's metadata (on opening them), if not known
 	"metadata:lookup": EventHandler<{network: string; nick: string}>;
 
+	"profile:get": EventHandler<{target: number; nick: string; refresh?: boolean}>;
+	"details:links": EventHandler<{target: number; offset: number}>;
+	"details:preview": EventHandler<{target: number; url: string}>;
 	"gifs:search": EventHandler<{
 		id: string;
 		q: string;

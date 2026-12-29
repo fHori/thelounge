@@ -1,5 +1,10 @@
 import {expect} from "chai";
-import {rowsInView, rowsToDraw} from "../../../../client/js/helpers/userListWindow.js";
+import {
+	rowsInView,
+	rowOffsets,
+	rowsBetween,
+	rowsToDraw,
+} from "../../../../client/js/helpers/userListWindow.js";
 
 describe("userListWindow", function () {
 	describe("rowsInView", function () {
@@ -46,5 +51,16 @@ describe("userListWindow", function () {
 			expect(rowsToDraw(20, [0, 0], [0, 60], 30)).to.deep.equal([0, 0]);
 			expect(rowsToDraw(20, [0, 10], [0, 60], 30)).to.deep.equal([0, 20]);
 		});
+	});
+
+	it("finds the rows in view when they differ in height", function () {
+		const offsets = rowOffsets([10, 20, 10, 30], (height) => height);
+		expect(offsets).to.deep.equal([0, 10, 30, 40, 70]);
+		expect(rowsBetween(offsets, 0, 5)).to.deep.equal([0, 1]);
+		expect(rowsBetween(offsets, 12, 35)).to.deep.equal([1, 3]);
+		expect(rowsBetween(offsets, -50, 500)).to.deep.equal([0, 4]);
+		expect(rowsBetween(offsets, 70, 90)).to.deep.equal([0, 0]);
+		expect(rowsBetween(offsets, -20, 0)).to.deep.equal([0, 0]);
+		expect(rowsBetween([0], 0, 10)).to.deep.equal([0, 0]);
 	});
 });

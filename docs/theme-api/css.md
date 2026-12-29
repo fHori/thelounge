@@ -64,6 +64,7 @@ Some elements carry data for themes to show with `attr()`:
 | Member list groups (`.user-mode.op`, …)                   | `data-count`     | How many people are in the group                                       |
 | Channel badges (`.badge.highlight`)                       | `data-highlight` | Mentions, when the channel has any (not muted)                         |
 | Network lobbies (`.channel-list-item[data-type="lobby"]`) | `data-mentions`  | Mentions across the network's channels, when there are any (not muted) |
+| Channel list button (`.lt`)                               | `data-mentions`  | Mentions on all networks, when there are any (not muted)               |
 | Profile cards (`.profile-card`)                           | `data-name`      | The nick                                                               |
 
 ```css

@@ -1,4 +1,5 @@
 import _ from "lodash";
+import semver from "semver";
 import log from "../../log.js";
 import colors from "../../colors.js";
 import path from "path";
@@ -414,10 +415,20 @@ async function outdated(cacheTimeout = TIME_TO_LIVE) {
 		return false;
 	}
 
+	// Packages from GitHub or a folder have no registry version to compare with,
+	// and Yarn 1 lists them as outdated or crashes on them
+	const fromRegistry = Object.entries<string>(packagesList)
+		.filter(([, spec]) => semver.validRange(spec))
+		.map(([name]) => name);
+
+	if (!fromRegistry.length) {
+		return false;
+	}
+
 	// npm outdated returns exit code 1 when packages are outdated, 0 when all up to date
 	// executeYarnCommand resolves with the exit code for both
 	// A failed check is not reported as outdated packages; the CLI says it failed
-	await Utils.executeYarnCommand("outdated")
+	await Utils.executeYarnCommand("outdated", ...fromRegistry)
 		.then((code) => updateOutdated(code === 1))
 		.catch((error) => {
 			updateOutdated(false);

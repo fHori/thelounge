@@ -17,6 +17,16 @@
 					>Source</a
 				>
 			</div>
+			<p
+				v-for="rec in missingRecommendations"
+				:key="rec.name"
+				class="setting-section-intro theme-recommends"
+			>
+				Goes well with <strong>{{ rec.name }}</strong><template v-if="rec.description"
+					>: {{ rec.description }}</template
+				>. Not installed on this Lounge; the server's admin can add it with
+				<code>{{ rec.install || `thelounge install ${rec.name}` }}</code>
+			</p>
 		</template>
 		<template v-for="block in blocks" :key="block.key">
 			<div v-if="block.colors" class="theme-colors-grid theme-option-colors">
@@ -154,6 +164,10 @@ export default defineComponent({
 
 			return result;
 		});
+		// Packages the theme recommends that aren't installed here
+		const missingRecommendations = computed(() =>
+			(theme.value?.recommends || []).filter((r) => !r.installed)
+		);
 		const values = computed(() => {
 			void store.state.settings.themeOptions;
 			return theme.value ? themeOptionValues(store, theme.value) : {};
@@ -171,7 +185,7 @@ export default defineComponent({
 		// Which option's "?" is open, shown under its label
 		const helpOpen = ref<string | null>(null);
 
-		return {theme, blocks, values, set, previewColor, helpOpen};
+		return {theme, blocks, missingRecommendations, values, set, previewColor, helpOpen};
 	},
 });
 </script>

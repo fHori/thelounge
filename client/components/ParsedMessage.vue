@@ -10,6 +10,8 @@ export default defineComponent({
 		text: String,
 		message: {type: Object as PropType<ClientMessage | string>, required: false},
 		network: {type: Object as PropType<ClientNetwork>, required: false},
+		// Off for text that isn't written in chat, whose backticks are only characters
+		code: {type: Boolean, default: true},
 		// In a channel with link previews turned off
 		noPreviews: {type: Boolean, default: false},
 		// Whose lists of links without previews apply
@@ -21,7 +23,7 @@ export default defineComponent({
 			context.message,
 			context.network,
 			{
-				code: context.$store?.state.settings.codeFormatting !== false,
+				code: context.code && context.$store?.state.settings.codeFormatting !== false,
 				highlight: context.$store?.state.settings.codeHighlighting !== false,
 				previews: !context.noPreviews,
 				previewNetwork: context.previewNetwork || context.network,

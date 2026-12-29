@@ -276,13 +276,13 @@ describe("release notes", function () {
 			repository: "fHori/thelounge",
 			commits: [
 				{
-					subject: "Sync read state with ircv3 draft/read-marker (#108)",
+					subject: "Sync read state with ircv3 draft/read-marker (#208)",
 					body: "",
 					pull: {
-						number: 108,
+						number: 208,
 						branch: "feat/read-marker",
 						own: false,
-						author: "B4reMetal",
+						author: "some-contributor",
 					},
 				},
 				{
@@ -304,7 +304,7 @@ describe("release notes", function () {
 		});
 
 		expect(body).to.include(
-			"- Sync read state with ircv3 draft/read-marker by @B4reMetal ([#108](https://github.com/fHori/thelounge/pull/108))"
+			"- Sync read state with ircv3 draft/read-marker by @some-contributor ([#208](https://github.com/fHori/thelounge/pull/208))"
 		);
 		expect(body).to.include("- Mine ([#96](https://github.com/fHori/thelounge/pull/96))");
 		expect(body).to.include(

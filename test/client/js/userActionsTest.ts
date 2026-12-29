@@ -21,7 +21,7 @@ const ctx: ActionContext = {
 	nick: "Hori",
 	tracker: null,
 	channel: "#staff",
-	me: "BareMetal",
+	me: "BlueMoon",
 	network: "TrackerNet",
 };
 
@@ -116,7 +116,7 @@ describe("User actions", function () {
 		it("fills in the placeholders", function () {
 			expect(
 				expandTemplate("!report {nick} in {channel} by {me} on {network}{tracker}", ctx)
-			).toBe("!report Hori in #staff by BareMetal on TrackerNet");
+			).toBe("!report Hori in #staff by BlueMoon on TrackerNet");
 		});
 
 		it("keeps escaped braces and unknown names", function () {
@@ -152,12 +152,12 @@ describe("User actions", function () {
 		expect(actionSends(a, ctx)).toEqual([
 			{to: "", text: "!report Hori"},
 			{to: "", text: "/quote PRIVMSG ChanServ :INFO Hori"},
-			{to: "#staff", text: "Hori reported by BareMetal in #staff"},
+			{to: "#staff", text: "Hori reported by BlueMoon in #staff"},
 		]);
 	});
 
 	describe("previewContext", function () {
-		const trackerNet = {uuid: "a", nick: "BareMetal", name: "TrackerNet"};
+		const trackerNet = {uuid: "a", nick: "BlueMoon", name: "TrackerNet"};
 		const other = {uuid: "b", nick: "bm", name: "OtherNet"};
 
 		it("uses the open channel and its network", function () {
@@ -172,7 +172,7 @@ describe("User actions", function () {
 				nick: "Hori",
 				tracker: null,
 				channel: "#staff",
-				me: "BareMetal",
+				me: "BlueMoon",
 				network: "TrackerNet",
 			});
 		});
@@ -185,7 +185,7 @@ describe("User actions", function () {
 				me: "bm",
 				network: "OtherNet",
 			});
-			expect(previewContext("Hori", undefined, [trackerNet, other], []).me).toBe("BareMetal");
+			expect(previewContext("Hori", undefined, [trackerNet, other], []).me).toBe("BlueMoon");
 		});
 
 		it("leaves {channel} empty for a lobby", function () {

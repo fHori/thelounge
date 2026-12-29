@@ -35,7 +35,7 @@ describe("User actions in the nick menu", function () {
 	const network = {
 		uuid: "net-a",
 		name: "TrackerNet",
-		nick: "BareMetal",
+		nick: "BlueMoon",
 		channels: [lobby, staff],
 		serverOptions: {PREFIX: {prefix: [], symbols: []}},
 	} as unknown as ClientNetwork;

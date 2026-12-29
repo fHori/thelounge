@@ -25,6 +25,7 @@ jobs:
   refresh:
     uses: ./.github/workflows/cut-release.yml
     permissions:
+      actions: read
       contents: write
       packages: write
       id-token: write

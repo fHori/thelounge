@@ -16,6 +16,7 @@ import "./webpush";
 import "./keybinds";
 import {LoungeWindow} from "./types";
 import {applyCurrentNetworkStyles, applyCurrentThemeColors} from "./settings";
+import {watchRemoteStyles} from "./remoteStyles";
 
 const favicon = document.getElementById("favicon");
 const faviconNormal = favicon?.getAttribute("href") || "";
@@ -39,6 +40,9 @@ document
 	.getElementById("theme")
 	?.addEventListener("load", () => applyCurrentThemeColors(store), {once: true});
 
+// Start loading every network's stylesheet while the loading screen is up
+applyCurrentNetworkStyles(store);
+
 VueApp.mount("#app");
 socket.open();
 
@@ -51,6 +55,7 @@ window.addEventListener(
 		const prefetch = () => {
 			prefetchWindows();
 			prefetchEmojiMap();
+			watchRemoteStyles();
 		};
 
 		if ("requestIdleCallback" in window) {

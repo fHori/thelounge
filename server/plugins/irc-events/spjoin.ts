@@ -79,10 +79,8 @@ export default <IrcEventHandler>function (irc, network) {
 		// Sort groups by position (highest first) before emitting
 		chan.groups = sortGroups(groups);
 
-		// Emit updated groups to client
-		this.emit("channel:groups", {
-			chan: chan.id,
-			groups: chan.groups,
-		});
+		// One of these follows every join, so the groups go out with the user
+		// list, which is sent at most twice a second and only while it's open
+		this.usersChanged(chan);
 	});
 };

@@ -111,7 +111,14 @@
 						"
 					/>
 
+					<ChannelCategories
+						v-if="showCategories(network)"
+						:network="network"
+						@choose="onDraggableChoose"
+						@unchoose="onDraggableUnchoose"
+					/>
 					<Draggable
+						v-else
 						draggable=".channel-list-item"
 						ghost-class="ui-sortable-ghost"
 						drag-class="ui-sortable-dragging"
@@ -230,13 +237,15 @@ import JoinChannel from "./JoinChannel.vue";
 import DirectMessageSection from "./DirectMessageSection.vue";
 import HomeDirectMessages from "./HomeDirectMessages.vue";
 import ThemeSlot from "./ThemeSlot.vue";
+import ChannelCategories from "./ChannelCategories.vue";
+import {categoriesEnabled, networkCategories} from "../js/channelCategories";
 
 import socket from "../js/socket";
 import collapseNetworkHelper from "../js/helpers/collapseNetwork";
 import isIgnoredKeybind from "../js/helpers/isIgnoredKeybind";
 import distance from "../js/helpers/distance";
 import eventbus from "../js/eventbus";
-import {ClientChan, NetChan, type SortableEvent} from "../js/types";
+import {ClientChan, ClientNetwork, NetChan, type SortableEvent} from "../js/types";
 import {useStore} from "../js/store";
 import {switchToChannel} from "../js/router";
 import {feature} from "../js/features";
@@ -252,6 +261,7 @@ export default defineComponent({
 		Channel,
 		Draggable,
 		DirectMessageSection,
+		ChannelCategories,
 	},
 	setup() {
 		const store = useStore();
@@ -323,6 +333,9 @@ export default defineComponent({
 
 			return false;
 		};
+
+		const showCategories = (network: ClientNetwork) =>
+			categoriesEnabled() && networkCategories(network.uuid).length > 0;
 
 		const onNetworkSort = (e: Sortable.SortableEvent) => {
 			const {oldIndex, newIndex} = e;
@@ -633,6 +646,7 @@ export default defineComponent({
 			navigateResults,
 			onChannelSort,
 			onNetworkSort,
+			showCategories,
 			onDraggableTouchStart,
 			onDraggableTouchMove,
 			onDraggableTouchEnd,

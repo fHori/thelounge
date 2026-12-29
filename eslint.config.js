@@ -205,6 +205,15 @@ export default [
 		files: ["test/**/*.ts"],
 		rules: {
 			"@typescript-eslint/no-unused-expressions": "off",
+			"no-restricted-syntax": [
+				"error",
+				{
+					selector:
+						"CallExpression[callee.object.name='sinon'][callee.property.name='useFakeTimers'][arguments.length=0]",
+					message:
+						"Use useFakeTimers() from test/fixtures/fakeTimers.ts: faking process.nextTick can hang the Vitest worker.",
+				},
+			],
 		},
 	},
 

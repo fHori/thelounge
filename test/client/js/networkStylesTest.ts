@@ -2,8 +2,8 @@ import {expect} from "vitest";
 import {
 	applyNetworkStyles,
 	parseNetworkStyles,
+	reloadImports,
 	serializeNetworkStyles,
-	stylesFor,
 } from "../../../client/js/networkStyles";
 
 describe("Network stylesheets", function () {
@@ -37,46 +37,59 @@ describe("Network stylesheets", function () {
 		expect(serializeNetworkStyles({a: {css: " "}})).toBe("");
 	});
 
-	it("adds to or replaces the main stylesheet", function () {
-		const styles = {add: {css: "a{}"}, swap: {css: "b{}", replace: true}};
-		expect(stylesFor("main{}", styles, undefined)).toEqual({user: "main{}", network: ""});
-		expect(stylesFor("main{}", styles, "other")).toEqual({user: "main{}", network: ""});
-		expect(stylesFor("main{}", styles, "add")).toEqual({user: "main{}", network: "a{}"});
-		expect(stylesFor("main{}", styles, "swap")).toEqual({user: "", network: "b{}"});
-	});
+	const networkStyle = (uuid: string) =>
+		document.querySelector<HTMLStyleElement>(`style[data-network-css="${uuid}"]`)!;
+	const shown = () =>
+		[...document.querySelectorAll("style")]
+			.filter((element) => element.media !== "not all")
+			.map((element) => element.textContent);
 
-	it("swaps the stylesheets and data-network as the network changes", function () {
+	it("switches stylesheets and data-network without touching their text", function () {
 		const setting = JSON.stringify({u1: {css: ".a{}"}, u2: {css: ".b{}", replace: true}});
 		const root = document.documentElement;
-		const user = () => document.getElementById("user-specified-css")?.textContent;
-		const network = () => document.getElementById("network-specified-css")?.textContent;
+
+		applyNetworkStyles("main{}", setting, undefined);
+		expect(root.dataset.network).toBeUndefined();
+		expect(shown()).toEqual(["main{}"]);
+		const elements = [...document.querySelectorAll("style")];
 
 		applyNetworkStyles("main{}", setting, {uuid: "u1", name: "Tracker"});
 		expect(root.dataset.network).toBe("Tracker");
 		expect(root.dataset.networkId).toBe("u1");
-		expect(user()).toBe("main{}");
-		expect(network()).toBe(".a{}");
-		// Comes after the main stylesheet so it wins
-		expect(document.getElementById("user-specified-css")?.nextElementSibling?.id).toBe(
-			"network-specified-css"
-		);
+		// After the main stylesheet, so it wins
+		expect(shown()).toEqual(["main{}", ".a{}"]);
 
 		applyNetworkStyles("main{}", setting, {uuid: "u2", name: "Libera"});
-		expect(root.dataset.network).toBe("Libera");
-		expect(user()).toBe("");
-		expect(network()).toBe(".b{}");
+		expect(shown()).toEqual([".b{}"]);
+		expect([...document.querySelectorAll("style")]).toEqual(elements);
+	});
 
-		applyNetworkStyles("main{}", setting, undefined);
-		expect(root.dataset.network).toBeUndefined();
-		expect(root.dataset.networkId).toBeUndefined();
-		expect(user()).toBe("main{}");
-		expect(network()).toBe("");
+	it("swaps in reloaded imports off screen, and keeps the old on failure", async function () {
+		const setting = JSON.stringify({u: {css: '@import "https://css.example/a.css";'}});
+
+		const reload = async (event: string) => {
+			const done = reloadImports();
+			const copy = networkStyle("u").previousElementSibling!;
+			copy.dispatchEvent(new Event(event));
+			await done;
+			return copy;
+		};
+
+		applyNetworkStyles("", setting, {uuid: "u", name: "n"});
+		const old = networkStyle("u");
+		await reload("error");
+		const fresh = await reload("load");
+		expect(networkStyle("u")).toBe(old);
+
+		applyNetworkStyles("", setting, undefined);
+		expect(networkStyle("u")).toBe(fresh);
+		expect(document.querySelectorAll("style")).toHaveLength(2);
 	});
 
 	it("keeps CSS as text, never markup", function () {
 		const css = "</style><img src=x onerror=alert(1)>";
 		applyNetworkStyles("", JSON.stringify({u: {css}}), {uuid: "u", name: "n"});
-		expect(document.getElementById("network-specified-css")?.textContent).toBe(css);
+		expect(networkStyle("u").textContent).toBe(css);
 		expect(document.querySelector("img")).toBeNull();
 	});
 });

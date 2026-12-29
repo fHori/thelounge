@@ -25,12 +25,39 @@ describe("Settings pages", function () {
 			"Stylesheets",
 			"Input and typing",
 			"Notifications",
+			"User actions",
 			"Trackers",
 		]);
 
 		setConfig({public: false, fileUpload: true});
 		expect(settingsPages().map((p) => p.path)).toContain("uploads");
 		expect(settingsPages().map((p) => p.path)).toContain("account");
+		expect(settingsPages().map((p) => p.path)).toContain("highlights");
+	});
+
+	it("shows Link previews only when the server fetches previews", function () {
+		setConfig({public: false, prefetch: false});
+		expect(settingsPages().map((p) => p.path)).not.toContain("previews");
+		expect(searchSettings("blocklist")).toEqual([]);
+
+		setConfig({public: false, prefetch: true});
+		expect(settingsPages().map((p) => p.name)).toEqual([
+			"Appearance",
+			"Messages",
+			"Link previews",
+			"Stylesheets",
+			"Input and typing",
+			"Notifications",
+			"User actions",
+			"Highlights",
+			"Trackers",
+			"Bouncers",
+			"Account",
+		]);
+		expect(searchSettings("blocklist").map((e) => e.setting)).toEqual([
+			"previewBlockDomains",
+			"previewBlockNicks",
+		]);
 	});
 
 	it("finds settings by label or other words, on pages that are shown", function () {
@@ -44,10 +71,11 @@ describe("Settings pages", function () {
 		expect(searchSettings("12-hour")[0].setting).toBe("use12hClock");
 		expect(searchSettings("exif")).toEqual([]);
 		expect(searchSettings("  ")).toEqual([]);
+		expect(searchSettings("alias").map((e) => e.page)).toEqual(["user-actions"]);
 	});
 
 	it("only points at pages that exist", function () {
-		setConfig({public: false, fileUpload: true});
+		setConfig({public: false, fileUpload: true, prefetch: true});
 		const paths = new Set(settingsPages().map((p) => p.path));
 
 		for (const entry of settingsIndex) {

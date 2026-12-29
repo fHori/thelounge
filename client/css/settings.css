@@ -836,6 +836,10 @@ p.upload-note {
 	content: "\f086"; /* comments */
 }
 
+.settings-nav .icon-previews::before {
+	content: "\f03e"; /* image */
+}
+
 .settings-nav .icon-stylesheets::before {
 	content: "\f1fc"; /* paint brush */
 }
@@ -846,6 +850,14 @@ p.upload-note {
 
 .settings-nav .icon-notifications::before {
 	content: "\f0f3"; /* bell */
+}
+
+.settings-nav .icon-highlights::before {
+	content: "\f591"; /* highlighter */
+}
+
+.settings-nav .icon-user-actions::before {
+	content: "\f0e7"; /* bolt */
 }
 
 .settings-nav .icon-uploads::before {

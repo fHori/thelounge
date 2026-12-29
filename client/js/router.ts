@@ -20,6 +20,7 @@ const Changelog = () => import("../components/Windows/Changelog.vue");
 const NetworkEdit = () => import("../components/Windows/NetworkEdit.vue");
 const BouncerNetworkEdit = () => import("../components/Windows/BouncerNetworkEdit.vue");
 const BouncerEdit = () => import("../components/Windows/BouncerEdit.vue");
+const UserActionEdit = () => import("../components/Windows/UserActionEdit.vue");
 const AppearanceSettings = () => import("../components/Settings/Appearance.vue");
 const MessageSettings = () => import("../components/Settings/Messages.vue");
 const StylesheetSettings = () => import("../components/Settings/Stylesheets.vue");
@@ -27,6 +28,9 @@ const InputSettings = () => import("../components/Settings/Input.vue");
 const UploadSettings = () => import("../components/Settings/Uploads.vue");
 const AccountSettings = () => import("../components/Settings/Account.vue");
 const NotificationSettings = () => import("../components/Settings/Notifications.vue");
+const HighlightSettings = () => import("../components/Settings/Highlights.vue");
+const UserActionSettings = () => import("../components/Settings/UserActions.vue");
+const PreviewSettings = () => import("../components/Settings/Previews.vue");
 const TrackerSettings = () => import("../components/Settings/Trackers.vue");
 const BouncerSettings = () => import("../components/Settings/Bouncers.vue");
 const HelpAbout = () => import("../components/Help/About.vue");
@@ -105,6 +109,19 @@ const router = createRouter({
 					component: MessageSettings,
 				},
 				{
+					name: "Previews",
+					path: "previews",
+					component: PreviewSettings,
+					beforeEnter(to, from, next) {
+						if (!store.state.serverConfiguration?.prefetch) {
+							next({name: "Appearance"});
+							return;
+						}
+
+						next();
+					},
+				},
+				{
 					name: "Stylesheets",
 					path: "stylesheets",
 					component: StylesheetSettings,
@@ -118,6 +135,25 @@ const router = createRouter({
 					name: "Notifications",
 					path: "notifications",
 					component: NotificationSettings,
+				},
+				{
+					name: "User actions",
+					path: "user-actions",
+					component: UserActionSettings,
+				},
+				{
+					name: "Highlights",
+					path: "highlights",
+					component: HighlightSettings,
+					beforeEnter(to, from, next) {
+						// Public mode keeps no settings on the server, so nothing to highlight with
+						if (store.state.serverConfiguration?.public) {
+							next({name: "Appearance"});
+							return;
+						}
+
+						next();
+					},
 				},
 				{
 					name: "Uploads",
@@ -231,6 +267,16 @@ const router = createRouter({
 			name: "BouncerEdit",
 			path: "/bouncer/:uuid",
 			component: BouncerEdit,
+		},
+		{
+			name: "UserActionAdd",
+			path: "/user-action/new",
+			component: UserActionEdit,
+		},
+		{
+			name: "UserActionEdit",
+			path: "/user-action/:id",
+			component: UserActionEdit,
 		},
 		{
 			name: "BouncerNetworkEdit",

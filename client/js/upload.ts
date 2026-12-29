@@ -441,7 +441,10 @@ export class Uploader {
 			store.state.settings.uploadCanvas &&
 			file.type.startsWith("image/") &&
 			!file.type.includes("svg") &&
-			file.type !== "image/gif"
+			file.type !== "image/gif" &&
+			// From the GIF picker: the canvas would keep only the first frame
+			// of an animated WebP, and there's no metadata of the user's in it
+			!this.onUploaded.has(file)
 		) {
 			this.renderImage(file, (newFile) => this.performUpload(token, newFile));
 		} else {

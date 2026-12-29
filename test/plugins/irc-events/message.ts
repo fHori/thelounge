@@ -8,6 +8,7 @@ import User from "../../../server/models/user.js";
 import Prefix from "../../../server/models/prefix.js";
 import message from "../../../server/plugins/irc-events/message.js";
 import {compileHighlightRegex} from "../../../server/highlights.js";
+import {compileNickMatcher} from "../../../shared/previewBlocklist.js";
 import {ChanState, ChanType} from "../../../shared/types/chan.js";
 import {READ_MARKER_CAP} from "../../../server/plugins/readMarker.js";
 
@@ -19,6 +20,8 @@ type HighlightLists = {
 	network?: string;
 	networkExceptions?: string;
 	ignoreGlobal?: boolean;
+	ignoreNicks?: string;
+	globalIgnoreNicks?: string;
 };
 
 function setup(notifyAllMessages?: boolean, highlights: HighlightLists = {}) {
@@ -33,6 +36,7 @@ function setup(notifyAllMessages?: boolean, highlights: HighlightLists = {}) {
 	network.customHighlightRegex = compileHighlightRegex(highlights.network);
 	network.customHighlightExceptionRegex = compileHighlightRegex(highlights.networkExceptions);
 	network.ignoreGlobalHighlights = !!highlights.ignoreGlobal;
+	network.highlightIgnoreMatcher = compileNickMatcher(highlights.ignoreNicks);
 
 	const pushed: Pushed[] = [];
 	const client = {
@@ -44,6 +48,7 @@ function setup(notifyAllMessages?: boolean, highlights: HighlightLists = {}) {
 		config: {clientSettings: {notifyAllMessages}},
 		highlightRegex: compileHighlightRegex(highlights.global),
 		highlightExceptionRegex: compileHighlightRegex(highlights.globalExceptions),
+		highlightIgnoreMatcher: compileNickMatcher(highlights.globalIgnoreNicks),
 		manager: {
 			webPush: {
 				push(_client: unknown, payload: Pushed) {
@@ -223,6 +228,73 @@ describe("message event custom highlights", function () {
 				"deploy dry run",
 			])
 		).to.deep.equal(["deploy now"]);
+	});
+
+	describe("from ignored nicks", function () {
+		const highlightsFrom = (ignoreNicks: string, lines: [string, string][]) => {
+			const {pushed, irc} = setup(false, {global: "release", ignoreNicks});
+
+			lines.forEach(([nick, text]) =>
+				irc.emit("privmsg", {nick, target: "#test", message: text})
+			);
+
+			return pushed.map((p) => p.body.split("\n")[0]);
+		};
+
+		it("never highlights, by nick, word or wildcard", function () {
+			expect(
+				highlightsFrom("MouseBot, spam*", [
+					["mousebot", "hello me"],
+					["mousebot", "release time"],
+					["spammer", "hello me"],
+					["bob", "hello me"],
+				])
+			).to.deep.equal(["bob: hello me"]);
+		});
+
+		it("uses the global list and the network list together", function () {
+			const {pushed, irc} = setup(false, {
+				globalIgnoreNicks: "mousebot",
+				ignoreNicks: "spammer",
+				ignoreGlobal: true,
+			});
+
+			for (const nick of ["mousebot", "spammer", "bob"]) {
+				irc.emit("privmsg", {nick, target: "#test", message: "hello me"});
+			}
+
+			// Ignoring global highlight words leaves the global ignore list on
+			expect(pushed.map((p) => p.body.split("\n")[0])).to.deep.equal(["bob: hello me"]);
+		});
+
+		it("never highlights a reply to one of ours", function () {
+			// Public mode, as the test config has it, keeps no messages to reply to
+			const wasPublic = Config.values.public;
+			Config.values.public = false;
+
+			try {
+				const {irc, chan} = setup(false, {ignoreNicks: "mousebot"});
+				const send = (nick: string, text: string, tags: Record<string, string>) =>
+					irc.emit("privmsg", {nick, target: "#test", message: text, tags});
+
+				send("me", "hi", {msgid: "a"});
+				send("mousebot", "hi back", {msgid: "b", "+reply": "a"});
+				send("bob", "hi too", {msgid: "c", "+reply": "a"});
+
+				expect(chan.messages.map((m) => m.highlight)).to.deep.equal([false, false, true]);
+			} finally {
+				Config.values.public = wasPublic;
+			}
+		});
+
+		it("never highlights a bridged message from them", function () {
+			expect(
+				highlightsFrom("alice", [
+					["willie", "\x0309[SB]\x03 alice: hello me"],
+					["willie", "\x0309[SB]\x03 carol: hello me"],
+				])
+			).to.have.length(1);
+		});
 	});
 });
 

@@ -1,6 +1,6 @@
 import {expect} from "chai";
 import Config from "../../server/config.js";
-import {stickerProviderFor} from "../../shared/types/gifs.js";
+import {gifLink, stickerProviderFor} from "../../shared/types/gifs.js";
 import {
 	allowGifSearch,
 	fetchGifFile,
@@ -158,6 +158,64 @@ describe("GIF search", function () {
 		]);
 		expect(page.next).to.equal("3");
 		expect(parseKlipy({data: {data: [], has_next: false}}).next).to.equal(null);
+	});
+
+	it("offers a WebP version only when it's smaller", function () {
+		const giphy = (webpSize?: string) =>
+			parseGiphy({
+				data: [
+					{
+						id: "a",
+						images: {
+							fixed_width: {url: "https://media.giphy.com/a/200w.gif"},
+							downsized: {url: "https://media.giphy.com/a/d.gif", size: "1000"},
+							original: {
+								url: "https://media.giphy.com/a/giphy.gif",
+								size: "9000",
+								webp: "https://media.giphy.com/a/giphy.webp",
+								webp_size: webpSize,
+							},
+						},
+					},
+				],
+			}).items[0].webp;
+
+		expect(giphy("400")).to.equal("https://media.giphy.com/a/giphy.webp");
+		expect(giphy("2000")).to.equal(undefined);
+		expect(giphy()).to.equal(undefined);
+
+		const klipy = (md: number, hd: number) => {
+			const file = (name: string, size: number) => ({
+				gif: {url: `https://static.klipy.com/${name}.gif`, size: 1000},
+				webp: {url: `https://static.klipy.com/${name}.webp`, size},
+			});
+			return parseKlipy({
+				data: {
+					data: [
+						{id: 1, file: {sm: file("sm", 1), md: file("md", md), hd: file("hd", hd)}},
+					],
+				},
+			}).items[0].webp;
+		};
+
+		expect(klipy(500, 200)).to.equal("https://static.klipy.com/hd.webp");
+		expect(klipy(200, 500)).to.equal("https://static.klipy.com/md.webp");
+		expect(klipy(2000, 3000)).to.equal(undefined);
+	});
+
+	it("sends the WebP version only with the setting on", function () {
+		const gif = {
+			id: "a",
+			title: "",
+			preview: {url: "https://x/s.gif", width: 1, height: 1},
+			url: "https://x/a.gif",
+		};
+		const both = {...gif, webp: "https://x/a.webp"};
+
+		expect(gifLink(both, true)).to.equal("https://x/a.webp");
+		expect(gifLink(both, false)).to.equal("https://x/a.gif");
+		expect(gifLink(gif, true)).to.equal("https://x/a.gif");
+		expect(gifLink({...gif, webp: "javascript:1"}, true)).to.equal("https://x/a.gif");
 	});
 
 	it("reads Tenor stickers from the transparent versions", function () {

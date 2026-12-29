@@ -734,6 +734,11 @@ export default {
 			network: "irc.znth.cx",
 			profileUrl: "https://znth.cx/users/{nick}",
 		},
+		AC: {
+			name: "AnimeCove",
+			network: "irc.animecove.moe",
+			profileUrl: "https://animecove.moe/users/{nick}",
+		},
 		ANT: {
 			name: "Anthelion",
 			network: "irc.anthelion.me",
@@ -895,6 +900,9 @@ export default {
 	//     },
 	//   },
 	//   ```
+	//
+	// WEBIRC is not used for a network the user connects to through a SOCKS
+	// proxy, as the password would be sent to that proxy.
 	//
 	// This value is set to `null` to disable WEBIRC by default.
 	webirc: null,

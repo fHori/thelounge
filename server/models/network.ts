@@ -9,7 +9,11 @@ import Config, {WebIRC} from "../config.js";
 import STSPolicies from "../plugins/sts.js";
 import TypingRefusals from "../plugins/typingRefusals.js";
 import {compileHighlightRegex} from "../highlights.js";
-import {previewBlockMaxLength} from "../../shared/previewBlocklist.js";
+import {
+	compileNickMatcher,
+	type NickMatcher,
+	previewBlockMaxLength,
+} from "../../shared/previewBlocklist.js";
 import ClientCertificate, {ClientCertificateType} from "../plugins/clientCertificate.js";
 import Client from "../client.js";
 import {MessageType} from "../../shared/types/msg.js";
@@ -20,6 +24,7 @@ import {READ_MARKER_CAP} from "../plugins/readMarker.js";
 import {CHATHISTORY_CAPS} from "../plugins/chathistory.js";
 import {BOUNCER_NETWORKS_CAP} from "../plugins/bouncerAttrs.js";
 import {installBouncerBindHook} from "../plugins/irc-events/bouncer.js";
+import {containIrcErrors} from "../plugins/ircErrors.js";
 
 type NetworkIrcOptions = {
 	host: string;
@@ -118,6 +123,7 @@ export type NetworkFormData = {
 	highlights?: string;
 	highlightExceptions?: string;
 	ignoreGlobalHighlights?: boolean | string;
+	highlightIgnoreNicks?: string;
 	previewBlockChannels?: string;
 	previewBlockDomains?: string;
 	previewBlockNicks?: string;
@@ -158,6 +164,8 @@ class Network {
 	highlightExceptions!: string;
 	// Skip the user's global custom highlights here (global exceptions still apply)
 	ignoreGlobalHighlights!: boolean;
+	// Nicks whose messages never highlight here, comma separated, * and ? wildcards
+	highlightIgnoreNicks!: string;
 	// Links that get no preview on this network, on top of the user's and
 	// the admin's lists: comma separated channels, domains and nicks
 	previewBlockChannels!: string;
@@ -177,6 +185,8 @@ class Network {
 	// Compiled from highlights and highlightExceptions, never saved
 	customHighlightRegex!: RegExp | null;
 	customHighlightExceptionRegex!: RegExp | null;
+	// Compiled from highlightIgnoreNicks, null when empty, never saved
+	highlightIgnoreMatcher!: NickMatcher | null;
 
 	irc?: IrcFramework.Client & {
 		options?: NetworkIrcOptions;
@@ -233,6 +243,7 @@ class Network {
 			highlights: "",
 			highlightExceptions: "",
 			ignoreGlobalHighlights: false,
+			highlightIgnoreNicks: "",
 			previewBlockChannels: "",
 			previewBlockDomains: "",
 			previewBlockNicks: "",
@@ -271,6 +282,7 @@ class Network {
 			typingRefusals: new TypingRefusals(),
 			customHighlightRegex: null,
 			customHighlightExceptionRegex: null,
+			highlightIgnoreMatcher: null,
 		});
 
 		if (!this.uuid) {
@@ -325,11 +337,13 @@ class Network {
 		this.highlights = cleanHighlights(this.highlights);
 		this.highlightExceptions = cleanHighlights(this.highlightExceptions);
 		this.ignoreGlobalHighlights = !!this.ignoreGlobalHighlights;
+		this.highlightIgnoreNicks = cleanHighlights(this.highlightIgnoreNicks);
 		this.previewBlockChannels = cleanBlockList(this.previewBlockChannels);
 		this.previewBlockDomains = cleanBlockList(this.previewBlockDomains);
 		this.previewBlockNicks = cleanBlockList(this.previewBlockNicks);
 		this.customHighlightRegex = compileHighlightRegex(this.highlights);
 		this.customHighlightExceptionRegex = compileHighlightRegex(this.highlightExceptions);
+		this.highlightIgnoreMatcher = compileNickMatcher(this.highlightIgnoreNicks);
 		this.password = cleanString(this.password);
 		this.host = cleanString(this.host).toLowerCase();
 		this.name = cleanString(this.name);
@@ -392,6 +406,14 @@ class Network {
 			return false;
 		}
 
+		if (
+			!Helper.isValidPort(this.port) ||
+			(this.proxyEnabled && !Helper.isValidPort(this.proxyPort))
+		) {
+			error(this, "Port must be between 1 and 65535.");
+			return false;
+		}
+
 		const stsPolicy = STSPolicies.get(this.host);
 
 		if (stsPolicy && !this.tls) {
@@ -425,6 +447,14 @@ class Network {
 
 			// TODO: this type should be set after setIrcFrameworkOptions
 		}) as NetworkWithIrcFramework["irc"];
+
+		containIrcErrors(this.irc, `${this.name} (user ${client.name || "guest"})`, (error) => {
+			this.getLobby().pushMessage(
+				client,
+				new Msg({type: MessageType.ERROR, text: `Could not connect: ${error.message}`}),
+				true
+			);
+		});
 
 		this.setIrcFrameworkOptions(client);
 
@@ -506,6 +536,8 @@ class Network {
 	createWebIrc(client: Client) {
 		if (
 			!Config.values.webirc ||
+			// The password would go to a proxy the user chose
+			this.proxyEnabled ||
 			!Object.prototype.hasOwnProperty.call(Config.values.webirc, this.host)
 		) {
 			return null;
@@ -576,6 +608,10 @@ class Network {
 			"highlights",
 			"highlightExceptions",
 			"ignoreGlobalHighlights",
+			"highlightIgnoreNicks",
+			"previewBlockChannels",
+			"previewBlockDomains",
+			"previewBlockNicks",
 			"sasl",
 			"saslAccount",
 			"saslPassword",
@@ -587,6 +623,7 @@ class Network {
 			"commands",
 			"customHighlightRegex",
 			"customHighlightExceptionRegex",
+			"highlightIgnoreMatcher",
 		]);
 
 		this.keepNick = null;
@@ -603,6 +640,7 @@ class Network {
 		this.highlights = String(args.highlights ?? "");
 		this.highlightExceptions = String(args.highlightExceptions ?? "");
 		this.ignoreGlobalHighlights = !!args.ignoreGlobalHighlights;
+		this.highlightIgnoreNicks = String(args.highlightIgnoreNicks ?? "");
 		this.previewBlockChannels = String(args.previewBlockChannels ?? "");
 		this.previewBlockDomains = String(args.previewBlockDomains ?? "");
 		this.previewBlockNicks = String(args.previewBlockNicks ?? "");
@@ -704,6 +742,17 @@ class Network {
 
 	isIgnoredUser(data: Hostmask) {
 		return this.ignoreList.some((entry) => Helper.compareHostmask(entry, data));
+	}
+
+	/** Mutes one channel, or the whole network when given its lobby */
+	setMuteStatus(target: Chan, muted: boolean) {
+		const channels = target.type === ChanType.LOBBY ? this.channels : [target];
+
+		for (const channel of channels) {
+			if (channel.type !== ChanType.SPECIAL) {
+				channel.setMuteStatus(muted);
+			}
+		}
 	}
 
 	setNick(this: Network, nick: string) {
@@ -863,6 +912,7 @@ class Network {
 			"highlights",
 			"highlightExceptions",
 			"ignoreGlobalHighlights",
+			"highlightIgnoreNicks",
 			"previewBlockChannels",
 			"previewBlockDomains",
 			"previewBlockNicks",
@@ -924,6 +974,7 @@ class Network {
 			"highlights",
 			"highlightExceptions",
 			"ignoreGlobalHighlights",
+			"highlightIgnoreNicks",
 			"previewBlockChannels",
 			"previewBlockDomains",
 			"previewBlockNicks",

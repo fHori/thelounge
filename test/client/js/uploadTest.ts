@@ -48,4 +48,26 @@ describe("Uploader", function () {
 
 		expect(uploader.progressValue).to.equal(50);
 	});
+
+	it("only redraws the user's own images, not ones from the GIF picker", function () {
+		store.state.settings.uploadCanvas = true;
+		const uploader = new Uploader();
+		const redraw = vi.spyOn(uploader, "renderImage").mockImplementation(() => {});
+		const upload = vi.spyOn(uploader, "performUpload").mockImplementation(() => {});
+		const picked = new File(["1"], "picked.webp", {type: "image/webp"});
+		const own = new File(["1"], "own.webp", {type: "image/webp"});
+
+		uploader.onUploaded.set(picked, vi.fn());
+		uploader.fileQueue = [picked, own];
+
+		uploader.uploadNextFileInQueue("token");
+		clearInterval(uploader.tokenKeepAlive!);
+		expect(redraw).not.toHaveBeenCalled();
+		expect(upload).toHaveBeenCalledWith("token", picked);
+
+		uploader.uploadNextFileInQueue("token");
+		clearInterval(uploader.tokenKeepAlive!);
+		expect(redraw.mock.calls[0][0]).to.equal(own);
+		expect(upload).toHaveBeenCalledTimes(1);
+	});
 });

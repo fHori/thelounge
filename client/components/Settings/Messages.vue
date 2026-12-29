@@ -66,26 +66,6 @@
 			/>
 		</SettingCard>
 
-		<SettingCard v-if="store.state.serverConfiguration?.prefetch" title="Link previews">
-			<SettingToggle
-				name="media"
-				label="Expand images and videos"
-				:checked="store.state.settings.media"
-			/>
-			<SettingToggle
-				name="links"
-				label="Expand website previews"
-				:checked="store.state.settings.links"
-			/>
-			<SettingToggle
-				v-if="store.state.serverConfiguration?.youtubeEmbed"
-				name="youtubePlayer"
-				label="Play YouTube videos here"
-				description="Pressing play loads YouTube's player (youtube-nocookie.com), which sends your IP address to YouTube."
-				:checked="store.state.settings.youtubePlayer"
-			/>
-		</SettingCard>
-
 		<SettingCard title="Bridged shoutbox messages">
 			<SettingToggle
 				name="beautifyBridgedMessages"

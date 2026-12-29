@@ -40,6 +40,12 @@
 				:checked="store.state.settings.compactSidebar"
 			/>
 			<SettingToggle
+				name="channelCategoriesEnabled"
+				label="Channel categories"
+				description="Group channels under collapsible headings. Right-click a network to create one."
+				:checked="store.state.settings.channelCategoriesEnabled"
+			/>
+			<SettingToggle
 				name="showInputNick"
 				label="Show your nick in the input box"
 				:checked="store.state.settings.showInputNick"
@@ -94,79 +100,6 @@
 				description="Adds Tracker Profile links, the person's group and extras such as Slap to the right-click menus"
 				:checked="store.state.settings.enhancedContextMenuEnabled"
 			/>
-			<SettingRange
-				v-if="store.state.serverConfiguration?.prefetch"
-				name="previewsPerMessage"
-				label="Previews per message"
-				description="Applies to new messages"
-				:min="previewsPerMessage.min"
-				:max="previewsPerMessage.max"
-				:model-value="store.state.settings.previewsPerMessage"
-				@select="(value) => save('previewsPerMessage', value)"
-			/>
-			<SettingToggle
-				v-if="store.state.serverConfiguration?.prefetch"
-				name="historyPreviews"
-				label="Load history previews"
-				description="Fetches previews for links in history that have none, such as from before a restart"
-				:checked="store.state.settings.historyPreviews"
-			/>
-			<div
-				v-if="store.state.serverConfiguration?.prefetch"
-				class="setting-row"
-				data-setting="previewBlockDomains"
-			>
-				<div class="setting-row-text">
-					<label for="previewBlockDomains" class="setting-row-label"
-						>No previews from sites</label
-					><SettingHelp
-						text="Domains, separated by commas. Subdomains are included."
-						:open="help === 'previewBlockDomains'"
-						@toggle="help = help === 'previewBlockDomains' ? '' : 'previewBlockDomains'"
-					/>
-					<div v-if="help === 'previewBlockDomains'" class="setting-row-description">
-						Domains, separated by commas. Subdomains are included.
-					</div>
-				</div>
-				<input
-					id="previewBlockDomains"
-					:value="store.state.settings.previewBlockDomains"
-					type="text"
-					name="previewBlockDomains"
-					class="input"
-					autocomplete="off"
-					maxlength="4096"
-					placeholder="example.com"
-				/>
-			</div>
-			<div
-				v-if="store.state.serverConfiguration?.prefetch"
-				class="setting-row"
-				data-setting="previewBlockNicks"
-			>
-				<div class="setting-row-text">
-					<label for="previewBlockNicks" class="setting-row-label"
-						>No previews from people</label
-					><SettingHelp
-						text="Nicks, separated by commas. * and ? work as wildcards."
-						:open="help === 'previewBlockNicks'"
-						@toggle="help = help === 'previewBlockNicks' ? '' : 'previewBlockNicks'"
-					/>
-					<div v-if="help === 'previewBlockNicks'" class="setting-row-description">
-						Nicks, separated by commas. * and ? work as wildcards.
-					</div>
-				</div>
-				<input
-					id="previewBlockNicks"
-					:value="store.state.settings.previewBlockNicks"
-					type="text"
-					name="previewBlockNicks"
-					class="input"
-					autocomplete="off"
-					maxlength="4096"
-					placeholder="somebot, spam*"
-				/>
-			</div>
 		</SettingCard>
 
 		<FeatureSettings />
@@ -230,8 +163,6 @@ import {useStore} from "../../js/store";
 import {BeforeInstallPromptEvent} from "../../js/types";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice from "./SettingChoice.vue";
-import SettingHelp from "./SettingHelp.vue";
-import SettingRange from "./SettingRange.vue";
 import SettingToggle from "./SettingToggle.vue";
 import ThemeColors from "./ThemeColors.vue";
 import {parseThemeCustom, supportedThemeColors} from "../../js/themeColors";
@@ -239,7 +170,6 @@ import ThemeOptions from "./ThemeOptions.vue";
 import ThemeOptionGroups from "./ThemeOptionGroups.vue";
 import FeatureSettings from "./Features.vue";
 import {feature, setFeature} from "../../js/features";
-import {previewsPerMessage} from "../../../shared/settings";
 import {dmSortOptions} from "../../js/helpers/dmSort";
 
 type ThemeInfo = {
@@ -282,8 +212,6 @@ export default defineComponent({
 	components: {
 		SettingCard,
 		SettingChoice,
-		SettingHelp,
-		SettingRange,
 		SettingToggle,
 		ThemeColors,
 		ThemeOptions,
@@ -293,8 +221,6 @@ export default defineComponent({
 	setup() {
 		const store = useStore();
 		const canRegisterProtocol = ref(false);
-		// The setting whose ? help is open
-		const help = ref("");
 		const discoverOn = computed(() => feature("discover"));
 		const onDiscoverChange = (event: Event) =>
 			setFeature("discover", (event.target as HTMLInputElement).checked);
@@ -371,13 +297,11 @@ export default defineComponent({
 		return {
 			store,
 			save,
-			previewsPerMessage,
 			dmSortOptions,
 			palette,
 			statusDots,
 			setStatusDots,
 			canRegisterProtocol,
-			help,
 			discoverOn,
 			onDiscoverChange,
 			hasInstallPromptEvent,

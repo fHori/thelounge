@@ -109,6 +109,10 @@ const defaultConfig = {
 		default: "",
 		sync: "always",
 	},
+	highlightIgnoreNicks: {
+		default: "",
+		sync: "always",
+	},
 	awayMessage: {
 		default: "",
 		sync: "always",
@@ -285,6 +289,11 @@ const defaultConfig = {
 			applyCurrentNetworkStyles(store);
 		},
 	},
+	// Nick menu entries, JSON (see userActions.ts)
+	userActions: {
+		default: "",
+		sync: "always",
+	},
 	// Custom CSS per network, JSON keyed by network uuid (see networkStyles.ts)
 	networkStyles: {
 		default: "",
@@ -324,6 +333,14 @@ const defaultConfig = {
 	compactSidebar: {
 		themeable: true,
 		default: false,
+	},
+	// Named, collapsible groups of channels per network, off by default
+	channelCategoriesEnabled: {
+		default: false,
+	},
+	// JSON keyed by network uuid (see shared/channelCategories.ts)
+	channelCategories: {
+		default: "",
 	},
 	beautifyBridgedMessages: {
 		default: true,
@@ -366,6 +383,10 @@ const defaultConfig = {
 	// "" for the server's default (see serverConfiguration.gifs)
 	gifProvider: {
 		default: "",
+	},
+	// Sends the provider's WebP version of a GIF or sticker when it's smaller
+	gifWebp: {
+		default: false,
 	},
 	// Picked GIFs go to the user's file host first, and that link is sent
 	gifRehost: {

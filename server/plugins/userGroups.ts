@@ -84,3 +84,26 @@ export function normaliseGroups(input: unknown): UserGroup[] | null {
 export function sortGroups(groups: UserGroup[]): UserGroup[] {
 	return groups.sort((a, b) => b.position - a.position);
 }
+
+// The server sends no group for a changed nick, so the user keeps the one they
+// had. The new nick may still be listed for someone who left: that entry goes.
+export function renameInGroups(groups: UserGroup[] | undefined, from: string, to: string) {
+	const lowerFrom = from.toLowerCase();
+	const lowerTo = to.toLowerCase();
+
+	for (const group of groups ?? []) {
+		if (lowerFrom !== lowerTo) {
+			const stale = group.users.findIndex((u) => u.toLowerCase() === lowerTo);
+
+			if (stale !== -1) {
+				group.users.splice(stale, 1);
+			}
+		}
+
+		const index = group.users.findIndex((u) => u.toLowerCase() === lowerFrom);
+
+		if (index !== -1) {
+			group.users[index] = to;
+		}
+	}
+}

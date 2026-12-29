@@ -126,6 +126,7 @@ describe("Network", function () {
 				highlights: "",
 				highlightExceptions: "",
 				ignoreGlobalHighlights: false,
+				highlightIgnoreNicks: "",
 				previewBlockChannels: "",
 				previewBlockDomains: "",
 				previewBlockNicks: "",
@@ -165,6 +166,9 @@ describe("Network", function () {
 				host: "irc.libera.chat",
 				nick: "alice",
 				highlights: "foo",
+				previewBlockChannels: "#old",
+				previewBlockDomains: "old.test",
+				previewBlockNicks: "old",
 			}) as NetworkWithIrcFramework;
 			network.validate({} as Client);
 			network.createIrcFramework({} as Client);
@@ -175,6 +179,9 @@ describe("Network", function () {
 				host: "",
 				nick: "bob",
 				highlights: "bar",
+				previewBlockChannels: "#new",
+				previewBlockDomains: "new.test",
+				previewBlockNicks: "new",
 			});
 
 			expect(network.name).to.equal("Libera");
@@ -185,6 +192,9 @@ describe("Network", function () {
 			expect(network.highlightRegex?.test("hi bob")).to.equal(false);
 			expect(network.irc.options.nick).to.equal("alice");
 			expect(network.highlights).to.equal("foo");
+			expect(network.previewBlockChannels).to.equal("#old");
+			expect(network.previewBlockDomains).to.equal("old.test");
+			expect(network.previewBlockNicks).to.equal("old");
 			expect(network.customHighlightRegex?.test("bar")).to.not.equal(true);
 		});
 	});
@@ -241,6 +251,24 @@ describe("Network", function () {
 			expect("time to deploy!").to.match(network.customHighlightRegex!);
 			expect("who is on call?").to.match(network.customHighlightRegex!);
 			expect("redeploy").to.not.match(network.customHighlightRegex!);
+		});
+
+		it("should compile the network's ignored nicks", function () {
+			const network = new Network({
+				host: "localhost",
+				highlightIgnoreNicks: "MouseBot,\r\nspam*",
+			});
+
+			expect(network.validate({} as Client)).to.equal(true);
+			expect(network.highlightIgnoreNicks).to.equal("MouseBot,  spam*");
+			expect(network.highlightIgnoreMatcher!("mousebot")).to.equal(true);
+			expect(network.highlightIgnoreMatcher!("spammer")).to.equal(true);
+			expect(network.highlightIgnoreMatcher!("mouse")).to.equal(false);
+
+			network.highlightIgnoreNicks = 42 as unknown as string;
+			expect(network.validate({} as Client)).to.equal(true);
+			expect(network.highlightIgnoreNicks).to.equal("");
+			expect(network.highlightIgnoreMatcher).to.equal(null);
 		});
 
 		it("should enforce lockNetwork", function () {
@@ -457,6 +485,7 @@ describe("Network", function () {
 				highlights: "deploy, oncall",
 				highlightExceptions: 1234,
 				ignoreGlobalHighlights: "true",
+				highlightIgnoreNicks: "mousebot",
 				previewBlockChannels: "#offtopic\r\n#bots*",
 				previewBlockDomains: 42,
 				previewBlockNicks: "spam*",
@@ -496,11 +525,29 @@ describe("Network", function () {
 			expect(network.highlights).to.equal("deploy, oncall");
 			expect(network.highlightExceptions).to.equal("1234");
 			expect(network.ignoreGlobalHighlights).to.equal(true);
+			expect(network.highlightIgnoreNicks).to.equal("mousebot");
+			expect(network.highlightIgnoreMatcher!("MouseBot")).to.equal(true);
 			expect(network.previewBlockChannels).to.equal("#offtopic  #bots*");
 			expect(network.previewBlockDomains).to.equal("42");
 			expect(network.previewBlockNicks).to.equal("spam*");
 			expect("oncall: hi").to.match(network.customHighlightRegex!);
 			expect("1234 go").to.match(network.customHighlightExceptionRegex!);
+		});
+
+		it("leaves the preview blocklist alone when the edit is refused", function () {
+			const network = new Network({
+				host: "example.com",
+				previewBlockDomains: "old.example",
+			}) as NetworkWithIrcFramework;
+			const client = {idMsg: 1, emit() {}, save() {}, messageStorage: []};
+
+			network.edit(client as unknown as Client, {
+				host: "",
+				previewBlockDomains: "new.example",
+			});
+
+			expect(network.host).to.equal("example.com");
+			expect(network.previewBlockDomains).to.equal("old.example");
 		});
 	});
 

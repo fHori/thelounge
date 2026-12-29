@@ -53,9 +53,9 @@ Browsers only offer passkeys on HTTPS, or on `http://localhost`. Behind a revers
 ### Passkeys only, or password and passkey
 
 - **Password and passkey**: set `passkeys.require: true`. After a correct password, the sign-in page asks for one of the user's passkeys. Users who don't have one yet are asked to add one before they get in. **Sign in with passkey** still works on its own, since a passkey already needs the device's PIN, fingerprint or face. Sessions that were signed in before you turned this on stay signed in; revoke them under **Settings → Account → Sessions** if needed.
-- **Passkeys only**: set `passwordSignIn: false` (a top-level key). The username and password form is hidden and password sign-ins are refused. Make sure users have added a passkey first. With passwords off, adding another passkey asks the user to confirm with one they already have, and the last passkey can't be removed. With [single sign-on](#single-sign-on-oidc) on as well, users can sign in with either, and users linked to the provider may remove all their passkeys. If neither passkeys nor single sign-on are on, Horizon Lounge logs a warning and keeps password sign-in on.
+- **Passkeys only**: set `passwordSignIn: false` (a top-level key). The username and password form is hidden and password sign-ins are refused. Make sure users have added a passkey first. With passwords off, adding or removing a passkey asks the user to confirm with one they already have, and the last passkey can't be removed. With [single sign-on](#single-sign-on-oidc) on as well, users can sign in with either, and users linked to the provider may remove all their passkeys. If neither passkeys nor single sign-on are on, Horizon Lounge logs a warning and keeps password sign-in on.
 
-Passkeys are kept in each user's file in `${THELOUNGE_HOME}/users/` next to the password hash. Only the public key is stored. Adding a passkey asks for the current password, and a passkey must be unlocked with the device's PIN, fingerprint or face (user verification), so it counts as a full sign-in on its own. Failed passkey sign-ins count towards the per-IP limit in `loginThrottle`.
+Passkeys are kept in each user's file in `${THELOUNGE_HOME}/users/` next to the password hash. Only the public key is stored. Adding or removing a passkey asks for the current password, and a passkey must be unlocked with the device's PIN, fingerprint or face (user verification), so it counts as a full sign-in on its own. Failed passkey sign-ins count towards the per-IP limit in `loginThrottle`.
 
 ### Single sign-on (`oidc`)
 
@@ -132,13 +132,14 @@ Set `issuer` to your Authelia address (for example `https://auth.example.com`) a
 
 ## Message history & cleanup
 
-| Key                            | Default              | What it does                                                                                                           |
-| ------------------------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `maxHistory`                   | `10000`              | How many recent lines stay in memory per channel (`-1` for unlimited).                                                 |
-| `messageStorage`               | `["sqlite", "text"]` | Where messages are saved: `"sqlite"` for searchable history, `"text"` for plain log files, or `[]` to disable.         |
-| `storagePolicy.enabled`        | `false`              | Automatically delete old messages from SQLite on a schedule.                                                           |
-| `storagePolicy.maxAgeDays`     | `7`                  | How many days to keep messages before deleting them.                                                                   |
-| `storagePolicy.deletionPolicy` | `"statusOnly"`       | `"statusOnly"` removes joins/parts/quits/modes and keeps chat; `"everything"` removes all messages past the age limit. |
+| Key                            | Default              | What it does                                                                                                                                                                                                |
+| ------------------------------ | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `maxHistory`                   | `10000`              | How many recent lines stay in memory per channel (`-1` for unlimited).                                                                                                                                      |
+| `messageStorage`               | `["sqlite", "text"]` | Where messages are saved: `"sqlite"` for searchable history, `"text"` for plain log files, or `[]` to disable.                                                                                              |
+| `searchIndex`                  | `true`               | Keep a search index next to the messages (about 20% of their size). `false` saves the space and makes searches on large histories slower. Run `thelounge storage vacuum` afterwards to free the disk space. |
+| `storagePolicy.enabled`        | `false`              | Automatically delete old messages from SQLite on a schedule.                                                                                                                                                |
+| `storagePolicy.maxAgeDays`     | `7`                  | How many days to keep messages before deleting them.                                                                                                                                                        |
+| `storagePolicy.deletionPolicy` | `"statusOnly"`       | `"statusOnly"` removes joins/parts/quits/modes and keeps chat; `"everything"` removes all messages past the age limit.                                                                                      |
 
 ```js
 storagePolicy: {

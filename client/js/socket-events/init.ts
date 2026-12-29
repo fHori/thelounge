@@ -8,6 +8,7 @@ import {store} from "../store";
 import {oidcLink, oidcLinkCode} from "../oidcFragment";
 import {forgetParents} from "../replyParents";
 import parseIrcUri from "../helpers/parseIrcUri";
+import {networkStyleLoaded} from "../networkStyles";
 import {ClientNetwork, ClientChan} from "../types";
 import {SharedNetwork, SharedNetworkChan} from "../../../shared/types/network";
 
@@ -75,6 +76,10 @@ socket.on("init", async function (data) {
 			// if the router throws an error, it means the route isn't matched,
 			// so we can continue on.
 		}
+
+		// Keep the loading screen until the CSS of the network about to open is in
+		const openId = Number(router.currentRoute.value.params.id) || data.active;
+		await networkStyleLoaded(store.getters.findChannel(openId)?.network.uuid, 1000);
 
 		if (window.g_TheLoungeRemoveLoading) {
 			window.g_TheLoungeRemoveLoading();

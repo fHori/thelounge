@@ -8,6 +8,22 @@ import {ChanType} from "../../../shared/types/chan";
 import {hasTrackerProfile, openTrackerProfile} from "./openTrackerProfile";
 import groupSlug from "./groupSlug";
 import {bouncerNetworkEditLink} from "./bouncerNetworkLink";
+import {
+	canCreateCategory,
+	categoriesEnabled,
+	categoryOf,
+	createCategory,
+	moveChannelToCategory,
+	networkCategories,
+} from "../channelCategories";
+import {
+	actionLabel,
+	actionsForNetwork,
+	parseUserActions,
+	actionSends,
+	routeSend,
+	type ActionContext,
+} from "../userActions";
 
 type BaseContextMenuItem = {
 	label: string;
@@ -30,9 +46,48 @@ type ContextMenuDividerItem = {
 export type ContextMenuItem =
 	ContextMenuItemWithAction | ContextMenuItemWithLink | ContextMenuDividerItem;
 
+// The categories a channel can move to, as a second menu at the same spot
+function categoryMenu(
+	channel: ClientChan,
+	network: ClientNetwork,
+	event: MouseEvent
+): ContextMenuItem[] {
+	const current = categoryOf(network.uuid, channel);
+	const targets = [
+		...networkCategories(network.uuid).map((c) => ({id: c.id, name: c.name})),
+		{id: null, name: "No category"},
+	].filter((target) => target.id !== (current?.id ?? null));
+
+	if (targets.length === 1 && targets[0].id === null && !current) {
+		return [];
+	}
+
+	return [
+		{
+			label: "Move to category…",
+			type: "item",
+			class: "category",
+			action() {
+				eventbus.emit("contextmenu:items", {
+					event,
+					items: targets.map((target) => ({
+						label: target.name,
+						type: "item",
+						class: target.id ? "category" : "close",
+						action() {
+							moveChannelToCategory(network, channel, target.id);
+						},
+					})),
+				});
+			},
+		},
+	];
+}
+
 export function generateChannelContextMenu(
 	channel: ClientChan,
-	network: ClientNetwork
+	network: ClientNetwork,
+	event?: MouseEvent
 ): ContextMenuItem[] {
 	const closeChannel = useCloseChannel(channel);
 
@@ -102,6 +157,16 @@ export function generateChannelContextMenu(
 				class: "join",
 				action: () => (network.isJoinChannelShown = true),
 			},
+			...(categoriesEnabled() && canCreateCategory(network.uuid)
+				? [
+						{
+							label: "Create category",
+							type: "item",
+							class: "category-add",
+							action: () => createCategory(network),
+						},
+					]
+				: []),
 			{
 				label: "Browse channels",
 				type: "item",
@@ -157,6 +222,11 @@ export function generateChannelContextMenu(
 				switchToChannel(channel);
 			},
 		});
+
+		if (categoriesEnabled() && event) {
+			items.push(...categoryMenu(channel, network, event));
+		}
+
 		items.push({
 			label: "List banned users",
 			type: "item",
@@ -340,7 +410,8 @@ export function generateUserContextMenu(
 	store: TypedStore,
 	channel: ClientChan,
 	network: ClientNetwork,
-	user: Pick<ClientUser, "nick" | "modes"> & {tracker?: string}
+	user: Pick<ClientUser, "nick" | "modes"> & {tracker?: string},
+	options: {userActions: boolean} = {userActions: true}
 ): ContextMenuItem[] {
 	const currentChannelUser: ClientUser | Record<string, never> = channel
 		? channel.users.find((u) => u.nick === network.nick) || {}
@@ -436,6 +507,51 @@ export function generateUserContextMenu(
 		];
 	};
 
+	// The user's own entries (Settings → User actions), for this network
+	const userActionEntries = (): ContextMenuItem[] => {
+		if (!options.userActions) {
+			return [];
+		}
+
+		const ctx: ActionContext = {
+			nick: user.nick,
+			tracker: user.tracker ?? null,
+			channel: channel.type === ChanType.LOBBY ? "" : channel.name,
+			me: network.nick,
+			network: network.name,
+		};
+
+		// A channel or query open on this network, by name
+		const openBuffer = (name: string) => {
+			const lower = name.toLowerCase();
+			return (
+				network.channels.find(
+					(c) => c.type !== ChanType.LOBBY && c.name.toLowerCase() === lower
+				)?.id ?? null
+			);
+		};
+
+		const block: ContextMenuItem[] = actionsForNetwork(
+			parseUserActions(store.state.settings.userActions),
+			network.uuid
+		).map((userAction) => ({
+			label: actionLabel(userAction, ctx),
+			type: "item",
+			class: "action-custom",
+			action() {
+				for (const send of actionSends(userAction, ctx)) {
+					const routed = routeSend(send, channel.id, openBuffer);
+
+					if (routed) {
+						socket.emit("input", routed);
+					}
+				}
+			},
+		}));
+
+		return block.length > 0 ? [{type: "divider"}, ...block] : [];
+	};
+
 	const items: ContextMenuItem[] = [
 		...userContextMenuEntrys(),
 		{
@@ -446,7 +562,9 @@ export function generateUserContextMenu(
 			type: "item",
 			class: "action-query",
 			action() {
-				const chan = store.getters.findChannelOnCurrentNetwork(user.nick);
+				// On the clicked nick's network, which from Mentions may not be the open one
+				const nick = user.nick.toLowerCase();
+				const chan = network.channels.find((c) => c.name.toLowerCase() === nick);
 
 				if (chan) {
 					switchToChannel(chan);
@@ -459,6 +577,7 @@ export function generateUserContextMenu(
 			},
 		},
 		...additionalContextMenuEntrys(),
+		...userActionEntries(),
 		{
 			type: "divider",
 		},

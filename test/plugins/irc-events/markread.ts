@@ -1,6 +1,6 @@
 import {EventEmitter} from "events";
 import {expect} from "chai";
-import sinon from "sinon";
+import type sinon from "sinon";
 import Client from "../../../server/client.js";
 import Config from "../../../server/config.js";
 import Chan from "../../../server/models/chan.js";
@@ -16,6 +16,7 @@ import {
 } from "../../../server/plugins/readMarker.js";
 import {ChanType} from "../../../shared/types/chan.js";
 import {MessageType} from "../../../shared/types/msg.js";
+import {useFakeTimers} from "../../fixtures/fakeTimers.js";
 
 type Emitted = {event: string; data: any};
 
@@ -386,7 +387,7 @@ describe("draft/read-marker", function () {
 			let clock: sinon.SinonFakeTimers;
 
 			beforeEach(function () {
-				clock = sinon.useFakeTimers();
+				clock = useFakeTimers();
 			});
 
 			afterEach(function () {

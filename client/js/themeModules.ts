@@ -227,6 +227,7 @@ export function apiFor(theme: string) {
 		onPush(event: string, fn: (data: unknown) => void) {
 			const key = `${pkg} ${event}`;
 			pushListeners.set(key, [...(pushListeners.get(key) || []), fn]);
+
 			return () => {
 				pushListeners.set(
 					key,

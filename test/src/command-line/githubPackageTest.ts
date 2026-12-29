@@ -10,7 +10,7 @@ const commit = "a".repeat(40);
 
 function answer(routes: Record<string, Response | (() => Response)>) {
 	return vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
-		const found = routes[String(url)];
+		const found = routes[url as string];
 		return Promise.resolve(
 			typeof found === "function" ? found() : (found ?? new Response("", {status: 404}))
 		);
@@ -91,7 +91,7 @@ describe("packages from GitHub", function () {
 		);
 		fetched.mockClear();
 		await resolveGithubPackage({owner: "o", repo: "r", ref: "feat/x"});
-		expect(fetched.mock.calls.map(([url]) => String(url)).join()).to.not.contain("releases");
+		expect(fetched.mock.calls.map(([url]) => url as string).join()).to.not.contain("releases");
 	});
 
 	it("says what went wrong", async function () {

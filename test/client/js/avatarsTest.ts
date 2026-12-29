@@ -6,6 +6,7 @@ import {
 	clearAvatars,
 	coreAvatarUrl,
 	initialsFor,
+	roomForAvatar,
 	setAvatars,
 	usableAvatarUrl,
 } from "../../../client/js/avatars";
@@ -68,6 +69,8 @@ describe("profile pictures", function () {
 		setAvatars("pics", [{network: "n1", nick: "bob", url: image}]);
 		expect(coreAvatarUrl("n1", "bob")).toBe(absolute(image));
 		expect(avatarStyle("n1", "bob")).toBeUndefined();
+		expect(roomForAvatar("n1")).toBe(true);
+		expect(roomForAvatar("n3")).toBe(false);
 
 		store.state.serverConfiguration = {
 			themes: [{name: "drawer", displayName: "D", themeColor: null, drawsAvatars: true}],

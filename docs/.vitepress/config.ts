@@ -68,11 +68,11 @@ export default defineConfig({
 				text: "Theme Module API (Draft)",
 				items: [
 					{text: "Overview & manifest", link: "/theme-api/"},
-					{text: "Server API v1", link: "/theme-api/server"},
-					{text: "Client API v1", link: "/theme-api/client"},
+					{text: "Server API", link: "/theme-api/server"},
+					{text: "Client API", link: "/theme-api/client"},
 					{text: "CSS contract", link: "/theme-api/css"},
-					{text: "Versioning & security", link: "/theme-api/security"},
-					{text: "Examples & extensions", link: "/theme-api/examples"},
+					{text: "Security", link: "/theme-api/security"},
+					{text: "Example", link: "/theme-api/examples"},
 				],
 			},
 			{

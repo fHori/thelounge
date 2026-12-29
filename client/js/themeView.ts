@@ -21,7 +21,7 @@ export function channelView(channel: ClientChan): ThemeChannel {
 	let view = channelViews.get(toRaw(channel));
 
 	if (!view) {
-		channel = reactive(channel) as ClientChan;
+		channel = reactive(channel);
 		view = Object.freeze({
 			get id() {
 				return channel.id;
@@ -61,7 +61,7 @@ export function networkView(network: ClientNetwork): ThemeNetwork {
 	let view = networkViews.get(toRaw(network));
 
 	if (!view) {
-		network = reactive(network) as ClientNetwork;
+		network = reactive(network);
 		view = Object.freeze({
 			get uuid() {
 				return network.uuid;

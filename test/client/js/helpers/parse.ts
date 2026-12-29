@@ -416,8 +416,9 @@ describe("IRC formatted message parser", () => {
 				expected:
 					"test, " +
 					'<span data-name="MaxLeiter" role="button" dir="auto" class="user color-12" translate="no">' +
+					// Placeholders for the picture, [bot] tag and status icon, all hidden here
+					"<!--v-if-->" +
 					"MaxLeiter" +
-					// Placeholders for the [bot] tag and status icon, both hidden here
 					"<!--v-if--><!--v-if-->" +
 					"</span>",
 			},

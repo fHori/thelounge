@@ -67,7 +67,7 @@ program
 				log.info(
 					`Found ${colors.green(found.metadata.name)} at ${found.ref} (commit ${found.commit.slice(0, 10)}).`
 				);
-				return found.metadata as CustomMetadata;
+				return found.metadata;
 			});
 		} else if (packageName.startsWith("file:")) {
 			isLocalFile = true;

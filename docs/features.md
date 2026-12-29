@@ -37,4 +37,4 @@ Horizon Lounge builds on The Lounge with a focus on speed, modern chat features,
 
 ## Theme Module API (Open Draft)
 
-We're also designing a module API so themes can ship their own scoped client/server features and settings. See the [Theme Module API](/theme-api/) draft if you're curious.
+Themes and other packages can also add to the interface: see the [Theme API](/theme-api/).

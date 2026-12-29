@@ -1,12 +1,8 @@
 # CSS contract
 
-::: warning Open draft — not yet implemented
-The Theme Module API is an open design draft. The variables and classes below are what core ships today; they become part of the v1 contract when it does.
-:::
-
 Themes colour the UI by setting custom properties on `:root`. Core reads these variables everywhere, including the details page, quick switcher and channel browser, so a theme that sets them covers those too. The user's **Accent** and **Custom colours** (Settings → Appearance) write the same variables after the theme's stylesheet, so they apply to every theme.
 
-The variables, the `theme-no-<group>` classes and the logo variables are covered by the module API's semver (see [Versioning & security](./security.md)): renaming or removing one is a major change, adding one is minor. Other core class names stay best effort.
+The variables, the `theme-no-<group>` classes and the logo variables are part of version 1 of the theme API: new ones can be added, existing ones aren't renamed or removed. Other core class names stay best effort.
 
 ## Colour variables
 
@@ -138,3 +134,25 @@ Unknown groups are ignored. Themes that don't list `styles` get no switches.
 ```
 
 Network lobby rows expose `data-theme-network-lobby` with the network UUID. Each row contains `data-theme-lobby-icon` on its icon container and `data-theme-lobby-name` on its label. Use these attributes to target per-network icons and labels.
+
+## Profile pictures
+
+Core shows people's pictures (from [packages](./client.md#profile-pictures)) as `img.user-avatar` before names in messages and the user list. On networks with pictures, `span.user-avatar` keeps the place in the user list for people without one.
+
+A theme that draws them its own way sets `"drawsAvatars": true`. Core then draws none, and sets these on each `.user`, on private messages in the sidebar (`.channel-list-item[data-type="query"]`) and on their `.header`:
+
+| Variable        |                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------- |
+| `--tl-avatar`   | The picture, as `url(…)`. Not set without one                                      |
+| `--tl-initials` | Initials to show instead, as a string for `content`. Empty when there is a picture |
+
+```css
+.user::before {
+  content: var(--tl-initials, "");
+  background:
+    var(--tl-avatar, none) center / cover,
+    currentcolor;
+}
+```
+
+People in the user list who are away have the class `away` (`.userlist .user.away`), when the user shows status there.

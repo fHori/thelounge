@@ -52,6 +52,7 @@
 						:network="network"
 						:include-status-icon="showStatusIndicators"
 						avatar
+						align-avatar
 					/>
 				</template>
 				<template v-else>
@@ -64,6 +65,7 @@
 						:network="network"
 						:include-status-icon="showStatusIndicators"
 						avatar
+						align-avatar
 					/>
 				</template>
 				<div :style="{height: group.after + 'px'}" />

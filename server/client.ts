@@ -478,7 +478,8 @@ class Client {
 			args.channels.forEach((chan: ChanConfig) => {
 				const type = ChanType[(chan.type || "channel").toUpperCase()];
 
-				if (!chan.name || !type) {
+				// Browsers send this too, and what is kept here is saved
+				if (typeof chan.name !== "string" || !chan.name || !type) {
 					badChanConf = true;
 					return;
 				}
@@ -486,7 +487,7 @@ class Client {
 				channels.push(
 					this.createChannel({
 						name: chan.name,
-						key: chan.key || "",
+						key: typeof chan.key === "string" ? chan.key : "",
 						type: type,
 						muted: chan.muted,
 						pinned: chan.pinned,
@@ -522,7 +523,17 @@ class Client {
 		}
 
 		// Handle commands - can be string[] or string
-		const commands = Array.isArray(args.commands) ? args.commands : [];
+		const commands = Array.isArray(args.commands)
+			? args.commands.filter((command) => typeof command === "string")
+			: [];
+
+		const ignoreList = Array.isArray(args.ignoreList)
+			? args.ignoreList.filter((entry) =>
+					[entry?.nick, entry?.ident, entry?.hostname].every(
+						(part) => typeof part === "string"
+					)
+				)
+			: [];
 
 		return new Network({
 			uuid: args.uuid,
@@ -549,7 +560,7 @@ class Client {
 			saslPassword: args.saslPassword || "",
 			commands: commands,
 			channels: channels,
-			ignoreList: args.ignoreList || [],
+			ignoreList: ignoreList,
 
 			proxyEnabled: !!args.proxyEnabled,
 			proxyHost: args.proxyHost || "",

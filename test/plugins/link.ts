@@ -393,6 +393,24 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 		});
 	});
 
+	it("should preview images whose content type has parameters", function () {
+		return new Promise<void>((resolve) => {
+			const url = _makeUrl("with-parameters");
+			app.get("/with-parameters", function (req, res) {
+				res.set("Content-Type", "image/png; charset=binary").end(testImage);
+			});
+
+			const message = irc.createMessage({text: url});
+			link(irc, network.channels[0], message, message.text);
+
+			irc.once("msg:preview", function (data) {
+				expect(data.preview.type).to.equal("image");
+				expect(data.preview.thumb).to.equal(url);
+				resolve();
+			});
+		});
+	});
+
 	describe("test disableMediaPreview", function () {
 		beforeEach(function () {
 			Config.values.disableMediaPreview = true;

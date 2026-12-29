@@ -138,7 +138,7 @@ Network lobby rows expose `data-theme-network-lobby` with the network UUID. Each
 
 ## Profile pictures
 
-Core shows people's pictures (from [packages](./client.md#profile-pictures)) as `img.user-avatar` before names in messages and the user list. On networks with pictures, `span.user-avatar` keeps the place in the user list for people without one.
+Core shows people's pictures (from [packages](./client.md#profile-pictures) or IRC) as `img.user-avatar` before names in messages and the user list. On networks with pictures, `span.user-avatar` keeps the place in the user list for people without one.
 
 A theme that draws them its own way sets `"drawsAvatars": true`. Core then draws none, and sets these on each `.user`, on private messages in the sidebar (`.channel-list-item[data-type="query"]`) and on their `.header`:
 

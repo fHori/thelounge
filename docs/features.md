@@ -39,5 +39,5 @@ Horizon Lounge builds on The Lounge with a focus on speed, modern chat features,
 
 - **Install from npm or GitHub**: `thelounge install github:owner/repo` ([Installing packages](/settings/server#themes-packages)).
 - **Theme API**: Themes can have their own options and layout, and packages can add to the interface ([Theme API](/theme-api/)).
-- **Profile pictures**: Shown before names in every theme once a package provides them.
+- **Profile pictures**: Shown before names in every theme once a package provides them, or from the avatars people set on IRC with the experimental **Profile metadata** switch on.
 - **Optional features**: Quick switcher, conversation details, profiles next to private conversations, and all conversations in one list ([Features](/settings/client#features)).

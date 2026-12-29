@@ -1,6 +1,7 @@
 import {store} from "../store";
 import {themeOwnsSetting} from "../store-settings";
 import {featureNames, features} from "../../../shared/features";
+import {experimentalFeatures} from "../../../shared/experimental";
 
 export type SettingsPage = {
 	name: string;
@@ -48,6 +49,12 @@ export function settingsPages(): SettingsPage[] {
 	if (!config()?.public) {
 		pages.push({name: "Bouncers", path: "bouncers", group: "Integrations", icon: "bouncers"});
 		pages.push({name: "Account", path: "account", group: "You", icon: "account"});
+		pages.push({
+			name: "Experimental",
+			path: "experimental",
+			group: "You",
+			icon: "experimental",
+		});
 	}
 
 	return pages;
@@ -281,6 +288,12 @@ export const settingsIndex: SettingsEntry[] = [
 		page: "",
 		setting: `feature-${name}`,
 		words: "feature",
+	})),
+	...experimentalFeatures.map((feature) => ({
+		label: feature.label,
+		page: "experimental",
+		setting: feature.key,
+		words: `experimental labs ${feature.words ?? ""}`.trim(),
 	})),
 ];
 

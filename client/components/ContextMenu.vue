@@ -68,6 +68,7 @@ import {defineComponent, nextTick, onMounted, onUnmounted, PropType, ref} from "
 import {ClientChan, ClientMessage, ClientNetwork, ClientUser} from "../js/types";
 import {useStore} from "../js/store";
 import {useRouter} from "vue-router";
+import {lookupUser} from "../js/metadata";
 
 export default defineComponent({
 	name: "ContextMenu",
@@ -245,6 +246,8 @@ export default defineComponent({
 				nick: data.user.nick,
 				modes: [],
 			};
+
+			lookupUser(network.uuid, user.nick);
 
 			const newItems = generateUserContextMenu(
 				store,

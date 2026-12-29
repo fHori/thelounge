@@ -1,0 +1,17 @@
+{
+  "name": "irc-framework",
+  "version": "4.14.0",
+  "private": true,
+  "description": "irc-framework 4.14.0 (MIT, kiwiirc), maintained in this repository for The Lounge",
+  "license": "MIT",
+  "main": "src/",
+  "dependencies": {
+    "eventemitter3": "^5.0.1",
+    "grapheme-splitter": "^1.0.4",
+    "iconv-lite": "^0.6.3",
+    "isomorphic-textencoder": "^1.0.1",
+    "lodash": "^4.17.21",
+    "middleware-handler": "^0.2.0",
+    "socks": "^2.8.3"
+  }
+}

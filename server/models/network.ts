@@ -18,10 +18,11 @@ import ClientCertificate, {ClientCertificateType} from "../plugins/clientCertifi
 import Client from "../client.js";
 import {MessageType} from "../../shared/types/msg.js";
 import {ChanType} from "../../shared/types/chan.js";
-import {SharedNetwork} from "../../shared/types/network.js";
+import {SharedNetwork, ServerSoftware} from "../../shared/types/network.js";
 import {bouncerNetworkName, trackerNetworkKey} from "../plugins/trackerNetworks.js";
 import {READ_MARKER_CAP} from "../plugins/readMarker.js";
-import {CHATHISTORY_CAPS} from "../plugins/chathistory.js";
+import {CHATHISTORY_CAPS, preferChathistory} from "../plugins/chathistory.js";
+import {filterMetadataCaps, METADATA_CAPS, metadataEnabled} from "../plugins/metadata.js";
 import {BOUNCER_NETWORKS_CAP} from "../plugins/bouncerAttrs.js";
 import {installBouncerBindHook} from "../plugins/irc-events/bouncer.js";
 import {containIrcErrors} from "../plugins/ircErrors.js";
@@ -206,6 +207,8 @@ class Network {
 		supportsTyping: boolean;
 		supportsAwayNotify: boolean;
 		MONITOR: number | null;
+		software: ServerSoftware;
+		availableCaps: string[];
 	};
 
 	monitorList!: string[];
@@ -265,6 +268,8 @@ class Network {
 				supportsTyping: false,
 				supportsAwayNotify: false,
 				MONITOR: null,
+				software: {bouncer: null, server: null},
+				availableCaps: [],
 			},
 
 			proxyHost: "",
@@ -439,6 +444,12 @@ class Network {
 			enable_setname: true,
 			enable_standardreplies: true,
 			enable_multiline: true,
+			cap_request_filter: (requested: string[], available: Map<string, string>) =>
+				filterMetadataCaps(
+					preferChathistory(requested),
+					available,
+					metadataEnabled(client)
+				),
 			auto_reconnect: true,
 
 			// Exponential backoff maxes out at 300 seconds after 9 reconnects,
@@ -466,6 +477,7 @@ class Network {
 			"extended-monitor", // https://ircv3.net/specs/extensions/extended-monitor
 			READ_MARKER_CAP, // Read position shared with the user's other clients
 			"seedpool/enhanced", // THC enhanced client features
+			...METADATA_CAPS, // Experimental; filterMetadataCaps keeps at most one
 		];
 
 		this.irc.requestCap(customCaps);

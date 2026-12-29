@@ -1,8 +1,10 @@
 import {expect} from "chai";
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import {reactive} from "vue";
 import {vi} from "vitest";
 import ProfileCard from "../../../client/components/ProfileCard.vue";
+import {avatarColor} from "../../../client/js/helpers/avatarColor";
+import {clearAvatars, setAvatarLookup, setAvatars} from "../../../client/js/avatars";
 import type {ClientChan, ClientNetwork} from "../../../client/js/types";
 import type {UserProfile} from "../../../shared/types/profile";
 
@@ -13,6 +15,9 @@ const entry = reactive<{loading: boolean; profile: UserProfile | null; at: numbe
 });
 
 vi.mock("../../../client/js/profiles", () => ({getProfile: () => entry}));
+vi.mock("../../../client/js/helpers/avatarColor", () => ({
+	avatarColor: vi.fn(() => Promise.resolve(null)),
+}));
 
 describe("ProfileCard", function () {
 	it("shows one placeholder on the first lookup, and the button's label on a refresh", async function () {
@@ -50,5 +55,89 @@ describe("ProfileCard", function () {
 		expect(wrapper.text()).to.include("Not online right now.");
 		expect(wrapper.find(".profile-refresh").text()).to.equal("Refresh");
 		wrapper.unmount();
+	});
+
+	it("tells themes the person's status once it's known", async function () {
+		const network = reactive({uuid: "net", channels: [], status: {connected: true}});
+		entry.loading = true;
+		entry.profile = null;
+		const wrapper = mount(ProfileCard, {
+			props: {
+				network: network as unknown as ClientNetwork,
+				channel: {id: 1, name: "alice"} as unknown as ClientChan,
+				nick: "alice",
+			},
+		});
+
+		const status = async () => {
+			await wrapper.vm.$nextTick();
+			return wrapper.attributes("data-status");
+		};
+
+		expect(await status()).to.equal(undefined);
+
+		entry.loading = false;
+		entry.profile = {realName: "Alice"} as UserProfile;
+		expect(await status()).to.equal("online");
+
+		entry.profile = {realName: "Alice", away: "Lunch"} as UserProfile;
+		expect(await status()).to.equal("away");
+
+		entry.profile = null;
+		expect(await status()).to.equal("offline");
+
+		network.status.connected = false;
+		expect(await status()).to.equal(undefined);
+		wrapper.unmount();
+	});
+
+	it("tells themes a picture is loading, and never keeps the last person's colour", async function () {
+		const colors = new Map<string, (color: string | null) => void>();
+		vi.mocked(avatarColor).mockImplementation(
+			(url) => new Promise((resolve) => colors.set(url.split("/").pop()!, resolve))
+		);
+		setAvatars("pics", [
+			{network: "net", nick: "alice", url: "packages/pics/alice.png"},
+			{network: "net", nick: "bob", url: "packages/pics/bob.png"},
+		]);
+		const wrapper = mount(ProfileCard, {
+			props: {
+				network: {
+					uuid: "net",
+					channels: [],
+					status: {connected: true},
+				} as unknown as ClientNetwork,
+				channel: {id: 1, name: "#dev"} as unknown as ClientChan,
+				nick: "alice",
+			},
+		});
+
+		const card = async () => {
+			await flushPromises();
+			return [
+				wrapper.attributes("data-picture"),
+				(wrapper.element as HTMLElement).style.getPropertyValue("--profile-color"),
+			];
+		};
+
+		expect(await card()).to.deep.equal(["loading", ""]);
+		colors.get("alice.png")!("#112233");
+		expect(await card()).to.deep.equal([undefined, "#112233"]);
+
+		await wrapper.setProps({nick: "bob"});
+		expect(await card()).to.deep.equal(["loading", ""]);
+		colors.get("bob.png")!("#445566");
+		expect(await card()).to.deep.equal([undefined, "#445566"]);
+
+		// Nobody knows a picture of them; a package looks
+		await wrapper.setProps({nick: "carol"});
+		expect(await card()).to.deep.equal([undefined, ""]);
+		let found: () => void;
+		setAvatarLookup("net", "Carol", new Promise<void>((resolve) => (found = resolve)));
+		expect(await card()).to.deep.equal(["loading", ""]);
+		found!();
+		expect(await card()).to.deep.equal([undefined, ""]);
+		wrapper.unmount();
+		clearAvatars("pics");
 	});
 });

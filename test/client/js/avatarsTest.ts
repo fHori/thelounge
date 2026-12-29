@@ -1,12 +1,14 @@
-import {expect} from "vitest";
+import {expect, vi} from "vitest";
 import {store} from "../../../client/js/store";
 import {
+	avatarLookupRuns,
 	avatarStyle,
 	avatarUrl,
 	clearAvatars,
 	coreAvatarUrl,
 	initialsFor,
 	roomForAvatar,
+	setAvatarLookup,
 	setAvatars,
 	usableAvatarUrl,
 } from "../../../client/js/avatars";
@@ -89,5 +91,29 @@ describe("profile pictures", function () {
 		expect(initialsFor("sable")).toBe("S");
 		expect(initialsFor("foo_bar_baz")).toBe("FB");
 		expect(initialsFor("__")).toBe("__");
+	});
+
+	it("knows a lookup runs until it settles, or for ten seconds", async function () {
+		vi.useFakeTimers();
+
+		try {
+			let fail: () => void;
+			setAvatarLookup(
+				"n1",
+				"Bob",
+				new Promise((_, reject) => (fail = () => reject(new Error())))
+			);
+			setAvatarLookup("n1", "bob", new Promise(() => {}));
+			expect(avatarLookupRuns("n1", "bob")).toBe(true);
+			expect(avatarLookupRuns("n2", "bob")).toBe(false);
+
+			fail!();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(avatarLookupRuns("n1", "bob")).toBe(true);
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(avatarLookupRuns("n1", "bob")).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

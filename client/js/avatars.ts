@@ -85,6 +85,48 @@ export function clearAvatars(source: string) {
 	sources.get(source)?.clear();
 }
 
+// People whose picture a package is looking up, with how many lookups run
+const lookups = reactive(new Map<string, number>());
+// A lookup that never ends stops counting after this
+const lookupTimeout = 10 * 1000;
+
+/** A package is looking up someone's picture, until `done` settles. */
+export function setAvatarLookup(network: string, nick: string, done: unknown) {
+	if (typeof network !== "string" || typeof nick !== "string" || !nick) {
+		return;
+	}
+
+	const key = keyOf(network, nick);
+	let ended = false;
+	let timer: ReturnType<typeof setTimeout> | undefined = undefined;
+	lookups.set(key, (lookups.get(key) ?? 0) + 1);
+
+	const end = () => {
+		if (ended) {
+			return;
+		}
+
+		ended = true;
+		clearTimeout(timer);
+		const left = (lookups.get(key) ?? 1) - 1;
+
+		if (left > 0) {
+			lookups.set(key, left);
+		} else {
+			lookups.delete(key);
+		}
+	};
+
+	timer = setTimeout(end, lookupTimeout);
+	Promise.resolve(done).then(end, end);
+}
+
+/** Whether someone without a picture may still get one from a running lookup. */
+export const avatarLookupRuns = (network: string, nick: string) =>
+	store.state.settings.showAvatars &&
+	lookups.has(keyOf(network, nick)) &&
+	!avatarUrl(network, nick);
+
 /** Someone's picture, or null: none known, or the user turned pictures off. */
 export function avatarUrl(network: string | undefined, nick: string | undefined): string | null {
 	if (!network || !nick || !store.state.settings.showAvatars) {

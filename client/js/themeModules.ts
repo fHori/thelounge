@@ -14,7 +14,14 @@ import {
 } from "vue";
 import {store} from "./store";
 import {channelView, networkView, themeView} from "./themeView";
-import {avatarStyle, avatarUrl, clearAvatars, setAvatars, type AvatarEntry} from "./avatars";
+import {
+	avatarStyle,
+	avatarUrl,
+	clearAvatars,
+	setAvatarLookup,
+	setAvatars,
+	type AvatarEntry,
+} from "./avatars";
 import type {ThemeChannel, ThemeNetwork} from "../../shared/types/theme-view";
 import {packageFileUrl} from "../../shared/packageFiles";
 import {navigate, switchToChannel} from "./router";
@@ -289,6 +296,8 @@ export function apiFor(theme: string) {
 		avatars: Object.freeze({
 			set: (entries: readonly AvatarEntry[]) => setAvatars(pkg, entries),
 			clear: () => clearAvatars(pkg),
+			loading: (network: string, nick: string, done: Promise<unknown>) =>
+				setAvatarLookup(network, nick, done),
 			url: (network: string, nick: string) => avatarUrl(network, nick),
 			style: (network: string, nick: string) => avatarStyle(network, nick),
 		}),

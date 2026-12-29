@@ -27,6 +27,14 @@ export function detectBouncer(available: Map<string, string>): ServerSoftware["b
 	return null;
 }
 
+/**
+ * The version in a 004, "<nick> <server> <version> <modes>...". Some servers
+ * send all of it after the nick as one parameter.
+ */
+export function versionFromMyInfo(params: string[]): string | undefined {
+	return params.slice(1).join(" ").trim().split(/\s+/)[1];
+}
+
 export function detectServerSoftware(
 	available: Map<string, string>,
 	myinfoVersion?: string

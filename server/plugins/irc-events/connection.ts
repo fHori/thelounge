@@ -10,7 +10,7 @@ import Config from "../../config.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType, ChanState} from "../../../shared/types/chan.js";
 import {requestTargets} from "../chathistory.js";
-import {detectServerSoftware} from "../serverSoftware.js";
+import {detectServerSoftware, versionFromMyInfo} from "../serverSoftware.js";
 
 // https://ircv3.net/specs/extensions/monitor — RPL_ISUPPORT MONITOR token.
 // null = unsupported, 0 = supported with no limit, N>0 = supported with limit.
@@ -357,7 +357,7 @@ export default <IrcEventHandler>function (irc, network) {
 		if (command.command === "004") {
 			network.serverOptions.software = detectServerSoftware(
 				irc.network.cap.available,
-				command.params[2]
+				versionFromMyInfo(command.params)
 			);
 		}
 	});

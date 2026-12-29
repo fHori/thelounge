@@ -294,24 +294,18 @@ export default async function (
 		validate: {xForwardedForHeader: false},
 	});
 
-	app.get("/packages/:package/:filename", packageFileLimit, (req, res) => {
-		const wanted = `${String(req.params.package)}/${String(req.params.filename)}`;
+	app.get("/packages/:package/*file", packageFileLimit, (req, res) => {
+		const packageName = String(req.params.package);
+		const wanted = `${packageName}/${([] as string[]).concat(req.params.file).join("/")}`;
 		// The path comes from the loaded packages' own file list, not the URL
 		const entry = packages.getFiles().find((file) => file === wanted);
 
-		if (!entry) {
-			return res.status(404).send("Not found");
-		}
-
-		const slash = entry.lastIndexOf("/");
-		const packageName = entry.slice(0, slash);
-
-		if (!packages.getPackage(packageName)) {
+		if (!entry || !packages.getPackage(packageName)) {
 			return res.status(404).send("Not found");
 		}
 
 		// root keeps the file inside the package folder
-		return res.sendFile(entry.slice(slash + 1), {
+		return res.sendFile(entry.slice(packageName.length + 1), {
 			root: Config.getPackageModulePath(packageName),
 		});
 	});

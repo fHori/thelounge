@@ -1,3 +1,5 @@
+import {cssFilePattern} from "./packageFiles.js";
+
 /**
  * Theme options: settings a theme declares in its package.json and core renders,
  * saves, syncs and applies, so CSS-only themes can have options too.
@@ -75,7 +77,6 @@ const colorRegex = /^#[0-9a-f]{6}$/i;
 const cssVarRegex = /^--[a-zA-Z0-9-]{1,64}$/;
 const unitRegex = /^(px|em|rem|%|vh|vw|ms|s|deg)$/;
 // Root-level file names only: the package route serves no sub-folders
-const cssFileRegex = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}\.css$/;
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v);
@@ -269,7 +270,7 @@ export function parseThemeOptions(
 				([value, file]) =>
 					!values.includes(value) ||
 					typeof file !== "string" ||
-					!cssFileRegex.test(file) ||
+					!cssFilePattern.test(file) ||
 					!files.includes(file)
 			);
 

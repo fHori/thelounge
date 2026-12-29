@@ -74,6 +74,12 @@ const defaultConfig = {
 		themeable: true,
 		default: true,
 	},
+	// Pictures from packages (see avatars.ts)
+	// Read by the server too, which fetches the avatars people set on IRC
+	showAvatars: {
+		default: true,
+		sync: "always",
+	},
 	statusIndicators: {
 		default: true,
 	},

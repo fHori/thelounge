@@ -4,6 +4,7 @@ import Msg from "../models/msg.js";
 import {ChanType} from "../../shared/types/chan.js";
 import {isExperimentalEnabled} from "../../shared/experimental.js";
 import {
+	avatarUrl,
 	cleanText,
 	ChannelMetadata,
 	foldName,
@@ -13,6 +14,7 @@ import {
 	userTextFields,
 	VALUE_LIMITS,
 } from "../../shared/metadata.js";
+import avatars from "./metadataAvatars.js";
 import {namesPending} from "./lazyNames.js";
 
 // IRCv3 metadata (draft/metadata-2; Ergo also offers it as draft/metadata-3
@@ -21,6 +23,8 @@ import {namesPending} from "./lazyNames.js";
 
 export const METADATA_CAPS = ["draft/metadata-3", "draft/metadata-2"];
 export const METADATA_EXPERIMENT = "experimentalMetadata";
+// Display setting: off, no avatars are fetched or shown for this user
+export const METADATA_AVATARS_SETTING = "showAvatars";
 
 // Most wanted first: max-subs may cut the list short
 export const SUBSCRIBE_KEYS = ["avatar", "display-name", "pronouns", "status", "bot", "homepage"];
@@ -123,6 +127,12 @@ export function enabledMetadataCap(irc: Irc | undefined) {
 
 export function metadataEnabled(client: Client) {
 	return isExperimentalEnabled(client.config.clientSettings, METADATA_EXPERIMENT);
+}
+
+export function avatarsWanted(client: Client) {
+	return (
+		metadataEnabled(client) && client.config.clientSettings[METADATA_AVATARS_SETTING] !== false
+	);
 }
 
 type Entry = {name: string; values: Record<string, string>};
@@ -441,8 +451,69 @@ export function userOnline(client: Client, network: Network, nick: string) {
 	}
 }
 
+/** Lets the avatar store know which copies are shown, and update those who see one */
+export function trackAvatars(clients: () => Client[]) {
+	const eachEntry = (
+		fn: (
+			url: string,
+			client: Client,
+			network: Network,
+			folded: string,
+			channel: boolean
+		) => void
+	) => {
+		for (const client of clients()) {
+			if (!avatarsWanted(client)) {
+				continue;
+			}
+
+			for (const network of client.networks) {
+				const state = states.get(network);
+
+				for (const map of state ? [state.users, state.channels] : []) {
+					for (const [folded, entry] of map) {
+						const url = avatarUrl(entry.values.avatar);
+
+						if (url) {
+							fn(url, client, network, folded, map === state!.channels);
+						}
+					}
+				}
+			}
+		}
+	};
+
+	avatars.inUse = () => {
+		const urls = new Set<string>();
+		eachEntry((url) => urls.add(url));
+		return urls;
+	};
+
+	avatars.replaced = (replaced) =>
+		eachEntry((url, client, network, folded, channel) => {
+			if (url === replaced) {
+				const state = metadataFor(network);
+				(channel ? state.changedChannels : state.changedUsers).add(folded);
+				scheduleUpdate(client, network);
+			}
+		});
+}
+
 function userView(client: Client, network: Network, entry: Entry): UserMetadata | null {
 	const view = userTextFields(entry.values);
+
+	if (avatarsWanted(client)) {
+		const url = avatarUrl(entry.values.avatar);
+
+		if (url) {
+			const folded = metadataFor(network).fold(entry.name);
+			const path = avatars.get(url, () => markUser(client, network, folded));
+
+			if (path) {
+				view.avatar = path;
+			}
+		}
+	}
 
 	return Object.keys(view).length ? view : null;
 }
@@ -455,7 +526,28 @@ function channelView(client: Client, network: Network, entry: Entry): ChannelMet
 		view.displayName = displayName;
 	}
 
+	if (avatarsWanted(client)) {
+		const url = avatarUrl(entry.values.avatar);
+
+		if (url) {
+			const folded = metadataFor(network).fold(entry.name);
+			const path = avatars.get(url, () => {
+				metadataFor(network).changedChannels.add(folded);
+				scheduleUpdate(client, network);
+			});
+
+			if (path) {
+				view.avatar = path;
+			}
+		}
+	}
+
 	return Object.keys(view).length ? view : null;
+}
+
+function markUser(client: Client, network: Network, folded: string) {
+	metadataFor(network).changedUsers.add(folded);
+	scheduleUpdate(client, network);
 }
 
 /** Everything known on `network`, for a browser that just connected */

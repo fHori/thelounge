@@ -55,9 +55,11 @@ import {precompressed, setStaticHeaders} from "./staticAssets.js";
 import {setBrowserVisible} from "./plugins/readMarker.js";
 import {
 	lookupUser,
+	METADATA_AVATARS_SETTING,
 	METADATA_EXPERIMENT,
 	metadataEnabled,
 	metadataState,
+	trackAvatars,
 } from "./plugins/metadata.js";
 import * as youtube from "./plugins/irc-events/youtube.js";
 import {
@@ -472,6 +474,7 @@ export default async function (
 				});
 
 				manager = new ClientManager();
+				trackAvatars(() => manager?.clients || []);
 
 				// How packages with the advanced API reach users and their browsers
 				setTransport({
@@ -1778,9 +1781,13 @@ function initializeClient(
 					}
 
 					client.awayMessage = newSetting.value as string;
-				} else if (newSetting.name === METADATA_EXPERIMENT && metadataEnabled(client)) {
-					// Turned on: the browsers get every network's metadata, which they
-					// need before they take updates
+				} else if (
+					(newSetting.name === METADATA_AVATARS_SETTING ||
+						newSetting.name === METADATA_EXPERIMENT) &&
+					metadataEnabled(client)
+				) {
+					// Turned on, or avatars come or go: the browsers get every network's
+					// metadata (again), which they need before they take updates
 					client.networks.forEach((network) =>
 						client.emit("metadata:state", metadataState(client, network))
 					);

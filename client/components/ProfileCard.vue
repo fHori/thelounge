@@ -1,7 +1,18 @@
 <template>
-	<div class="profile-card" :data-name="nick">
+	<div
+		class="profile-card"
+		:data-name="nick"
+		:style="profileColor ? {'--profile-color': profileColor} : undefined"
+	>
 		<div class="profile-banner" :class="nickColor" />
-		<span class="user profile-avatar" :class="nickColor" :data-name="nick" aria-hidden="true" />
+		<span
+			class="user profile-avatar"
+			:class="nickColor"
+			:data-name="nick"
+			:style="avatarStyle(network.uuid, nick)"
+			aria-hidden="true"
+		/>
+		<img v-if="corePicture" class="profile-picture" :src="corePicture" alt="" />
 		<div class="profile-names">
 			<div class="profile-nick">{{ nick }}</div>
 			<div v-if="profile?.ident && profile?.hostname" class="profile-mask">
@@ -97,7 +108,9 @@
 </template>
 
 <script lang="ts">
-import {computed, defineComponent, PropType} from "vue";
+import {computed, defineComponent, PropType, ref, watch} from "vue";
+import {avatarStyle, avatarUrl, coreAvatarUrl} from "../js/avatars";
+import {avatarColor} from "../js/helpers/avatarColor";
 import {getProfile} from "../js/profiles";
 import {hasTrackerProfile, openTrackerProfile} from "../js/helpers/openTrackerProfile";
 import colorClass from "../js/helpers/colorClass";
@@ -119,6 +132,23 @@ export default defineComponent({
 		const firstLoad = computed(() => entry.value.loading && !profile.value);
 		const isConnected = computed(() => props.network.status.connected);
 		const nickColor = computed(() => colorClass(props.nick));
+
+		// The picture's main colour as --profile-color, for themes' banners
+		const picture = computed(() => avatarUrl(props.network.uuid, props.nick));
+		const corePicture = computed(() => coreAvatarUrl(props.network.uuid, props.nick));
+		const profileColor = ref<string | null>(null);
+
+		watch(
+			picture,
+			async (url) => {
+				const color = url ? await avatarColor(url) : null;
+
+				if (url === picture.value) {
+					profileColor.value = color;
+				}
+			},
+			{immediate: true}
+		);
 
 		const badges = computed(() => {
 			const p = profile.value;
@@ -204,6 +234,9 @@ export default defineComponent({
 		};
 
 		return {
+			avatarStyle,
+			corePicture,
+			profileColor,
 			entry,
 			profile,
 			firstLoad,

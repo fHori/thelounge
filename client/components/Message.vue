@@ -70,6 +70,7 @@
 					:user="prettyMessage.from"
 					:network="network"
 					:channel="channel"
+					avatar
 					dir="auto"
 				/>&#32;<ParsedMessage
 					:message="shownMessage"
@@ -91,7 +92,12 @@
 			<span v-if="prettyMessage.type === 'message'" class="from">
 				<template v-if="prettyMessage.from && prettyMessage.from.nick">
 					<span class="only-copy" aria-hidden="true">&lt;</span>
-					<Username :user="prettyMessage.from" :network="network" :channel="channel" />
+					<Username
+						:user="prettyMessage.from"
+						:network="network"
+						:channel="channel"
+						avatar
+					/>
 					<span class="only-copy" aria-hidden="true">&gt;&nbsp;</span>
 				</template>
 			</span>

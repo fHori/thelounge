@@ -26,10 +26,10 @@ export const experimentalFeatures: ExperimentalFeature[] = [
 	{
 		key: "experimentalMetadata",
 		label: "Profile metadata",
-		description: "Pronouns and status that people set on IRC.",
+		description: "Avatars, pronouns and status that people set on IRC.",
 		applies: "reconnect",
 		caps: ["draft/metadata-3", "draft/metadata-2"],
-		words: "metadata pronouns status display name ircv3",
+		words: "metadata avatar pronouns status display name ircv3",
 	},
 	{
 		key: "experimentalEventPlayback",

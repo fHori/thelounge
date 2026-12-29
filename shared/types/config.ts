@@ -14,6 +14,8 @@ export type ConfigTheme = {
 	styles?: ThemeStyleGroup[];
 	// Colours of the theme's tile in Settings
 	preview?: ThemePreview;
+	// The theme draws profile pictures itself, so core doesn't (see client/js/avatars.ts)
+	drawsAvatars?: true;
 	// Core colour settings the theme supports; undefined is all of them
 	customColors?: import("../themeOptions").ThemeColorKey[];
 	// Core settings the theme sets while it's selected

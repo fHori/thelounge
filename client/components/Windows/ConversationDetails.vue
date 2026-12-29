@@ -128,6 +128,7 @@
 									class="user details-link-avatar"
 									:class="colorOf(item.from)"
 									:data-name="item.from"
+									:style="avatarStyle(network?.uuid, item.from)"
 									aria-hidden="true"
 								/>
 								{{ item.from || "someone" }}
@@ -162,6 +163,7 @@ import {useRoute} from "vue-router";
 import {useStore} from "../../js/store";
 import socket from "../../js/socket";
 import {switchToChannel} from "../../js/router";
+import {avatarStyle} from "../../js/avatars";
 import colorClass from "../../js/helpers/colorClass";
 import {ChanType} from "../../../shared/types/chan";
 import type {ConversationLink} from "../../../shared/types/profile";
@@ -436,6 +438,7 @@ export default defineComponent({
 		});
 
 		return {
+			avatarStyle,
 			network,
 			channel,
 			isQuery,

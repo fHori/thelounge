@@ -1,4 +1,4 @@
-import {reactive, watch} from "vue";
+import {computed, reactive, watch} from "vue";
 import {ChanType} from "../../shared/types/chan";
 import socket from "./socket";
 import {store} from "./store";
@@ -21,12 +21,34 @@ type NetworkMetadata = {
 
 const networks = reactive<Record<string, NetworkMetadata>>({});
 
+const networksWithAvatars = computed(
+	() =>
+		new Set(
+			Object.keys(networks).filter((uuid) =>
+				Object.values(networks[uuid].users).some((user) => user.avatar)
+			)
+		)
+);
+
+// The server only ever sends its own stored copies; anything else is dropped
+const STORED_AVATAR = /^storage\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{20,}\.(png|jpg|gif|webp)$/;
+
+function checked<T extends {avatar?: string}>(entry: T): T {
+	if (entry.avatar !== undefined && !STORED_AVATAR.test(entry.avatar)) {
+		const copy = {...entry};
+		delete copy.avatar;
+		return copy;
+	}
+
+	return entry;
+}
+
 export function applyState(data: MetadataState) {
 	const users: Record<string, UserMetadata> = {};
 	const channels: Record<string, ChannelMetadata> = {};
 
-	Object.entries(data.users).forEach(([key, value]) => (users[key] = value));
-	Object.entries(data.channels).forEach(([key, value]) => (channels[key] = value));
+	Object.entries(data.users).forEach(([key, value]) => (users[key] = checked(value)));
+	Object.entries(data.channels).forEach(([key, value]) => (channels[key] = checked(value)));
 
 	networks[data.network] = {casemapping: data.casemapping, users, channels};
 }
@@ -40,7 +62,7 @@ export function applyUpdate(data: MetadataUpdate) {
 
 	for (const [key, value] of Object.entries(data.users)) {
 		if (value) {
-			network.users[key] = value;
+			network.users[key] = checked(value);
 		} else {
 			delete network.users[key];
 		}
@@ -48,7 +70,7 @@ export function applyUpdate(data: MetadataUpdate) {
 
 	for (const [key, value] of Object.entries(data.channels)) {
 		if (value) {
-			network.channels[key] = value;
+			network.channels[key] = checked(value);
 		} else {
 			delete network.channels[key];
 		}
@@ -75,6 +97,15 @@ export function channelMetadata(networkUuid: string | undefined, name: string | 
 
 	const network = networks[networkUuid];
 	return network?.channels[foldName(name, network.casemapping)];
+}
+
+export function userAvatar(networkUuid: string | undefined, nick: string | undefined) {
+	return userMetadata(networkUuid, nick)?.avatar;
+}
+
+/** Whether someone on the network has an avatar set */
+export function hasUserAvatars(networkUuid: string) {
+	return metadataOn() && networksWithAvatars.value.has(networkUuid);
 }
 
 const askedAt = new Map<string, number>();

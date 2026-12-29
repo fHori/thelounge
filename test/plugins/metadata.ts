@@ -3,8 +3,12 @@ import {vi} from "vitest";
 import {EventEmitter} from "events";
 import IrcFramework from "irc-framework";
 import util from "../util";
+import type Client from "../../server/client";
 import Chan from "../../server/models/chan";
 import User from "../../server/models/user";
+import Config from "../../server/config";
+import storage from "../../server/plugins/storage";
+import avatars from "../../server/plugins/metadataAvatars";
 import {ensureNames} from "../../server/plugins/lazyNames";
 import metadataEvents from "../../server/plugins/irc-events/metadata";
 import {
@@ -17,6 +21,7 @@ import {
 	metadataFor,
 	parseMetadataCap,
 	SUBSCRIBE_KEYS,
+	trackAvatars,
 } from "../../server/plugins/metadata";
 import {avatarUrl, cleanText, foldName, safeUrl, userTextFields} from "../../shared/metadata";
 import {ChanState, ChanType} from "../../shared/types/chan";
@@ -297,6 +302,7 @@ describe("IRCv3 metadata", function () {
 			vi.useFakeTimers();
 			client = util.createClient();
 			client.config.clientSettings.experimentalMetadata = true;
+			client.config.clientSettings.showAvatars = false;
 			updates = [];
 			client.on("metadata:update", (data: any) => updates.push(data));
 
@@ -595,6 +601,157 @@ describe("IRCv3 metadata", function () {
 
 			expect(metadataFor(network).users.size).to.equal(0);
 			expect(states[0].users).to.deep.equal({});
+		});
+	});
+
+	describe("avatars", function () {
+		const png = Buffer.concat([
+			Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+			Buffer.alloc(32),
+		]);
+		const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>');
+		let prefetchStorage: boolean;
+		let dropped: string[];
+
+		beforeEach(function () {
+			prefetchStorage = Config.values.prefetchStorage;
+			Config.values.prefetchStorage = true;
+			avatars.reset();
+			avatars.inUse = () => new Set();
+			avatars.replaced = () => undefined;
+			vi.spyOn(storage, "store").mockImplementation((data, extension, callback) =>
+				callback(`storage/aa/bb/${"c".repeat(60)}.${extension}`)
+			);
+			dropped = [];
+			vi.spyOn(storage, "dereference").mockImplementation((path: string) => {
+				dropped.push(path);
+			});
+		});
+
+		afterEach(function () {
+			Config.values.prefetchStorage = prefetchStorage;
+			vi.restoreAllMocks();
+		});
+
+		const loaded = (url: string) =>
+			new Promise<string | undefined>((resolve) => {
+				const now = avatars.get(url, () => resolve(avatars.get(url)));
+
+				if (now) {
+					resolve(now);
+				}
+			});
+
+		it("stores raster images and hands out the stored copy", async function () {
+			avatars.fetcher = () =>
+				Promise.resolve({data: png, type: "image/png", size: png.length});
+			expect(await loaded("https://example.com/a.png")).to.match(/^storage\/.*\.png$/);
+		});
+
+		it("refuses SVG, whatever the type says", async function () {
+			avatars.fetcher = () =>
+				Promise.resolve({data: svg, type: "image/png", size: svg.length});
+			expect(await loaded("https://example.com/a.svg")).to.equal(undefined);
+		});
+
+		it("refuses images cut off at the size limit", async function () {
+			avatars.fetcher = () =>
+				Promise.resolve({data: png, type: "image/png", size: png.length + 10});
+			expect(await loaded("https://example.com/big.png")).to.equal(undefined);
+		});
+
+		const image = (text: string) => {
+			const data = Buffer.concat([png, Buffer.from(text)]);
+			return {data, type: "image/png", size: data.length};
+		};
+
+		const storeByContent = () =>
+			vi
+				.spyOn(storage, "store")
+				.mockImplementation((data, extension, callback) =>
+					callback(`storage/${data.subarray(png.length)}.${extension}`)
+				);
+
+		// Asks again each time it is told to, as a browser update does
+		const loadedWhenAsked = (url: string) =>
+			new Promise<string>((resolve) => {
+				const ask = () => {
+					const path = avatars.get(url, ask);
+
+					if (path) {
+						resolve(path);
+					}
+				};
+
+				ask();
+			});
+
+		it("fetches what didn't fit in the queue once there is room", async function () {
+			storeByContent();
+			avatars.fetcher = (url) => Promise.resolve(image(url.slice(-4)));
+			const urls = Array.from({length: 1000}, (_, i) => `https://example.com/${1000 + i}`);
+			const paths = await Promise.all(urls.map((url) => loadedWhenAsked(url)));
+			expect(new Set(paths).size).to.equal(1000);
+		});
+
+		it("drops old copies nobody is shown, and never one in use", async function () {
+			storeByContent();
+			avatars.fetcher = (url) => Promise.resolve(image(url.slice(-4)));
+			const url = (i: number) => `https://example.com/${1000 + i}`;
+			let used = new Set([url(0), url(1)]);
+			avatars.inUse = () => used;
+
+			for (let i = 0; i < 2000; i++) {
+				await loadedWhenAsked(url(i));
+			}
+
+			await loadedWhenAsked(url(2000));
+			expect(dropped).to.have.length(200);
+			expect(dropped).to.not.include("storage/1000.png");
+			expect(dropped).to.include("storage/1002.png");
+
+			// All in use: nothing goes, and nothing new comes
+			for (let i = 2001; i < 2200; i++) {
+				await loadedWhenAsked(url(i));
+			}
+
+			used = new Set(Array.from({length: 2200}, (_, i) => url(i)));
+			dropped = [];
+			expect(avatars.get(url(5000))).to.equal(undefined);
+			expect(dropped).to.have.length(0);
+		});
+
+		it("tells everyone shown a picture when it changed", async function () {
+			storeByContent();
+			const client: any = util.createClient();
+			client.config.clientSettings.experimentalMetadata = true;
+			const network: any = util.createNetwork();
+			client.networks = [network];
+			trackAvatars(() => [client as Client]);
+			const url = "https://example.com/a.png";
+			metadataFor(network).set("alice", "avatar", url, false);
+			metadataFor(network).changedUsers.clear();
+			expect([...avatars.inUse()]).to.deep.equal([url]);
+
+			avatars.fetcher = () => Promise.resolve(image("one"));
+			await loadedWhenAsked(url);
+			expect(metadataFor(network).changedUsers.size).to.equal(0);
+
+			const now = Date.now();
+			vi.spyOn(Date, "now").mockReturnValue(now + 25 * 60 * 60 * 1000);
+			avatars.fetcher = () => Promise.resolve(image("two"));
+			avatars.get(url);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			expect([...metadataFor(network).changedUsers]).to.deep.equal(["alice"]);
+			metadataFor(network).reset();
+		});
+
+		it("fetches nothing without prefetch storage", function () {
+			Config.values.prefetchStorage = false;
+			const fetcher = vi.fn();
+			avatars.fetcher = fetcher;
+			expect(avatars.get("https://example.com/a.png")).to.equal(undefined);
+			expect(fetcher.mock.calls).to.have.length(0);
 		});
 	});
 });

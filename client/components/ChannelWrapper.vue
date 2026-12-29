@@ -25,7 +25,7 @@
 		:data-theme-network-lobby="channel.type === 'lobby' ? network.uuid : undefined"
 		:aria-controls="'#chan-' + channel.id"
 		:aria-selected="active"
-		:style="channel.closed ? {transition: 'none', opacity: 0.4} : undefined"
+		:style="[channel.closed ? {transition: 'none', opacity: 0.4} : undefined, avatarVars]"
 		role="tab"
 		@click="click"
 		@contextmenu.prevent="openContextMenu"
@@ -41,6 +41,7 @@ import isChannelCollapsed from "../js/helpers/isChannelCollapsed";
 import {ClientNetwork, ClientChan} from "../js/types";
 import {computed, defineComponent, PropType} from "vue";
 import {switchToChannel} from "../js/router";
+import {avatarStyle} from "../js/avatars";
 import roundBadgeNumber from "../js/helpers/roundBadgeNumber";
 
 export default defineComponent({
@@ -60,6 +61,12 @@ export default defineComponent({
 	setup(props) {
 		const isChannelVisible = computed(
 			() => props.isFiltering || !isChannelCollapsed(props.network, props.channel)
+		);
+
+		const avatarVars = computed(() =>
+			props.channel.type === ChanType.QUERY
+				? avatarStyle(props.network.uuid, props.channel.name)
+				: undefined
 		);
 
 		// On a network's lobby: mentions across all its channels, for themes
@@ -124,6 +131,7 @@ export default defineComponent({
 		};
 
 		return {
+			avatarVars,
 			isChannelVisible,
 			networkMentions,
 			getAriaLabel,

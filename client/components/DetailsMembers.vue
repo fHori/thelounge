@@ -16,6 +16,7 @@
 						class="user details-member-avatar"
 						:class="colorOf(m.nick)"
 						:data-name="m.nick"
+						:style="avatarStyle(network.uuid, m.nick)"
 						aria-hidden="true"
 					/>
 					<span class="details-member-names">
@@ -43,6 +44,7 @@ import {
 	shallowRef,
 	watch,
 } from "vue";
+import {avatarStyle} from "../js/avatars";
 import colorClass from "../js/helpers/colorClass";
 import {groupByRank} from "../js/helpers/memberGroups";
 import {
@@ -185,7 +187,7 @@ export default defineComponent({
 			cancelAnimationFrame(frame);
 		});
 
-		return {root, shownGroups, colorOf: (nick: string) => colorClass(nick || "")};
+		return {root, shownGroups, avatarStyle, colorOf: (nick: string) => colorClass(nick || "")};
 	},
 });
 </script>

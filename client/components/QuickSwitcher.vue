@@ -46,6 +46,11 @@
 						:data-name="
 							item.type === 'query' || item.type === 'start' ? item.label : undefined
 						"
+						:style="
+							item.type === 'query' || item.type === 'start'
+								? avatarStyle(item.network.uuid, item.label)
+								: undefined
+						"
 						aria-hidden="true"
 						>{{ item.type === "lobby" ? item.label.slice(0, 1) : "" }}</span
 					>
@@ -73,6 +78,7 @@ import {filter as fuzzyFilter} from "fuzzy";
 import {useStore} from "../js/store";
 import socket from "../js/socket";
 import {switchToChannel} from "../js/router";
+import {avatarStyle} from "../js/avatars";
 import colorClass from "../js/helpers/colorClass";
 import {ChanType} from "../../shared/types/chan";
 import type {ClientChan, ClientNetwork} from "../js/types";
@@ -216,6 +222,7 @@ export default defineComponent({
 			close,
 			choose,
 			colorOf,
+			avatarStyle,
 		};
 	},
 });

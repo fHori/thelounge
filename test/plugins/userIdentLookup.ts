@@ -25,10 +25,10 @@ function setup(timeouts?: {answerMs: number; lateReplyMs: number}) {
 describe("UserIdentLookup", function () {
 	it("answers from what the server already said, without a WHOIS", async function () {
 		const {lookup, chan, sent, network} = setup();
-		chan.setUser(new User({nick: "Alice", ident: "66434", hostname: "alice.elite.example"}));
+		chan.setUser(new User({nick: "Alice", ident: "12345", hostname: "alice.elite.example"}));
 
 		expect(await lookup.lookup(network, "alice")).to.deep.equal({
-			ident: "66434",
+			ident: "12345",
 			hostname: "alice.elite.example",
 		});
 		expect(sent).to.deep.equal([]);

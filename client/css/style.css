@@ -2738,7 +2738,8 @@ html.webkit #chat .chat {
 }
 
 #chat .channel-browser-skeleton .channel-browser-name > span,
-#chat .channel-browser-skeleton .channel-browser-meta > span {
+#chat .channel-browser-skeleton .channel-browser-meta > span,
+.profile-skeleton {
 	display: block;
 	height: 0.9em;
 	margin: 3px 0;
@@ -2765,7 +2766,8 @@ html.webkit #chat .chat {
 
 @media (prefers-reduced-motion: reduce) {
 	#chat .channel-browser-reload.loading::before,
-	#chat .channel-browser-skeleton span {
+	#chat .channel-browser-skeleton span,
+	.profile-skeleton {
 		animation: none;
 	}
 }
@@ -6350,6 +6352,16 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 .profile-section {
 	margin-top: 12px;
+}
+
+/* Placeholder sections while someone is first looked up */
+.profile-skeleton {
+	width: 70%;
+}
+
+.profile-skeleton:first-child {
+	width: 35%;
+	height: 0.7em;
 }
 
 .profile-section h3 {

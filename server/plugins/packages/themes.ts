@@ -1,3 +1,4 @@
+import {parseGithubSource} from "../../command-line/githubPackage.js";
 import fs from "fs";
 import path from "path";
 import _ from "lodash";
@@ -30,6 +31,7 @@ type ThemeModule = Module & {
 	options?: unknown;
 	features?: unknown;
 	client?: unknown;
+	recommends?: unknown;
 	styles?: unknown;
 	preview?: unknown;
 	customColors?: unknown;
@@ -38,6 +40,14 @@ type ThemeModule = Module & {
 	author?: unknown;
 	repository?: unknown;
 	homepage?: unknown;
+};
+
+export type ThemeRecommendation = {
+	name: string;
+	description?: string;
+	// How to install it, shown as given (default: `thelounge install <name>`)
+	install?: string;
+	installed?: boolean;
 };
 
 const themeStyleGroups: readonly ThemeStyleGroup[] = [
@@ -77,6 +87,79 @@ export function parsePreview(raw: unknown): ThemePreview | undefined {
 	return Object.fromEntries(previewKeys.map((key) => [key, colors[key]])) as ThemePreview;
 }
 
+const packageNameRegex = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
+
+const versionRegex = /^[A-Za-z0-9][A-Za-z0-9.+-]*$/;
+// Control characters and those that reorder text: these are printed in a terminal
+const unprintable = /[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu;
+
+/** Whether a recommended install command names a package and nothing else: people paste it into a shell. */
+function isInstallCommand(command: string) {
+	const source = /^thelounge install (\S+)$/.exec(command)?.[1];
+
+	// An option isn't a package, though the name's pattern allows it
+	if (!source || source.startsWith("-")) {
+		return false;
+	}
+
+	if (source.startsWith("github:")) {
+		try {
+			return parseGithubSource(source) !== null;
+		} catch {
+			return false;
+		}
+	}
+
+	const at = source.indexOf("@", 1);
+	return at === -1
+		? packageNameRegex.test(source)
+		: packageNameRegex.test(source.slice(0, at)) && versionRegex.test(source.slice(at + 1));
+}
+
+/** A theme's "recommends": package names, or {name, description, install}. */
+export function parseRecommends(raw: unknown): ThemeRecommendation[] {
+	if (!Array.isArray(raw)) {
+		return [];
+	}
+
+	const result: ThemeRecommendation[] = [];
+
+	for (const entry of raw.slice(0, 5)) {
+		const item: Record<string, unknown> =
+			typeof entry === "string"
+				? {name: entry}
+				: entry && typeof entry === "object"
+					? entry
+					: {};
+
+		if (
+			typeof item.name !== "string" ||
+			item.name.length > 214 ||
+			!packageNameRegex.test(item.name)
+		) {
+			continue;
+		}
+
+		const rec: ThemeRecommendation = {name: item.name};
+
+		if (typeof item.description === "string" && item.description.length <= 200) {
+			rec.description = item.description.replace(unprintable, " ").trim();
+		}
+
+		if (
+			typeof item.install === "string" &&
+			item.install.length <= 200 &&
+			isInstallCommand(item.install)
+		) {
+			rec.install = item.install;
+		}
+
+		result.push(rec);
+	}
+
+	return result;
+}
+
 export type ThemeForClient = {
 	displayName: string;
 	filename?: string;
@@ -87,6 +170,8 @@ export type ThemeForClient = {
 	features?: FeatureValues;
 	// The theme's client module, a file among its public files
 	client?: string;
+	// Packages that go well with the theme; `installed` is filled in per request
+	recommends?: ThemeRecommendation[];
 	author?: string;
 	repositoryUrl?: string;
 	styles?: ThemeStyleGroup[];
@@ -175,6 +260,7 @@ function getAll() {
 				"options",
 				"features",
 				"client",
+				"recommends",
 				"author",
 				"repositoryUrl",
 			])
@@ -255,6 +341,12 @@ function makePackageThemeObject(
 
 	if (preview) {
 		theme.preview = preview;
+	}
+
+	const recommends = parseRecommends(module.recommends);
+
+	if (recommends.length > 0) {
+		theme.recommends = recommends;
 	}
 
 	const featureDefaults = parseFeatureValues(module.features);

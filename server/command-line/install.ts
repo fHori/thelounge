@@ -11,6 +11,13 @@ import fspromises from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
 import {isAllowed, setAllowed, wantsAdvancedApi} from "../plugins/packages/advanced.js";
+import {
+	parseGithubSource,
+	resolveGithubPackage,
+	sameSource,
+	type GithubSource,
+} from "./githubPackage.js";
+import {parseRecommends} from "../plugins/packages/themes.js";
 
 interface CustomMetadata {
 	name: string;
@@ -18,6 +25,7 @@ interface CustomMetadata {
 	thelounge?: {
 		supports?: string;
 		api?: unknown;
+		recommends?: unknown;
 	};
 	author?: unknown;
 	repository?: unknown;
@@ -27,7 +35,7 @@ const program = new Command("install");
 program
 	.argument(
 		"<package>",
-		"package to install. Use `file:$path_to_package_dir` to install a local package"
+		"package to install: a name on npm, `github:owner/repo[#tag, branch or commit]`, or `file:$path_to_package_dir`"
 	)
 	.description("Install a theme or a package")
 	.option(
@@ -41,6 +49,15 @@ program
 			return;
 		}
 
+		let github: GithubSource | null;
+
+		try {
+			github = parseGithubSource(packageName);
+		} catch (e) {
+			log.error((e as Error).message);
+			process.exit(1);
+		}
+
 		log.info("Retrieving information about the package...");
 
 		let readFile: Promise<CustomMetadata>;
@@ -49,7 +66,15 @@ program
 		// What the package manager gets, when it isn't name@version
 		let installSpec: string | null = null;
 
-		if (packageName.startsWith("file:")) {
+		if (github) {
+			readFile = resolveGithubPackage(github).then((found) => {
+				installSpec = found.archive;
+				log.info(
+					`Found ${colors.green(found.metadata.name)} at ${found.ref} (commit ${found.commit.slice(0, 10)}).`
+				);
+				return found.metadata;
+			});
+		} else if (packageName.startsWith("file:")) {
 			isLocalFile = true;
 			// our yarn invocation sets $HOME to the cachedir, so we must expand ~ now
 			// else the path will be invalid when npm expands it.
@@ -157,6 +182,19 @@ program
 					}
 				})
 				.then(() => {
+					// Packages that go well with this one (never installed automatically)
+					for (const rec of parseRecommends(json.thelounge?.recommends)) {
+						if (fs.existsSync(Config.getPackageModulePath(rec.name))) {
+							continue;
+						}
+
+						log.info(
+							`${json.name} recommends ${colors.bold(rec.name)}${
+								rec.description ? ` (${rec.description})` : ""
+							}: ${colors.green(rec.install || `thelounge install ${rec.name}`)}`
+						);
+					}
+
 					if (!wantsServer) {
 						return;
 					}
@@ -179,15 +217,6 @@ program
 		}
 	});
 
-/** Where a dependency comes from: a folder, the npm registry, or another address. */
-const sourceOf = (dependency: string) => {
-	if (dependency.startsWith("file:")) {
-		return "file:" + path.resolve(Config.getPackagesPath(), dependency.slice("file:".length));
-	}
-
-	return /[:/]/.test(dependency) ? dependency : "npm";
-};
-
 /** Whether an installed package may run server code, and is installed again from the same place. */
 export function keepsApproval(name: string, spec: string) {
 	if (!isAllowed(name)) {
@@ -201,7 +230,7 @@ export function keepsApproval(name: string, spec: string) {
 
 		return (
 			Object.hasOwn(dependencies ?? {}, name) &&
-			sourceOf(dependencies![name]) === sourceOf(spec)
+			sameSource(dependencies![name], spec, Config.getPackagesPath())
 		);
 	} catch {
 		return false;

@@ -135,6 +135,17 @@ docker run --rm ghcr.io/fhori/thelounge:latest --version
 docker compose run --rm thelounge add <name>
 ```
 
+### Managing packages
+
+Themes and packages are kept in the data folder, so they stay when you update the image. Restart afterwards to load them:
+
+```bash
+docker compose exec thelounge thelounge install <package>
+docker compose restart thelounge
+```
+
+See [Themes & packages](/settings/server#themes-packages) for what you can install.
+
 ## Stopping cleanly
 
 `docker stop` sends `SIGTERM`. Horizon Lounge disconnects cleanly from IRC and exits, usually within a second (up to 3 seconds if browsers are still open).

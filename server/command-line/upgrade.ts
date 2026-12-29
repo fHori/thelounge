@@ -6,6 +6,7 @@ import Utils from "./utils.js";
 import fs from "node:fs";
 import path from "node:path";
 import semver from "semver";
+import {githubSourceOf} from "./githubPackage.js";
 
 const program = new Command("upgrade");
 program
@@ -27,6 +28,17 @@ program
 
 			if (semver.validRange(spec)) {
 				return true;
+			}
+
+			const github = githubSourceOf(spec);
+
+			if (github) {
+				log.info(
+					`${colors.green(name)} comes from GitHub. For its latest release: ${colors.green(
+						`thelounge install ${github}`
+					)}`
+				);
+				return false;
 			}
 
 			log.warn(`${colors.green(name)} was installed from ${spec}, skipping.`);

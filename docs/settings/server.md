@@ -199,6 +199,27 @@ When a netsplit or mass reconnect floods a channel with joins, parts, quits, or 
 - **`leaveMessage`**: Default quit/part message when a user leaves it blank (defaults to `"Horizon Lounge"`).
 - **`useHexIp`**: Encode client IPv4 addresses as hex in the IRC username (for networks that expect it).
 
+## Themes & packages
+
+```bash
+thelounge install thelounge-theme-example       # from npm
+thelounge install github:owner/repo             # latest release, else the default branch
+thelounge install github:owner/repo#v1.2.0      # a tag, branch or commit
+thelounge uninstall thelounge-theme-example
+```
+
+Restart Horizon Lounge afterwards. `thelounge upgrade` updates packages from npm; install a GitHub package again to update it. GitHub repositories have to be public. In Docker, see [Docker](/DOCKER#managing-packages).
+
+Packages can run code on the server, with the same access as Horizon Lounge itself, so only install ones you trust. Those made for the [server API](/theme-api/server) need your permission first: you're asked when installing, and `thelounge packages allow <name>`, `deny <name>` and `list` manage it later. Plugins made for The Lounge 4.x run without asking.
+
+- **`packageConfig`**: Settings of installed packages, by package name. Each package documents its own.
+
+```js
+packageConfig: {
+	"thelounge-tracker-avatars": {ratePerMinute: 5},
+},
+```
+
 ## Advanced: ident, WEBIRC, LDAP & debugging
 
 Most home and private setups never need these, but they are available in `config.js` (with full inline examples in [`defaults/config.js`](https://github.com/fHori/thelounge/blob/master/defaults/config.js)):

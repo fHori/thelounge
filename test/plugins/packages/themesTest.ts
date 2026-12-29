@@ -89,4 +89,9 @@ describe("themes", function () {
 		const [rec] = parseRecommends([{name: "pkg", description: "Nice\u001b[2K\r\nicons\u202e"}]);
 		expect(rec.description).toBe("Nice [2K icons");
 	});
+
+	it("keeps links in a recommendation's description", function () {
+		const description = "Icons, see [the docs](https://example.com/)";
+		expect(parseRecommends([{name: "pkg", description}])[0].description).toBe(description);
+	});
 });

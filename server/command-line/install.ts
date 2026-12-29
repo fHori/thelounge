@@ -18,6 +18,7 @@ import {
 	type GithubSource,
 } from "./githubPackage.js";
 import {parseRecommends} from "../plugins/packages/themes.js";
+import {maskedLinksAsText} from "../../shared/maskedLinks.js";
 
 interface CustomMetadata {
 	name: string;
@@ -190,7 +191,7 @@ program
 
 						log.info(
 							`${json.name} recommends ${colors.bold(rec.name)}${
-								rec.description ? ` (${rec.description})` : ""
+								rec.description ? ` (${maskedLinksAsText(rec.description)})` : ""
 							}: ${colors.green(rec.install || `thelounge install ${rec.name}`)}`
 						);
 					}

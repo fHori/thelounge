@@ -6290,7 +6290,9 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	border-left: 1px solid var(--border-color);
 }
 
+/* No room for it on phones, so no button either */
 @media (width <= 768px) {
+	#chat .header .profile-toggle,
 	#chat .profile-panel {
 		display: none;
 	}

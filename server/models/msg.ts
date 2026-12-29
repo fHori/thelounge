@@ -51,6 +51,9 @@ class Msg {
 	params!: string[];
 	massEventSummary?: MassEventSummary;
 	multiline?: boolean;
+	// Replayed in a chathistory batch (draft/event-playback): history, which
+	// must not change the browser's user list
+	replayed?: boolean;
 
 	constructor(attr?: Partial<Msg>) {
 		// Some properties need to be copied in the Msg object instead of referenced

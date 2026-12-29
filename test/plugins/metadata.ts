@@ -9,6 +9,7 @@ import User from "../../server/models/user";
 import Config from "../../server/config";
 import storage from "../../server/plugins/storage";
 import avatars from "../../server/plugins/metadataAvatars";
+import {ensureNames} from "../../server/plugins/lazyNames";
 import metadataEvents from "../../server/plugins/irc-events/metadata";
 import {
 	expectReplies,
@@ -23,7 +24,7 @@ import {
 	trackAvatars,
 } from "../../server/plugins/metadata";
 import {avatarUrl, cleanText, foldName, safeUrl, userTextFields} from "../../shared/metadata";
-import {ChanType} from "../../shared/types/chan";
+import {ChanState, ChanType} from "../../shared/types/chan";
 
 // Exported by irc-framework, missing from its types
 const parseLine = (IrcFramework as unknown as {ircLineParser: (line: string) => unknown})
@@ -338,6 +339,45 @@ describe("IRCv3 metadata", function () {
 		const meta = (target: string, key: string, value: string | null, extra = {}) => {
 			irc.emit("metadata", {target, key, value, push: true, ...extra});
 		};
+
+		it("isn't changed by replayed history", function () {
+			const batch = {type: "chathistory", params: ["#chan"]};
+			meta("Alice", "status", "here");
+			meta("bob", "status", "here");
+			chan.removeUser(chan.findUser("Alice")!);
+			irc.emit("part", {nick: "Alice", channel: chan.name, batch});
+			irc.emit("kick", {kicked: "Alice", channel: chan.name, batch});
+			irc.emit("quit", {nick: "bob", batch});
+			irc.emit("nick", {nick: "bob", new_nick: "rob", batch});
+			expect([...metadataFor(network).users.keys()]).to.deep.equal(["alice", "bob"]);
+
+			irc.emit("part", {nick: "Alice", channel: chan.name});
+			irc.emit("nick", {nick: "bob", new_nick: "rob"});
+			expect([...metadataFor(network).users.keys()]).to.deep.equal(["rob"]);
+		});
+
+		it("follows a channel rename", function () {
+			meta(chan.name, "status", "topic of the day");
+			const old = chan.name;
+			chan.name = "#renamed";
+			irc.emit("channel rename", {channel: old, new_channel: "#renamed"});
+			expect([...metadataFor(network).channels.keys()]).to.deep.equal(["#renamed"]);
+		});
+
+		it("keeps users of channels whose list isn't loaded yet", function () {
+			caps.push("no-implicit-names");
+			const unopened = new Chan({name: "#unopened"});
+			unopened.state = ChanState.JOINED;
+			network.channels.push(unopened);
+			meta("carol", "status", "here");
+			vi.advanceTimersByTime(25 * 60 * 1000);
+			expect(metadataFor(network).users.has("carol")).to.equal(true);
+
+			irc.connection.registered = true;
+			expect(ensureNames(network, unopened)).to.equal(true);
+			vi.advanceTimersByTime(11 * 60 * 1000);
+			expect(metadataFor(network).users.has("carol")).to.equal(false);
+		});
 
 		it("subscribes on connect, within max-subs", function () {
 			irc.emit("registered");

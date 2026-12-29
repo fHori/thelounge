@@ -15,6 +15,7 @@ import {
 	VALUE_LIMITS,
 } from "../../shared/metadata.js";
 import avatars from "./metadataAvatars.js";
+import {namesPending} from "./lazyNames.js";
 
 // IRCv3 metadata (draft/metadata-2; Ergo also offers it as draft/metadata-3
 // with the same messages). The server keeps what it hears for users it shares
@@ -241,6 +242,22 @@ export class NetworkMetadata {
 		}
 	}
 
+	renameChannel(oldName: string, newName: string) {
+		const from = this.fold(oldName);
+		const to = this.fold(newName);
+		const entry = this.channels.get(from);
+
+		if (!entry) {
+			return;
+		}
+
+		this.channels.delete(from);
+		entry.name = newName;
+		this.channels.set(to, entry);
+		this.changedChannels.add(from);
+		this.changedChannels.add(to);
+	}
+
 	removeChannel(name: string) {
 		const folded = this.fold(name);
 
@@ -350,9 +367,14 @@ function hasQuery(network: Network, nick: string) {
 	);
 }
 
-/** Whether `nick` shares a channel with us, or has a query open */
+/** With user lists loaded on open: some channel's list isn't loaded yet */
+function hasUnknownUsers(network: Network) {
+	return network.channels.some((chan) => namesPending(network, chan));
+}
+
+/** Whether `nick` shares a channel with us (or may do), or has a query open */
 export function isRelevantUser(network: Network, nick: string) {
-	return sharesChannel(network, nick) || hasQuery(network, nick);
+	return sharesChannel(network, nick) || hasQuery(network, nick) || hasUnknownUsers(network);
 }
 
 /** Forgets `nick` after a while, unless something will tell when they leave */
@@ -392,7 +414,10 @@ function forgetUnseen(client: Client, network: Network) {
 			continue;
 		}
 
-		if (network.monitorList.some((monitored) => state.same(monitored, nick))) {
+		if (
+			hasUnknownUsers(network) ||
+			network.monitorList.some((monitored) => state.same(monitored, nick))
+		) {
 			// userOffline() is told, unless they are taken off the list first
 			watchUnseen(client, network, nick);
 			continue;

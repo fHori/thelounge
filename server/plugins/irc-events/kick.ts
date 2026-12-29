@@ -3,6 +3,8 @@ import {IrcEventHandler} from "../../client.js";
 import Msg from "../../models/msg.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanState} from "../../../shared/types/chan.js";
+import {isReplayed, pushReplayed} from "../eventPlayback.js";
+import {forgetNames} from "../lazyNames.js";
 
 export default <IrcEventHandler>function (irc, network) {
 	irc.on("kick", (data) => {
@@ -21,13 +23,22 @@ export default <IrcEventHandler>function (irc, network) {
 			text: data.message || "",
 			highlight: data.kicked === irc.user.nick,
 			self: data.nick === irc.user.nick,
+			msgid: data.tags?.msgid,
 		});
+
+		// History: nobody leaves, and an old kick of ours is no highlight now
+		if (isReplayed(data)) {
+			msg.highlight = false;
+			pushReplayed(this, network, chan, msg);
+			return;
+		}
 
 		// Self kicks should not be buffered and need special handling
 		if (data.kicked === irc.user.nick) {
 			chan.pushMessage(this, msg);
 			chan.users = new Map();
 			chan.state = ChanState.PARTED;
+			forgetNames(chan);
 
 			this.emit("channel:state", {
 				chan: chan.id,

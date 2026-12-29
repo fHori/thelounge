@@ -2,6 +2,7 @@ import {IrcEventHandler} from "../../client.js";
 
 import Msg from "../../models/msg.js";
 import {MessageType} from "../../../shared/types/msg.js";
+import {isReplayed, pushReplayed} from "../eventPlayback.js";
 
 export default <IrcEventHandler>function (irc, network) {
 	irc.on("part", (data) => {
@@ -23,7 +24,14 @@ export default <IrcEventHandler>function (irc, network) {
 			hostmask: data.ident + "@" + data.hostname,
 			from: user,
 			self: data.nick === irc.user.nick,
+			msgid: data.tags?.msgid,
 		});
+
+		// History: nobody leaves, and our own old part closes nothing
+		if (isReplayed(data)) {
+			pushReplayed(this, network, chan, msg);
+			return;
+		}
 
 		// Self parts should not be buffered and need special handling
 		if (data.nick === irc.user.nick) {

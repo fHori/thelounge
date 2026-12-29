@@ -131,6 +131,17 @@ export function onHistoryBatch(
 	irc.raw("CHATHISTORY", "AFTER", target, timestamp(lastTime), String(request.limit));
 }
 
+/** A request for a channel renamed before its batch came keeps paging on. */
+export function renameRequest(network: Network, oldName: string, newName: string) {
+	const map = pending.get(network);
+	const request = map?.get(oldName.toLowerCase());
+
+	if (map && request) {
+		map.delete(oldName.toLowerCase());
+		map.set(newName.toLowerCase(), request);
+	}
+}
+
 export function forgetRequests(network: Network) {
 	pending.delete(network);
 }

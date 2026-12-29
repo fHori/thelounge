@@ -1,5 +1,6 @@
 import {IrcEventHandler} from "../../client.js";
 import {foldName} from "../../../shared/metadata.js";
+import {isReplayed, type EventBatch} from "../eventPlayback.js";
 import {
 	echoReply,
 	enabledMetadataCap,
@@ -184,7 +185,12 @@ export default <IrcEventHandler>function (irc, network) {
 		}
 	});
 
-	irc.on("nick", (data: {nick: string; new_nick: string}) => {
+	// Replayed history says nothing about who is here now
+	irc.on("nick", (data: {nick: string; new_nick: string; batch?: EventBatch}) => {
+		if (isReplayed(data)) {
+			return;
+		}
+
 		const meta = state();
 
 		if (meta.users.size === 0 && meta.lookedUp.size === 0) {
@@ -195,8 +201,8 @@ export default <IrcEventHandler>function (irc, network) {
 		changed();
 	});
 
-	irc.on("quit", (data: {nick: string}) => {
-		if (state().same(data.nick, irc.user.nick)) {
+	irc.on("quit", (data: {nick: string; batch?: EventBatch}) => {
+		if (isReplayed(data) || state().same(data.nick, irc.user.nick)) {
 			return;
 		}
 
@@ -237,6 +243,21 @@ export default <IrcEventHandler>function (irc, network) {
 		changed();
 	};
 
-	irc.on("part", (data: {nick: string; channel: string}) => left(data.nick, data.channel));
-	irc.on("kick", (data: {kicked: string; channel: string}) => left(data.kicked, data.channel));
+	irc.on("part", (data: {nick: string; channel: string; batch?: EventBatch}) => {
+		if (!isReplayed(data)) {
+			left(data.nick, data.channel);
+		}
+	});
+	irc.on("kick", (data: {kicked: string; channel: string; batch?: EventBatch}) => {
+		if (!isReplayed(data)) {
+			left(data.kicked, data.channel);
+		}
+	});
+
+	irc.on("channel rename", (data: {channel: string; new_channel: string; batch?: EventBatch}) => {
+		if (!isReplayed(data)) {
+			state().renameChannel(data.channel, data.new_channel);
+			changed();
+		}
+	});
 };

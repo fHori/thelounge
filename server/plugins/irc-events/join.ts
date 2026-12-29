@@ -1,46 +1,37 @@
 import Msg from "../../models/msg.js";
-import Chan from "../../models/chan.js";
 import User from "../../models/user.js";
 import type {IrcEventHandler} from "../../client.js";
 import {MessageType} from "../../../shared/types/msg.js";
-import {ChanType, ChanState} from "../../../shared/types/chan.js";
+import {ChanState} from "../../../shared/types/chan.js";
+import {isReplayed, pushReplayed} from "../eventPlayback.js";
+import {whoChannel} from "../channelWho.js";
+import {ensureNames, forgetNames, isOpenInBrowser, lazyNamesEnabled} from "../lazyNames.js";
 
 export default <IrcEventHandler>function (irc, network) {
-	const performWhoOnChannel = (chan: Chan) => {
-		if (chan.type !== ChanType.CHANNEL) {
+	const joinMsg = (data) =>
+		new Msg({
+			time: data.time,
+			from: new User({nick: data.nick}),
+			hostmask: data.ident + "@" + data.hostname,
+			gecos: data.gecos,
+			account: data.account,
+			type: MessageType.JOIN,
+			self: data.nick === irc.user.nick,
+			msgid: data.tags?.msgid,
+		});
+
+	irc.on("join", (data) => {
+		// History of a channel we have; it doesn't join or open anything
+		if (isReplayed(data)) {
+			const replayChan = network.getChannel(data.channel);
+
+			if (replayChan) {
+				pushReplayed(this, network, replayChan, joinMsg(data));
+			}
+
 			return;
 		}
 
-		irc.who(chan.name, (whoData: {users: {nick: string; away: boolean}[]}) => {
-			for (const whoUser of whoData.users) {
-				const user = chan.findUser(whoUser.nick);
-
-				if (user && (!whoUser.away || !user.away)) {
-					// WHO only tells us whether they are away, not why, so keep a
-					// reason we already have from away-notify
-					user.away = whoUser.away ? "away" : "";
-				}
-
-				// Sync away status to matching query channel
-				const away = whoUser.away ? "away" : null;
-				const queryChan = network.getChannel(whoUser.nick);
-
-				if (queryChan?.type === ChanType.QUERY && queryChan.userAway !== away) {
-					queryChan.userAway = away;
-
-					this.emit("user:away", {
-						chan: queryChan.id,
-						nick: whoUser.nick,
-						away: away,
-					});
-				}
-			}
-
-			this.usersChanged(chan);
-		});
-	};
-
-	irc.on("join", (data) => {
 		let chan = network.getChannel(data.channel);
 
 		if (typeof chan === "undefined") {
@@ -70,16 +61,7 @@ export default <IrcEventHandler>function (irc, network) {
 			});
 		}
 
-		const user = new User({nick: data.nick});
-		const msg = new Msg({
-			time: data.time,
-			from: user,
-			hostmask: data.ident + "@" + data.hostname,
-			gecos: data.gecos,
-			account: data.account,
-			type: MessageType.JOIN,
-			self: data.nick === irc.user.nick,
-		});
+		const msg = joinMsg(data);
 
 		const isBot = "bot" in (data.tags || {});
 
@@ -105,9 +87,25 @@ export default <IrcEventHandler>function (irc, network) {
 			updateUserList();
 		}
 
-		// When we join a channel, send WHO to get initial away statuses
-		if (data.nick === irc.user.nick) {
-			performWhoOnChannel(chan);
+		if (data.nick !== irc.user.nick) {
+			return;
 		}
+
+		chan.requestDeferredPlayback(this, network);
+
+		// Without implicit NAMES the user list, and WHO for away statuses with
+		// it, waits until a browser shows the channel
+		if (lazyNamesEnabled(network)) {
+			forgetNames(chan);
+
+			if (isOpenInBrowser(this, chan)) {
+				ensureNames(network, chan, () => whoChannel(this, network, chan));
+			}
+
+			return;
+		}
+
+		// When we join a channel, send WHO to get initial away statuses
+		whoChannel(this, network, chan);
 	});
 };

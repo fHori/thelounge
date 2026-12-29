@@ -24,6 +24,8 @@ import {READ_MARKER_CAP} from "../plugins/readMarker.js";
 import {CHATHISTORY_CAPS, preferChathistory} from "../plugins/chathistory.js";
 import {filterMetadataCaps, METADATA_CAPS, metadataEnabled} from "../plugins/metadata.js";
 import {BOUNCER_NETWORKS_CAP} from "../plugins/bouncerAttrs.js";
+import {EVENT_PLAYBACK_CAP} from "../plugins/eventPlayback.js";
+import {experimentalCapsOff} from "../../shared/experimental.js";
 import {installBouncerBindHook} from "../plugins/irc-events/bouncer.js";
 import {containIrcErrors} from "../plugins/ircErrors.js";
 
@@ -444,12 +446,15 @@ class Network {
 			enable_setname: true,
 			enable_standardreplies: true,
 			enable_multiline: true,
-			cap_request_filter: (requested: string[], available: Map<string, string>) =>
-				filterMetadataCaps(
-					preferChathistory(requested),
+			cap_request_filter(requested: string[], available: Map<string, string>) {
+				// Read on each connect: the switches apply on reconnect
+				const off = experimentalCapsOff(client.config.clientSettings);
+				return filterMetadataCaps(
+					preferChathistory(requested.filter((cap) => !off.has(cap))),
 					available,
 					metadataEnabled(client)
-				),
+				);
+			},
 			auto_reconnect: true,
 
 			// Exponential backoff maxes out at 300 seconds after 9 reconnects,
@@ -478,6 +483,9 @@ class Network {
 			READ_MARKER_CAP, // Read position shared with the user's other clients
 			"seedpool/enhanced", // THC enhanced client features
 			...METADATA_CAPS, // Experimental; filterMetadataCaps keeps at most one
+			EVENT_PLAYBACK_CAP, // Experimental: joins, parts and so on in history
+			"draft/channel-rename", // RENAME keeps the channel and its history
+			"no-implicit-names", // Experimental: NAMES only for opened channels
 		];
 
 		this.irc.requestCap(customCaps);

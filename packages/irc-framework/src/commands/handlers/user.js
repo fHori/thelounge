@@ -83,6 +83,7 @@ const handlers = {
 				message: "",
 				time: time,
 				tags: command.tags,
+				batch: command.batch,
 			});
 		} else {
 			handler.emit("away", {
@@ -91,6 +92,7 @@ const handlers = {
 				message: message,
 				time: time,
 				tags: command.tags,
+				batch: command.batch,
 			});
 		}
 	},

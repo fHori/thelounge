@@ -240,6 +240,9 @@ export function describe(version, existing) {
 		lineLatest:
 			!pre &&
 			stable.filter((v) => line(v) === line(version)).every((v) => compare(v, version) < 0),
+		// Only a release candidate newer than every other version moves :next, so
+		// one for an older line cannot take it back to older code
+		next: pre && others.every((v) => compare(v, version) < 0),
 		line: line(version),
 		previousTag: previous ? SCHEME.tagPrefix + previous : "",
 	};
@@ -249,7 +252,8 @@ export function describe(version, existing) {
 //   edge:       a master push         -> edge, sha-<short>
 //   release:    a stable release      -> X.Y.Z, sha-<short>; X.Y when it is the
 //               newest of its line, latest when it is the newest release
-//   prerelease: a release candidate   -> X.Y.Z-rc.N, next, sha-<short>
+//   prerelease: a release candidate   -> X.Y.Z-rc.N, sha-<short>; next when it
+//               is the newest version
 //   preview:    a preview/<name> push -> preview-<name>, preview-<name>-<short>
 //               (its own sha tag: sha-<short> is for commits on master)
 // Weekly base-image refreshes are ordinary releases (a new version), so the
@@ -261,6 +265,7 @@ export function imageTags({
 	sha = "",
 	latest = false,
 	lineLatest = false,
+	next = false,
 	edge = false,
 	branch = "",
 }) {
@@ -305,7 +310,7 @@ export function imageTags({
 		case "prerelease":
 			need(isForkVersion(version) && !isStable(version), "a fork pre-release version");
 			need(short, "a commit sha");
-			return [version, "next", `sha-${short}`, ...(edge ? ["edge"] : [])];
+			return [version, ...(next ? ["next"] : []), `sha-${short}`, ...(edge ? ["edge"] : [])];
 
 		case "preview": {
 			const name = previewName(branch);
@@ -445,8 +450,8 @@ async function main(argv) {
 			return emit(describe(a.version, forkVersions(tags ?? gitTags())));
 		}
 
-		// Image tags: --channel C [--version X] [--sha S] [--latest] [--line-latest] [--edge]
-		//   [--branch preview/<name>] [--image I]
+		// Image tags: --channel C [--version X] [--sha S] [--latest] [--line-latest] [--next]
+		//   [--edge] [--branch preview/<name>] [--image I]
 		case "image-tags": {
 			const list = imageTags({
 				channel: a.channel,
@@ -454,6 +459,7 @@ async function main(argv) {
 				sha: a.sha || "",
 				latest: bool(a.latest),
 				lineLatest: bool(a["line-latest"]),
+				next: bool(a.next),
 				edge: bool(a.edge),
 				branch: a.branch || "",
 			});

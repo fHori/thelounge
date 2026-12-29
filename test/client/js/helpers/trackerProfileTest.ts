@@ -118,7 +118,7 @@ describe("getTrackerProfileUrl", function () {
 			userHost: "*.redacted.example",
 		};
 		const network = {trackers: [red]};
-		const user = {ident: "66434", hostname: "Hori.Elite.Redacted.Example"};
+		const user = {ident: "12345", hostname: "Hori.Elite.Redacted.Example"};
 		const query = {type: ChanType.QUERY, name: "Hori"};
 
 		it("need the server to say who the user is", function () {
@@ -129,13 +129,13 @@ describe("getTrackerProfileUrl", function () {
 
 		it("put the ident in, when it is a number and the hostname fits", function () {
 			expect(resolveTrackerProfileUrl(network, channel("#redacted"), "Hori", user)).to.equal(
-				"https://redacted.example/user.php?id=66434"
+				"https://redacted.example/user.php?id=12345"
 			);
 
 			for (const other of [
 				{ident: "~hori", hostname: user.hostname},
-				{ident: "66434", hostname: "hori.elite.other.example"},
-				{ident: "66434", hostname: "redacted.example.evil.test"},
+				{ident: "12345", hostname: "hori.elite.other.example"},
+				{ident: "12345", hostname: "redacted.example.evil.test"},
 				{},
 			]) {
 				expect(
@@ -147,7 +147,7 @@ describe("getTrackerProfileUrl", function () {
 		it("work in a query through the hostname, but not in another tracker's channel", function () {
 			expect(trackerProfileNeedsUser(network, query)).to.equal(true);
 			expect(resolveTrackerProfileUrl(network, query, "Hori", user)).to.equal(
-				"https://redacted.example/user.php?id=66434"
+				"https://redacted.example/user.php?id=12345"
 			);
 			expect(trackerProfileNeedsUser(network, channel("#other"))).to.equal(false);
 			expect(resolveTrackerProfileUrl(network, channel("#other"), "Hori", user)).to.equal(

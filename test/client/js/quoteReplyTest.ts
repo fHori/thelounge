@@ -23,10 +23,14 @@ describe("Quote replies", function () {
 	});
 
 	it("keeps a quote of a quote whole", function () {
-		const inner = '\x02xhyperelectric\x02: \x0314,99"\x1Diron7 thank you\x1D"\x03 uwu';
-		const outer = `\x02dapspman\x02: \x0314,99"\x1D${inner}\x1D"\x03 hi there`;
+		const inner = '\x02carol\x02: \x0314,99"\x1Ddave thank you\x1D"\x03 uwu';
+		const outer = `\x02sampleuser\x02: \x0314,99"\x1D${inner}\x1D"\x03 hi there`;
 
-		expect(parseQuoteReply(outer)).toEqual({nick: "dapspman", quote: inner, rest: "hi there"});
+		expect(parseQuoteReply(outer)).toEqual({
+			nick: "sampleuser",
+			quote: inner,
+			rest: "hi there",
+		});
 		expect(withoutQuote(inner)).toBe("uwu");
 	});
 
@@ -141,22 +145,22 @@ describe("Quote replies", function () {
 	});
 
 	it("sees a message that already names who it answers", function () {
-		expect(startsWithNick("chris: hi", "chris")).toBe(true);
-		expect(startsWithNick("Chris, hi", "chris")).toBe(true);
-		expect(startsWithNick("@chris hi", "chris")).toBe(true);
-		expect(startsWithNick("chris", "chris")).toBe(true);
-		expect(startsWithNick("chrissy: hi", "chris")).toBe(false);
-		expect(startsWithNick("hi chris", "chris")).toBe(false);
+		expect(startsWithNick("erin: hi", "erin")).toBe(true);
+		expect(startsWithNick("Erin, hi", "erin")).toBe(true);
+		expect(startsWithNick("@erin hi", "erin")).toBe(true);
+		expect(startsWithNick("erin", "erin")).toBe(true);
+		expect(startsWithNick("erinsy: hi", "erin")).toBe(false);
+		expect(startsWithNick("hi erin", "erin")).toBe(false);
 	});
 
 	it("shortens by bytes, so a quote in other scripts fits on one line", function () {
-		const quote = buildQuote("chris", "透明な僕".repeat(40));
+		const quote = buildQuote("erin", "透明な僕".repeat(40));
 		const parsed = parseQuoteReply(quote + "reply")!;
 
 		expect(parsed.quote.endsWith("\u2026")).toBe(true);
 		expect(new TextEncoder().encode(parsed.quote).length).toBeLessThanOrEqual(QUOTE_MAX);
 		expect(new TextEncoder().encode(quote + "a short reply").length).toBeLessThan(350);
-		expect(buildQuote("chris", "😀".repeat(40))).toContain("\u2026");
+		expect(buildQuote("erin", "😀".repeat(40))).toContain("\u2026");
 	});
 
 	it("prefers the message a quote is word for word over one it may be cut from", function () {
@@ -170,8 +174,8 @@ describe("Quote replies", function () {
 	});
 
 	it("knows where a nick ends", function () {
-		expect(startsWithNick("chris! hi", "chris")).toBe(true);
-		expect(startsWithNick("chris_ hi", "chris")).toBe(false);
-		expect(startsWithNick("chris| hi", "chris")).toBe(false);
+		expect(startsWithNick("erin! hi", "erin")).toBe(true);
+		expect(startsWithNick("erin_ hi", "erin")).toBe(false);
+		expect(startsWithNick("erin| hi", "erin")).toBe(false);
 	});
 });

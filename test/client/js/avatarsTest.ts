@@ -81,11 +81,11 @@ describe("profile pictures", function () {
 			"--tl-avatar": `url("${absolute(image)}")`,
 			"--tl-initials": '""',
 		});
-		expect(avatarStyle("n1", "BareMetal")).toEqual({"--tl-initials": '"BM"'});
+		expect(avatarStyle("n1", "BlueMoon")).toEqual({"--tl-initials": '"BM"'});
 	});
 
 	it("makes initials", function () {
-		expect(initialsFor("BareMetal")).toBe("BM");
+		expect(initialsFor("BlueMoon")).toBe("BM");
 		expect(initialsFor("sable")).toBe("S");
 		expect(initialsFor("foo_bar_baz")).toBe("FB");
 		expect(initialsFor("__")).toBe("__");

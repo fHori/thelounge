@@ -248,11 +248,11 @@ describe("profileFromWhois", function () {
 	it("keeps the fields a profile shows, trimmed and typed", async function () {
 		const {profileFromWhois} = await import("../../server/plugins/userIdentLookup.js");
 		const profile = profileFromWhois({
-			nick: "Iroha",
-			ident: "~iroha",
+			nick: "Juniper",
+			ident: "~juniper",
 			hostname: "host.example",
-			real_name: "Iroha Example",
-			account: "Iroha",
+			real_name: "Juniper Example",
+			account: "Juniper",
 			channels: "@#general #dev",
 			idle: "120",
 			logon: 1763600000,
@@ -261,10 +261,10 @@ describe("profileFromWhois", function () {
 		});
 
 		expect(profile).to.deep.include({
-			nick: "Iroha",
-			ident: "~iroha",
-			realName: "Iroha Example",
-			account: "Iroha",
+			nick: "Juniper",
+			ident: "~juniper",
+			realName: "Juniper Example",
+			account: "Juniper",
 			channels: "@#general #dev",
 			idle: 120,
 			logon: 1763600000,

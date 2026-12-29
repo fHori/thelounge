@@ -27,6 +27,12 @@ import themes from "./plugins/packages/themes.js";
 themes.loadLocalThemes();
 
 import packages from "./plugins/packages/index.js";
+import {callMethod, routeFor, setTransport, socketEvent} from "./plugins/packages/advanced.js";
+import {
+	dropAssetTickets,
+	issueAssetTicket,
+	servePrivateAsset,
+} from "./plugins/packages/privateAssets.js";
 import {NetworkWithIrcFramework} from "./models/network.js";
 import Utils from "./command-line/utils.js";
 import type {
@@ -231,6 +237,11 @@ export default async function (
 		.use(addSecurityHeaders)
 		.get("/", indexRequest)
 		.get("/service-worker.js", forceNoCacheRequest)
+		// This prefix bypasses both the production service worker's cache and static storage.
+		.get(/^\/storage\/package-private\/([^/]+)\/(.+)$/, (req, res) => {
+			const params = req.params as unknown as Record<string, string>;
+			return servePrivateAsset(req, res, params[0], params[1]);
+		})
 		// The dev server serves its own in-memory build, never what is on disk
 		.use(options.dev ? noop : precompressed(publicRoot))
 		.use(
@@ -264,6 +275,19 @@ export default async function (
 		}
 
 		return res.sendFile(theme.filename);
+	});
+
+	// Routes of packages with the advanced API (see plugins/packages/advanced.ts)
+	app.get(/^\/packages\/([^/]+)\/x\/(.+)$/, (req, res) => {
+		const params = req.params as unknown as Record<string, string>;
+		const route = routeFor(params[0], params[1]);
+
+		if (!route) {
+			return res.status(404).send("Not found");
+		}
+
+		res.setHeader("X-Content-Type-Options", "nosniff");
+		return route.handler(req, res, route.rest);
 	});
 
 	// Generous: a page load asks for each package file once
@@ -448,6 +472,16 @@ export default async function (
 				});
 
 				manager = new ClientManager();
+
+				// How packages with the advanced API reach users and their browsers
+				setTransport({
+					clients: () => manager?.clients || [],
+					toClient: (client, pkg, event, data) =>
+						client.emit("package:push", {pkg, event, data}),
+					toSocket: (socketId, pkg, event, data) =>
+						sockets?.to(socketId).emit("package:push", {pkg, event, data}),
+				});
+
 				await packages.loadPackages();
 
 				const defaultTheme = themes.getByName(Config.values.theme);
@@ -815,13 +849,70 @@ function initializeClient(
 	}
 
 	socket.on("disconnect", function () {
+		socketEvent("socket:disconnect", client, socket.id);
+		dropAssetTickets(socket.id);
 		process.nextTick(() => client.clientDetach(socket.id));
 	});
 
+	socketEvent("socket:connect", client, socket.id);
+
+	// Any attached socket may call these methods. Handlers authorize the caller's resources.
+	let rpcInFlight = 0;
+	let rpcBudget = 20;
+	let lastRpc = Date.now();
+	socket.on("package:rpc", (data) => {
+		if (
+			!_.isPlainObject(data) ||
+			typeof data.pkg !== "string" ||
+			data.pkg.length > 214 ||
+			typeof data.method !== "string" ||
+			data.method.length > 64 ||
+			typeof data.id !== "string" ||
+			data.id.length > 64
+		) {
+			return;
+		}
+
+		const now = Date.now();
+		rpcBudget = Math.min(20, rpcBudget + Math.max(0, now - lastRpc) / 100);
+		lastRpc = now;
+
+		if (rpcBudget < 1 || rpcInFlight >= 8) {
+			socket.emit("package:rpc:result", {pkg: data.pkg, id: data.id, error: "busy"});
+			return;
+		}
+
+		rpcBudget--;
+		rpcInFlight++;
+		void callMethod(client, socket.id, data.pkg, data.method, data.args)
+			.then((reply) =>
+				socket.emit("package:rpc:result", {pkg: data.pkg, id: data.id, ...reply})
+			)
+			.catch((err: unknown) => log.error(`Package RPC response failed: ${String(err)}`))
+			.finally(() => rpcInFlight--);
+	});
+
 	// Profiles and conversation details (a DM's profile panel, the details page)
+	const allowAssetTicket = perMinute(120);
 	const allowProfile = perMinute(120);
 	const allowLinks = perMinute(120);
 	const allowPreview = perMinute(240);
+
+	socket.on("package:asset:ticket", (data, ack) => {
+		if (typeof ack !== "function") {
+			return;
+		}
+
+		ack(
+			!Config.values.public &&
+				_.isPlainObject(data) &&
+				typeof data.pkg === "string" &&
+				typeof data.path === "string" &&
+				allowAssetTicket()
+				? issueAssetTicket(client, socket.id, data.pkg, data.path)
+				: null
+		);
+	});
 
 	socket.on("profile:get", (data) => {
 		if (!_.isPlainObject(data) || typeof data.nick !== "string") {

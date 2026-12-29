@@ -191,6 +191,10 @@ interface ServerToClientEvents {
 		busy?: boolean;
 	}>;
 
+	// Packages with the advanced API (see server/plugins/packages/advanced.ts)
+	"package:push": EventHandler<{pkg: string; event: string; data: unknown}>;
+	"package:rpc:result": EventHandler<{pkg: string; id: string; result?: unknown; error?: string}>;
+
 	open: (id: number) => void;
 
 	"channel:unread": EventHandler<{
@@ -350,6 +354,11 @@ interface ClientToServerEvents {
 	// Look up a user's metadata (on opening them), if not known
 	"metadata:lookup": EventHandler<{network: string; nick: string}>;
 
+	"package:asset:ticket": (
+		data: {pkg: string; path: string},
+		ack: (token: string | null) => void
+	) => void;
+	"package:rpc": EventHandler<{pkg: string; id: string; method: string; args?: unknown}>;
 	"profile:get": EventHandler<{target: number; nick: string; refresh?: boolean}>;
 	"details:links": EventHandler<{target: number; offset: number}>;
 	"details:preview": EventHandler<{target: number; url: string}>;

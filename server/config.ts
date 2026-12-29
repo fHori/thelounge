@@ -136,6 +136,8 @@ export type ConfigType = {
 	useHexIp: boolean;
 	webirc?: WebIRC;
 	trackers: Record<string, TrackerConfig | null> | null;
+	// Settings of packages, by package name (see each package's documentation)
+	packageConfig: Record<string, Record<string, unknown>>;
 	gifs: Gifs;
 	identd: Identd;
 	oidentd?: string;

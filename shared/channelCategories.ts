@@ -85,6 +85,38 @@ export function serializeChannelCategories(categories: ChannelCategories): strin
 	return Object.keys(kept).length ? JSON.stringify(kept) : "";
 }
 
+// The saved value with a renamed channel under its new name, in the category it
+// was in. Unchanged when the channel is in none, or the result can't be saved.
+export function renameInChannelCategories(
+	value: unknown,
+	uuid: string,
+	oldName: string,
+	newName: string
+): string {
+	const saved = typeof value === "string" ? value : "";
+	const all = parseChannelCategories(saved);
+	const from = oldName.toLowerCase();
+	const to = newName.toLowerCase();
+	const list = Object.hasOwn(all, uuid) ? all[uuid] : [];
+	// A name listed twice is in the first one (see groupChannels)
+	const current = list.find((c) => c.channels.includes(from));
+
+	if (from === to || !current) {
+		return saved;
+	}
+
+	all[uuid] = list.map((c) => ({
+		...c,
+		channels: c.channels
+			// The new name may be left in a category by a channel that had it before
+			.filter((name) => name !== to && (name !== from || c === current))
+			.map((name) => (name === from ? to : name)),
+	}));
+
+	const renamed = serializeChannelCategories(all);
+	return isValidChannelCategories(renamed) ? renamed : saved;
+}
+
 export function isValidChannelCategories(value: unknown): value is string {
 	if (typeof value !== "string" || value.length > channelCategoryLimits.total) {
 		return false;

@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
 import {expect, vi} from "vitest";
 
-const emit = vi.hoisted(() => vi.fn());
+const {emit, handlers} = vi.hoisted(() => ({
+	emit: vi.fn(),
+	handlers: new Map<string, (data: unknown) => void>(),
+}));
 
 vi.mock("../../../client/js/socket", () => ({
-	default: {on: vi.fn(), once: vi.fn(), off: vi.fn(), emit},
+	default: {
+		on: (event: string, handler: (data: unknown) => void) => handlers.set(event, handler),
+		once: vi.fn(),
+		off: vi.fn(),
+		emit,
+	},
 }));
 
 import {store} from "../../../client/js/store.js";
@@ -19,6 +27,7 @@ import {
 	sidebarChannels,
 	sortCategories,
 } from "../../../client/js/channelCategories";
+import "../../../client/js/socket-events/nick";
 import {generateChannelContextMenu} from "../../../client/js/helpers/contextMenu";
 import {ChanType} from "../../../shared/types/chan";
 import type {ClientChan, ClientNetwork} from "../../../client/js/types";
@@ -174,5 +183,26 @@ describe("channel categories", function () {
 		setCategoryCollapsed(second.id, true);
 		expect(names(sidebarChannels(network))).toEqual(["Libera", "#gamma", "#Beta", "bob"]);
 		setCategoryCollapsed(second.id, false);
+	});
+
+	it("keeps a renamed channel in its category when settings aren't synced", async function () {
+		const network = makeNetwork();
+		createCategory(network);
+		const {id} = networkCategories("net-1")[0];
+		moveChannelToCategory(network, network.channels[2], id);
+		await store.dispatch("settings/update", {name: "syncSettings", value: false, sync: true});
+		emit.mockClear();
+
+		const rename = handlers.get("channel:rename")!;
+		rename({chan: 3, name: "#Delta"});
+		// A direct message whose person changed nick
+		rename({chan: 4, name: "#delta"});
+
+		expect(networkCategories("net-1")[0].channels).to.deep.equal(["#delta"]);
+		expect(
+			names(groupChannels(network, networkCategories("net-1")).groups[0].channels)
+		).to.deep.equal(["#Delta"]);
+		expect(emit.mock.calls.filter(([event]) => event === "setting:set")).to.deep.equal([]);
+		await store.dispatch("settings/update", {name: "syncSettings", value: true, sync: true});
 	});
 });

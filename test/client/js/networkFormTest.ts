@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import {expect, vi} from "vitest";
 import {flushPromises, mount} from "@vue/test-utils";
-import {reactive} from "vue";
+import {h, reactive} from "vue";
 
 import NetworkForm from "../../../client/components/NetworkForm.vue";
 import {store, key} from "../../../client/js/store.js";
+import {apiFor} from "../../../client/js/themeModules.js";
 
 const mountForm = (defaults: Record<string, unknown>) => {
 	const handleSubmit = vi.fn();
@@ -97,5 +98,25 @@ describe("NetworkForm", function () {
 			nick: "my",
 			username: "ident",
 		});
+	});
+
+	it("draws extension pages outside the form, so their buttons don't save the network", async function () {
+		const remove = apiFor("ext").networkPages.register("page", "Page", {
+			render: () =>
+				h("div", [h("button", {class: "own"}, "Do it"), h("input", {name: "host"})]),
+		});
+		const {wrapper, handleSubmit} = mountForm({uuid: "a", nick: "me", host: "irc.test"});
+
+		try {
+			const button = wrapper.find<HTMLButtonElement>(".network-extension button.own");
+			expect(button.element.form).toBe(null);
+			button.element.click();
+			expect(handleSubmit).not.toHaveBeenCalled();
+			await wrapper.find("form").trigger("submit");
+			expect(handleSubmit.mock.calls[0][0].host).toBe("irc.test");
+		} finally {
+			wrapper.unmount();
+			remove?.();
+		}
 	});
 });

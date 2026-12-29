@@ -35,6 +35,6 @@ Horizon Lounge builds on The Lounge with a focus on speed, modern chat features,
 - **Flexible file uploads**: Host files locally with 1–7 day auto-expiry, or upload straight to Catbox, Zipline, rustypaste, and others, always behind your login ([File uploads](/settings/uploads)).
 - **Hardened out of the box**: Built-in login throttling, safer input handling, and a Docker image ready for rootless read-only setups.
 
-## Theme Module API (Open Draft)
+## Themes & packages that add more
 
-We're also designing a module API so themes can ship their own scoped client/server features and settings. See the [Theme Module API](/theme-api/) draft if you're curious.
+- **Theme API**: Themes can have their own options and layout, and packages can add to the interface ([Theme API](/theme-api/)).

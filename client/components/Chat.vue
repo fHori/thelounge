@@ -24,6 +24,7 @@
 					<span class="title" :aria-label="'Currently open ' + channel.type">{{
 						channel.name
 					}}</span>
+					<ThemeSlot name="chat.header.title" :props="{network, channel}" />
 					<div v-if="channel.editTopic === true" class="topic-container">
 						<input
 							ref="topicInput"
@@ -107,6 +108,7 @@
 						:network="network"
 						:channel="channel"
 					/>
+					<ThemeSlot name="chat.overlay" :props="{network, channel}" />
 					<MessageList
 						ref="messageList"
 						:network="network"
@@ -135,7 +137,12 @@
 			}}
 		</div>
 		<TypingIndicator v-if="showTypingIndicator" :channel="channel" />
-		<ChatInput :network="network" :channel="channel" />
+		<!-- The channel browser has its own search and Refresh -->
+		<ChatInput
+			v-if="channel.special !== SpecialChanType.CHANNELLIST"
+			:network="network"
+			:channel="channel"
+		/>
 	</div>
 </template>
 
@@ -153,6 +160,7 @@ import ListBans from "./Special/ListBans.vue";
 import ListInvites from "./Special/ListInvites.vue";
 import ListChannels from "./Special/ListChannels.vue";
 import ListIgnored from "./Special/ListIgnored.vue";
+import ThemeSlot from "./ThemeSlot.vue";
 import {defineComponent, PropType, ref, computed, watch, nextTick, onMounted, Component} from "vue";
 import type {ClientNetwork, ClientChan} from "../js/types";
 import {useStore} from "../js/store";
@@ -170,6 +178,7 @@ export default defineComponent({
 		TypingIndicator,
 		SidebarToggle,
 		MessageSearchForm,
+		ThemeSlot,
 	},
 	props: {
 		network: {type: Object as PropType<ClientNetwork>, required: true},
@@ -304,6 +313,7 @@ export default defineComponent({
 		});
 
 		return {
+			SpecialChanType,
 			showTypingIndicator,
 			store,
 			messageList,

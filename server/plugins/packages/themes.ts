@@ -13,6 +13,7 @@ import {
 	type ThemeCoreSettings,
 	ThemeOptions,
 } from "../../../shared/themeOptions.js";
+import {scriptFilePattern} from "../../../shared/packageFiles.js";
 import type {ThemePreview, ThemeStyleGroup} from "../../../shared/types/config.js";
 
 type Module = {
@@ -26,6 +27,7 @@ type ThemeModule = Module & {
 	css: string;
 	files?: string[];
 	options?: unknown;
+	client?: unknown;
 	styles?: unknown;
 	preview?: unknown;
 	customColors?: unknown;
@@ -79,6 +81,8 @@ export type ThemeForClient = {
 	name: string;
 	themeColor: string | null;
 	options?: ThemeOptions;
+	// The theme's client module, a file among its public files
+	client?: string;
 	author?: string;
 	repositoryUrl?: string;
 	styles?: ThemeStyleGroup[];
@@ -165,6 +169,7 @@ function getAll() {
 				"customColors",
 				"coreSettings",
 				"options",
+				"client",
 				"author",
 				"repositoryUrl",
 			])
@@ -245,6 +250,22 @@ function makePackageThemeObject(
 
 	if (preview) {
 		theme.preview = preview;
+	}
+
+	if (module.client !== undefined) {
+		const files = module.files || [];
+
+		if (
+			typeof module.client === "string" &&
+			scriptFilePattern.test(module.client) &&
+			files.includes(module.client)
+		) {
+			theme.client = module.client;
+		} else {
+			log.warn(
+				`Theme ${moduleName}: "client" must be a .js file listed in the package's "files"`
+			);
+		}
 	}
 
 	const author = authorName(module.author);

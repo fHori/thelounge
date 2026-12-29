@@ -6,6 +6,7 @@ import Helper from "../../helper.js";
 import Config from "../../config.js";
 import themes from "./themes.js";
 import {packageSupport} from "./compat.js";
+import {scriptFilePattern} from "../../../shared/packageFiles.js";
 import type {LoadedPlugin} from "../../../shared/types/config.js";
 import inputs from "../inputs/index.js";
 import fs from "fs";
@@ -72,6 +73,8 @@ export type PackageInfo = {
 const stylesheets: string[] = [];
 const loadedPlugins: LoadedPlugin[] = [];
 const files: string[] = [];
+// Client modules of non-theme packages: {name (URL-encoded), client file}
+const clientModules: {name: string; client: string}[] = [];
 
 const TIME_TO_LIVE = 15 * 60 * 1000; // 15 minutes, in milliseconds
 
@@ -82,7 +85,12 @@ const cache = {
 let experimentalWarningPrinted = false;
 let packageWatcher: fs.FSWatcher | null = null;
 
+function getClientModules() {
+	return clientModules;
+}
+
 export default {
+	getClientModules,
 	getFiles,
 	getLoadedPlugins,
 	getStylesheets,
@@ -150,6 +158,7 @@ function getLoadedPlugins() {
 
 function clearPackages() {
 	packageMap.clear();
+	clientModules.length = 0;
 	loadedPlugins.length = 0;
 	stylesheets.length = 0;
 	files.length = 0;
@@ -271,6 +280,19 @@ async function loadPackage(packageName: string) {
 
 	if (packageInfo.files) {
 		packageInfo.files.forEach((file) => addFile(packageName, file));
+	}
+
+	// Client modules of packages other than themes load for everyone (themes' only
+	// while selected, see themes.ts)
+	const client = (packageInfo as {client?: unknown}).client;
+
+	if (
+		packageInfo.type !== "theme" &&
+		typeof client === "string" &&
+		scriptFilePattern.test(client) &&
+		packageInfo.files?.includes(client)
+	) {
+		clientModules.push({name: encodeURIComponent(packageName), client});
 	}
 
 	log.info(`Package ${colors.bold(packageName)} ${colors.green("v" + version)} loaded`);

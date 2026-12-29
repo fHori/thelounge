@@ -49,6 +49,7 @@
 						:active="user.original === activeUser"
 						:user="user.original"
 						:html="user.string"
+						:network="network"
 						:include-status-icon="showStatusIndicators"
 					/>
 				</template>
@@ -59,6 +60,7 @@
 						:on-hover="hoverUser"
 						:active="user === activeUser"
 						:user="user"
+						:network="network"
 						:include-status-icon="showStatusIndicators"
 					/>
 				</template>

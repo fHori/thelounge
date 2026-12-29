@@ -23,7 +23,11 @@
 			<span v-for="badge in badges" :key="badge" class="profile-badge">{{ badge }}</span>
 		</div>
 
-		<div v-if="entry.loading && !profile" class="profile-status">Looking them up…</div>
+		<div v-if="firstLoad" class="profile-loading" role="status" aria-label="Loading profile">
+			<div v-for="n in 3" :key="n" class="profile-section" aria-hidden="true">
+				<span class="profile-skeleton" /><span class="profile-skeleton" />
+			</div>
+		</div>
 		<div v-else-if="!profile" class="profile-status">
 			{{ isConnected ? "Not online right now." : "Not connected to the network." }}
 		</div>
@@ -90,6 +94,7 @@
 				View tracker profile
 			</button>
 			<button
+				v-if="!firstLoad"
 				type="button"
 				class="btn btn-small profile-action profile-refresh"
 				:disabled="entry.loading || undefined"
@@ -124,6 +129,7 @@ export default defineComponent({
 	setup(props) {
 		const entry = computed(() => getProfile(props.channel.id, props.nick));
 		const profile = computed(() => entry.value.profile);
+		const firstLoad = computed(() => entry.value.loading && !profile.value);
 		const isConnected = computed(() => props.network.status.connected);
 		const nickColor = computed(() => colorClass(props.nick));
 
@@ -233,6 +239,7 @@ export default defineComponent({
 			profileColor,
 			entry,
 			profile,
+			firstLoad,
 			isConnected,
 			nickColor,
 			badges,

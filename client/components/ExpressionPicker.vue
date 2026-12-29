@@ -344,7 +344,7 @@ import storage from "../js/localStorage";
 import socket from "../js/socket";
 import {useStore} from "../js/store";
 import constants from "../js/constants";
-import {gifProviderNames, stickerProviderFor, type Gif} from "../../shared/types/gifs";
+import {gifLink, gifProviderNames, stickerProviderFor, type Gif} from "../../shared/types/gifs";
 
 type Item = {name: string; emoji: string};
 type Tab = "gifs" | "stickers" | "emoji";
@@ -797,7 +797,7 @@ export default defineComponent({
 				...stickerRecent.value.filter((s) => s.url !== sticker.url),
 			].slice(0, 16);
 			storage.set("stickerRecent", JSON.stringify(stickerRecent.value));
-			emit("send-gif", sticker.url);
+			emit("send-gif", gifLink(sticker, store.state.settings.gifWebp));
 			close(true);
 		};
 
@@ -847,7 +847,7 @@ export default defineComponent({
 		};
 
 		const sendGif = (gif: Gif) => {
-			emit("send-gif", gif.url);
+			emit("send-gif", gifLink(gif, store.state.settings.gifWebp));
 			close(true);
 		};
 

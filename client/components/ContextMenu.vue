@@ -32,6 +32,7 @@
 						item.class ? 'context-menu-' + item.class : null,
 						{active: id === activeItem},
 					]"
+					:translate="item.class === 'user' ? 'no' : undefined"
 					role="menuitem"
 					@mouseenter="hoverItem(id as number)"
 					@click="clickItem(item)"
@@ -61,6 +62,7 @@ import {
 	generateInlineChannelContextMenu,
 	ContextMenuItem,
 } from "../js/helpers/contextMenu";
+import {userMenuOrigin} from "../js/helpers/userMenuOrigin";
 import eventbus from "../js/eventbus";
 import {defineComponent, nextTick, onMounted, onUnmounted, PropType, ref} from "vue";
 import {ClientChan, ClientMessage, ClientNetwork, ClientUser} from "../js/types";
@@ -215,7 +217,7 @@ export default defineComponent({
 				});
 			}
 
-			const newItems = generateChannelContextMenu(data.channel, data.network);
+			const newItems = generateChannelContextMenu(data.channel, data.network, data.event);
 			open(data.event, newItems);
 		};
 
@@ -229,8 +231,16 @@ export default defineComponent({
 		const openUserContextMenu = (data: {
 			user: Pick<ClientUser, "nick" | "modes"> & {tracker?: string};
 			event: MouseEvent;
+			network?: ClientNetwork | null;
+			channel?: ClientChan | null;
 		}) => {
-			const {network, channel} = store.state.activeChannel!;
+			const origin = userMenuOrigin(store, data);
+
+			if (!origin) {
+				return;
+			}
+
+			const {network, channel} = origin;
 			const user = channel.users.find((u) => u.nick === data.user.nick) || {
 				nick: data.user.nick,
 				modes: [],
@@ -241,7 +251,8 @@ export default defineComponent({
 				channel,
 				network,
 				// A user bridged from a tracker's shoutbox keeps which tracker that is
-				data.user.tracker ? {...user, tracker: data.user.tracker} : user
+				data.user.tracker ? {...user, tracker: data.user.tracker} : user,
+				{userActions: origin.userActions}
 			);
 			open(data.event, newItems);
 		};

@@ -276,7 +276,11 @@
 	text-decoration: none;
 }
 
+/* Themes restyle .btn from --button-color, so setting it here makes their
+   buttons red too */
 .btn-danger {
+	--button-color: var(--ui-danger);
+
 	border-color: var(--ui-danger);
 	color: var(--ui-danger);
 }

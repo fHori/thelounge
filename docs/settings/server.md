@@ -132,13 +132,14 @@ Set `issuer` to your Authelia address (for example `https://auth.example.com`) a
 
 ## Message history & cleanup
 
-| Key                            | Default              | What it does                                                                                                           |
-| ------------------------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `maxHistory`                   | `10000`              | How many recent lines stay in memory per channel (`-1` for unlimited).                                                 |
-| `messageStorage`               | `["sqlite", "text"]` | Where messages are saved: `"sqlite"` for searchable history, `"text"` for plain log files, or `[]` to disable.         |
-| `storagePolicy.enabled`        | `false`              | Automatically delete old messages from SQLite on a schedule.                                                           |
-| `storagePolicy.maxAgeDays`     | `7`                  | How many days to keep messages before deleting them.                                                                   |
-| `storagePolicy.deletionPolicy` | `"statusOnly"`       | `"statusOnly"` removes joins/parts/quits/modes and keeps chat; `"everything"` removes all messages past the age limit. |
+| Key                            | Default              | What it does                                                                                                                                                                                                |
+| ------------------------------ | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `maxHistory`                   | `10000`              | How many recent lines stay in memory per channel (`-1` for unlimited).                                                                                                                                      |
+| `messageStorage`               | `["sqlite", "text"]` | Where messages are saved: `"sqlite"` for searchable history, `"text"` for plain log files, or `[]` to disable.                                                                                              |
+| `searchIndex`                  | `true`               | Keep a search index next to the messages (about 20% of their size). `false` saves the space and makes searches on large histories slower. Run `thelounge storage vacuum` afterwards to free the disk space. |
+| `storagePolicy.enabled`        | `false`              | Automatically delete old messages from SQLite on a schedule.                                                                                                                                                |
+| `storagePolicy.maxAgeDays`     | `7`                  | How many days to keep messages before deleting them.                                                                                                                                                        |
+| `storagePolicy.deletionPolicy` | `"statusOnly"`       | `"statusOnly"` removes joins/parts/quits/modes and keeps chat; `"everything"` removes all messages past the age limit.                                                                                      |
 
 ```js
 storagePolicy: {

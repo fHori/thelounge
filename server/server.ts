@@ -74,6 +74,8 @@ import {
 	previewBlockSettings,
 } from "../shared/previewBlocklist.js";
 import {isValidNetworkStyles, isValidUserStyles} from "../shared/customStyles.js";
+import {isValidChannelCategories} from "../shared/channelCategories.js";
+import {isValidUserActions} from "../shared/userActions.js";
 
 type ServerOptions = {
 	dev: boolean;
@@ -223,7 +225,13 @@ export default async function (
 				...(options.dev ? {} : {setHeaders: setStaticHeaders}),
 			})
 		)
-		.use("/storage/", express.static(Config.getStoragePath(), staticOptions));
+		.use(
+			"/storage/",
+			express.static(Config.getStoragePath(), {
+				...staticOptions,
+				setHeaders: setStorageHeaders,
+			})
+		);
 
 	if (Config.values.fileUpload.enable) {
 		Uploader.router(app);
@@ -688,6 +696,19 @@ function forceNoCacheRequest(_req: Request, res: Response, next: NextFunction) {
 	// browsers must fetch the latest version of these files (service worker, source maps)
 	res.setHeader("Cache-Control", "no-cache, no-transform");
 	return next();
+}
+
+// Images from other sites, kept for link previews. They show inside a page as
+// usual, but an SVG opened by itself is a document of its own on this address
+function setStorageHeaders(res: Response, filePath: string) {
+	res.setHeader(
+		"Content-Security-Policy",
+		"default-src 'none'; style-src 'unsafe-inline'; sandbox"
+	);
+
+	if (filePath.toLowerCase().endsWith(".svg")) {
+		res.setHeader("Content-Disposition", "attachment");
+	}
 }
 
 function noop(_req: Request, _res: Response, next: NextFunction) {
@@ -1336,8 +1357,12 @@ function initializeClient(
 			return;
 		}
 
-		// It may be gone already, e.g. dismissed in another browser
-		client.mentions = client.mentions.filter((m) => m.msgId !== msgId);
+		const index = client.mentions.findIndex((m) => m.msgId === msgId);
+
+		// Already dismissed in another tab, or dropped as too old
+		if (index !== -1) {
+			client.mentions.splice(index, 1);
+		}
 	});
 
 	socket.on("mentions:dismiss_all", () => {
@@ -1439,7 +1464,10 @@ function initializeClient(
 
 			if (
 				(newSetting.name === "userStyles" && !isValidUserStyles(newSetting.value)) ||
-				(newSetting.name === "networkStyles" && !isValidNetworkStyles(newSetting.value))
+				(newSetting.name === "networkStyles" && !isValidNetworkStyles(newSetting.value)) ||
+				(newSetting.name === "channelCategories" &&
+					!isValidChannelCategories(newSetting.value)) ||
+				(newSetting.name === "userActions" && !isValidUserActions(newSetting.value))
 			) {
 				return;
 			}

@@ -123,6 +123,29 @@ describe("Client", function () {
 		expect(network.channels[3].type).to.equal(ChanType.CHANNEL);
 	});
 
+	it("drops channel names, keys and lists of the wrong type", function () {
+		const client = new Client(new ClientManager(), "test", {
+			log: false,
+			password: "foo",
+			sessions: {},
+			clientSettings: {},
+			networks: [],
+		});
+		const network = client.networkFromConfig({
+			...commonNetworkConfig,
+			channels: [{name: 5}, {name: ["#a"]}, {name: "#ok", key: 7}],
+			commands: ["/msg a b", 5],
+			ignoreList: [null, {nick: 1}, {nick: "a", ident: "*", hostname: "*", when: 1}],
+		} as unknown as NetworkConfig);
+		logWarnStub.resetHistory();
+
+		expect(network.channels.slice(1).map(({name, key}) => [name, key])).to.deep.equal([
+			["#ok", ""],
+		]);
+		expect(network.commands).to.deep.equal(["/msg a b"]);
+		expect(network.ignoreList.map((entry) => entry.nick)).to.deep.equal(["a"]);
+	});
+
 	it("should ignore invalid channel types", function () {
 		const manager = new ClientManager();
 		const networkConfig: NetworkConfig = {

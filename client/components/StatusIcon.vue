@@ -11,7 +11,11 @@
 		role="img"
 		:aria-label="label"
 	>
-		<span v-if="awayStyle && label === 'Away'" class="status-zzz" aria-hidden="true"
+		<span
+			v-if="awayStyle && label === 'Away'"
+			class="status-zzz"
+			aria-hidden="true"
+			translate="no"
 			><i>z</i><i>z</i><i>z</i></span
 		>
 		<span v-else :class="statusClass" />

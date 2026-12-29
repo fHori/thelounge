@@ -7,12 +7,13 @@ import {router} from "../../../client/js/router";
 import {pendingJoinMs, usePendingJoins} from "../../../client/js/pendingJoins";
 import {MessageType, type SharedMsg} from "../../../shared/types/msg";
 import type {ClientNetwork} from "../../../client/js/types";
+import {useFakeTimers} from "../../fixtures/fakeTimers";
 
 describe("channel browser pending joins", function () {
 	let clock: sinon.SinonFakeTimers;
 
 	beforeEach(function () {
-		clock = sinon.useFakeTimers();
+		clock = useFakeTimers();
 	});
 
 	afterEach(function () {

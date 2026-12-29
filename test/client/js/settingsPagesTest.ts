@@ -25,6 +25,7 @@ describe("Settings pages", function () {
 			"Stylesheets",
 			"Input and typing",
 			"Notifications",
+			"User actions",
 			"Trackers",
 		]);
 
@@ -47,6 +48,7 @@ describe("Settings pages", function () {
 			"Stylesheets",
 			"Input and typing",
 			"Notifications",
+			"User actions",
 			"Highlights",
 			"Trackers",
 			"Bouncers",
@@ -69,6 +71,7 @@ describe("Settings pages", function () {
 		expect(searchSettings("12-hour")[0].setting).toBe("use12hClock");
 		expect(searchSettings("exif")).toEqual([]);
 		expect(searchSettings("  ")).toEqual([]);
+		expect(searchSettings("alias").map((e) => e.page)).toEqual(["user-actions"]);
 	});
 
 	it("only points at pages that exist", function () {

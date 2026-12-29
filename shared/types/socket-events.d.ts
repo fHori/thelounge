@@ -131,7 +131,7 @@ interface ServerToClientEvents {
 		error?: string;
 	}>;
 
-	names: EventHandler<{id: number; users: SharedUser[]}>;
+	names: EventHandler<{id: number; users: SharedUser[]; groups?: UserGroup[]}>;
 
 	network: EventHandler<{network: SharedNetwork}>;
 	"network:options": EventHandler<{network: string; serverOptions: SharedServerOptions}>;

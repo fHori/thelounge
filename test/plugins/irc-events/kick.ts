@@ -35,6 +35,18 @@ function setup(captured = false) {
 		emit(event: string, data: unknown) {
 			emitted.push({event, data});
 		},
+		usersChanged(changed: Chan) {
+			emitted.push({event: "users", data: {chan: changed.id}});
+		},
+		massEventAggregator: {
+			processMessage(_network: unknown, _chan: unknown, _msg: unknown, update: () => void) {
+				if (captured) {
+					update();
+				}
+
+				return captured;
+			},
+		},
 	};
 
 	kick.call(
@@ -58,12 +70,13 @@ describe("kick event", function () {
 		expect(emitted.find((e) => e.event === "users")?.data).to.deep.equal({chan: chan.id});
 	});
 
-	it("tells clients the list changed when a mass event captures the kick", function () {
+	it("tells clients about a kick captured by a mass event", function () {
 		const {irc, chan, emitted} = setup(true);
 
 		irc.emit("kick", {channel: "#test", nick: "op", kicked: "other", message: "bye"});
 
 		expect(chan.findUser("other")).to.equal(undefined);
-		expect(emitted).to.deep.equal([{event: "users", data: {chan: chan.id}}]);
+		// No kick message reaches the browser to remove them by
+		expect(emitted.map((e) => e.event)).to.deep.equal(["users"]);
 	});
 });

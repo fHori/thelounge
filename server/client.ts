@@ -423,10 +423,10 @@ class Client {
 	}
 
 	/**
-	 * Tells the browsers that a channel's user list changed; one showing that
-	 * channel then asks for the whole list. A netsplit or a bridge reconnecting
-	 * changes it hundreds of times a second, so the first change is announced
-	 * straight away and later ones at most once per USERS_NOTICE_MS.
+	 * Tells the browsers that a channel's users or their groups changed; one
+	 * showing that channel then asks for the whole list. A netsplit or a bridge
+	 * reconnecting changes it hundreds of times a second, so the first change is
+	 * announced straight away and later ones at most once per USERS_NOTICE_MS.
 	 */
 	usersChanged(chan: Chan) {
 		const held = this.usersNotices.get(chan.id);
@@ -485,7 +485,8 @@ class Client {
 			args.channels.forEach((chan: ChanConfig) => {
 				const type = ChanType[(chan.type || "channel").toUpperCase()];
 
-				if (!chan.name || !type) {
+				// Browsers send this too, and what is kept here is saved
+				if (typeof chan.name !== "string" || !chan.name || !type) {
 					badChanConf = true;
 					return;
 				}
@@ -493,7 +494,7 @@ class Client {
 				channels.push(
 					this.createChannel({
 						name: chan.name,
-						key: chan.key || "",
+						key: typeof chan.key === "string" ? chan.key : "",
 						type: type,
 						muted: chan.muted,
 						pinned: chan.pinned,
@@ -529,7 +530,17 @@ class Client {
 		}
 
 		// Handle commands - can be string[] or string
-		const commands = Array.isArray(args.commands) ? args.commands : [];
+		const commands = Array.isArray(args.commands)
+			? args.commands.filter((command) => typeof command === "string")
+			: [];
+
+		const ignoreList = Array.isArray(args.ignoreList)
+			? args.ignoreList.filter((entry) =>
+					[entry?.nick, entry?.ident, entry?.hostname].every(
+						(part) => typeof part === "string"
+					)
+				)
+			: [];
 
 		return new Network({
 			uuid: args.uuid,
@@ -556,7 +567,7 @@ class Client {
 			saslPassword: args.saslPassword || "",
 			commands: commands,
 			channels: channels,
-			ignoreList: args.ignoreList || [],
+			ignoreList: ignoreList,
 
 			proxyEnabled: !!args.proxyEnabled,
 			proxyHost: args.proxyHost || "",
@@ -1320,7 +1331,16 @@ class Client {
 		socket.emit("names", {
 			id: target.chan.id,
 			users: target.chan.getSortedUsers(target.network.irc),
+			groups: target.chan.groups,
 		});
+
+		// Every browser of this user gets the reply, so a change made before it
+		// needs no notice of its own anymore
+		const held = this.usersNotices.get(target.chan.id);
+
+		if (held) {
+			held.pending = false;
+		}
 	}
 
 	part(network: Network, chan: Chan) {

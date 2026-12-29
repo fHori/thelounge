@@ -7,6 +7,7 @@ import ThreadedSqliteMessageStorage from "../server/plugins/messageStorage/sqlit
 import Config from "../server/config.js";
 import {StorageCleaner} from "../server/storageCleaner.js";
 import type {DeletionRequest} from "../server/plugins/messageStorage/types.js";
+import {useFakeTimers} from "./fixtures/fakeTimers.js";
 
 describe("Storage cleaner", function () {
 	let clock: sinon.SinonFakeTimers;
@@ -15,7 +16,7 @@ describe("Storage cleaner", function () {
 	beforeEach(function () {
 		originalPolicy = Config.values.storagePolicy;
 		Config.values.storagePolicy = {enabled: true, maxAgeDays: 7, deletionPolicy: "statusOnly"};
-		clock = sinon.useFakeTimers();
+		clock = useFakeTimers();
 	});
 
 	afterEach(function () {

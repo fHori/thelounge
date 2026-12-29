@@ -1,5 +1,5 @@
 import {expect} from "vitest";
-import {monitorEventLoopDelay} from "node:perf_hooks";
+import {performance} from "node:perf_hooks";
 import Helper from "../../server/helper.js";
 import {passwordWorkerCount, terminatePasswordWorkers} from "../../server/password.js";
 
@@ -50,8 +50,7 @@ describe("Client passwords", function () {
 
 	it("verifies in a worker without blocking the event loop", async function () {
 		const hash = "$2a$11$zrPPcfZ091WNfs6QrRHtQeUitlgrJcecfZhxOFiQs0FWw7TN3Q1oS";
-		const histogram = monitorEventLoopDelay({resolution: 5});
-		histogram.enable();
+		const before = performance.eventLoopUtilization();
 
 		const results = await Promise.all(
 			Array.from({length: 6}, (_, i) =>
@@ -59,11 +58,12 @@ describe("Client passwords", function () {
 			)
 		);
 
-		histogram.disable();
+		const {utilization} = performance.eventLoopUtilization(before);
 		expect(results).to.deep.equal([false, true, false, true, false, true]);
 		expect(passwordWorkerCount()).to.be.greaterThan(0);
-		// On the main thread each compare holds the loop for ~100 ms
-		expect(histogram.max / 1e6).to.be.lessThan(60);
+		// Close to 1 when the compares run on the main thread, close to 0 in workers.
+		// A share of the time, so a busy machine doesn't fail it like a time limit would
+		expect(utilization).to.be.lessThan(0.5);
 	});
 
 	it("starts new workers after they were stopped", async function () {

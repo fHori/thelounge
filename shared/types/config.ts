@@ -5,6 +5,7 @@ export type ConfigTheme = {
 	name: string;
 	themeColor: string | null;
 	options?: ThemeOptions;
+	client?: string;
 	author?: string;
 	repositoryUrl?: string;
 	// Style groups the theme changes beyond colour, each of which the user can turn off
@@ -44,6 +45,8 @@ type SharedConfigurationBase = {
 	version: string;
 	gitCommit: string | null;
 	themes: ConfigTheme[];
+	// Client modules of non-theme packages (theme modules come with their theme)
+	packageModules?: {name: string; client: string}[];
 	plugins: LoadedPlugin[];
 	defaultTheme: string;
 	fileUploadMaxFileSize?: number;

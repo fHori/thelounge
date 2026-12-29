@@ -1,61 +1,63 @@
-# Theme Module API
+# Theme API
 
-::: warning Open draft — not yet implemented
-The Theme Module API is an open design draft and is not yet implemented in Horizon Lounge. Interfaces, capabilities, and slot names may change before v1 ships.
-:::
+A theme can be more than a stylesheet: it can have options under Appearance, set core settings that its layout needs, and ship a small client module that adds to the interface. Other packages can use the same client module API, and, once the admin allows it, run code on the server.
 
-Traditional themes can only ship CSS, and legacy server plugins have no versioned contract. The **Theme Module API** adds an optional, versioned module layer so packages can extend both the server and the browser client while keeping Horizon Lounge core generic.
+- [Client API](./client.md): what a client module can do. Version 1; additions don't change the version, anything that would break a module does.
+- [Server API](./server.md): for packages that need server code. Experimental, it may change between releases.
+- [CSS contract](./css.md): colours, attributes and variables to rely on.
+- [Example](./examples.md)
+- [Security](./security.md)
 
-When no module theme is selected, Horizon Lounge renders the standard UI with zero extra requests or watchers.
-
-## Goals & non-goals
-
-### Goals
-
-- **Versioned contract**: Separate API semver (`^1.0.0`) independent of the Horizon Lounge app version, backed by published TypeScript types.
-- **UI extensibility via slots & hooks**: Enough surface to build rich layouts (avatars, message grouping, WHOIS profile cards, server-icon rails, custom settings) without forking core components.
-- **Scoped server primitives**: Per-user/global storage, per-user image assets, SSRF-safe HTTP fetch, and scoped RPC with push events.
-- **Backwards compatibility**: Existing CSS themes and `onServerStart` plugins continue working unchanged.
-- **Error isolation**: A failing slot, hook, or module cannot take down the client or server.
-
-### Non-goals (v1)
-
-- **Untrusted sandboxing**: Packages are installed by the server admin and run with normal process/page trust. Capabilities act as explicit declarations and guardrails rather than a security sandbox.
-- **Arbitrary component replacement**: v1 provides named slots and hooks only.
-- **Direct store or IRC mutation from the browser**: Client modules read state through read-only proxies and cannot emit raw IRC lines.
-- **DOM/CSS stability guarantees**: Core DOM markup and CSS classes remain best-effort for CSS themes. Shared tokens and UI classes are documented in [Shared CSS primitives](./primitives.md).
+Themes that are only CSS, and plugins made for The Lounge 4.x, keep working as they are.
 
 ## Package manifest
 
-A module package declares its API range, entry points, and requested capabilities inside the `"thelounge"` field of `package.json`:
+### Theme fields available now
+
+| Field          | What it does                                                                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `css`          | The theme's stylesheet                                                                                                                                         |
+| `themeColor`   | Browser toolbar colour                                                                                                                                         |
+| `files`        | Other files the theme serves (fonts, extra stylesheets, its client module), each by its path. Folders work (`fonts/mono.woff2`), except a top folder named `x` |
+| `client`       | Its client module, see [Client API](./client.md)                                                                                                               |
+| `options`      | Settings under Appearance, in sections by `group` (see [CSS contract](./css.md#options))                                                                       |
+| `styles`       | Style switches (see [CSS contract](./css.md#style-switches))                                                                                                   |
+| `preview`      | Colours of its tile under Appearance                                                                                                                           |
+| `drawsAvatars` | `true` if the theme draws profile pictures itself, see [CSS contract](./css.md#profile-pictures)                                                               |
+| `customColors` | Which of the user's Accent and Custom colours it supports                                                                                                      |
+| `coreSettings` | Core settings it sets while selected, see below                                                                                                                |
+| `features`     | Optional features it turns on by default for its users, see below                                                                                              |
+| `recommends`   | Packages that go well with it, shown under Appearance. `install` can be `thelounge install` with a package name or `github:owner/repo`                         |
+
+### Core settings
+
+A theme whose layout doesn't work with a core setting can set it with `coreSettings`. While the theme is selected the setting has the theme's value and its row is hidden in Settings (and in its search). The user's own value is kept, saved and synced as usual, and comes back with any theme that doesn't set it.
 
 ```json
-{
-  "name": "thelounge-theme-discord",
-  "version": "0.3.0",
-  "thelounge": {
-    "type": "theme",
-    "css": "dist/theme.css",
-    "api": "^1.0.0",
-    "client": "dist/client.mjs",
-    "clientCss": ["dist/client.css"],
-    "capabilities": ["storage", "assets", "fetch", "rpc", "events", "irc.whois"],
-    "publicMode": false
-  }
-}
+"coreSettings": {"compactSidebar": false, "showInputNick": false}
 ```
 
-| Field          | Type          | Notes                                                                                                  |
-| -------------- | ------------- | ------------------------------------------------------------------------------------------------------ |
-| `api`          | semver range  | Required to enable module features (`semver.satisfies`). Checked at install and load.                  |
-| `client`       | relative path | Browser ES module (`.mjs` or `.js`) loaded only when the theme is active (`type: "theme"` only in v1). |
-| `clientCss`    | `string[]`    | Extra stylesheets added and removed alongside the client module.                                       |
-| `capabilities` | `string[]`    | Allowed values: `storage`, `assets`, `fetch`, `rpc`, `events`, `irc.whois`. Unknown values fail load.  |
-| `publicMode`   | `boolean`     | Opt in to run when `public: true`. Storage becomes memory-only; `assets` and `fetch` are disabled.     |
+Themes can set: `compactSidebar`, `showInputNick`, `jumpToEnabled`, `filterDmsEnabled`, `showAllDMs`, `disableMutedUnread`, `enhancedUserListEnabled`, `enhancedContextMenuEnabled`, `coloredNicks`, `statusStyle` (`"dots"` or `"away"`). Values must have the setting's type; others are ignored.
 
-## Install & backwards compatibility
+### Features
 
-- During `thelounge install` (and `thelounge upgrade`), the CLI displays requested capabilities and requires confirmation (`--yes` for non-interactive setups).
-- Legacy themes without `api` continue loading `/themes/<name>.css` as before.
-- Legacy plugins without `api` continue calling `onServerStart(PackageAPI)` unchanged.
-- Packages exporting both `onServerStart` and `activate` run `onServerStart` first, then `activate(ctx)`.
+`features` turns optional features on (or off) by default while the theme is selected; the user's own choice under Settings → Appearance → Features wins. Names: `quickSwitcher`, `discover`, `conversationDetails`, `profilePanel`, `homeDms`.
+
+`discover` is the core Discover channels setting under Layout. A theme's default holds until the user flips that switch; a user who already had it on keeps it on.
+
+CSS themes without a module can still declare `styles` and `options`. The colour variables, style switch classes and logo variables they rely on are listed in the [CSS contract](./css.md).
+
+## Installing
+
+```bash
+thelounge install thelounge-theme-example            # from npm
+thelounge install github:owner/repo                  # latest release, else the default branch
+thelounge install github:owner/repo#v1.2.0           # a tag, branch or commit
+thelounge install file:/path/to/thelounge-theme-example
+```
+
+A package from GitHub is pinned to the commit it was installed from, and needs a public repository. None of its scripts run, so commit built files. `thelounge upgrade` leaves it alone: install it again to update it.
+
+Packages with server code ask for permission (`--allow-server-code` gives it without asking). `thelounge packages allow|deny <name>` changes it later.
+
+See [Themes & packages](/settings/server#themes-packages) for admins.

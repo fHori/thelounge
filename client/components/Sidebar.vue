@@ -20,6 +20,7 @@
 			<NetworkList />
 		</div>
 		<footer id="footer">
+			<ThemeSlot name="footer.start" />
 			<span
 				class="tooltipped tooltipped-n tooltipped-no-touch"
 				aria-label="Connect to network"
@@ -96,12 +97,14 @@ import {useRoute} from "vue-router";
 import {useStore} from "../js/store";
 import NetworkList from "./NetworkList.vue";
 import ThemedLogo from "./ThemedLogo.vue";
+import ThemeSlot from "./ThemeSlot.vue";
 
 export default defineComponent({
 	name: "Sidebar",
 	components: {
 		ThemedLogo,
 		NetworkList,
+		ThemeSlot,
 	},
 	props: {
 		overlay: {type: Object as PropType<HTMLElement | null>, required: true},

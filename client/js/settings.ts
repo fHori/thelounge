@@ -207,6 +207,9 @@ const defaultConfig = {
 				throw new Error("theme is missing href attribute");
 			}
 
+			// The theme's client module, if any (see themeModules.ts)
+			void import("./themeModules").then((m) => m.loadThemeModule());
+
 			void store.dispatch("settings/ownByTheme");
 
 			if (hrefAttr.value === themeUrl) {

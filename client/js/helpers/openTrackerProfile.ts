@@ -8,6 +8,7 @@ import {
 	trackerProfileNeedsUser,
 	withUserTrackers,
 } from "./trackerProfile";
+import {moduleProfileLookup, usableProfileUrl} from "../trackerProfileHooks";
 
 type Waiting = {
 	network: ClientNetwork;
@@ -105,8 +106,66 @@ export function hasTrackerProfile(
 
 	return (
 		trackerProfileNeedsUser(trackers, channel, trackerId) ||
-		resolveTrackerProfileUrl(trackers, channel, nick, undefined, trackerId) !== null
+		resolveTrackerProfileUrl(trackers, channel, nick, undefined, trackerId) !== null ||
+		moduleProfileLookup({network, channel, nick, tracker: trackerId}) !== null
 	);
+}
+
+// Module lookups running, by channel id and nick
+const moduleLookups = new Set<string>();
+
+/**
+ * Opens the profile a module's lookup finds (the `tracker.profile` hook).
+ * The tab is opened now, while this still counts as the user's click.
+ */
+function openModuleProfile(
+	lookup: () => Promise<string | null>,
+	channel: ClientChan,
+	nick: string
+) {
+	const id = key(channel.id, nick);
+
+	if (moduleLookups.has(id)) {
+		return;
+	}
+
+	moduleLookups.add(id);
+
+	const tab = window.open("about:blank", "_blank");
+
+	if (tab) {
+		tab.opener = null;
+	}
+
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(new Error("")), 30000);
+	});
+
+	Promise.race([Promise.resolve().then(lookup), timeout])
+		.then(
+			(found) => {
+				const url = usableProfileUrl(found);
+
+				if (!url) {
+					tab?.close();
+					showNotice(`Could not find a tracker profile for ${nick}.`);
+				} else if (tab && !tab.closed) {
+					tab.location.replace(url);
+				} else {
+					showNotice(`Tracker profile of ${nick}: ${url}`);
+				}
+			},
+			(err: unknown) => {
+				tab?.close();
+				const message = err instanceof Error ? err.message.slice(0, 300) : "";
+				showNotice(message || `Could not look up ${nick}'s tracker profile.`);
+			}
+		)
+		.finally(() => {
+			clearTimeout(timer);
+			moduleLookups.delete(id);
+		});
 }
 
 /**
@@ -126,6 +185,14 @@ export function openTrackerProfile(
 
 		if (url) {
 			openInNewTab(url);
+			return;
+		}
+
+		// Core can't link to it: a module may find it
+		const lookup = moduleProfileLookup({network, channel, nick, tracker: trackerId});
+
+		if (lookup) {
+			openModuleProfile(lookup, channel, nick);
 		}
 
 		return;

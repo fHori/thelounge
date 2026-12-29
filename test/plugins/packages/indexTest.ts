@@ -100,6 +100,7 @@ describe("packages", function () {
 				await packages.loadPackages();
 
 				expect(themes.getByName(name)?.filename).to.equal(path.join(dir, "theme.css"));
+				expect(themes.getByName(name)?.client).to.equal("src/client.js");
 				expect(packages.getFiles()).to.include(`${name}/src/client.js`);
 			} finally {
 				packages.stopWatching();

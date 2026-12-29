@@ -77,6 +77,7 @@
 					:key="network.uuid"
 					:class="{
 						collapsed: network.isCollapsed,
+						'last-active': store.state.lastActiveChannel?.network.uuid === network.uuid,
 						'not-connected': !network.status.connected,
 						'not-secure': !network.status.secure,
 					}"
@@ -99,6 +100,7 @@
 							network.isJoinChannelShown = !network.isJoinChannelShown
 						"
 					/>
+					<ThemeSlot name="network.header" :props="{network}" />
 					<JoinChannel
 						v-if="network.isJoinChannelShown"
 						:network="network"
@@ -152,6 +154,7 @@
 				</div>
 			</template>
 		</Draggable>
+		<ThemeSlot v-if="!searchText" name="sidebar.rail.end" />
 	</div>
 </template>
 
@@ -230,6 +233,7 @@ import NetworkLobby from "./NetworkLobby.vue";
 import Channel from "./Channel.vue";
 import JoinChannel from "./JoinChannel.vue";
 import DirectMessageSection from "./DirectMessageSection.vue";
+import ThemeSlot from "./ThemeSlot.vue";
 import ChannelCategories from "./ChannelCategories.vue";
 import {categoriesEnabled, networkCategories} from "../js/channelCategories";
 
@@ -247,6 +251,7 @@ export default defineComponent({
 	name: "NetworkList",
 	components: {
 		JoinChannel,
+		ThemeSlot,
 		NetworkLobby,
 		Channel,
 		Draggable,

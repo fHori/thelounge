@@ -17,6 +17,8 @@ import {
 } from "./bouncer";
 import {PasskeyCreationOptions, PasskeyInfo, PasskeyRequestOptions, SignInOptions} from "./passkey";
 
+import type {PackageStorageReply} from "../packageStorage";
+
 type Session = {
 	current: boolean;
 	active: number;
@@ -102,6 +104,9 @@ interface ServerToClientEvents {
 
 	"setting:new": EventHandler<{name: string; value: unknown}>;
 	"setting:all": EventHandler<{[key: string]: unknown}>;
+	"package:storage:all": EventHandler<Record<string, Record<string, unknown>>>;
+	"package:storage:changed": EventHandler<{pkg: string; key: string; value: unknown}>;
+	"network:favicon": EventHandler<{uuid: string; dataUrl: string | null}>;
 
 	"history:clear": EventHandler<{target: number}>;
 
@@ -339,6 +344,12 @@ interface ClientToServerEvents {
 
 	"setting:get": NoPayloadEventHandler;
 	"setting:set": EventHandler<{name: string; value: unknown}>;
+	"package:storage:get": NoPayloadEventHandler;
+	"package:storage:set": (
+		data: {pkg: string; key: string; value: unknown},
+		ack?: (reply: PackageStorageReply) => void
+	) => void;
+	"network:favicon": EventHandler<{uuid: string}>;
 
 	"sessions:get": NoPayloadEventHandler;
 

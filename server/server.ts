@@ -70,6 +70,8 @@ import {
 } from "../shared/types/config.js";
 import {userTrackerLimits, userTrackersSetting} from "../shared/trackers.js";
 import {sanitizeThemeOptionsSetting} from "../shared/themeOptions.js";
+import {setPackageStorage} from "../shared/packageStorage.js";
+import {faviconFor} from "./plugins/favicon.js";
 import {
 	clampPreviewsPerMessage,
 	previewsPerMessage,
@@ -1557,6 +1559,66 @@ function initializeClient(
 			socket.emit("setting:all", clientSettings);
 		});
 
+		// Packages' client module storage (api.storage), for installed packages only
+		socket.on("package:storage:get", () => {
+			const all = client.config.packageStorage || {};
+			socket.emit(
+				"package:storage:all",
+				Object.fromEntries(Object.entries(all).filter(([pkg]) => packages.getPackage(pkg)))
+			);
+		});
+
+		socket.on("package:storage:set", (data, ack) => {
+			const reply = typeof ack === "function" ? ack : undefined;
+
+			if (
+				!_.isPlainObject(data) ||
+				typeof data.pkg !== "string" ||
+				!packages.getPackage(data.pkg)
+			) {
+				reply?.({ok: false, error: "unavailable"});
+				return;
+			}
+
+			const all = client.config.packageStorage || {};
+			const next = setPackageStorage(all[data.pkg], data.key, data.value);
+
+			if (!next) {
+				reply?.({ok: false, error: "invalid-or-over-quota"});
+				return;
+			}
+
+			client.config.packageStorage = {...all, [data.pkg]: next};
+
+			if (Object.keys(next).length === 0) {
+				delete client.config.packageStorage[data.pkg];
+			}
+
+			client.save();
+			client.emit("package:storage:changed", {
+				pkg: data.pkg,
+				key: data.key,
+				value: next[data.key] ?? null,
+			});
+			reply?.({ok: true});
+		});
+
+		// The site icon of a network's domain, for themes that draw networks as icons
+		socket.on("network:favicon", (data) => {
+			const network =
+				_.isPlainObject(data) && typeof data.uuid === "string"
+					? client.networks.find((n) => n.uuid === data.uuid)
+					: undefined;
+
+			if (!network) {
+				return;
+			}
+
+			void faviconFor(network.host).then((dataUrl) =>
+				socket.emit("network:favicon", {uuid: network.uuid, dataUrl})
+			);
+		});
+
 		// The search this connection waits for; an older one still running
 		// stops at its next batch
 		let currentSearch: {id: number} | null = null;
@@ -1844,6 +1906,7 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 		version: Helper.getVersionNumber(),
 		gitCommit: Helper.getGitCommit(),
 		themes: themes.getAll(),
+		packageModules: packages.getClientModules(),
 		plugins: packages.getLoadedPlugins(),
 		defaultTheme: Config.values.theme,
 		public: Config.values.public,

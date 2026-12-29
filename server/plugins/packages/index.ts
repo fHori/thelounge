@@ -8,6 +8,7 @@ import Config from "../../config.js";
 import themes from "./themes.js";
 import {advancedApiFor, forgetPackage, isAllowed, wantsAdvancedApi} from "./advanced.js";
 import {packageSupport} from "./compat.js";
+import {scriptFilePattern} from "../../../shared/packageFiles.js";
 import type {LoadedPlugin} from "../../../shared/types/config.js";
 import inputs from "../inputs/index.js";
 import fs from "fs";
@@ -311,7 +312,7 @@ async function loadPackage(packageName: string) {
 	if (
 		packageInfo.type !== "theme" &&
 		typeof client === "string" &&
-		/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}\.m?js$/.test(client) &&
+		scriptFilePattern.test(client) &&
 		packageInfo.files?.includes(client)
 	) {
 		clientModules.push({name: encodeURIComponent(packageName), client});

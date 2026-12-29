@@ -27,11 +27,11 @@ describe("blendLines", function () {
 			summary(
 				blendLines([
 					line("a", 0),
-					line("b", 1, "dap"),
-					line("c", 2, "dap"),
-					line("d", 10, "dap"),
-					{type: "join", time: at(10), from: {nick: "dap"}},
-					line("e", 11, "dap"),
+					line("b", 1, "dave"),
+					line("c", 2, "dave"),
+					line("d", 10, "dave"),
+					{type: "join", time: at(10), from: {nick: "dave"}},
+					line("e", 11, "dave"),
 				])
 			)
 		).toEqual(["|", "|", "+", "|", "|", "|"]);

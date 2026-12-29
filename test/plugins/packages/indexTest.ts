@@ -87,8 +87,8 @@ describe("packages", function () {
 						thelounge: {
 							type: "theme",
 							css: "theme.css",
-							client: "client.js",
-							files: ["client.js"],
+							client: "src/client.js",
+							files: ["src/client.js"],
 						},
 					})
 				);
@@ -100,8 +100,8 @@ describe("packages", function () {
 				await packages.loadPackages();
 
 				expect(themes.getByName(name)?.filename).to.equal(path.join(dir, "theme.css"));
-				expect(themes.getByName(name)?.client).to.equal("client.js");
-				expect(packages.getFiles()).to.include(`${name}/client.js`);
+				expect(themes.getByName(name)?.client).to.equal("src/client.js");
+				expect(packages.getFiles()).to.include(`${name}/src/client.js`);
 			} finally {
 				packages.stopWatching();
 				packagesPath.restore();

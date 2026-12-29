@@ -26,10 +26,10 @@ function setup(timeouts?: {answerMs: number; lateReplyMs: number}) {
 describe("UserIdentLookup", function () {
 	it("answers from what the server already said, without a WHOIS", async function () {
 		const {lookup, chan, sent, network} = setup();
-		chan.setUser(new User({nick: "Alice", ident: "66434", hostname: "alice.elite.example"}));
+		chan.setUser(new User({nick: "Alice", ident: "12345", hostname: "alice.elite.example"}));
 
 		expect(await lookup.lookup(network, "alice")).to.deep.equal({
-			ident: "66434",
+			ident: "12345",
 			hostname: "alice.elite.example",
 		});
 		expect(sent).to.deep.equal([]);
@@ -248,11 +248,11 @@ describe("profileFromWhois", function () {
 	it("keeps the fields a profile shows, trimmed and typed", async function () {
 		const {profileFromWhois} = await import("../../server/plugins/userIdentLookup.js");
 		const profile = profileFromWhois({
-			nick: "Iroha",
-			ident: "~iroha",
+			nick: "Juniper",
+			ident: "~juniper",
 			hostname: "host.example",
-			real_name: "Iroha Example",
-			account: "Iroha",
+			real_name: "Juniper Example",
+			account: "Juniper",
 			channels: "@#general #dev",
 			idle: "120",
 			logon: 1763600000,
@@ -261,10 +261,10 @@ describe("profileFromWhois", function () {
 		});
 
 		expect(profile).to.deep.include({
-			nick: "Iroha",
-			ident: "~iroha",
-			realName: "Iroha Example",
-			account: "Iroha",
+			nick: "Juniper",
+			ident: "~juniper",
+			realName: "Juniper Example",
+			account: "Juniper",
 			channels: "@#general #dev",
 			idle: 120,
 			logon: 1763600000,

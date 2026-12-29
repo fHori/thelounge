@@ -16,6 +16,7 @@ import {store} from "./store";
 import {channelView, networkView, themeView} from "./themeView";
 import {avatarStyle, avatarUrl, clearAvatars, setAvatars, type AvatarEntry} from "./avatars";
 import type {ThemeChannel, ThemeNetwork} from "../../shared/types/theme-view";
+import {packageFileUrl} from "../../shared/packageFiles";
 import {navigate, switchToChannel} from "./router";
 import {feature} from "./features";
 import {browseChannels, backToConversation} from "./helpers/browseChannels";
@@ -440,7 +441,7 @@ export async function loadThemeModule() {
 	loadedTheme = theme.name;
 
 	try {
-		const url = new URL(`packages/${theme.name}/${theme.client}`, document.baseURI).href;
+		const url = new URL(packageFileUrl(theme.name, theme.client), document.baseURI).href;
 		const mod = (await import(/* @vite-ignore */ url)) as {
 			default?: (api: ReturnType<typeof apiFor>) => void;
 		};
@@ -470,7 +471,7 @@ export async function loadPackageModules() {
 		loadedPackages.add(mod.name);
 
 		try {
-			const url = new URL(`packages/${mod.name}/${mod.client}`, document.baseURI).href;
+			const url = new URL(packageFileUrl(mod.name, mod.client), document.baseURI).href;
 			const imported = (await import(/* @vite-ignore */ url)) as {
 				default?: (api: ReturnType<typeof apiFor>) => void;
 			};

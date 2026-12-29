@@ -14,6 +14,7 @@ import {
 	type ThemeCoreSettings,
 	ThemeOptions,
 } from "../../../shared/themeOptions.js";
+import {scriptFilePattern} from "../../../shared/packageFiles.js";
 import {parseFeatureValues, type FeatureValues} from "../../../shared/features.js";
 import type {ThemePreview, ThemeStyleGroup} from "../../../shared/types/config.js";
 
@@ -367,7 +368,7 @@ function makePackageThemeObject(
 
 		if (
 			typeof module.client === "string" &&
-			/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}\.m?js$/.test(module.client) &&
+			scriptFilePattern.test(module.client) &&
 			files.includes(module.client)
 		) {
 			theme.client = module.client;

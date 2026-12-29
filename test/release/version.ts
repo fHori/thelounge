@@ -78,6 +78,29 @@ describe("release version scheme", function () {
 		expect(V.nextVersion({tags: ["v2026.11.0"], explicit: "2026.11.0"}).exists).to.equal(true);
 	});
 
+	it("moves next only for the newest version", function () {
+		const next = (explicit: string, ...tags: string[]) =>
+			V.nextVersion({tags, explicit}).next as boolean;
+		expect(next("2027.1.0-rc.1", "v2026.14.1")).to.equal(true);
+		expect(next("2027.1.0-rc.2", "v2026.14.1", "v2027.1.0-rc.1")).to.equal(true);
+		// A candidate for an older line, during and after the newer line's candidates
+		expect(next("2026.14.2-rc.1", "v2026.14.1", "v2027.1.0-rc.1")).to.equal(false);
+		expect(next("2026.14.2-rc.1", "v2026.14.1", "v2027.1.0")).to.equal(false);
+		// Resuming a candidate
+		expect(next("2027.1.0-rc.1", "v2027.1.0-rc.1")).to.equal(true);
+		expect(next("2027.1.0-rc.1", "v2027.1.0-rc.1", "v2027.1.0-rc.2")).to.equal(false);
+		// Stable releases never move it
+		expect(next("2027.1.0", "v2027.1.0-rc.1")).to.equal(false);
+	});
+
+	it("moves latest for a hotfix while a newer line is still a candidate", function () {
+		const r = V.nextVersion({
+			tags: ["v2026.14.1", "v2027.1.0-rc.1"],
+			explicit: "2026.14.2",
+		});
+		expect(r).to.include({latest: true, lineLatest: true, previousTag: "v2026.14.1"});
+	});
+
 	it("rejects versions outside the scheme", function () {
 		for (const bad of [
 			"4.4.3-hori.1",
@@ -106,9 +129,11 @@ describe("release version scheme", function () {
 			"2026.11.1",
 			"sha-0123456",
 		]);
+		expect(
+			V.imageTags({channel: "prerelease", version: "2026.12.0-rc.1", sha, next: true})
+		).to.deep.equal(["2026.12.0-rc.1", "next", "sha-0123456"]);
 		expect(V.imageTags({channel: "prerelease", version: "2026.12.0-rc.1", sha})).to.deep.equal([
 			"2026.12.0-rc.1",
-			"next",
 			"sha-0123456",
 		]);
 		expect(V.imageTags({channel: "none"})).to.deep.equal([]);
@@ -251,13 +276,13 @@ describe("release notes", function () {
 			repository: "fHori/thelounge",
 			commits: [
 				{
-					subject: "Sync read state with ircv3 draft/read-marker (#108)",
+					subject: "Sync read state with ircv3 draft/read-marker (#208)",
 					body: "",
 					pull: {
-						number: 108,
+						number: 208,
 						branch: "feat/read-marker",
 						own: false,
-						author: "B4reMetal",
+						author: "some-contributor",
 					},
 				},
 				{
@@ -279,7 +304,7 @@ describe("release notes", function () {
 		});
 
 		expect(body).to.include(
-			"- Sync read state with ircv3 draft/read-marker by @B4reMetal ([#108](https://github.com/fHori/thelounge/pull/108))"
+			"- Sync read state with ircv3 draft/read-marker by @some-contributor ([#208](https://github.com/fHori/thelounge/pull/208))"
 		);
 		expect(body).to.include("- Mine ([#96](https://github.com/fHori/thelounge/pull/96))");
 		expect(body).to.include(

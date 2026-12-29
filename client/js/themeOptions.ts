@@ -6,6 +6,7 @@ import {
 	ThemeOptionValue,
 	ThemeOptionValues,
 } from "../../shared/themeOptions";
+import {packageFileUrl} from "../../shared/packageFiles";
 import type {ConfigTheme} from "../../shared/types/config";
 
 /**
@@ -53,7 +54,7 @@ export function applyThemeOptions(store: TypedStore, onStylesheet: () => void) {
 		const file = option.css?.[String(value)];
 
 		if (theme && file) {
-			stylesheets.push(`packages/${theme.name}/${encodeURIComponent(file)}`);
+			stylesheets.push(packageFileUrl(theme.name, file));
 		}
 	}
 

@@ -116,7 +116,7 @@ export const roomForAvatar = (network: string | undefined) =>
 	Boolean(network && store.state.settings.showAvatars && !themeDraws.value) &&
 	(networksWithPictures.has(network!) || hasUserAvatars(network!));
 
-/** "BareMetal" → "BM", "sable" → "S" */
+/** "BlueMoon" → "BM", "sable" → "S" */
 export function initialsFor(nick: string): string {
 	const words = nick
 		.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2") // camelCase → camel Case

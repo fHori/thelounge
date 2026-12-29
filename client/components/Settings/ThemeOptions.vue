@@ -22,8 +22,28 @@
 				:key="rec.name"
 				class="setting-section-intro theme-recommends"
 			>
-				Goes well with <strong>{{ rec.name }}</strong><template v-if="rec.description"
-					>: {{ rec.description }}</template
+				Goes well with
+				<strong
+					><a
+						v-if="rec.href"
+						:href="rec.href"
+						:title="rec.href"
+						target="_blank"
+						rel="noopener noreferrer"
+						>{{ rec.name }}</a
+					><template v-else>{{ rec.name }}</template></strong
+				><template v-if="rec.about.length"
+					>:
+					<template v-for="(part, i) in rec.about" :key="i"
+						><a
+							v-if="part.href"
+							:href="part.href"
+							:title="part.href"
+							target="_blank"
+							rel="noopener noreferrer"
+							>{{ part.text }}</a
+						><template v-else>{{ part.text }}</template></template
+					></template
 				>. Not installed on this Lounge; the server's admin can add it with
 				<code>{{ rec.install || `thelounge install ${rec.name}` }}</code>
 			</p>
@@ -120,6 +140,7 @@
 import {computed, defineComponent, ref, type PropType} from "vue";
 import {useStore} from "../../js/store";
 import {selectedTheme, setThemeOption, themeOptionValues} from "../../js/themeOptions";
+import {parseMaskedLinks} from "../../../shared/maskedLinks";
 import type {ThemeOption, ThemeOptionValue} from "../../../shared/themeOptions";
 import ColorField from "./ColorField.vue";
 import SettingHelp from "./SettingHelp.vue";
@@ -166,7 +187,16 @@ export default defineComponent({
 		});
 		// Packages the theme recommends that aren't installed here
 		const missingRecommendations = computed(() =>
-			(theme.value?.recommends || []).filter((r) => !r.installed)
+			(theme.value?.recommends || [])
+				.filter((r) => !r.installed)
+				.map((r) => {
+					const repo = / github:([\w.-]+\/[\w.-]+)/.exec(r.install || "")?.[1];
+					return {
+						...r,
+						href: repo && `https://github.com/${repo}`,
+						about: parseMaskedLinks(r.description || ""),
+					};
+				})
 		);
 		const values = computed(() => {
 			void store.state.settings.themeOptions;

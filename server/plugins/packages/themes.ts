@@ -117,7 +117,7 @@ function isInstallCommand(command: string) {
 		: packageNameRegex.test(source.slice(0, at)) && versionRegex.test(source.slice(at + 1));
 }
 
-/** A theme's "recommends": package names, or {name, description, install}. */
+/** A theme's "recommends": package names, or {name, description, install}. The description may have masked links. */
 export function parseRecommends(raw: unknown): ThemeRecommendation[] {
 	if (!Array.isArray(raw)) {
 		return [];
@@ -143,7 +143,7 @@ export function parseRecommends(raw: unknown): ThemeRecommendation[] {
 
 		const rec: ThemeRecommendation = {name: item.name};
 
-		if (typeof item.description === "string" && item.description.length <= 200) {
+		if (typeof item.description === "string" && item.description.length <= 500) {
 			rec.description = item.description.replace(unprintable, " ").trim();
 		}
 

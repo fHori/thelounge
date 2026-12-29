@@ -24,6 +24,14 @@ export type ExperimentalFeature = {
 
 export const experimentalFeatures: ExperimentalFeature[] = [
 	{
+		key: "experimentalMetadata",
+		label: "Profile metadata",
+		description: "Pronouns and status that people set on IRC.",
+		applies: "reconnect",
+		caps: ["draft/metadata-3", "draft/metadata-2"],
+		words: "metadata pronouns status display name ircv3",
+	},
+	{
 		key: "experimentalEventPlayback",
 		label: "Joins and parts in history",
 		description: "Shows the joins, parts, nick, topic and mode changes missed while away.",

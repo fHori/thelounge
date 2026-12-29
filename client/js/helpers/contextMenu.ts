@@ -24,6 +24,7 @@ import {
 	routeSend,
 	type ActionContext,
 } from "../userActions";
+import {userMetadata} from "../metadata";
 
 type BaseContextMenuItem = {
 	label: string;
@@ -552,8 +553,18 @@ export function generateUserContextMenu(
 		return block.length > 0 ? [{type: "divider"}, ...block] : [];
 	};
 
+	// Pronouns and status from IRC metadata, when known
+	const metadataEntries = (): ContextMenuItem[] => {
+		const meta = userMetadata(network.uuid, user.nick);
+
+		return [meta?.pronouns, meta?.status]
+			.filter((text): text is string => !!text)
+			.map((text) => ({label: text, type: "item", class: "user-metadata", action() {}}));
+	};
+
 	const items: ContextMenuItem[] = [
 		...userContextMenuEntrys(),
+		...metadataEntries(),
 		{
 			type: "divider",
 		},

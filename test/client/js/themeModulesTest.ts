@@ -1,4 +1,5 @@
 import {expect, vi} from "vitest";
+import eventbus from "../../../client/js/eventbus";
 import {store} from "../../../client/js/store";
 import {
 	apiFor,
@@ -60,6 +61,18 @@ describe("client package modules", function () {
 			removeSecond?.();
 			removeOpened?.();
 			page?.();
+		}
+	});
+
+	it("opens and closes the recent mentions", function () {
+		const toggled = vi.fn();
+		eventbus.on("mentions:toggle", toggled);
+
+		try {
+			apiFor("a-theme").actions.toggleMentions();
+			expect(toggled).toHaveBeenCalledOnce();
+		} finally {
+			eventbus.off("mentions:toggle", toggled);
 		}
 	});
 

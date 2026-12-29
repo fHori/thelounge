@@ -22,6 +22,7 @@ import {feature} from "./features";
 import {browseChannels, backToConversation} from "./helpers/browseChannels";
 import {getProfile, toggleProfilePanel} from "./profiles";
 import {openConversation, sendMessage} from "./helpers/openConversation";
+import eventbus from "./eventbus";
 import socket from "./socket";
 import ProfileCard from "../components/ProfileCard.vue";
 import {
@@ -265,9 +266,20 @@ export function apiFor(theme: string) {
 			navigate,
 			browseChannels: (network: string) => withNetwork(network, browseChannels),
 			backToConversation,
+			toggleSidebar: () => store.commit("toggleSidebar"),
 			toggleUserlist: () => store.commit("toggleUserlist"),
 			toggleProfilePanel,
 			openQuickSwitcher: () => store.commit("quickSwitcherOpen", true),
+			openHome() {
+				if (feature("homeDms")) {
+					store.commit("homeOpen", true);
+					// Home is in the sidebar
+					store.commit("sidebarOpen", true);
+				}
+			},
+			toggleMentions() {
+				eventbus.emit("mentions:toggle");
+			},
 			openConversation: (network: string, nick: string, text?: string) =>
 				withNetwork(network, (found) => openConversation(found, nick, text)),
 			sendMessage: (channel: number, text: string) =>

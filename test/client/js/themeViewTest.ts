@@ -58,6 +58,41 @@ describe("read-only views for client modules", function () {
 		expect(() => (net.channels as unknown[]).push(1)).toThrow();
 	});
 
+	it("tell whether direct messages are open and an update is out", function () {
+		const before = store.state.serverConfiguration;
+		const {homeOpen, sidebarOpen} = store.state;
+		const {features} = store.state.settings;
+
+		const configure = (homeDms: boolean, isUpdateAvailable: boolean) => {
+			store.state.settings.features = JSON.stringify({homeDms});
+			store.commit("serverConfiguration", {themes: [], isUpdateAvailable} as never);
+		};
+
+		const {openHome, toggleSidebar} = apiFor("some-theme").actions;
+
+		try {
+			store.commit("homeOpen", false);
+			store.commit("sidebarOpen", false);
+			configure(true, false);
+			expect([themeView.homeOpen, themeView.updateAvailable]).toEqual([false, false]);
+
+			openHome();
+			expect([themeView.homeOpen, store.state.sidebarOpen]).toEqual([true, true]);
+			toggleSidebar();
+			expect(store.state.sidebarOpen).toBe(false);
+
+			configure(false, true);
+			expect([themeView.homeOpen, themeView.updateAvailable]).toEqual([false, true]);
+			openHome();
+			expect(store.state.sidebarOpen).toBe(false);
+		} finally {
+			store.state.settings.features = features;
+			store.commit("serverConfiguration", before);
+			store.commit("homeOpen", homeOpen);
+			store.commit("sidebarOpen", sidebarOpen);
+		}
+	});
+
 	it("leave out what modules aren't given", function () {
 		const net = themeView.networks[0];
 		expect(net).not.toHaveProperty("status");

@@ -219,6 +219,20 @@ const handlers = {
 				// CAP 3.2 multline support. Only send our CAP requests on the last CAP LS
 				// line which will not have * set for params[2]
 				if (command.params[2] !== "*") {
+					// The application may drop requests once the whole list is known
+					const filter = handler.connection.options.cap_request_filter;
+
+					if (typeof filter === "function") {
+						const filtered = filter(
+							handler.network.cap.requested.slice(),
+							handler.network.cap.available
+						);
+
+						if (Array.isArray(filtered)) {
+							handler.network.cap.requested = filtered;
+						}
+					}
+
 					if (handler.network.cap.requested.length > 0) {
 						handler.network.cap.negotiating = true;
 						handler.connection.write(
@@ -316,12 +330,29 @@ const handlers = {
 						request_caps.indexOf(cap) === -1 &&
 						!handler.network.cap.isEnabled(cap)
 					) {
-						handler.network.cap.requested.push(cap);
 						request_caps.push(cap);
 					}
 				}
 
-				handler.connection.write("CAP REQ :" + request_caps.join(" "));
+				if (typeof handler.connection.options.cap_request_filter === "function") {
+					// With the enabled ones, as one may make another unwanted
+					const filtered = handler.connection.options.cap_request_filter(
+						_.uniq(handler.network.cap.enabled.concat(request_caps)),
+						handler.network.cap.available
+					);
+
+					if (Array.isArray(filtered)) {
+						request_caps = _.intersection(request_caps, filtered);
+					}
+				}
+
+				if (request_caps.length > 0) {
+					handler.network.cap.requested = _.uniq(
+						handler.network.cap.requested.concat(request_caps)
+					);
+					handler.connection.write("CAP REQ :" + request_caps.join(" "));
+				}
+
 				break;
 			case "DEL":
 				// Update list of enabled capabilities

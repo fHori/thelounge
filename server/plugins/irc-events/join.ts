@@ -108,6 +108,7 @@ export default <IrcEventHandler>function (irc, network) {
 		// When we join a channel, send WHO to get initial away statuses
 		if (data.nick === irc.user.nick) {
 			performWhoOnChannel(chan);
+			chan.requestDeferredPlayback(this, network);
 		}
 	});
 };

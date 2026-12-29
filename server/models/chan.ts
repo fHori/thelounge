@@ -236,13 +236,17 @@ class Chan {
 
 		userModeSortPriority[""] = 99; // No mode is lowest
 
-		return users.sort(function (a, b) {
-			if (a.mode === b.mode) {
-				return a.nick.toLowerCase() < b.nick.toLowerCase() ? -1 : 1;
-			}
+		// Lowercased once per user, not once per comparison
+		return users
+			.map((user) => ({user, mode: user.mode, nick: user.nick.toLowerCase()}))
+			.sort((a, b) => {
+				if (a.mode === b.mode) {
+					return a.nick < b.nick ? -1 : 1;
+				}
 
-			return userModeSortPriority[a.mode] - userModeSortPriority[b.mode];
-		});
+				return userModeSortPriority[a.mode] - userModeSortPriority[b.mode];
+			})
+			.map(({user}) => user);
 	}
 
 	findMessage(msgId: number) {
@@ -411,6 +415,7 @@ class Chan {
 	}
 
 	clearMessages() {
+		this.dereferencePreviews(this.messages);
 		this.messages = [];
 		this.byMsgid.clear();
 	}

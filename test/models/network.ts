@@ -524,6 +524,22 @@ describe("Network", function () {
 			expect("oncall: hi").to.match(network.customHighlightRegex!);
 			expect("1234 go").to.match(network.customHighlightExceptionRegex!);
 		});
+
+		it("leaves the preview blocklist alone when the edit is refused", function () {
+			const network = new Network({
+				host: "example.com",
+				previewBlockDomains: "old.example",
+			}) as NetworkWithIrcFramework;
+			const client = {idMsg: 1, emit() {}, save() {}, messageStorage: []};
+
+			network.edit(client as unknown as Client, {
+				host: "",
+				previewBlockDomains: "new.example",
+			});
+
+			expect(network.host).to.equal("example.com");
+			expect(network.previewBlockDomains).to.equal("old.example");
+		});
 	});
 
 	describe("#getFilteredClone(lastActiveChannel, lastMessage)", function () {

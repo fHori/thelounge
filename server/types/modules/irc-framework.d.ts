@@ -152,6 +152,9 @@ declare module "irc-framework" {
 		/** Is connected to the IRC network and successfully registered. */
 		connected: boolean;
 
+		/** WHO requests not sent yet */
+		who_queue: unknown[];
+
 		// TODO
 		/** The object for the connected message, as long as the client is connected. */ user: IrcUser;
 

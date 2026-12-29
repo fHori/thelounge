@@ -149,7 +149,10 @@ export default <IrcEventHandler>function (irc, network) {
 			}
 
 			setTimeout(() => {
-				network.irc.join(chan.name, chan.key);
+				// The user may have left it since
+				if (network.channels.includes(chan)) {
+					network.irc.join(chan.name, chan.key);
+				}
 			}, delay);
 			delay += 1000;
 		});
@@ -214,6 +217,10 @@ export default <IrcEventHandler>function (irc, network) {
 			this.manager.identHandler.removeSocket(identSocketId);
 			identSocketId = 0;
 		}
+
+		// A WHO cut off by the disconnect never ends, and would hold up every
+		// later one. irc-framework keeps the running flag on the array itself.
+		irc.who_queue = [];
 
 		monitorSyncPending = false;
 		network.monitorList = [];

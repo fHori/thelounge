@@ -1,10 +1,19 @@
-import {IrcEventHandler} from "../../client.js";
+import type {default as Client, IrcEventHandler} from "../../client.js";
 
 import Msg from "../../models/msg.js";
 import Config from "../../config.js";
 import {MessageType} from "../../../shared/types/msg.js";
 
 export default <IrcEventHandler>function (irc, network) {
+	// Editing a network switches to the new nick before the server accepts it.
+	// Not while registering: the wanted nick is still being tried then.
+	const restoreRefusedNick = (client: Client) => {
+		if (irc.connection.registered && network.nick !== irc.user.nick) {
+			network.setNick(irc.user.nick);
+			client.save();
+		}
+	};
+
 	irc.on("irc error", (data) => {
 		// Part of the reply to a lookup made for a tracker profile link
 		if (
@@ -88,6 +97,8 @@ export default <IrcEventHandler>function (irc, network) {
 			}
 		}
 
+		restoreRefusedNick(this);
+
 		this.emit("nick", {
 			network: network.uuid,
 			nick: irc.user.nick,
@@ -106,6 +117,8 @@ export default <IrcEventHandler>function (irc, network) {
 		if (irc.connection.registered === false) {
 			irc.changeNick(Config.getDefaultNick());
 		}
+
+		restoreRefusedNick(this);
 
 		this.emit("nick", {
 			network: network.uuid,

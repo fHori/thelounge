@@ -59,13 +59,15 @@ Keys: `accent`, `window`, `sidebar`, `surface`, `border`, `text`, `muted`, `side
 
 Some elements carry data for themes to show with `attr()`:
 
-| Element                                                   | Attribute        | Value                                                                  |
-| --------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------- |
-| Member list groups (`.user-mode.op`, …)                   | `data-count`     | How many people are in the group                                       |
-| Channel badges (`.badge.highlight`)                       | `data-highlight` | Mentions, when the channel has any (not muted)                         |
-| Network lobbies (`.channel-list-item[data-type="lobby"]`) | `data-mentions`  | Mentions across the network's channels, when there are any (not muted) |
-| Channel list button (`.lt`)                               | `data-mentions`  | Mentions on all networks, when there are any (not muted)               |
-| Profile cards (`.profile-card`)                           | `data-name`      | The nick                                                               |
+| Element                                                   | Attribute        | Value                                                                            |
+| --------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------- |
+| Member list groups (`.user-mode.op`, …)                   | `data-count`     | How many people are in the group                                                 |
+| Channel badges (`.badge.highlight`)                       | `data-highlight` | Mentions, when the channel has any (not muted)                                   |
+| Network lobbies (`.channel-list-item[data-type="lobby"]`) | `data-mentions`  | Mentions across the network's channels, when there are any (not muted)           |
+| Channel list button (`.lt`)                               | `data-mentions`  | Mentions on all networks, when there are any (not muted)                         |
+| Profile cards (`.profile-card`)                           | `data-name`      | The nick                                                                         |
+| Profile cards                                             | `data-status`    | `online`, `away` or `offline`; not set until it's known                          |
+| Profile cards                                             | `data-picture`   | `loading` while a picture is looked up or loads; `--profile-color` comes with it |
 
 ```css
 #chat .user-mode.op::before {

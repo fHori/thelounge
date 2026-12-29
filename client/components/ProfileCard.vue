@@ -2,6 +2,8 @@
 	<div
 		class="profile-card"
 		:data-name="nick"
+		:data-status="status"
+		:data-picture="pictureLoading ? 'loading' : undefined"
 		:style="profileColor ? {'--profile-color': profileColor} : undefined"
 	>
 		<div class="profile-banner" :class="nickColor" />
@@ -109,7 +111,7 @@
 
 <script lang="ts">
 import {computed, defineComponent, PropType, ref, watch} from "vue";
-import {avatarStyle, avatarUrl, coreAvatarUrl} from "../js/avatars";
+import {avatarLookupRuns, avatarStyle, avatarUrl, coreAvatarUrl} from "../js/avatars";
 import {avatarColor} from "../js/helpers/avatarColor";
 import {getProfile} from "../js/profiles";
 import {hasTrackerProfile, openTrackerProfile} from "../js/helpers/openTrackerProfile";
@@ -133,18 +135,41 @@ export default defineComponent({
 		const isConnected = computed(() => props.network.status.connected);
 		const nickColor = computed(() => colorClass(props.nick));
 
+		// For themes to draw on the picture. Not set until it's known
+		const status = computed(() => {
+			if (!isConnected.value || firstLoad.value) {
+				return undefined;
+			}
+
+			if (!profile.value) {
+				return "offline";
+			}
+
+			return profile.value.away ? "away" : "online";
+		});
+
 		// The picture's main colour as --profile-color, for themes' banners
 		const picture = computed(() => avatarUrl(props.network.uuid, props.nick));
 		const corePicture = computed(() => coreAvatarUrl(props.network.uuid, props.nick));
 		const profileColor = ref<string | null>(null);
+		// The picture profileColor is from, once that has loaded
+		const coloredPicture = ref<string | null>(null);
+		const pictureLoading = computed(
+			() =>
+				avatarLookupRuns(props.network.uuid, props.nick) ||
+				picture.value !== coloredPicture.value
+		);
 
 		watch(
 			picture,
 			async (url) => {
+				// Not the colour of whoever the card showed before
+				profileColor.value = null;
 				const color = url ? await avatarColor(url) : null;
 
 				if (url === picture.value) {
 					profileColor.value = color;
+					coloredPicture.value = url;
 				}
 			},
 			{immediate: true}
@@ -237,11 +262,13 @@ export default defineComponent({
 			avatarStyle,
 			corePicture,
 			profileColor,
+			pictureLoading,
 			entry,
 			profile,
 			firstLoad,
 			isConnected,
 			nickColor,
+			status,
 			badges,
 			channels,
 			trackerProfile,

@@ -21,6 +21,8 @@
 		:title="channel.name"
 		:data-name="channel.name"
 		:data-type="channel.type"
+		:data-mentions="networkMentions"
+		:data-theme-network-lobby="channel.type === 'lobby' ? network.uuid : undefined"
 		:aria-controls="'#chan-' + channel.id"
 		:aria-selected="active"
 		:style="channel.closed ? {transition: 'none', opacity: 0.4} : undefined"
@@ -39,6 +41,7 @@ import isChannelCollapsed from "../js/helpers/isChannelCollapsed";
 import {ClientNetwork, ClientChan} from "../js/types";
 import {computed, defineComponent, PropType} from "vue";
 import {switchToChannel} from "../js/router";
+import roundBadgeNumber from "../js/helpers/roundBadgeNumber";
 
 export default defineComponent({
 	name: "ChannelWrapper",
@@ -58,6 +61,20 @@ export default defineComponent({
 		const isChannelVisible = computed(
 			() => props.isFiltering || !isChannelCollapsed(props.network, props.channel)
 		);
+
+		// On a network's lobby: mentions across all its channels, for themes
+		// that show networks as icons (data-mentions)
+		const networkMentions = computed(() => {
+			if (props.channel.type !== ChanType.LOBBY) {
+				return undefined;
+			}
+
+			const total = props.network.channels.reduce(
+				(sum, chan) => sum + (chan.muted ? 0 : chan.highlight),
+				0
+			);
+			return total ? roundBadgeNumber(total) : undefined;
+		});
 
 		const getAriaLabel = () => {
 			const extra: string[] = [];
@@ -108,6 +125,7 @@ export default defineComponent({
 
 		return {
 			isChannelVisible,
+			networkMentions,
 			getAriaLabel,
 			click,
 			openContextMenu,

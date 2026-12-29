@@ -16,7 +16,10 @@
 				:aria-label="channel.name"
 				role="tabpanel"
 			>
-				<div class="header">
+				<div
+					class="header"
+					:data-name="channel.type === 'query' ? channel.name : undefined"
+				>
 					<SidebarToggle />
 					<span class="title" :aria-label="'Currently open ' + channel.type">{{
 						channel.name

@@ -103,6 +103,21 @@ export function parseThemeCustom(raw: unknown): ThemeCustom {
 	return result;
 }
 
+/**
+ * Keeps only the colours a theme supports (its "customColors"; undefined is
+ * all), so values saved for the rest are neither shown nor applied.
+ */
+export function supportedThemeColors(
+	colors: ThemeColors | undefined,
+	supported: readonly string[] | undefined
+): ThemeColors {
+	if (!colors || !supported) {
+		return colors ?? {};
+	}
+
+	return Object.fromEntries(Object.entries(colors).filter(([key]) => supported.includes(key)));
+}
+
 export function serializeThemeCustom(custom: ThemeCustom): string {
 	const kept = Object.entries(custom).filter(([, colors]) => Object.keys(colors).length > 0);
 	return kept.length > 0 ? JSON.stringify(Object.fromEntries(kept)) : "";

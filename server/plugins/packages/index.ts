@@ -47,18 +47,21 @@ type PackageAPI = {
 };
 
 type Package = {
-	onServerStart: (packageApis: PackageAPI) => void;
+	onServerStart?: (packageApis: PackageAPI) => void;
 };
 
 const packageMap = new Map<string, Package>();
 
 export type PackageInfo = {
 	packageName: string;
-	thelounge?: {supports: string};
+	thelounge?: {supports: string; type?: string};
 	supports?: string;
 	version: string;
 	type?: string;
 	files?: string[];
+	author?: unknown;
+	repository?: unknown;
+	homepage?: unknown;
 	// Legacy support
 	name?: string;
 	// Theme-specific fields (present when type === "theme")
@@ -194,38 +197,42 @@ async function loadPackage(packageName: string) {
 			);
 		}
 
-		// ESM requires importing a file, not a directory
-		// Determine the entry point from package.json
-		let entryPoint = "index.js";
+		if (packageInfo.thelounge.type === "theme") {
+			packageFile = {};
+		} else {
+			// ESM requires importing a file, not a directory
+			// Determine the entry point from package.json
+			let entryPoint = "index.js";
 
-		if (typeof packageInfo.exports === "string") {
-			entryPoint = packageInfo.exports;
-		} else if (packageInfo.exports && typeof packageInfo.exports === "object") {
-			// Handle exports map like { ".": "./index.js" } or { "import": "...", "require": "..." }
-			const exportsObj = packageInfo.exports;
+			if (typeof packageInfo.exports === "string") {
+				entryPoint = packageInfo.exports;
+			} else if (packageInfo.exports && typeof packageInfo.exports === "object") {
+				// Handle exports map like { ".": "./index.js" } or { "import": "...", "require": "..." }
+				const exportsObj = packageInfo.exports;
 
-			if (typeof exportsObj["."] === "string") {
-				entryPoint = exportsObj["."];
-			} else if (typeof exportsObj.import === "string") {
-				entryPoint = exportsObj.import;
-			} else if (typeof exportsObj.require === "string") {
-				entryPoint = exportsObj.require;
-			} else if (exportsObj["."] && typeof exportsObj["."] === "object") {
-				const dotExports = exportsObj["."] as Record<string, string>;
-				entryPoint =
-					dotExports.import || dotExports.require || dotExports.default || "index.js";
+				if (typeof exportsObj["."] === "string") {
+					entryPoint = exportsObj["."];
+				} else if (typeof exportsObj.import === "string") {
+					entryPoint = exportsObj.import;
+				} else if (typeof exportsObj.require === "string") {
+					entryPoint = exportsObj.require;
+				} else if (exportsObj["."] && typeof exportsObj["."] === "object") {
+					const dotExports = exportsObj["."] as Record<string, string>;
+					entryPoint =
+						dotExports.import || dotExports.require || dotExports.default || "index.js";
+				}
+			} else if (packageInfo.main) {
+				entryPoint = packageInfo.main;
 			}
-		} else if (packageInfo.main) {
-			entryPoint = packageInfo.main;
-		}
 
-		const isJSONImport = entryPoint.endsWith(".json");
-		const fullEntryPath = pathToFileURL(path.join(packagePath, entryPoint)).href;
-		const imported = isJSONImport
-			? await import(fullEntryPath, {with: {type: "json"}})
-			: await import(fullEntryPath);
-		// Handle both ESM (direct exports) and CommonJS (wrapped in .default) modules
-		packageFile = imported.default || imported;
+			const isJSONImport = entryPoint.endsWith(".json");
+			const fullEntryPath = pathToFileURL(path.join(packagePath, entryPoint)).href;
+			const imported = isJSONImport
+				? await import(fullEntryPath, {with: {type: "json"}})
+				: await import(fullEntryPath);
+			// Handle both ESM (direct exports) and CommonJS (wrapped in .default) modules
+			packageFile = imported.default || imported;
+		}
 	} catch (e: unknown) {
 		log.error(
 			`Package ${colors.bold(packageName)} could not be loaded: ${colors.red(String(e))}`
@@ -239,28 +246,31 @@ async function loadPackage(packageName: string) {
 	}
 
 	const version = packageInfo.version;
+	const {author, repository, homepage} = packageInfo;
 	packageInfo = {
 		...packageInfo.thelounge,
 		packageName: packageName,
 		version,
 	};
 
+	if (packageFile.onServerStart) {
+		packageFile.onServerStart(packageApis(packageInfo));
+	}
+
 	packageMap.set(packageName, packageFile);
 
 	if (packageInfo.type === "theme") {
 		// PackageInfo includes theme-specific fields when type === "theme"
-		themes.addTheme(
-			packageName,
-			packageInfo as PackageInfo & {type: "theme"; themeColor: string; css: string}
-		);
-
-		if (packageInfo.files) {
-			packageInfo.files.forEach((file) => addFile(packageName, file));
-		}
+		themes.addTheme(packageName, {
+			...(packageInfo as PackageInfo & {type: "theme"; themeColor: string; css: string}),
+			author,
+			repository,
+			homepage,
+		});
 	}
 
-	if (packageFile.onServerStart) {
-		packageFile.onServerStart(packageApis(packageInfo));
+	if (packageInfo.files) {
+		packageInfo.files.forEach((file) => addFile(packageName, file));
 	}
 
 	log.info(`Package ${colors.bold(packageName)} ${colors.green("v" + version)} loaded`);

@@ -11,8 +11,8 @@
 			<span class="collapse-network-icon" />
 		</button>
 		<span v-else class="collapse-network" />
-		<div class="lobby-wrap">
-			<span :title="channel.name" class="name">{{ channel.name }}</span>
+		<div class="lobby-wrap" data-theme-lobby-icon>
+			<span :title="channel.name" class="name" data-theme-lobby-name>{{ channel.name }}</span>
 			<span
 				v-if="network.status.connected && !network.status.secure"
 				class="not-secure-tooltip tooltipped tooltipped-w"

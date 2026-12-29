@@ -1,5 +1,10 @@
 <template>
-	<button class="lt" aria-label="Toggle channel list" @click="store.commit('toggleSidebar')" />
+	<button
+		class="lt"
+		aria-label="Toggle channel list"
+		:data-mentions="store.getters.highlightCount || undefined"
+		@click="store.commit('toggleSidebar')"
+	/>
 </template>
 
 <script lang="ts">

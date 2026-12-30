@@ -24,6 +24,8 @@ module.exports = class Connection extends EventEmitter {
 		this.state = SOCK_DISCONNECTED;
 		this.last_socket_error = null;
 		this.socket_events = [];
+		// The SOCKS handshake going on, when there is no socket of ours yet
+		this.socks_attempt = null;
 
 		this.encoding = "utf8";
 	}
@@ -95,6 +97,9 @@ module.exports = class Connection extends EventEmitter {
 			this.debugOut("Using SOCKS proxy");
 			this.socket = null;
 
+			const attempt = {};
+			this.socks_attempt = attempt;
+
 			SocksClient.createConnection({
 				proxy: {
 					host: options.socks.host,
@@ -113,9 +118,17 @@ module.exports = class Connection extends EventEmitter {
 				},
 			})
 				.then((info) => {
+					// Closed or replaced while the proxy was still answering
+					if (this.socks_attempt !== attempt) {
+						info.socket.destroy();
+						return;
+					}
+
 					let connection = info.socket;
 
 					if (options.tls || options.ssl) {
+						// Set first, so it is closed if the options are refused
+						this.socket = connection;
 						connection = tls.connect({
 							socket: connection,
 							servername: sni,
@@ -130,10 +143,19 @@ module.exports = class Connection extends EventEmitter {
 					}
 
 					this.socket = connection;
+					this.socks_attempt = null;
 					this.debugOut("SOCKS connection established.");
 					this._onSocketCreate(options, connection);
 				})
-				.catch(this.onSocketError.bind(this));
+				.catch((err) => {
+					this.onSocketError(err);
+
+					// No socket came of it, so no "close" event will either
+					if (this.socks_attempt === attempt) {
+						this.disposeSocket();
+						this.onSocketClose();
+					}
+				});
 		} else {
 			let socket = null;
 
@@ -267,6 +289,7 @@ module.exports = class Connection extends EventEmitter {
 
 	disposeSocket() {
 		this.debugOut("disposeSocket() connected=" + this.isConnected());
+		this.socks_attempt = null;
 
 		if (this.socket && this.state !== SOCK_DISCONNECTED) {
 			this.socket.destroy();
@@ -279,6 +302,14 @@ module.exports = class Connection extends EventEmitter {
 	}
 
 	close(force) {
+		if (this.socks_attempt) {
+			this.debugOut("close() cancelling SOCKS connection");
+			this.socks_attempt = null;
+			// Not at once, as with a socket
+			process.nextTick(() => this.onSocketClose());
+			return;
+		}
+
 		if (!this.socket) {
 			this.debugOut("close() called with no socket");
 			return;

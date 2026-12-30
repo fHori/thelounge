@@ -238,8 +238,8 @@ describe("Bouncer model and reconciliation", function () {
 		expect(client.networks.map((n) => n.bouncerNetId)).to.deep.equal(["1", "3"]);
 		expect(client.networks[0].uuid).to.equal(liberaUuid);
 		expect(client.networks[0].name).to.equal("Libera");
-		expect(client.networks[0].userDisconnected).to.equal(false);
-		expect(client.networks[1].userDisconnected).to.equal(true);
+		expect(client.networks[0].shouldConnect()).to.equal(true);
+		expect(client.networks[1].shouldConnect()).to.equal(false);
 
 		// netid=3 coming back reconnects the same network
 		irc2.emit("unknown command", {
@@ -247,9 +247,110 @@ describe("Bouncer model and reconciliation", function () {
 			params: ["NETWORK", "3", "name=Ergo;host=ergo.local"],
 		});
 		expect(client.networks).to.have.lengthOf(2);
-		expect(client.networks[1].userDisconnected).to.equal(false);
+		expect(client.networks[1].shouldConnect()).to.equal(true);
 
 		bouncer.destroy();
+	});
+
+	describe("a network the bouncer stops listing", function () {
+		const listed = new Map([["1", {name: "Libera", host: "irc.libera.chat"}]]);
+
+		const setup = (saved: Partial<Network> = {}) => {
+			const {client} = createTestClient();
+			const bouncer = new Bouncer({
+				uuid: "b1",
+				host: "soju.example",
+				username: "alice",
+				password: "secret",
+			});
+			const network = client.networkFromConfig({
+				name: "Libera",
+				host: "soju.example",
+				bouncerUuid: "b1",
+				bouncerNetId: "1",
+				...(saved as object),
+			});
+			const irc = {connect: sinon.spy(), quit: sinon.spy(), options: {}};
+			network.irc = irc as unknown as Network["irc"];
+			client.bouncers.push(bouncer);
+			client.networks.push(network);
+			return {client, bouncer, network, irc};
+		};
+
+		it("connects again once it is listed", function () {
+			const {client, bouncer, network, irc} = setup();
+
+			bouncer.reconcileSnapshot(client, new Map());
+			expect(irc.quit.calledOnce).to.equal(true);
+			expect(network.shouldConnect()).to.equal(false);
+
+			bouncer.reconcileSnapshot(client, listed);
+			expect(irc.connect.calledOnce).to.equal(true);
+		});
+
+		it("stays disconnected when the user had disconnected it", function () {
+			const {client, bouncer, network, irc} = setup({userDisconnected: true});
+
+			bouncer.reconcileSnapshot(client, new Map());
+			bouncer.reconcileSnapshot(client, listed);
+
+			expect(network.userDisconnected).to.equal(true);
+			expect(irc.connect.called).to.equal(false);
+		});
+
+		it("keeps a connection the user made meanwhile", function () {
+			const {client, bouncer, network, irc} = setup();
+
+			bouncer.reconcileSnapshot(client, new Map());
+			Object.assign(irc, {connected: true});
+			bouncer.reconcileSnapshot(client, listed);
+
+			expect(network.shouldConnect()).to.equal(true);
+			expect(irc.connect.called).to.equal(false);
+		});
+
+		it("connects again when it is back after a restart", function () {
+			const before = setup();
+			before.bouncer.reconcileSnapshot(before.client, new Map());
+
+			const {client, bouncer, network, irc} = setup(before.network.export());
+			expect(network.shouldConnect()).to.equal(false);
+
+			bouncer.reconcileSnapshot(client, listed);
+			expect(network.shouldConnect()).to.equal(true);
+			expect(irc.connect.calledOnce).to.equal(true);
+			expect(network.export()).to.not.have.property("bouncerUnlisted");
+		});
+	});
+
+	describe("connecting on startup", function () {
+		const start = (then: (client: Client) => void) => {
+			const clock = useFakeTimers();
+			const connect = sinon.stub(Bouncer.prototype, "connect");
+
+			try {
+				const {client} = createTestClient({
+					bouncers: [
+						{uuid: "b1", host: "soju.example", username: "alice", password: "pw"},
+					],
+				} as Partial<UserConfig>);
+				client.connect();
+				then(client);
+				clock.tick(60 * 1000);
+				return connect.callCount;
+			} finally {
+				connect.restore();
+				clock.restore();
+			}
+		};
+
+		it("connects the saved bouncers", function () {
+			expect(start(() => {})).to.equal(1);
+		});
+
+		it("leaves out a bouncer removed since", function () {
+			expect(start((client) => client.removeBouncer("b1"))).to.equal(0);
+		});
 	});
 
 	it("surfaces an error and stops retrying when server lacks soju.im/bouncer-networks", function () {
@@ -1054,6 +1155,20 @@ describe("Bouncer model and reconciliation", function () {
 			expect(libera?.nick).to.equal("alice2");
 			expect(libera?.username).to.equal(undefined);
 			expect(errors(emitted)).to.deep.equal([]);
+			bouncer.destroy();
+		});
+
+		it("says so when the connection drops before the answer", function () {
+			const {client, emitted, bouncer} = setup();
+
+			expect(bouncer.changeUpstreamNetwork(client, {netId: "7", nick: "alice2"})).to.equal(
+				null
+			);
+			const {irc: next} = createFakeControlIrc([BOUNCER_NETWORKS_CAP]);
+			bouncer.connect(client, () => next as unknown as IRCClient);
+
+			expect(errors(emitted)).to.have.length(1);
+			expect(errors(emitted)[0]).to.include({uuid: bouncer.uuid, netId: "7"});
 			bouncer.destroy();
 		});
 

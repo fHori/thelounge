@@ -174,6 +174,9 @@ class Client {
 	private storageCleaner?: StorageCleaner;
 	// Settles once message ids are past the stored ones, see connect()
 	private storedIdsKnown?: Promise<void>;
+	// Aborted when the user is unloaded, connections still to be made on
+	// startup are not made then
+	private unloaded = new AbortController();
 	massEventAggregator!: MassEventAggregator;
 	userIdentLookup = new UserIdentLookup();
 
@@ -322,12 +325,17 @@ class Client {
 			// We randomize the IRC connections.
 			// Channel history is not read here, see Client.open()
 			const connectNetworks = () => {
+				if (this.unloaded.signal.aborted) {
+					return;
+				}
+
 				let delay = this.manager.clients.length * 500;
 				this.networks.forEach((network) => {
 					setTimeout(() => {
 						// It may have been removed, or connected by hand, since
 						if (
-							!network.userDisconnected &&
+							!this.unloaded.signal.aborted &&
+							network.shouldConnect() &&
 							network.irc &&
 							!network.irc.connected &&
 							this.networks.includes(network)
@@ -345,7 +353,14 @@ class Client {
 					}
 
 					setTimeout(() => {
-						bouncer.connect(this);
+						// It may have been removed, or edited (which connects it), since
+						if (
+							!this.unloaded.signal.aborted &&
+							!bouncer.irc &&
+							this.bouncers.includes(bouncer)
+						) {
+							bouncer.connect(this);
+						}
 					}, delay);
 
 					delay += 500;
@@ -588,6 +603,7 @@ class Client {
 			bouncerUuid: args.bouncerUuid || undefined,
 			bouncerNetId: args.bouncerNetId || undefined,
 			bouncerUpstreamHost: args.bouncerUpstreamHost || undefined,
+			bouncerUnlisted: (args.bouncerNetId && args.bouncerUnlisted) || undefined,
 		});
 	}
 
@@ -625,6 +641,14 @@ class Client {
 				this,
 				new Msg({
 					text: "You have manually disconnected from this network before, use the /connect command to connect again.",
+				}),
+				true
+			);
+		} else if (network.bouncerUnlisted) {
+			network.getLobby().pushMessage(
+				this,
+				new Msg({
+					text: "The bouncer no longer lists this network. It connects again once it is listed, /quit removes it.",
 				}),
 				true
 			);
@@ -1409,6 +1433,7 @@ class Client {
 	}
 
 	async quit(signOut?: boolean) {
+		this.unloaded.abort();
 		this.storageCleaner?.stop();
 
 		const sockets = this.manager.sockets.sockets;

@@ -64,6 +64,8 @@ type PendingChange = {
 	netId: string;
 	attrs: Record<string, string>;
 	timer: ReturnType<typeof setTimeout>;
+	// Tells the browser no answer will come
+	onLost: () => void;
 };
 
 const CHANGE_REPLY_TIMEOUT_MS = 20_000;
@@ -247,8 +249,6 @@ export class Bouncer {
 	private authFailed = false;
 	private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 	private reconnectAttempts = 0;
-	// Networks that dropped out of LISTNETWORKS; kept disconnected until they return
-	private orphaned = new Set<string>();
 	private pendingAddMatches: Array<{host: string; name?: string; expiresAt: number}> = [];
 	// CHANGENETWORK requests waiting for a reply, oldest first
 	private pendingChanges: PendingChange[] = [];
@@ -1125,8 +1125,6 @@ export class Bouncer {
 
 	/** Called by Client.removeNetwork; `byUser` removals stick across syncs. */
 	forgetChild(netId: string, byUser: boolean, removed?: RemovedNetwork): void {
-		this.orphaned.delete(netId);
-
 		if (!byUser) {
 			return;
 		}
@@ -1143,13 +1141,12 @@ export class Bouncer {
 	}
 
 	private orphanNetwork(client: Client, network: Client["networks"][number]): void {
-		if (!network.bouncerNetId || this.orphaned.has(network.bouncerNetId)) {
+		if (network.bouncerUnlisted) {
 			return;
 		}
 
-		this.orphaned.add(network.bouncerNetId);
+		network.bouncerUnlisted = true;
 		network.quit();
-		network.userDisconnected = true;
 		network.getLobby().pushMessage(
 			client,
 			new Msg({
@@ -1162,12 +1159,17 @@ export class Bouncer {
 	}
 
 	private restoreOrphan(client: Client, network: Client["networks"][number]): void {
-		if (!network.bouncerNetId || !this.orphaned.delete(network.bouncerNetId)) {
+		if (!network.bouncerUnlisted) {
 			return;
 		}
 
-		network.userDisconnected = false;
-		network.irc?.connect();
+		network.bouncerUnlisted = undefined;
+
+		// The user may have connected it meanwhile
+		if (network.shouldConnect() && !network.irc?.connected) {
+			network.irc?.connect();
+		}
+
 		client.save();
 	}
 
@@ -1479,7 +1481,17 @@ export class Bouncer {
 			}
 		}, CHANGE_REPLY_TIMEOUT_MS);
 
-		this.pendingChanges.push({netId, attrs: changed, timer});
+		this.pendingChanges.push({
+			netId,
+			attrs: changed,
+			timer,
+			onLost: () =>
+				client.emit("bouncer:error", {
+					uuid: this.uuid,
+					netId,
+					message: `Lost the connection to ${this.name}. Try again.`,
+				}),
+		});
 		this.irc.raw("BOUNCER", "CHANGENETWORK", netId, serializeBouncerAttrs(changed));
 
 		return null;
@@ -1518,11 +1530,17 @@ export class Bouncer {
 	}
 
 	private clearPendingChanges(): void {
-		for (const pending of this.pendingChanges) {
-			clearTimeout(pending.timer);
-		}
-
+		const lost = this.pendingChanges;
 		this.pendingChanges = [];
+
+		for (const pending of lost) {
+			clearTimeout(pending.timer);
+
+			// Whoever made the change still waits for its answer
+			if (!this.destroyed) {
+				pending.onLost();
+			}
+		}
 	}
 
 	updateChildNetworks(client: Client): void {
@@ -1553,7 +1571,7 @@ export class Bouncer {
 			if (network.irc) {
 				(network as NetworkWithIrcFramework).setIrcFrameworkOptions(client);
 
-				if (!network.userDisconnected) {
+				if (network.shouldConnect()) {
 					network.irc.connect();
 				}
 			}

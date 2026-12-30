@@ -136,7 +136,14 @@
 						</a>
 					</div>
 
-					<p v-if="tab !== 'members' && loading" class="details-empty">Loading…</p>
+					<div
+						v-if="tab !== 'members' && loading"
+						:class="tab === 'media' ? 'details-media' : 'details-links'"
+						role="status"
+						aria-label="Loading"
+					>
+						<span v-for="i in 8" :key="i" class="loading-block" />
+					</div>
 					<p
 						v-else-if="tab !== 'members' && currentList.length === 0"
 						class="details-empty"

@@ -1,6 +1,7 @@
 <template>
 	<div ref="chat" class="chat" tabindex="-1">
-		<div v-show="showLoadMoreButton" class="show-more">
+		<LoadingMessages v-if="showLoadMoreButton && loadingFirstPage" />
+		<div v-show="showLoadMoreButton && !loadingFirstPage" class="show-more">
 			<button
 				ref="loadMoreButton"
 				:disabled="channel.historyLoading || !store.state.isConnected"
@@ -81,6 +82,7 @@ import {
 } from "../js/helpers/condense";
 import Message from "./Message.vue";
 import MessageCondensed from "./MessageCondensed.vue";
+import LoadingMessages from "./LoadingMessages.vue";
 import DateMarker from "./DateMarker.vue";
 import {
 	computed,
@@ -114,6 +116,9 @@ const TOUCH_MOMENTUM_MS = 1500;
 // user again until this much later, so one swipe can't chain page after page
 const AUTO_LOAD_COOLDOWN_MS = 1000;
 
+// While fewer messages than this are held, loading more shows placeholders
+const FIRST_PAGE_MESSAGES = 10;
+
 // Scrolling up asks for the next page of older history while this many
 // entries are still above the rendered window, or, with the oldest loaded
 // entry rendered, this many screens above the view. The page is then
@@ -124,6 +129,7 @@ const PREFETCH_SCREENS = 2;
 export default defineComponent({
 	name: "MessageList",
 	components: {
+		LoadingMessages,
 		Message,
 		MessageCondensed,
 		DateMarker,
@@ -288,6 +294,13 @@ export default defineComponent({
 		const showLoadMoreButton = computed(() => {
 			return props.channel.moreHistoryAvailable && windowStartIndex.value === 0;
 		});
+
+		// A channel nobody opened since the page loaded holds little more than
+		// its newest message, the rest is on its way
+		const loadingFirstPage = computed(
+			() =>
+				props.channel.historyLoading && props.channel.messages.length < FIRST_PAGE_MESSAGES
+		);
 
 		// Only while looking at a slice of old history, at the end of what is loaded of it
 		const showLoadNewerButton = computed(() => {
@@ -979,6 +992,13 @@ export default defineComponent({
 			}
 		);
 
+		// The placeholders are taller than the button they stand in for
+		watch(loadingFirstPage, (loading) => {
+			if (loading) {
+				void keepScrollPosition();
+			}
+		});
+
 		// Initialize
 		onMounted(async () => {
 			chat.value?.addEventListener("scroll", handleScroll, {passive: true});
@@ -1189,6 +1209,7 @@ export default defineComponent({
 			onShowNewerClick,
 			rows,
 			showLoadMoreButton,
+			loadingFirstPage,
 			onShowMoreClick,
 			onCopy,
 			keepScrollPosition,

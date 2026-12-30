@@ -198,7 +198,14 @@
 					>
 						No stickers found.
 					</p>
-					<p v-if="stickerLoading" class="expression-picker-empty">Loading…</p>
+					<div
+						v-if="stickerLoading"
+						class="sticker-picker-items picker-loading"
+						role="status"
+						aria-label="Loading stickers"
+					>
+						<span v-for="i in 12" :key="i" class="sticker-picker-item loading-block" />
+					</div>
 				</div>
 				<div class="gif-picker-footer">
 					{{
@@ -318,7 +325,26 @@
 						>
 							No GIFs found.
 						</p>
-						<p v-if="gifLoading" class="expression-picker-empty">Loading…</p>
+						<div
+							v-if="gifLoading"
+							class="gif-picker-results picker-loading"
+							role="status"
+							aria-label="Loading GIFs"
+						>
+							<span
+								v-for="(ratio, i) in [
+									'4 / 3',
+									'1',
+									'16 / 9',
+									'1',
+									'16 / 9',
+									'4 / 3',
+								]"
+								:key="i"
+								class="loading-block"
+								:style="{aspectRatio: ratio}"
+							/>
+						</div>
 					</template>
 				</div>
 				<div class="gif-picker-footer">

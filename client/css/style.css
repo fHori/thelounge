@@ -2128,6 +2128,54 @@ html.webkit #chat .chat {
 	margin: 0;
 }
 
+/* Placeholder lines while a channel's first messages load. They fade in, so an answer
+   that comes at once shows nothing. */
+.loading-messages {
+	padding-top: 10px;
+	animation: loading-messages-in 0.2s ease-out 0.12s backwards;
+}
+
+@keyframes loading-messages-in {
+	from {
+		opacity: 0;
+	}
+}
+
+.loading-message {
+	display: flex;
+	padding: 6px 24px;
+}
+
+.loading-message .loading-block {
+	height: 0.9em;
+}
+
+.loading-message .loading-message-avatar {
+	display: none;
+}
+
+.loading-message .loading-message-time {
+	flex: none;
+	width: 40px;
+	margin-right: 15px;
+}
+
+.loading-message-nick {
+	display: flex;
+	flex: none;
+	justify-content: flex-end;
+	width: 134px;
+	margin-right: 20px;
+}
+
+.loading-message-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 6px;
+	max-width: 640px;
+}
+
 /* Return to latest button - floating at bottom when scrolled up in history */
 .return-to-latest {
 	position: sticky;
@@ -2740,9 +2788,16 @@ html.webkit #chat .chat {
 #chat .channel-browser-skeleton .channel-browser-name > span,
 #chat .channel-browser-skeleton .channel-browser-meta > span,
 .profile-skeleton {
-	display: block;
 	height: 0.9em;
 	margin: 3px 0;
+}
+
+/* Any placeholder: a block with a shine passing over it */
+#chat .channel-browser-skeleton .channel-browser-name > span,
+#chat .channel-browser-skeleton .channel-browser-meta > span,
+.profile-skeleton,
+.loading-block {
+	display: block;
 	border-radius: var(--border-radius);
 	background-color: color-mix(in srgb, var(--body-color) 7%, transparent);
 	background-image: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
@@ -2767,7 +2822,8 @@ html.webkit #chat .chat {
 @media (prefers-reduced-motion: reduce) {
 	#chat .channel-browser-reload.loading::before,
 	#chat .channel-browser-skeleton span,
-	.profile-skeleton {
+	.profile-skeleton,
+	.loading-block {
 		animation: none;
 	}
 }
@@ -4600,6 +4656,16 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	margin: 0;
 }
 
+.picker-loading {
+	pointer-events: none;
+}
+
+.gif-picker-results.picker-loading .loading-block {
+	margin-bottom: 8px;
+	border-radius: calc(var(--border-radius) + 3px);
+	break-inside: avoid;
+}
+
 .expression-picker-empty {
 	padding: 20px 0;
 	color: var(--body-color-muted);
@@ -6003,6 +6069,19 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 	#chat .time,
 	#chat .from,
+	.loading-message {
+		padding: 6px 10px;
+	}
+
+	.loading-message .loading-message-time {
+		margin-right: 8px;
+	}
+
+	.loading-message-nick {
+		width: auto;
+		margin-right: 8px;
+	}
+
 	#chat .content {
 		border: 0;
 		display: inline;
@@ -6670,6 +6749,14 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 #chat .details-link-thumb {
 	aspect-ratio: 16 / 10;
+}
+
+#chat .details-media .loading-block {
+	aspect-ratio: 1;
+}
+
+#chat .details-links .loading-block {
+	aspect-ratio: 16 / 13;
 }
 
 #chat .details-media-item img,

@@ -75,6 +75,12 @@ Some elements carry data for themes to show with `attr()`:
 }
 ```
 
+## Loading placeholders
+
+Every placeholder drawn while something loads has the class `loading-block`, or is a `span` in `.channel-browser-skeleton`, or a `.profile-skeleton`. Core passes a shine over them; set your own `background` and `animation`, and turn the animation off under `prefers-reduced-motion`.
+
+A channel's first messages load behind `.loading-messages`. Each `.loading-message` in it has an avatar (`.loading-message-avatar`, hidden by core), a time, a nick and one to three lines of text, so a theme that shows avatars can lay them out like its messages.
+
 ## Logo
 
 The logo is inline SVG. `--logo-accent-color` colours its accent half (default `#ff9e18`), `--logo-color` the rest. Set `--logo-accent-color: var(--button-color)` to make it follow the Accent.

@@ -21,7 +21,8 @@
 		<div v-if="showPreview" class="format-preview" aria-hidden="true">
 			<ParsedMessage :text="channel.pendingMessage" :network="network" />
 		</div>
-		<svg id="upload-progressbar" aria-hidden="true">
+		<!-- upload.ts sizes it over the message box while uploading -->
+		<svg id="upload-progressbar" width="0" height="0" aria-hidden="true">
 			<rect class="upload-progress-ring" pathLength="100" />
 			<g class="upload-progress-tail">
 				<rect v-for="i in 24" :key="i" pathLength="100" :style="{'--fade': (i - 1) / 24}" />

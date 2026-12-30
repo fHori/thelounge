@@ -5,13 +5,23 @@ import socket from "./socket";
 import {store} from "./store";
 import {UploadProviders} from "../../shared/upload-providers";
 
+// The upload going on. One at a time: a token is asked for, then the first file
+// of the queue is prepared (its metadata stripped) and sent with it.
+type Upload =
+	| {stage: "token"}
+	| {
+			stage: "preparing" | "sending";
+			file: File;
+			keepAlive: ReturnType<typeof setInterval>;
+			xhr?: XMLHttpRequest;
+	  };
+
 export class Uploader {
-	xhr: XMLHttpRequest | null = null;
+	upload: Upload | null = null;
+	// Files still waiting for their turn
 	fileQueue: File[] = [];
 	// Files whose link goes to a callback (e.g. sent right away) instead of the input
 	onUploaded = new WeakMap<File, (url: string) => void>();
-	current: File | null = null;
-	tokenKeepAlive: ReturnType<typeof setTimeout> | null = null;
 
 	overlay: HTMLDivElement | null = null;
 	uploadProgressbar: SVGSVGElement | null = null;
@@ -46,6 +56,19 @@ export class Uploader {
 
 	init() {
 		socket.on("upload:auth", (token) => this.uploadNextFileInQueue(token));
+
+		// A token asked for won't come any more. A file being sent goes on, it
+		// has a request of its own.
+		socket.on("disconnect", () => {
+			if (this.upload?.stage === "token") {
+				this.upload = null;
+			}
+		});
+
+		store.watch(
+			(state) => state.isConnected,
+			() => this.startNext()
+		);
 	}
 
 	mounted() {
@@ -159,12 +182,11 @@ export class Uploader {
 			return;
 		}
 
-		const wasQueueEmpty = this.fileQueue.length === 0;
 		const maxFileSize = store.state.serverConfiguration?.fileUploadMaxFileSize || 0;
 
 		for (const file of files) {
 			if (!file) {
-				return;
+				continue;
 			}
 
 			if (maxFileSize > 0 && file.size > maxFileSize) {
@@ -179,14 +201,16 @@ export class Uploader {
 			this.addToBatch(file);
 		}
 
-		// if the queue was empty and we added some files to it, and there currently
-		// is no upload in process, request a token to start the upload process
-		if (wasQueueEmpty && this.xhr === null && this.fileQueue.length > 0) {
-			this.requestToken();
-		}
+		this.startNext();
 	}
 
-	requestToken() {
+	// Asks for a token for the next file, unless an upload is going on
+	startNext() {
+		if (this.upload || this.fileQueue.length === 0 || !store.state.isConnected) {
+			return;
+		}
+
+		this.upload = {stage: "token"};
 		socket.emit("upload:auth");
 	}
 
@@ -424,19 +448,24 @@ export class Uploader {
 	}
 
 	uploadNextFileInQueue(token: string) {
-		const file = this.fileQueue.shift();
-
-		if (!file) {
+		if (this.upload?.stage !== "token") {
 			return;
 		}
 
-		this.current = file;
+		const file = this.fileQueue.shift();
+
+		if (!file) {
+			this.upload = null;
+			return;
+		}
 
 		// Tell the server that we are still upload to this token
 		// so it does not become invalidated and fail the upload.
 		// This issue only happens if The Lounge is proxied through other software
 		// as it may buffer the upload before the upload request will be processed by The Lounge.
-		this.tokenKeepAlive = setInterval(() => socket.emit("upload:ping", token), 40 * 1000);
+		const keepAlive = setInterval(() => socket.emit("upload:ping", token), 40 * 1000);
+		const upload: Upload = {stage: "preparing", file, keepAlive};
+		this.upload = upload;
 
 		if (
 			store.state.settings.uploadCanvas &&
@@ -447,13 +476,25 @@ export class Uploader {
 			// of an animated WebP, and there's no metadata of the user's in it
 			!this.onUploaded.has(file)
 		) {
-			this.renderImage(file, (newFile) => this.performUpload(token, newFile));
+			this.renderImage(file, (newFile) => {
+				// Aborted meanwhile
+				if (this.upload !== upload) {
+					return;
+				}
+
+				if (newFile) {
+					this.performUpload(token, newFile);
+				} else {
+					this.finishUpload({error: `Couldn't strip the metadata from ${file.name}`});
+				}
+			});
 		} else {
 			this.performUpload(token, file);
 		}
 	}
 
-	renderImage(file: File, callback: (file: File) => void) {
+	// Calls back without a file when the browser can't redraw the image
+	renderImage(file: File, callback: (file: File | null) => void) {
 		const fileReader = new FileReader();
 
 		fileReader.onabort = () => callback(file);
@@ -471,13 +512,14 @@ export class Uploader {
 				const ctx = canvas.getContext("2d");
 
 				if (!ctx) {
-					throw new Error("Could not get canvas context in upload");
+					callback(null);
+					return;
 				}
 
 				ctx.drawImage(img, 0, 0);
 
 				canvas.toBlob((blob) => {
-					callback(new File([blob!], file.name));
+					callback(blob && new File([blob], file.name));
 				}, file.type);
 			};
 
@@ -493,6 +535,12 @@ export class Uploader {
 	}
 
 	performUpload(token: string, file: File) {
+		const upload = this.upload;
+
+		if (!upload || upload.stage === "token") {
+			return;
+		}
+
 		const uploadEndpoint = store.state.serverConfiguration?.allowFileUploadBackendSelection
 			? store.state.settings.uploadTo
 			: "new";
@@ -505,13 +553,19 @@ export class Uploader {
 				? (store.state.settings.uploadTTLCustom ?? "")
 				: (store.state.settings.uploadTTL ?? "");
 
-		this.xhr = new XMLHttpRequest();
+		const xhr = new XMLHttpRequest();
+		upload.stage = "sending";
+		upload.xhr = xhr;
 
-		this.xhr.upload.addEventListener(
+		xhr.upload.addEventListener(
 			"progress",
 			(e) => {
+				if (this.upload !== upload) {
+					return;
+				}
+
 				const part = e.total ? e.loaded / e.total : 0;
-				const sent = this.batchDone + part * (this.current?.size ?? 0);
+				const sent = this.batchDone + part * upload.file.size;
 				this.setProgress(
 					this.batchTotal
 						? (sent / this.batchTotal) * 100
@@ -521,30 +575,23 @@ export class Uploader {
 			false
 		);
 
-		this.xhr.onreadystatechange = () => {
-			if (this.xhr?.readyState === XMLHttpRequest.DONE) {
+		xhr.onreadystatechange = () => {
+			if (this.upload === upload && xhr.readyState === XMLHttpRequest.DONE) {
 				let response;
 
 				try {
-					response = JSON.parse(this.xhr.responseText);
+					response = JSON.parse(xhr.responseText);
 				} catch {
 					// This is just a safe guard and should not happen if server doesn't throw any errors.
 					// Browsers break the HTTP spec by aborting the request without reading any response data,
 					// if there is still data to be uploaded. Servers will only error in extreme cases like bad
 					// authentication or server-side errors.
 					response = {
-						error: `Upload aborted: ${this.xhr.statusText} (HTTP ${this.xhr.status})`,
+						error: `Upload aborted: ${xhr.statusText} (HTTP ${xhr.status})`,
 					};
 				}
 
-				this.handleResponse(response, true);
-
-				this.xhr = null;
-
-				// this file was processed, if we still have files in the queue, upload the next one
-				if (this.fileQueue.length > 0) {
-					this.requestToken();
-				}
+				this.finishUpload(response);
 			}
 		};
 
@@ -563,24 +610,36 @@ export class Uploader {
 
 		formData.append("file", file);
 
-		this.xhr.open(
+		xhr.open(
 			"POST",
 			`uploads/${uploadEndpoint}/${encodeURIComponent(token)}${
 				ttl ? `/${encodeURIComponent(ttl)}` : ""
 			}`
 		);
-		this.xhr.send(formData);
+		xhr.send(formData);
 	}
 
-	// `finished` is set for the response to the file being uploaded. Errors
-	// about a file that was never queued leave the upload in progress alone.
-	handleResponse(response: {error?: string; url?: string}, finished = false) {
-		const file = finished ? this.current : null;
+	// Ends the upload going on with what came of it, and goes on with the queue
+	finishUpload(response: {error?: string; url?: string}) {
+		const upload = this.upload;
 
-		if (finished) {
-			this.current = null;
+		if (!upload || upload.stage === "token") {
+			return;
 		}
 
+		clearInterval(upload.keepAlive);
+		this.upload = null;
+
+		try {
+			this.handleResponse(response, upload.file);
+		} finally {
+			this.startNext();
+		}
+	}
+
+	// `file` is the one that was uploaded. Errors about a file that was never
+	// queued have none, and leave the upload in progress alone.
+	handleResponse(response: {error?: string; url?: string}, file?: File) {
 		if (file && this.batchActive) {
 			this.batchDone += file.size;
 			this.batchFilesDone++;
@@ -606,11 +665,6 @@ export class Uploader {
 					this.completeProgress();
 				}
 			}
-		}
-
-		if (finished && this.tokenKeepAlive) {
-			clearInterval(this.tokenKeepAlive);
-			this.tokenKeepAlive = null;
 		}
 
 		if (response.error) {
@@ -660,15 +714,16 @@ export class Uploader {
 
 	// TODO: This is a temporary hack while Vue porting is finalized
 	abort() {
+		const upload = this.upload;
+		this.upload = null;
 		this.fileQueue = [];
-		this.current = null;
 		this.batchActive = false;
 		this.updateFileCount();
 		this.hideProgress();
 
-		if (this.xhr) {
-			this.xhr.abort();
-			this.xhr = null;
+		if (upload && upload.stage !== "token") {
+			clearInterval(upload.keepAlive);
+			upload.xhr?.abort();
 		}
 	}
 }

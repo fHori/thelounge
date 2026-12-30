@@ -214,8 +214,9 @@
 	color: var(--ui-text-muted);
 }
 
-.color-field-reset::before {
-	content: "\f00d"; /* https://fontawesome.com/icons/xmark?s=solid */
+/* Not on the button itself, whose ::before is the tooltip's arrow */
+.color-field-reset-icon::before {
+	content: "\f0e2"; /* https://fontawesome.com/icons/arrow-rotate-left?s=solid */
 	font: normal normal 900 12px/1 "Font Awesome 7 Pro";
 }
 

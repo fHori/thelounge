@@ -1109,6 +1109,10 @@ p.upload-note {
 	content: "\f086"; /* comments */
 }
 
+.settings-nav .icon-accessibility::before {
+	content: "\f06e"; /* eye */
+}
+
 .settings-nav .icon-previews::before {
 	content: "\f03e"; /* image */
 }

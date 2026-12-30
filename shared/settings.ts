@@ -31,6 +31,10 @@ export function migrateRenamedSettings(settings: Record<string, unknown>): boole
 // Settings the server sets itself; clients may not change them
 export const serverOwnedSettings: ReadonlySet<string> = new Set(["searchEnabled"]);
 
+// Accessibility sliders, in percent
+export const messageSize = {min: 80, max: 150, step: 10, default: 100} as const;
+export const saturation = {min: 0, max: 100, step: 10, default: 100} as const;
+
 // How many link previews one message gets, a synced setting the server reads
 export const previewsPerMessage = {
 	name: "previewsPerMessage",

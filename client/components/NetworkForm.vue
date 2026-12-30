@@ -905,6 +905,7 @@
 </style>
 
 <script lang="ts">
+import {reducedMotion} from "../js/accessibility";
 import NetworkStyles from "./Settings/NetworkStyles.vue";
 import RevealPassword from "./RevealPassword.vue";
 import SidebarToggle from "./SidebarToggle.vue";
@@ -1293,7 +1294,7 @@ export default defineComponent({
 					el.getBoundingClientRect().top -
 					root.getBoundingClientRect().top -
 					10,
-				behavior: "smooth",
+				behavior: reducedMotion() ? "instant" : "smooth",
 			});
 		};
 

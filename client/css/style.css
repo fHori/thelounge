@@ -458,6 +458,7 @@ p {
 .header .title,
 .header .topic,
 #chat .messages {
+	zoom: var(--message-zoom, 1); /* Settings > Accessibility */
 	user-select: text;
 	cursor: text;
 }
@@ -3097,6 +3098,32 @@ html.webkit #chat .chat {
 	text-decoration: underline;
 	text-decoration-color: color-mix(in srgb, currentcolor 45%, transparent);
 	text-underline-offset: 2px;
+}
+
+/* Settings > Accessibility, over what the theme does */
+html[data-links="always"] #chat .msg .content a {
+	text-decoration-line: underline !important;
+}
+
+html[data-links="hover"] #chat .msg .content a:not(:hover, :focus-visible) {
+	text-decoration-line: none !important;
+}
+
+/* On the root, where a filter doesn't move position: fixed elements */
+html[data-saturation] {
+	filter: saturate(var(--saturation));
+}
+
+/* Not "none": scripts wait for these to end */
+html[data-reduce-motion] *,
+html[data-reduce-motion] *::before,
+html[data-reduce-motion] *::after {
+	animation-duration: 1ms !important;
+	animation-delay: 0s !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 1ms !important;
+	transition-delay: 0s !important;
+	scroll-behavior: auto !important;
 }
 
 #chat .msg[data-type="notice"] .time,

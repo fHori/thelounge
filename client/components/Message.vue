@@ -219,6 +219,7 @@
 </style>
 
 <script lang="ts">
+import {reducedMotion} from "../js/accessibility";
 import type {BlendRow} from "../js/helpers/blendLines";
 import {computed, defineComponent, onBeforeUnmount, PropType, watch} from "vue";
 import dayjs from "dayjs";
@@ -565,7 +566,7 @@ export default defineComponent({
 		const flash = (el: Element) => {
 			const wasHighlighted = el.classList.contains("highlight");
 
-			el.scrollIntoView({block: "center", behavior: "smooth"});
+			el.scrollIntoView({block: "center", behavior: reducedMotion() ? "instant" : "smooth"});
 			el.classList.add("highlight");
 
 			if (highlightTimer !== null) {

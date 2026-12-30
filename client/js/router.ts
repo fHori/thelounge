@@ -35,6 +35,7 @@ const NotificationSettings = () => import("../components/Settings/Notifications.
 const HighlightSettings = () => import("../components/Settings/Highlights.vue");
 const UserActionSettings = () => import("../components/Settings/UserActions.vue");
 const ExperimentalSettings = () => import("../components/Settings/Experimental.vue");
+const AccessibilitySettings = () => import("../components/Settings/Accessibility.vue");
 const PreviewSettings = () => import("../components/Settings/Previews.vue");
 const TrackerSettings = () => import("../components/Settings/Trackers.vue");
 const BouncerSettings = () => import("../components/Settings/Bouncers.vue");
@@ -139,6 +140,11 @@ const router = createRouter({
 
 						next();
 					},
+				},
+				{
+					name: "Accessibility",
+					path: "accessibility",
+					component: AccessibilitySettings,
 				},
 				{
 					name: "Stylesheets",

@@ -33,6 +33,7 @@ export function settingsPages(): SettingsPage[] {
 	}
 
 	pages.push(
+		{name: "Accessibility", path: "accessibility", group: "Look", icon: "accessibility"},
 		{name: "Stylesheets", path: "stylesheets", group: "Look", icon: "stylesheets"},
 		{name: "Input and typing", path: "input", group: "Behaviour", icon: "input"},
 		{name: "Notifications", path: "notifications", group: "Behaviour", icon: "notifications"},
@@ -152,6 +153,30 @@ export const settingsIndex: SettingsEntry[] = [
 		page: "previews",
 		setting: "previewBlockNicks",
 		words: "link preview block blacklist blocklist nick user people",
+	},
+	{
+		label: "Message size",
+		page: "accessibility",
+		setting: "messageSize",
+		words: "text font zoom bigger smaller scale accessibility",
+	},
+	{
+		label: "Underline links",
+		page: "accessibility",
+		setting: "linkUnderline",
+		words: "accessibility",
+	},
+	{
+		label: "Saturation",
+		page: "accessibility",
+		setting: "saturation",
+		words: "colour color vivid grey accessibility",
+	},
+	{
+		label: "Reduce motion",
+		page: "accessibility",
+		setting: "reduceMotion",
+		words: "animation transitions accessibility",
 	},
 	{
 		label: "Custom stylesheet",

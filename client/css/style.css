@@ -4387,9 +4387,12 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 .window#chat-container {
 	/*
 		Chat has its own scrollbar, so remove the one on parent
-		This caused a performance issue in Chrome
+		This caused a performance issue in Chrome.
+		clip, as jumping to a message can scroll a hidden one and leave the
+		message box too high
 	*/
 	overflow: hidden;
+	overflow: clip;
 }
 
 #version-checker {

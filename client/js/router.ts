@@ -10,6 +10,7 @@ import RoutedChat from "../components/RoutedChat.vue";
 import {hasPackages} from "./helpers/installedPackages";
 import {store} from "./store";
 import {feature} from "./features";
+import {themeWithPage} from "./themeOptions";
 
 import {ClientChan} from "./types";
 import {leaveHistorySlice, trimMessages} from "./chan";
@@ -24,6 +25,7 @@ const BouncerNetworkEdit = () => import("../components/Windows/BouncerNetworkEdi
 const BouncerEdit = () => import("../components/Windows/BouncerEdit.vue");
 const UserActionEdit = () => import("../components/Windows/UserActionEdit.vue");
 const AppearanceSettings = () => import("../components/Settings/Appearance.vue");
+const ThemeSettings = () => import("../components/Settings/ThemePage.vue");
 const MessageSettings = () => import("../components/Settings/Messages.vue");
 const StylesheetSettings = () => import("../components/Settings/Stylesheets.vue");
 const InputSettings = () => import("../components/Settings/Input.vue");
@@ -49,6 +51,7 @@ const lazyWindows = [
 	Changelog,
 	NetworkEdit,
 	AppearanceSettings,
+	ThemeSettings,
 	MessageSettings,
 	StylesheetSettings,
 	InputSettings,
@@ -105,6 +108,19 @@ const router = createRouter({
 					name: "Appearance",
 					path: "",
 					component: AppearanceSettings,
+				},
+				{
+					name: "Theme",
+					path: "theme",
+					component: ThemeSettings,
+					beforeEnter(to, from, next) {
+						if (!themeWithPage(store)) {
+							next({name: "Appearance"});
+							return;
+						}
+
+						next();
+					},
 				},
 				{
 					name: "Messages",

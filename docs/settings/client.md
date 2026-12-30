@@ -23,7 +23,7 @@ Choose from seven built-in themes (**Default**, **Morning**, **Horizon**, **xsee
 - **Theme style**: Toggle individual theme effects: **Theme font**, **Rounded corners**, **Glows**, **Shadows**, and **Layout details**. Only switches used by the active theme are shown; turning them off keeps the theme's colours.
 - **Custom colours**: Fine-tune background, sidebar, menus, borders, text, and mentions, with live contrast warnings and one-click reset.
 
-Installed themes can add options of their own, and set some of the settings below. Those are hidden while the theme is selected, and your own values come back when you switch.
+Installed themes can add options of their own, here or on a page named after the theme, and set some of the settings below. Those are hidden while the theme is selected, and your own values come back when you switch.
 
 ### Layout
 

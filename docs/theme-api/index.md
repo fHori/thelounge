@@ -21,6 +21,7 @@ Themes that are only CSS, and plugins made for The Lounge 4.x, keep working as t
 | `files`        | Other files the theme serves (fonts, extra stylesheets, its client module), each by its path. Folders work (`fonts/mono.woff2`), except a top folder named `x`                            |
 | `client`       | Its client module, see [Client API](./client.md)                                                                                                                                          |
 | `options`      | Settings under Appearance, in sections by `group` (see [CSS contract](./css.md#options))                                                                                                  |
+| `settingsPage` | `true` to put `options` on a settings page of their own, named after the theme (see [CSS contract](./css.md#a-page-of-its-own))                                                           |
 | `styles`       | Style switches (see [CSS contract](./css.md#style-switches))                                                                                                                              |
 | `preview`      | Colours of its tile under Appearance                                                                                                                                                      |
 | `drawsAvatars` | `true` if the theme draws profile pictures itself, see [CSS contract](./css.md#profile-pictures)                                                                                          |

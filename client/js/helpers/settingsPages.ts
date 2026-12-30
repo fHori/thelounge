@@ -1,5 +1,6 @@
 import {store} from "../store";
 import {themeOwnsSetting} from "../store-settings";
+import {selectedTheme, themeWithPage} from "../themeOptions";
 import {featureNames, features} from "../../../shared/features";
 import {experimentalFeatures} from "../../../shared/experimental";
 
@@ -18,8 +19,14 @@ const config = () => store.state.serverConfiguration;
 export function settingsPages(): SettingsPage[] {
 	const pages: SettingsPage[] = [
 		{name: "Appearance", path: "", group: "Look", icon: "appearance"},
-		{name: "Messages", path: "messages", group: "Look", icon: "messages"},
 	];
+	const theme = themeWithPage(store);
+
+	if (theme) {
+		pages.push({name: theme.displayName, path: "theme", group: "Look", icon: "theme"});
+	}
+
+	pages.push({name: "Messages", path: "messages", group: "Look", icon: "messages"});
 
 	if (config()?.prefetch) {
 		pages.push({name: "Link previews", path: "previews", group: "Look", icon: "previews"});
@@ -298,6 +305,17 @@ export const settingsIndex: SettingsEntry[] = [
 	})),
 ];
 
+// The selected theme's own options, on its page or under Appearance
+function themeEntries(): SettingsEntry[] {
+	const page = themeWithPage(store) ? "theme" : "";
+	return Object.entries(selectedTheme(store)?.options || {}).map(([key, option]) => ({
+		label: option.label,
+		page,
+		setting: `themeOption-${key}`,
+		words: `theme ${option.group ?? ""}`,
+	}));
+}
+
 export function searchSettings(query: string): SettingsEntry[] {
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 
@@ -307,7 +325,7 @@ export function searchSettings(query: string): SettingsEntry[] {
 
 	const pages = new Set(settingsPages().map((p) => p.path));
 
-	return settingsIndex.filter((entry) => {
+	return [...settingsIndex, ...themeEntries()].filter((entry) => {
 		// Set by the theme, so its row is hidden
 		if (!pages.has(entry.page) || themeOwnsSetting(entry.setting)) {
 			return false;

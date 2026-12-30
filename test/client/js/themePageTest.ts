@@ -104,6 +104,32 @@ describe("Theme settings page", function () {
 		store.state.settings.themeOptions = "";
 	});
 
+	it("lists a select's choices as radios, with its description in view", async function () {
+		const density = {
+			type: "select",
+			label: "Density",
+			description: "Space between rows.",
+			default: "normal",
+			choices: {tight: "Tight", normal: "Normal"},
+			display: "radios",
+		};
+		store.state.serverConfiguration = {
+			public: false,
+			themes: [{name: "plain", displayName: "Plain", themeColor: null, options: {density}}],
+		} as never;
+		store.state.settings.theme = "plain";
+		const wrapper = mount(ThemeOptions, {global});
+		expect(wrapper.text()).toContain("Space between rows.");
+		expect(wrapper.find("select").exists()).toBe(false);
+		const radios = wrapper.findAll<HTMLInputElement>(".setting-radios input");
+		expect(radios.map((r) => r.element.checked)).toEqual([false, true]);
+
+		await radios[0].trigger("change");
+		expect(JSON.parse(store.state.settings.themeOptions)).toEqual({plain: {density: "tight"}});
+		wrapper.unmount();
+		store.state.settings.themeOptions = "";
+	});
+
 	it("shows every option by section, and leaves when the theme changes", async function () {
 		store.state.settings.theme = "fancy";
 		const wrapper = mount(ThemePage, {global});

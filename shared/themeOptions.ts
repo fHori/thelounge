@@ -20,6 +20,7 @@ import {cssFilePattern} from "./packageFiles.js";
  * under Appearance, titled with the group's name, in the order groups first
  * appear. Colour options show as swatches, side by side. A select whose choices
  * are colours can show them as squares: `"swatches": {"light": "#ffffff", …}`.
+ * With `"display": "radios"` it lists every choice, and its description, in view.
  *
  * For the selected theme, the client sets `data-theme-<kebab-key>="<value>"` on
  * <html>, sets `cssVar` for color and range options, and loads the stylesheet
@@ -53,6 +54,8 @@ export type ThemeOption = ThemeOptionBase &
 				choices: Record<string, string>;
 				// Choice → #rrggbb: shown as squares of these colours, not a dropdown
 				swatches?: Record<string, string>;
+				// Every choice in view, one under the other, not a dropdown
+				display?: "radios";
 		  }
 		| {type: "color"; default: string; cssVar?: string}
 		| {
@@ -212,6 +215,15 @@ export function parseThemeOptions(
 					}
 
 					option.swatches = {...swatches} as Record<string, string>;
+				}
+
+				if (def.display !== undefined) {
+					if (def.display !== "radios" || option.swatches) {
+						error('display must be "radios", without swatches');
+						continue;
+					}
+
+					option.display = def.display;
 				}
 
 				break;

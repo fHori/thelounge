@@ -73,18 +73,22 @@
 				v-else
 				:key="key"
 				class="setting-row theme-option"
+				:class="{'theme-option-list': showsRadios(option)}"
 				:data-setting="`themeOption-${key}`"
 			>
 				<div class="setting-row-text">
 					<label :for="`theme-option-${key}`" class="setting-row-label">{{
 						option.label
 					}}</label><SettingHelp
-						v-if="option.description"
+						v-if="option.description && !showsRadios(option)"
 						:text="option.description"
 						:open="helpOpen === key"
 						@toggle="helpOpen = helpOpen === key ? null : key"
 					/>
-					<div v-if="helpOpen === key" class="setting-row-description">
+					<div
+						v-if="helpOpen === key || (option.description && showsRadios(option))"
+						class="setting-row-description"
+					>
 						{{ option.description }}
 					</div>
 				</div>
@@ -121,6 +125,24 @@
 							:checked="value === values[key]"
 							@change="set(key, value)"
 						/>
+					</label>
+				</div>
+				<div
+					v-else-if="option.type === 'select' && option.display === 'radios'"
+					class="setting-radios"
+					role="radiogroup"
+					:aria-label="option.label"
+					@change.stop
+				>
+					<label v-for="(label, value) in option.choices" :key="value">
+						<input
+							:id="value === values[key] ? `theme-option-${key}` : undefined"
+							type="radio"
+							:name="`theme-radio-${key}`"
+							:checked="value === values[key]"
+							@change="set(key, value)"
+						/>
+						{{ label }}
 					</label>
 				</div>
 				<select
@@ -250,6 +272,9 @@ export default defineComponent({
 			return theme.value ? themeOptionValues(store, theme.value) : {};
 		});
 
+		const showsRadios = (option: ThemeOption) =>
+			option.type === "select" && option.display === "radios";
+
 		const set = (key: string, value: ThemeOptionValue) => setThemeOption(store, key, value);
 
 		// While a swatch is dragged, show the colour without saving it
@@ -269,6 +294,7 @@ export default defineComponent({
 			missingRecommendations,
 			values,
 			set,
+			showsRadios,
 			previewColor,
 			helpOpen,
 		};

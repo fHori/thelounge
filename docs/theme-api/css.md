@@ -136,6 +136,8 @@ Unknown groups are ignored. Themes that don't list `styles` get no switches.
 }
 ```
 
+`"display": "radios"` on a `select` lists every choice, with the description in view, instead of a dropdown.
+
 A `select` whose choices are colours, such as a light and a dark look, can show them as squares instead of a dropdown. `swatches` gives every choice a `#rrggbb` colour:
 
 ```json

@@ -75,6 +75,28 @@ describe("theme options", function () {
 			}
 		});
 
+		it("lists a select's choices as radios, which excludes swatches", function () {
+			const density = (extra: object) =>
+				parseThemeOptions({
+					density: {
+						type: "select",
+						label: "Density",
+						default: "a",
+						choices: {a: "A", b: "B"},
+						...extra,
+					},
+				});
+			expect(density({display: "radios"}).options.density).to.include({display: "radios"});
+
+			for (const bad of [
+				{display: "tiles"},
+				{display: "radios", swatches: {a: "#ffffff", b: "#000000"}},
+			]) {
+				expect(density(bad).options).to.deep.equal({});
+				expect(density(bad).errors).to.have.length(1);
+			}
+		});
+
 		it("returns nothing when no options are declared", function () {
 			expect(parseThemeOptions(undefined)).to.deep.equal({options: {}, errors: []});
 		});

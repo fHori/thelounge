@@ -228,6 +228,19 @@ describe("Server", function () {
 				});
 			}));
 
+		it("says which history request it answers", async () => {
+			await new Promise<void>((resolve) => client.on("init", () => resolve()));
+			const answer = new Promise<unknown>((resolve) => client.on("messages:after", resolve));
+			client.emit("messages:after", {target: 12345, request: 7, afterTime: 0});
+
+			expect(await answer).to.deep.equal({
+				chan: 12345,
+				request: 7,
+				messages: [],
+				hasMore: false,
+			});
+		});
+
 		it("dismisses only the mention asked for", async () => {
 			// eslint-disable-next-line @typescript-eslint/unbound-method
 			const original = Client.prototype.connect;

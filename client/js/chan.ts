@@ -1,5 +1,5 @@
 import {markRaw, reactive} from "vue";
-import {ClientChan, ClientMessage, ClientNetwork} from "./types";
+import {ClientChan, ClientMessage, ClientNetwork, HistorySlice} from "./types";
 import {SharedNetworkChan} from "../../shared/types/network";
 import {SharedMsg, MessageType} from "../../shared/types/msg";
 import {ChanType} from "../../shared/types/chan";
@@ -130,6 +130,8 @@ export function showMessagesAround(
 	if (data.messages.length === 0) {
 		return;
 	}
+
+	endHistoryRequest(channel);
 
 	const loaded = new Set(channel.messages.map(messageKey));
 	const firstLoaded = data.messages.findIndex((m) => loaded.has(messageKey(m)));
@@ -305,6 +307,56 @@ type PendingJump = {
 // channel shows with an old slice.
 const pendingJumps = new Map<number, PendingJump>();
 
+let nextHistoryRequest = 1;
+
+/**
+ * Records that a page of older messages is asked for, and returns the id to
+ * send along. The server sends it back, so the page is only added while the
+ * channel still shows what it was asked for: whatever replaces or shortens the
+ * messages gives the request up.
+ */
+export function startHistoryRequest(channel: ClientChan): number {
+	channel.historyRequest = nextHistoryRequest++;
+	channel.historyLoading = true;
+	return channel.historyRequest;
+}
+
+/** Whether a page of older messages is the one the channel waits for. */
+export function isHistoryRequest(channel: ClientChan, request: number): boolean {
+	return channel.historyRequest === request;
+}
+
+/** Ends the request for older messages, answered or given up. */
+export function endHistoryRequest(channel: ClientChan): void {
+	channel.historyRequest = undefined;
+	channel.historyLoading = pendingJumps.has(channel.id);
+}
+
+/** The same for the next page of a history slice towards the present. */
+export function startNewerRequest(slice: HistorySlice): number {
+	slice.newerRequest = nextHistoryRequest++;
+	slice.loadingNewer = true;
+	// Whatever arrived live up to now is in storage and comes with this page
+	slice.liveDropped = false;
+	return slice.newerRequest;
+}
+
+/**
+ * Takes the request an answer from the server is for. Returns false when the
+ * slice it was for is gone, and the answer is to be ignored.
+ */
+export function takeNewerRequest(channel: ClientChan, request: number | undefined): boolean {
+	const slice = channel.historySlice;
+
+	if (!slice || slice.newerRequest === undefined || slice.newerRequest !== request) {
+		return false;
+	}
+
+	slice.newerRequest = undefined;
+	slice.loadingNewer = false;
+	return true;
+}
+
 // How long a jump waits for its answer
 export const pendingJumpTimeout = 30 * 1000;
 
@@ -333,7 +385,7 @@ export function cancelPendingJump(chanId: number): void {
 
 	clearTimeout(pending.timer);
 	pendingJumps.delete(chanId);
-	pending.channel.historyLoading = false;
+	pending.channel.historyLoading = pending.channel.historyRequest !== undefined;
 	pending.onCancel?.();
 }
 
@@ -356,10 +408,11 @@ export function cancelAllHistoryRequests(networks: ClientNetwork[]): void {
 
 	for (const network of networks) {
 		for (const channel of network.channels) {
-			channel.historyLoading = false;
+			endHistoryRequest(channel);
 
 			// A history slice outlives the reconnect, its request doesn't
 			if (channel.historySlice) {
+				channel.historySlice.newerRequest = undefined;
 				channel.historySlice.loadingNewer = false;
 			}
 		}
@@ -380,7 +433,7 @@ export function takePendingJump(chanId: number, time: number | undefined): boole
 
 	clearTimeout(pending.timer);
 	pendingJumps.delete(chanId);
-	pending.channel.historyLoading = false;
+	pending.channel.historyLoading = pending.channel.historyRequest !== undefined;
 	return true;
 }
 
@@ -393,6 +446,7 @@ export function leaveHistorySlice(channel: ClientChan): void {
 		return;
 	}
 
+	endHistoryRequest(channel);
 	channel.historySlice = undefined;
 	channel.messages = [];
 	channel.storageHistoryCursor = undefined;
@@ -412,6 +466,7 @@ export function trimMessages(channel: ClientChan, limit: number): void {
 		return;
 	}
 
+	endHistoryRequest(channel);
 	channel.messages.splice(0, channel.messages.length - limit);
 	channel.storageHistoryCursor = undefined;
 	channel.moreHistoryAvailable = true;

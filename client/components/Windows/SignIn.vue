@@ -243,6 +243,11 @@ import {
 } from "@simplewebauthn/browser";
 import {computed, defineComponent, onBeforeUnmount, onMounted, ref} from "vue";
 import {useStore} from "../../js/store";
+import {
+	CONNECTION_LOST,
+	useConnectionLost,
+	useServerRequest,
+} from "../../js/hooks/use-connection-lost";
 import {oidcCode, oidcError} from "../../js/oidcFragment";
 import type {PasskeyCreationOptions, PasskeyRequestOptions} from "../../../shared/types/passkey";
 
@@ -262,7 +267,6 @@ export default defineComponent({
 	},
 	setup() {
 		const store = useStore();
-		const inFlight = ref(false);
 		// Back from the provider with an error, or with a code the server refused
 		const message = ref(
 			oidcError
@@ -285,11 +289,24 @@ export default defineComponent({
 		const step = ref<"verify" | "enroll" | null>(null);
 		let stepOptions: PasskeyRequestOptions | PasskeyCreationOptions | null = null;
 
+		const {inFlight, start, finish} = useServerRequest(() => {
+			message.value = CONNECTION_LOST;
+		});
+
+		// The server only takes the answer over the connection it asked on
+		useConnectionLost(() => {
+			if (step.value) {
+				step.value = null;
+				stepOptions = null;
+				message.value = CONNECTION_LOST;
+			}
+		});
+
 		const username = ref(storage.get("user") || "");
 		const password = ref("");
 
 		const fail = (text: string) => {
-			inFlight.value = false;
+			finish();
 			message.value = text;
 		};
 
@@ -306,7 +323,7 @@ export default defineComponent({
 			verify?: PasskeyRequestOptions;
 			enroll?: PasskeyCreationOptions;
 		}) => {
-			inFlight.value = false;
+			finish();
 			message.value = "";
 			step.value = data.verify ? "verify" : "enroll";
 			stepOptions = data.verify ?? data.enroll ?? null;
@@ -317,7 +334,7 @@ export default defineComponent({
 				return;
 			}
 
-			inFlight.value = true;
+			const waiting = start();
 			message.value = "";
 			let response: unknown;
 
@@ -331,7 +348,11 @@ export default defineComponent({
 								optionsJSON: stepOptions as PasskeyCreationOptions,
 							});
 			} catch {
-				return fail("Cancelled.");
+				return waiting() ? fail("Cancelled.") : undefined;
+			}
+
+			if (!waiting()) {
+				return;
 			}
 
 			socket.emit("auth:passkey:second", response);
@@ -345,10 +366,14 @@ export default defineComponent({
 		};
 
 		const onPasskey = () => {
-			inFlight.value = true;
+			const waiting = start();
 			message.value = "";
 
 			socket.once("auth:passkey:options", async (data) => {
+				if (!waiting()) {
+					return;
+				}
+
 				if (!data.options) {
 					return fail("Passkeys aren't available.");
 				}
@@ -358,7 +383,11 @@ export default defineComponent({
 				try {
 					response = await startAuthentication({optionsJSON: data.options});
 				} catch {
-					return fail("Passkey sign-in cancelled.");
+					return waiting() ? fail("Passkey sign-in cancelled.") : undefined;
+				}
+
+				if (!waiting()) {
+					return;
 				}
 
 				socket.emit("auth:perform", {
@@ -377,7 +406,7 @@ export default defineComponent({
 				return;
 			}
 
-			inFlight.value = true;
+			start();
 			message.value = "";
 
 			const values = {

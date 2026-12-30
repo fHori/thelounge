@@ -65,6 +65,7 @@ import {startAuthentication} from "@simplewebauthn/browser";
 import {defineComponent, onBeforeUnmount, onMounted, ref} from "vue";
 import socket from "../../js/socket";
 import eventbus from "../../js/eventbus";
+import {CONNECTION_LOST, useServerRequest} from "../../js/hooks/use-connection-lost";
 import {oidcLink} from "../../js/oidcFragment";
 import RevealPassword from "../RevealPassword.vue";
 import SettingCard from "./SettingCard.vue";
@@ -90,8 +91,11 @@ export default defineComponent({
 	setup(props) {
 		const status = ref<Status | null>(null);
 		const password = ref("");
-		const inFlight = ref(false);
 		const feedback = ref<{ok: boolean; text: string} | null>(null);
+		const {inFlight, start, finish} = useServerRequest(() => {
+			feedback.value = {ok: false, text: CONNECTION_LOST};
+		});
+		let waiting = () => false;
 
 		const results: Record<string, string> = {
 			ok: "Linked",
@@ -114,7 +118,7 @@ export default defineComponent({
 
 		const fail = (text: string) => {
 			feedback.value = {ok: false, text};
-			inFlight.value = false;
+			finish();
 		};
 
 		const onStatus = (data: Status) => {
@@ -133,12 +137,17 @@ export default defineComponent({
 
 			// Passwords are off: prove it's you with a passkey
 			if (data.confirm) {
+				const stillWaiting = waiting;
 				let assertion: unknown;
 
 				try {
 					assertion = await startAuthentication({optionsJSON: data.confirm});
 				} catch {
-					return fail("Cancelled");
+					return stillWaiting() ? fail("Cancelled") : undefined;
+				}
+
+				if (!stillWaiting()) {
+					return;
 				}
 
 				socket.once("oidc:link", onLink);
@@ -167,8 +176,10 @@ export default defineComponent({
 				return;
 			}
 
-			inFlight.value = true;
+			waiting = start();
 			feedback.value = null;
+			// Left from a request whose reply was lost
+			socket.off("oidc:link", onLink);
 			socket.once("oidc:link", onLink);
 			socket.emit("oidc:link", {password: password.value});
 		};

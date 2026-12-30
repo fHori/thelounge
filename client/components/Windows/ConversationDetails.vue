@@ -169,6 +169,7 @@ import {computed, defineComponent, onBeforeUnmount, reactive, ref, watch} from "
 import {useRoute} from "vue-router";
 import {useStore} from "../../js/store";
 import socket from "../../js/socket";
+import {useConnectionBack} from "../../js/hooks/use-connection-lost";
 import {switchToChannel} from "../../js/router";
 import {avatarStyle} from "../../js/avatars";
 import colorClass from "../../js/helpers/colorClass";
@@ -322,13 +323,13 @@ export default defineComponent({
 
 		// Previews for links from older history, a few at a time
 		const queue: string[] = [];
-		let inFlight = 0;
+		const asked = new Set<string>();
 		let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
 		const pump = () => {
-			while (channel.value && !retryTimer && inFlight < 3 && queue.length) {
+			while (channel.value && !retryTimer && asked.size < 3 && queue.length) {
 				const url = queue.shift()!;
-				inFlight++;
+				asked.add(url);
 				socket.emit("details:preview", {target: channel.value.id, url});
 			}
 		};
@@ -339,7 +340,7 @@ export default defineComponent({
 			preview: LinkPreview | null;
 			busy?: boolean;
 		}) => {
-			inFlight = Math.max(0, inFlight - 1);
+			asked.delete(data.url);
 
 			if (data.target === channel.value?.id) {
 				if (data.busy) {
@@ -414,6 +415,17 @@ export default defineComponent({
 			loading.value = true;
 			socket.emit("details:links", {target: channel.value.id, offset});
 		}
+
+		// Asks again for what was cut off by a dropped connection
+		useConnectionBack(() => {
+			queue.unshift(...asked);
+			asked.clear();
+			pump();
+
+			if (loading.value && channel.value) {
+				socket.emit("details:links", {target: channel.value.id, offset});
+			}
+		});
 
 		watch(
 			() => channel.value?.id,

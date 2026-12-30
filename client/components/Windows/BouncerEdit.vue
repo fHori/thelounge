@@ -412,6 +412,11 @@ import SidebarToggle from "../SidebarToggle.vue";
 import SettingsCrumbs, {type Crumb} from "../SettingsCrumbs.vue";
 import eventbus from "../../js/eventbus";
 import socket from "../../js/socket";
+import {
+	CONNECTION_LOST,
+	useConnectionLost,
+	useServerRequest,
+} from "../../js/hooks/use-connection-lost";
 import {useStore} from "../../js/store";
 import type {
 	BouncerAuthMethod,
@@ -471,8 +476,14 @@ export default defineComponent({
 			clientId: "thelounge",
 			syncMode: "auto",
 		});
-		const submitting = ref(false);
 		const errorMessage = ref("");
+		const {
+			inFlight: submitting,
+			start: startSubmit,
+			finish: finishSubmit,
+		} = useServerRequest(() => {
+			errorMessage.value = CONNECTION_LOST;
+		});
 		const activeSection = ref("server");
 		const testing = ref(false);
 		const testResult = ref<BouncerTestResult | null>(null);
@@ -576,21 +587,10 @@ export default defineComponent({
 			);
 		};
 
-		const onBouncerList = () => {
-			if (submitting.value) {
-				submitting.value = false;
-				backToList();
-			}
-		};
-
-		const onBouncerError = (data: {uuid?: string; netId?: string; message: string}) => {
-			// Errors about one of its networks belong to that network's screen
-			if (data.netId || (data.uuid && bouncer.value && data.uuid !== bouncer.value.uuid)) {
-				return;
-			}
-
-			submitting.value = false;
-			errorMessage.value = data.message;
+		const dropTest = () => {
+			testId++;
+			testing.value = false;
+			testResult.value = null;
 		};
 
 		// A result only describes the settings it was run with
@@ -605,12 +605,14 @@ export default defineComponent({
 				form.authMethod,
 				form.clientId,
 			],
-			() => {
-				testId++;
-				testing.value = false;
-				testResult.value = null;
-			}
+			dropTest
 		);
+		useConnectionLost(() => {
+			if (testing.value) {
+				dropTest();
+				errorMessage.value = CONNECTION_LOST;
+			}
+		});
 
 		const onBouncerTest = ({id, ...result}: BouncerTestResult & {id: number}) => {
 			if (id !== testId) {
@@ -691,14 +693,10 @@ export default defineComponent({
 		});
 
 		onMounted(() => {
-			socket.on("bouncer:list", onBouncerList);
-			socket.on("bouncer:error", onBouncerError);
 			socket.on("bouncer:test", onBouncerTest);
 		});
 
 		onBeforeUnmount(() => {
-			socket.off("bouncer:list", onBouncerList);
-			socket.off("bouncer:error", onBouncerError);
 			socket.off("bouncer:test", onBouncerTest);
 		});
 
@@ -754,14 +752,28 @@ export default defineComponent({
 
 		const onSubmit = () => {
 			errorMessage.value = "";
-			submitting.value = true;
 
 			const payload = {...connectionPayload(), syncMode: form.syncMode};
+			const waiting = startSubmit();
+
+			const onReply = (error: string | null) => {
+				if (!waiting()) {
+					return;
+				}
+
+				finishSubmit();
+
+				if (error) {
+					errorMessage.value = error;
+				} else {
+					backToList();
+				}
+			};
 
 			if (bouncer.value) {
-				socket.emit("bouncer:edit", {uuid: bouncer.value.uuid, ...payload});
+				socket.emit("bouncer:edit", {uuid: bouncer.value.uuid, ...payload}, onReply);
 			} else {
-				socket.emit("bouncer:add", payload);
+				socket.emit("bouncer:add", payload, onReply);
 			}
 		};
 

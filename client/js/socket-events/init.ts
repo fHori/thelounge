@@ -123,6 +123,8 @@ socket.on("init", async function (data) {
 			const code = oidcLinkCode;
 			oidcLink.result = await new Promise<string>((resolve) => {
 				socket.once("oidc:link:finish", (reply) => resolve(reply.result));
+				// No reply will come
+				socket.once("disconnect", () => resolve("expired"));
 				socket.emit("oidc:link:finish", {code});
 			});
 		}

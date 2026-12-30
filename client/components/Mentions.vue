@@ -189,6 +189,7 @@
 import Username from "./Username.vue";
 import ParsedMessage from "./ParsedMessage.vue";
 import socket from "../js/socket";
+import {useConnectionBack} from "../js/hooks/use-connection-lost";
 import eventbus from "../js/eventbus";
 import localetime from "../js/helpers/localetime";
 import dayjs from "dayjs";
@@ -245,6 +246,12 @@ export default defineComponent({
 				isLoading.value = false;
 			}
 		);
+
+		useConnectionBack(() => {
+			if (isLoading.value) {
+				socket.emit("mentions:get");
+			}
+		});
 
 		const messageTime = (time: string) => {
 			return dayjs(time).fromNow();

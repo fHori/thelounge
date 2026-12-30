@@ -64,6 +64,7 @@
 import {computed, defineComponent, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import socket from "../../js/socket";
+import {CONNECTION_LOST, useServerRequest} from "../../js/hooks/use-connection-lost";
 import {switchToChannel} from "../../js/router";
 import {useStore} from "../../js/store";
 import NetworkForm, {NetworkFormDefaults} from "../NetworkForm.vue";
@@ -93,11 +94,18 @@ export default defineComponent({
 		};
 
 		const connectVia = ref<string>(pickDefaultConnectVia());
-		const disabled = ref(false);
 		const errorMessage = ref("");
-		const pendingBouncerUuid = ref("");
-		const pendingNetworkName = ref("");
-		const pendingAttachNetId = ref("");
+		// The network being added through a bouncer: one it has already, or a
+		// new one by its name
+		let adding: {bouncerUuid: string; netId?: string; name?: string} | null = null;
+		const {
+			inFlight: disabled,
+			start: startAdding,
+			finish,
+		} = useServerRequest(() => {
+			adding = null;
+			errorMessage.value = CONNECTION_LOST;
+		});
 
 		const selectedBouncer = computed(
 			() => bouncers.value.find((b) => b.uuid === connectVia.value) ?? null
@@ -125,10 +133,8 @@ export default defineComponent({
 				return;
 			}
 
-			disabled.value = false;
-			pendingBouncerUuid.value = "";
-			pendingNetworkName.value = "";
-			pendingAttachNetId.value = "";
+			finish();
+			adding = null;
 			errorMessage.value = data.message;
 		};
 
@@ -136,32 +142,17 @@ export default defineComponent({
 			network: {uuid: string; name: string; bouncerUuid?: string; bouncerNetId?: string};
 		}) => {
 			if (
-				!pendingBouncerUuid.value ||
-				data.network.bouncerUuid !== pendingBouncerUuid.value
-			) {
-				return;
-			}
-
-			if (
-				pendingAttachNetId.value &&
-				data.network.bouncerNetId !== pendingAttachNetId.value
-			) {
-				return;
-			}
-
-			if (
-				!pendingAttachNetId.value &&
-				pendingNetworkName.value &&
-				data.network.name !== pendingNetworkName.value
+				!adding ||
+				data.network.bouncerUuid !== adding.bouncerUuid ||
+				(adding.netId && data.network.bouncerNetId !== adding.netId) ||
+				(adding.name && data.network.name !== adding.name)
 			) {
 				return;
 			}
 
 			const added = store.getters.findNetwork(data.network.uuid);
-			pendingBouncerUuid.value = "";
-			pendingNetworkName.value = "";
-			pendingAttachNetId.value = "";
-			disabled.value = false;
+			adding = null;
+			finish();
 
 			if (added) {
 				switchToChannel(added.channels[0]);
@@ -180,21 +171,20 @@ export default defineComponent({
 
 		const attachDiscovered = (bouncerUuid: string, netId: string) => {
 			errorMessage.value = "";
-			disabled.value = true;
-			pendingBouncerUuid.value = bouncerUuid;
-			pendingAttachNetId.value = netId;
-			pendingNetworkName.value = "";
+			startAdding();
+			adding = {bouncerUuid, netId};
 			socket.emit("bouncer:attach-network", {bouncerUuid, netId});
 		};
 
 		const handleSubmit = (data: NetworkFormDefaults) => {
 			errorMessage.value = "";
-			disabled.value = true;
+			startAdding();
 
 			if (connectVia.value !== "direct") {
-				pendingBouncerUuid.value = connectVia.value;
-				pendingNetworkName.value = String(data.name || "").trim();
-				pendingAttachNetId.value = "";
+				adding = {
+					bouncerUuid: connectVia.value,
+					name: String(data.name || "").trim(),
+				};
 
 				socket.emit("bouncer:add-network", {
 					bouncerUuid: connectVia.value,

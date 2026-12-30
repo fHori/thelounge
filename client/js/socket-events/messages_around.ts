@@ -1,7 +1,7 @@
 import socket from "../socket";
 import eventbus from "../eventbus";
 import {store} from "../store";
-import {showMessagesAround, showMessagesAfter, takePendingJump} from "../chan";
+import {showMessagesAround, showMessagesAfter, takeNewerRequest, takePendingJump} from "../chan";
 
 // Answer to a jump to a message that wasn't loaded: the stored messages around it
 socket.on("messages:around", (data) => {
@@ -23,7 +23,8 @@ socket.on("messages:around", (data) => {
 socket.on("messages:after", (data) => {
 	const channel = store.getters.findChannel(data.chan)?.channel;
 
-	if (channel) {
+	// Not when it was asked for by a slice shown before
+	if (channel && takeNewerRequest(channel, data.request)) {
 		showMessagesAfter(channel, data);
 	}
 });

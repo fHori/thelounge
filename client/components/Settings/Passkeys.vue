@@ -112,6 +112,7 @@ import {
 import {computed, defineComponent, onBeforeUnmount, onMounted, ref} from "vue";
 import socket from "../../js/socket";
 import eventbus from "../../js/eventbus";
+import {CONNECTION_LOST, useServerRequest} from "../../js/hooks/use-connection-lost";
 import localetime from "../../js/helpers/localetime";
 import RevealPassword from "../RevealPassword.vue";
 import SettingCard from "./SettingCard.vue";
@@ -134,8 +135,10 @@ export default defineComponent({
 		const needsPassword = computed(() => confirmMode.value === "password");
 		const name = ref("");
 		const password = ref("");
-		const inFlight = ref(false);
 		const status = ref<{ok: boolean; text: string} | null>(null);
+		const {inFlight, start, finish} = useServerRequest(() => {
+			status.value = {ok: false, text: CONNECTION_LOST};
+		});
 
 		const onList = (data: {
 			passkeys: PasskeyInfo[];
@@ -149,7 +152,7 @@ export default defineComponent({
 
 		const fail = (text: string) => {
 			status.value = {ok: false, text};
-			inFlight.value = false;
+			finish();
 		};
 
 		// The refusals adding and removing share
@@ -175,7 +178,7 @@ export default defineComponent({
 				return;
 			}
 
-			inFlight.value = true;
+			const waiting = start();
 			status.value = null;
 
 			const onOptions = async (data: {
@@ -184,6 +187,10 @@ export default defineComponent({
 				error?: string;
 				retryAfter?: number;
 			}) => {
+				if (!waiting()) {
+					return;
+				}
+
 				// Passwords are off: prove it's you with a passkey you already have
 				if (data.confirm) {
 					let assertion: unknown;
@@ -191,7 +198,11 @@ export default defineComponent({
 					try {
 						assertion = await startAuthentication({optionsJSON: data.confirm});
 					} catch {
-						return fail("Cancelled");
+						return waiting() ? fail("Cancelled") : undefined;
+					}
+
+					if (!waiting()) {
+						return;
 					}
 
 					socket.once("passkey:register:options", onOptions);
@@ -208,6 +219,10 @@ export default defineComponent({
 				try {
 					response = await startRegistration({optionsJSON: data.options});
 				} catch (err) {
+					if (!waiting()) {
+						return;
+					}
+
 					const error = err as Error;
 
 					if (error.name === "InvalidStateError") {
@@ -217,8 +232,16 @@ export default defineComponent({
 					return fail("Cancelled");
 				}
 
+				if (!waiting()) {
+					return;
+				}
+
 				socket.once("passkey:register", (result) => {
-					inFlight.value = false;
+					if (!waiting()) {
+						return;
+					}
+
+					finish();
 
 					if (result.success) {
 						status.value = {ok: true, text: "Passkey added"};
@@ -242,12 +265,18 @@ export default defineComponent({
 				return;
 			}
 
+			let waiting = () => false;
+
 			const onRemoved = async (data: {
 				removed?: boolean;
 				confirm?: PasskeyRequestOptions;
 				error?: string;
 				retryAfter?: number;
 			}) => {
+				if (!waiting()) {
+					return;
+				}
+
 				// Passwords are off: prove it's you with a passkey you already have
 				if (data.confirm) {
 					let assertion: unknown;
@@ -255,7 +284,11 @@ export default defineComponent({
 					try {
 						assertion = await startAuthentication({optionsJSON: data.confirm});
 					} catch {
-						return fail("Cancelled");
+						return waiting() ? fail("Cancelled") : undefined;
+					}
+
+					if (!waiting()) {
+						return;
 					}
 
 					socket.once("passkey:remove", onRemoved);
@@ -264,7 +297,7 @@ export default defineComponent({
 				}
 
 				if (data.removed) {
-					inFlight.value = false;
+					finish();
 					status.value = {ok: true, text: "Passkey removed"};
 					password.value = "";
 					return;
@@ -286,7 +319,7 @@ export default defineComponent({
 				},
 				(result: boolean) => {
 					if (result) {
-						inFlight.value = true;
+						waiting = start();
 						status.value = null;
 						socket.once("passkey:remove", onRemoved);
 						socket.emit("passkey:remove", {id: passkey.id, password: password.value});

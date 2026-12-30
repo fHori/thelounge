@@ -26,6 +26,9 @@ type ClientChan = Omit<SharedChan, "messages"> & {
 	inputHistoryPosition: number;
 	inputHistory: string[];
 	historyLoading: boolean;
+	// The request for older messages the channel waits for. An answer to any
+	// other one is ignored, see startHistoryRequest
+	historyRequest?: number;
 	scrolledToBottom: boolean;
 	usersOutdated: boolean;
 	typingNicks: string[];
@@ -44,6 +47,8 @@ type HistorySlice = {
 	// Storage has messages newer than the end of the slice
 	hasNewer: boolean;
 	loadingNewer: boolean;
+	// Like historyRequest, for the next page towards the present
+	newerRequest?: number;
 	// Messages that arrived live while the slice is shown. They can't be
 	// appended, there is a gap between the slice and them.
 	live: ClientMessage[];

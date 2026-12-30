@@ -41,6 +41,8 @@ type ThemeModule = Module & {
 	author?: unknown;
 	repository?: unknown;
 	homepage?: unknown;
+	version?: unknown;
+	description?: unknown;
 };
 
 export type ThemeRecommendation = {
@@ -175,6 +177,8 @@ export type ThemeForClient = {
 	recommends?: ThemeRecommendation[];
 	author?: string;
 	repositoryUrl?: string;
+	version?: string;
+	description?: string;
 	styles?: ThemeStyleGroup[];
 	preview?: ThemePreview;
 	// The theme draws profile pictures itself, so core doesn't (see client/js/avatars.ts)
@@ -267,6 +271,8 @@ function getAll() {
 				"recommends",
 				"author",
 				"repositoryUrl",
+				"version",
+				"description",
 			])
 		);
 	}
@@ -390,6 +396,16 @@ function makePackageThemeObject(
 		theme.repositoryUrl = repositoryUrl;
 	}
 
+	if (typeof module.version === "string") {
+		theme.version = module.version;
+	}
+
+	const description = descriptionText(module.description);
+
+	if (description) {
+		theme.description = description;
+	}
+
 	return theme;
 }
 
@@ -400,6 +416,12 @@ const stringOr = (value: unknown, key: string): unknown =>
 		: value && typeof value === "object"
 			? (value as Record<string, unknown>)[key]
 			: undefined;
+
+/** package.json "description", kept to a length that fits a list. */
+export function descriptionText(description: unknown): string | undefined {
+	const text = typeof description === "string" ? description.trim() : "";
+	return text.length > 300 ? `${text.slice(0, 299).trimEnd()}…` : text || undefined;
+}
 
 /** package.json "author": "Name <email> (url)" or {name}. Never the email. */
 export function authorName(author: unknown): string | undefined {

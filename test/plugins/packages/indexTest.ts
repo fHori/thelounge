@@ -48,6 +48,9 @@ describe("packages", function () {
 					displayName: "thelounge-package-foo",
 					version: "dummy",
 					upstream: false,
+					description: "Says foo",
+					author: "Sable",
+					repositoryUrl: "https://github.com/sable/foo",
 				},
 			]);
 		});

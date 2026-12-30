@@ -1527,6 +1527,7 @@ function initializeClient(
 		Promise.all([changelog.fetch(), packages.outdated()])
 			.then(([changelogData, packageUpdate]) => {
 				changelogData.packages = packageUpdate;
+				changelogData.packageUpdates = packageUpdate ? packages.getOutdated() : [];
 				socket.emit("changelog", changelogData);
 			})
 			.catch((error: Error) => {

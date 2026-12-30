@@ -5,6 +5,7 @@
 				v-if="network && channel"
 				:id="`chan-${channel.id}`"
 				class="chat-view conversation-details"
+				:class="{'details-plain': plain}"
 				data-type="details"
 				role="tabpanel"
 				aria-label="Conversation details"
@@ -16,6 +17,10 @@
 						aria-label="Back to the conversation"
 						@click="back"
 					/>
+					<template v-if="plain">
+						<span class="title">{{ channel.name }}</span>
+						<span class="details-network">{{ network.name }}</span>
+					</template>
 					<span class="details-header-space" />
 					<button
 						type="button"
@@ -42,7 +47,10 @@
 						:nick="channel.name"
 						class="details-profile"
 					/>
-					<div v-else class="details-channel">
+					<p v-else-if="plain && channel.topic" class="details-topic">
+						<ParsedMessage :network="network" :text="channel.topic" />
+					</p>
+					<div v-else-if="!plain" class="details-channel">
 						<div class="details-channel-head">
 							<span class="details-channel-icon" aria-hidden="true">#</span>
 							<span class="details-channel-names">
@@ -89,10 +97,28 @@
 							target="_blank"
 							rel="noopener"
 							class="details-media-item"
-							:title="item.url"
+							:title="
+								mediaState(item) === 'unavailable'
+									? `Unavailable: ${item.url}`
+									: item.url
+							"
 						>
-							<img v-if="thumbOf(item)" :src="thumbOf(item)" alt="" loading="lazy" />
-							<span v-else class="details-media-placeholder" />
+							<img
+								v-if="mediaState(item) === 'thumb'"
+								:src="thumbOf(item)"
+								alt=""
+								loading="lazy"
+								@error="broken.add(thumbOf(item))"
+							/>
+							<span
+								v-else-if="mediaState(item) === 'loading'"
+								class="loading-block"
+							/>
+							<span
+								v-else
+								class="details-media-placeholder"
+								:class="mediaState(item)"
+							/>
 						</a>
 					</div>
 
@@ -112,6 +138,7 @@
 									:src="thumbOf(item)"
 									alt=""
 									loading="lazy"
+									@error="broken.add(thumbOf(item))"
 								/>
 								<span
 									v-else
@@ -172,6 +199,7 @@ import socket from "../../js/socket";
 import {useConnectionBack} from "../../js/hooks/use-connection-lost";
 import {switchToChannel} from "../../js/router";
 import {avatarStyle} from "../../js/avatars";
+import {themeLaysOut} from "../../js/features";
 import colorClass from "../../js/helpers/colorClass";
 import {ChanType} from "../../../shared/types/chan";
 import type {ConversationLink} from "../../../shared/types/profile";
@@ -199,6 +227,9 @@ export default defineComponent({
 		const channel = computed(() => found.value?.channel);
 		const isQuery = computed(() => channel.value?.type === ChanType.QUERY);
 
+		// The page looks like the conversation's own, unless the theme has a layout for it
+		const plain = computed(() => !themeLaysOut("conversationDetails"));
+
 		const tab = ref<Tab>("members");
 		const tabs = [
 			{id: "members", label: "Members"},
@@ -209,6 +240,8 @@ export default defineComponent({
 
 		const items = ref<ConversationLink[]>([]);
 		const previews = reactive(new Map<string, LinkPreview | null>());
+		// Thumbnails that failed to load
+		const broken = reactive(new Set<string>());
 		const loading = ref(false);
 		const more = ref(false);
 		let offset = 0;
@@ -239,7 +272,32 @@ export default defineComponent({
 
 		const thumbOf = (item: ConversationLink) => {
 			const p = previewOf(item);
-			return p && (p.type === "image" || p.type === "link") ? p.thumb || "" : "";
+			const thumb = p && (p.type === "image" || p.type === "link") ? p.thumb || "" : "";
+			return broken.has(thumb) ? "" : thumb;
+		};
+
+		const mediaState = (item: ConversationLink) => {
+			if (thumbOf(item)) {
+				return "thumb";
+			}
+
+			const p = previewOf(item);
+
+			if (!p && previews.has(item.url) && previews.get(item.url) === undefined) {
+				return "loading";
+			}
+
+			// Only the server can tell what's gone, and only when it fetches previews.
+			const isThere =
+				p?.type === "video" ||
+				p?.error === "image-too-big" ||
+				!store.state.serverConfiguration?.prefetch;
+
+			if (!isThere) {
+				return "unavailable";
+			}
+
+			return p?.type === "video" || videoExt.test(item.url) ? "video" : "image";
 		};
 
 		const titleOf = (item: ConversationLink) => {
@@ -473,6 +531,9 @@ export default defineComponent({
 			more,
 			load,
 			thumbOf,
+			mediaState,
+			broken,
+			plain,
 			titleOf,
 			sizeOf,
 			colorOf,

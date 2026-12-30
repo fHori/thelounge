@@ -1423,7 +1423,8 @@ p {
 #chat button.mentions,
 #chat button.search,
 #chat button.menu,
-#chat button.close {
+#chat button.close,
+#chat button.profile-toggle {
 	color: var(--icon-color);
 	display: flex;
 	font-size: 14px;
@@ -6418,17 +6419,28 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	padding: 8px 14px;
 	border: 0;
 	background: none;
-	color: var(--sidebar-text-strong-color);
+	color: color-mix(in srgb, var(--sidebar-text-strong-color) 70%, transparent);
 	font: inherit;
-	font-weight: bold;
+	font-size: 14px;
 	text-align: left;
+	white-space: nowrap;
 	cursor: pointer;
 }
 
+#sidebar .home-button:hover {
+	color: var(--sidebar-text-strong-color);
+}
+
 #sidebar .home-button::before {
-	content: "\f086";
+	content: "\f0d7"; /* caret-down */
+	width: 16px;
 	font: normal normal 900 14px/1 "Font Awesome 7 Pro";
+	text-align: center;
 	opacity: 0.8;
+}
+
+#sidebar .home-button.collapsed::before {
+	content: "\f0da"; /* caret-right */
 }
 
 #sidebar .home-button::after {
@@ -6438,6 +6450,13 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 #sidebar .home-unread {
 	order: 2;
 	margin-left: auto;
+	padding: 4px 6px;
+	border-radius: var(--border-radius);
+	background: var(--badge-highlight-bg-color);
+	color: var(--badge-highlight-text-color);
+	font-size: 10px;
+	font-weight: normal;
+	line-height: 1;
 }
 
 #sidebar .home-dms-header {
@@ -6476,19 +6495,11 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 }
 
 /* Profile next to a private conversation */
-#chat .header .profile-toggle {
-	width: 36px;
-	height: 36px;
-	color: var(--icon-color);
-}
-
-#chat .header .profile-toggle::before {
+#chat button.profile-toggle::before {
 	content: "\f2bd"; /* https://fontawesome.com/icons/circle-user?style=solid */
-	font: normal normal 900 16px/1 "Font Awesome 7 Pro";
-}
-
-#chat .header .profile-toggle[aria-pressed="true"] {
-	color: var(--body-color);
+	width: 36px;
+	font: normal normal 900 16px/36px "Font Awesome 7 Pro";
+	text-align: center;
 }
 
 #chat .profile-panel {
@@ -6500,7 +6511,7 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 /* No room for it on phones, so no button either */
 @media (width <= 768px) {
-	#chat .header .profile-toggle,
+	#chat button.profile-toggle,
 	#chat .profile-panel {
 		display: none;
 	}
@@ -6622,6 +6633,11 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-color) 30%, transparent);
 }
 
+.quick-switcher-plain .quick-switcher-input:focus {
+	border-color: var(--button-color);
+	outline: none;
+}
+
 .quick-switcher-input {
 	flex: none;
 	padding: 12px;
@@ -6677,8 +6693,17 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	text-align: center;
 }
 
-.quick-switcher-item.type-channel .quick-switcher-icon::before {
-	content: "#";
+.quick-switcher-plain .quick-switcher-icon::before {
+	font: normal normal 900 14px/1 "Font Awesome 7 Pro";
+}
+
+/* The sidebar's icons: a channel's name has its # already */
+.quick-switcher-plain .type-channel .quick-switcher-icon::before {
+	content: "\f086";
+}
+
+.quick-switcher-plain :is(.type-query, .type-start) .quick-switcher-icon::before {
+	content: "\f075";
 }
 
 .quick-switcher-label {
@@ -6706,7 +6731,55 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	margin-top: 10px;
 }
 
-/* Conversation details page */
+/* Conversation details page. Themes with their own layout for it get the big
+   channel name (.details-channel); the others a header like the chat's and
+   .details-plain. */
+#chat .details-network {
+	flex-shrink: 0;
+	margin-left: 4px;
+	color: var(--body-color-muted);
+	font-size: 14px;
+}
+
+#chat .details-topic {
+	margin: 0;
+	padding: 12px 16px 4px;
+	font-size: 14px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+#chat .details-plain .details-header button {
+	display: flex;
+	flex-shrink: 0;
+}
+
+#chat .details-plain .details-header button::before {
+	width: 36px;
+	line-height: 36px;
+	text-align: center;
+}
+
+#chat .details-plain .details-tab {
+	font-size: 14px;
+}
+
+#chat .details-plain .details-group {
+	font-size: 13px;
+	font-weight: normal;
+	text-transform: none;
+}
+
+#chat .details-plain .details-member {
+	padding: 4px 16px;
+	font-size: 14px;
+}
+
+#chat .details-plain .details-link-title {
+	padding-top: 6px;
+	font-size: 14px;
+}
+
 #chat .conversation-details {
 	display: flex;
 	flex-direction: column;
@@ -6875,6 +6948,37 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 #chat .details-links .loading-block {
 	aspect-ratio: 16 / 13;
+}
+
+#chat .details-media-placeholder,
+#chat .details-link-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 100%;
+	color: var(--body-color-muted);
+}
+
+#chat .details-media-placeholder::before,
+#chat .details-link-icon::before {
+	content: "\f03e"; /* image */
+	font: normal normal 900 24px/1 "Font Awesome 7 Pro";
+}
+
+#chat .details-media-placeholder.unavailable::before {
+	content: "\e1b7"; /* image-slash */
+}
+
+#chat .details-media-placeholder.video::before {
+	content: "\f03d"; /* video */
+}
+
+#chat .details-link-icon.link::before {
+	content: "\f0c1"; /* link */
+}
+
+#chat .details-link-icon.file::before {
+	content: "\f15b"; /* file */
 }
 
 #chat .details-media-item img,

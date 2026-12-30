@@ -4,7 +4,12 @@
 		class="quick-switcher-overlay"
 		@mousedown.self="close"
 	>
-		<div class="quick-switcher" role="dialog" aria-label="Quick switcher">
+		<div
+			class="quick-switcher"
+			:class="{'quick-switcher-plain': plain}"
+			role="dialog"
+			aria-label="Quick switcher"
+		>
 			<input
 				ref="input"
 				v-model="query"
@@ -79,6 +84,7 @@ import {useStore} from "../js/store";
 import socket from "../js/socket";
 import {switchToChannel} from "../js/router";
 import {avatarStyle} from "../js/avatars";
+import {themeLaysOut} from "../js/features";
 import colorClass from "../js/helpers/colorClass";
 import {ChanType} from "../../shared/types/chan";
 import type {ClientChan, ClientNetwork} from "../js/types";
@@ -208,6 +214,9 @@ export default defineComponent({
 			}
 		);
 
+		// Without the theme's own layout: the sidebar's icons
+		const plain = computed(() => !themeLaysOut("quickSwitcher"));
+
 		const colorOf = (nick: string) => colorClass(nick);
 
 		return {
@@ -222,6 +231,7 @@ export default defineComponent({
 			close,
 			choose,
 			colorOf,
+			plain,
 			avatarStyle,
 		};
 	},

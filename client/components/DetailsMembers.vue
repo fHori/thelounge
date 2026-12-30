@@ -20,7 +20,7 @@
 						aria-hidden="true"
 					/>
 					<span class="details-member-names">
-						<Username :user="m" :channel="channel" :network="network">{{
+						<Username :user="m" :channel="channel" :network="network" avatar>{{
 							m.nick
 						}}</Username>
 						<span v-if="m.away" class="details-member-status">{{ m.away }}</span>

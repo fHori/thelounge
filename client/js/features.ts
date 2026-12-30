@@ -39,6 +39,12 @@ export function featureDefault(name: FeatureName): boolean {
 	return featureEnabled(name, {}, themeValues.value);
 }
 
+/**
+ * A theme that turns a feature on itself has its own layout for it. With any
+ * other theme core lays it out in full.
+ */
+export const themeLaysOut = (name: FeatureName) => themeValues.value[name] === true;
+
 export function userFeatureChoice(name: FeatureName): boolean | undefined {
 	return userValues.value[name];
 }

@@ -236,4 +236,36 @@ describe("theme API", function () {
 		expect(sent("details:preview")).toHaveLength(2);
 		wrapper.unmount();
 	});
+
+	it("tells images that are gone from ones still loading or only not shown", async function () {
+		setNetwork(chan(1, "net", "lobby"), chan(2, "#aa"));
+		store.state.serverConfiguration = {prefetch: true, themes: []} as never;
+		store.state.appLoaded = true;
+		await router.push("/chan-2/details");
+		const wrapper = mount(ConversationDetails, {
+			global: {plugins: [[store, key], router] as never},
+		});
+		const names = ["gone", "waiting", "big", "broken"];
+		const url = (name: string) => `https://a.test/${name}.png`;
+		receive("details:links", {
+			target: 2,
+			offset: 0,
+			items: names.map((name) => ({url: url(name), msgId: 1, time: 0, from: "bob"})),
+			more: false,
+		});
+		const answer = (name: string, preview: unknown) =>
+			receive("details:preview", {target: 2, url: url(name), preview});
+		answer("gone", null);
+		answer("big", {type: "error", error: "image-too-big", thumb: ""});
+		answer("broken", {type: "image", thumb: "storage/x.png"});
+		await wrapper.findAll(".details-tab")[1].trigger("click");
+
+		const tile = (name: string) => wrapper.find(`.details-media-item[href="${url(name)}"]`);
+		expect(tile("gone").find(".unavailable").exists()).toBe(true);
+		expect(tile("waiting").find(".loading-block").exists()).toBe(true);
+		expect(tile("big").find(".details-media-placeholder.image").exists()).toBe(true);
+		await tile("broken").find("img").trigger("error");
+		expect(tile("broken").find(".unavailable").exists()).toBe(true);
+		wrapper.unmount();
+	});
 });

@@ -101,6 +101,22 @@ export default <IrcEventHandler>function (irc, network) {
 	// this server supports MONITOR, so the initial sync waits for whichever is last.
 	let monitorSyncPending = false;
 
+	// Commands and joins still to be sent on this connection, one a second
+	const queued = new Set<ReturnType<typeof setTimeout>>();
+
+	const sendLater = (fn: () => void, delay: number) => {
+		const timer = setTimeout(() => {
+			queued.delete(timer);
+			fn();
+		}, delay);
+		queued.add(timer);
+	};
+
+	const dropQueued = () => {
+		queued.forEach((timer) => clearTimeout(timer));
+		queued.clear();
+	};
+
 	function syncMonitorList() {
 		if (!monitorSyncPending || network.serverOptions.MONITOR === null) {
 			return;
@@ -113,7 +129,7 @@ export default <IrcEventHandler>function (irc, network) {
 		);
 	}
 
-	if (!network.userDisconnected) {
+	if (network.shouldConnect()) {
 		network.getLobby().pushMessage(
 			this,
 			new Msg({
@@ -150,7 +166,7 @@ export default <IrcEventHandler>function (irc, network) {
 
 		if (Array.isArray(network.commands)) {
 			network.commands.forEach((cmd) => {
-				setTimeout(() => {
+				sendLater(() => {
 					this.input({
 						target: network.getLobby().id,
 						text: cmd,
@@ -165,7 +181,7 @@ export default <IrcEventHandler>function (irc, network) {
 				return;
 			}
 
-			setTimeout(() => {
+			sendLater(() => {
 				// The user may have left it since
 				if (network.channels.includes(chan)) {
 					network.irc.join(chan.name, chan.key);
@@ -237,6 +253,9 @@ export default <IrcEventHandler>function (irc, network) {
 			this.manager.identHandler.removeSocket(identSocketId);
 			identSocketId = 0;
 		}
+
+		// The next connection sends them all again
+		dropQueued();
 
 		// A WHO cut off by the disconnect never ends, and would hold up every
 		// later one. irc-framework keeps the running flag on the array itself.

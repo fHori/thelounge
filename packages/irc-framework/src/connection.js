@@ -15,6 +15,9 @@ module.exports = class Connection extends EventEmitter {
 		this.connected = false;
 		this.requested_disconnect = false;
 
+		// From connect() until "socket close" has been emitted for it
+		this.attempt_open = false;
+
 		this.reconnect_attempts = 1;
 
 		// When an IRC connection was successfully registered.
@@ -53,6 +56,14 @@ module.exports = class Connection extends EventEmitter {
 			this.transport.disposeSocket();
 		}
 
+		if (this.attempt_open) {
+			// Replacing a connection that is still up: its transport can't
+			// report the close any more, and state kept for it has to go
+			this.attempt_open = false;
+			this.connected = false;
+			this.emit("socket close", false);
+		}
+
 		this.transport = new options.transport(options);
 
 		if (!options.encoding || !this.setEncoding(options.encoding)) {
@@ -63,6 +74,7 @@ module.exports = class Connection extends EventEmitter {
 
 		this.registered = false;
 		this.requested_disconnect = false;
+		this.attempt_open = true;
 		this.emit("connecting");
 		this.transport.connect();
 
@@ -115,6 +127,7 @@ module.exports = class Connection extends EventEmitter {
 			);
 
 			that.connected = false;
+			that.attempt_open = false;
 			that.clearTimers();
 
 			that.emit("socket close", err);

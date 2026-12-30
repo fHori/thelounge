@@ -106,6 +106,7 @@ export type NetworkConfig = {
 	bouncerUuid?: string;
 	bouncerNetId?: string;
 	bouncerUpstreamHost?: string;
+	bouncerUnlisted?: boolean;
 };
 
 // Form data coming from network create/edit forms
@@ -145,6 +146,7 @@ export type NetworkFormData = {
 	bouncerUuid?: string;
 	bouncerNetId?: string;
 	bouncerUpstreamHost?: string;
+	bouncerUnlisted?: boolean;
 };
 
 class Network {
@@ -153,6 +155,7 @@ class Network {
 	host!: string;
 	port!: number;
 	tls!: boolean;
+	// The user disconnected it, until they connect it again
 	userDisconnected!: boolean;
 	rejectUnauthorized!: boolean;
 	password!: string;
@@ -227,6 +230,9 @@ class Network {
 	// The IRC server the bouncer connects to for this network (its `host`
 	// attribute), lowercased. host and the 001 server name are the bouncer's.
 	bouncerUpstreamHost?: string;
+	// The bouncer stopped listing it. Kept apart from userDisconnected, so it
+	// goes back to what the user wanted once it is listed again
+	bouncerUnlisted?: boolean;
 	bouncerDetected = false;
 	bouncerBindInstalled = false;
 
@@ -760,6 +766,11 @@ class Network {
 		});
 	}
 
+	/** Whether it is to be connected without the user asking for it */
+	shouldConnect() {
+		return !this.userDisconnected && !this.bouncerUnlisted;
+	}
+
 	isIgnoredUser(data: Hostmask) {
 		return this.ignoreList.some((entry) => Helper.compareHostmask(entry, data));
 	}
@@ -1026,6 +1037,10 @@ class Network {
 
 		if (this.bouncerUpstreamHost) {
 			network.bouncerUpstreamHost = this.bouncerUpstreamHost;
+		}
+
+		if (this.bouncerUnlisted) {
+			network.bouncerUnlisted = true;
 		}
 
 		network.channels = this.channels

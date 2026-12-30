@@ -6,6 +6,7 @@
 			{active: active, away: includeStatusIcon && !!user.away},
 		]"
 		:data-name="user.nick"
+		:data-mode="mode || undefined"
 		:style="avatarVars"
 		translate="no"
 		role="button"

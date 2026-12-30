@@ -268,4 +268,17 @@ describe("theme API", function () {
 		expect(tile("broken").find(".unavailable").exists()).toBe(true);
 		wrapper.unmount();
 	});
+
+	it("tells themes someone's role in messages and the member list", function () {
+		const withStore = {plugins: [[store, key]] as never};
+		const mode = (user: object) =>
+			mount(Username, {props: {user: {nick: "bob", ...user}}, global: withStore}).attributes(
+				"data-mode"
+			);
+
+		expect(mode({mode: "@"})).toBe("@");
+		expect(mode({modes: ["%", "+"]})).toBe("%");
+		expect(mode({mode: ""})).toBe(undefined);
+		expect(mode({modes: []})).toBe(undefined);
+	});
 });

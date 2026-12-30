@@ -26,6 +26,7 @@
 		</div>
 		<ThemeSlot name="settings.top" />
 		<div class="settings-shell" :class="{'show-menu': showMenu && !query}">
+			<MenuUser @navigate="onNavigate" />
 			<Navigation
 				:pages="pages"
 				base="/settings"
@@ -81,6 +82,7 @@ import {useRoute, useRouter} from "vue-router";
 import SidebarToggle from "../SidebarToggle.vue";
 import Navigation from "../Settings/Navigation.vue";
 import MenuFoot from "../Settings/MenuFoot.vue";
+import MenuUser from "../Settings/MenuUser.vue";
 import Auth from "../../js/auth";
 import eventbus from "../../js/eventbus";
 import socket from "../../js/socket";
@@ -95,6 +97,7 @@ export default defineComponent({
 		SidebarToggle,
 		Navigation,
 		MenuFoot,
+		MenuUser,
 		ThemeSlot,
 	},
 	setup() {

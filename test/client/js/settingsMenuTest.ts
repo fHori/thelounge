@@ -129,4 +129,41 @@ describe("the settings menu", function () {
 			"/help",
 		]);
 	});
+
+	describe("you, over it", function () {
+		beforeEach(function () {
+			Element.prototype.scrollTo = vi.fn() as never; // jsdom has none
+		});
+
+		afterEach(function () {
+			store.state.networks = [];
+			localStorage.clear();
+		});
+
+		it("shows your nick and opens the account page", async function () {
+			store.state.networks = [{uuid: "a", name: "Example", nick: "BlueMoon"}] as never;
+			const wrapper = open({public: false}, {template: "<b>{{ $route.path }}</b>"});
+			const user = wrapper.find("button.settings-user");
+			expect(user.find(".settings-user-name").text()).to.equal("BlueMoon");
+			expect(user.find(".settings-user-picture").text()).to.equal("BM");
+			expect(user.find(".settings-user-about").text()).to.equal("Edit account");
+
+			await user.trigger("click");
+			await flushPromises();
+			expect(wrapper.find("b").text()).to.equal("/settings/account");
+		});
+
+		it("shows the account's name without networks", function () {
+			localStorage.setItem("user", "sable");
+			expect(open({public: false}).find(".settings-user-name").text()).to.equal("sable");
+		});
+
+		it("has no account to open in public mode", function () {
+			expect(open({public: true}).find(".settings-user").exists()).to.equal(false);
+			store.state.networks = [{uuid: "a", name: "Example", nick: "BlueMoon"}] as never;
+			const user = open({public: true}).find(".settings-user");
+			expect(user.element.tagName).to.equal("DIV");
+			expect(user.find(".settings-user-about").text()).to.equal("Example");
+		});
+	});
 });

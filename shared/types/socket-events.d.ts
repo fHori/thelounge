@@ -224,6 +224,9 @@ interface ServerToClientEvents {
 
 	more: EventHandler<{
 		chan: number;
+		// The request this answers. Without it, the server sent this by
+		// itself: the newest page, once a channel is first read from storage
+		request?: number;
 		messages: SharedMsg[];
 		totalMessages: number;
 		hasMore: boolean;
@@ -247,7 +250,12 @@ interface ServerToClientEvents {
 		hasMoreAfter: boolean;
 	}>;
 
-	"messages:after": EventHandler<{chan: number; messages: SharedMsg[]; hasMore: boolean}>;
+	"messages:after": EventHandler<{
+		chan: number;
+		request?: number;
+		messages: SharedMsg[];
+		hasMore: boolean;
+	}>;
 
 	"msg:preview": EventHandler<{id: number; chan: number; time?: number; preview: LinkPreview}>;
 	"msg:special": EventHandler<{chan: number; data?: unknown}>;
@@ -303,6 +311,9 @@ type AuthPerformData =
 			visible?: boolean;
 	  };
 
+// Whether the settings were saved, or why not
+type BouncerSaveReply = (error: string | null) => void;
+
 interface ClientToServerEvents {
 	"auth:perform": EventHandler<AuthPerformData>;
 	"auth:passkey:options": NoPayloadEventHandler;
@@ -319,8 +330,8 @@ interface ClientToServerEvents {
 	"oidc:link:finish": EventHandler<{code: string}>;
 
 	"bouncer:list": NoPayloadEventHandler;
-	"bouncer:add": EventHandler<BouncerFormData>;
-	"bouncer:edit": EventHandler<BouncerFormData & {uuid: string}>;
+	"bouncer:add": (data: BouncerFormData, reply?: BouncerSaveReply) => void;
+	"bouncer:edit": (data: BouncerFormData & {uuid: string}, reply?: BouncerSaveReply) => void;
 	"bouncer:remove": EventHandler<{uuid: string}>;
 	"bouncer:test": EventHandler<BouncerFormData & {id: number}>;
 	"bouncer:add-network": EventHandler<BouncerAddNetworkData>;
@@ -397,6 +408,8 @@ interface ClientToServerEvents {
 
 	more: EventHandler<{
 		target: number;
+		// Sent back with the answer
+		request?: number;
 		lastId: number;
 		// Time of the message `lastId` refers to. Ids are not unique across
 		// a channel's history, id and time together are
@@ -411,7 +424,7 @@ interface ClientToServerEvents {
 	"messages:around": EventHandler<{target: number; time: number}>;
 	"msg:parent": EventHandler<{target: number; msgid: string}>;
 
-	"messages:after": EventHandler<{target: number; afterTime: number}>;
+	"messages:after": EventHandler<{target: number; request?: number; afterTime: number}>;
 
 	"msg:preview:fetch": EventHandler<{
 		target: number;

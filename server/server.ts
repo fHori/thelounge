@@ -1169,6 +1169,7 @@ function initializeClient(
 				delete data.storageCursor;
 			}
 
+			const request = Number.isSafeInteger(data.request) ? data.request : undefined;
 			let history: Awaited<ReturnType<typeof client.more>>;
 
 			try {
@@ -1182,6 +1183,7 @@ function initializeClient(
 				// auto-loader would ask again every second while it fails
 				socket.emit("more", {
 					chan: data.target,
+					request,
 					messages: [],
 					totalMessages: 0,
 					hasMore: false,
@@ -1190,7 +1192,7 @@ function initializeClient(
 			}
 
 			if (history !== null) {
-				socket.emit("more", history);
+				socket.emit("more", {...history, request});
 			}
 		}
 	});
@@ -1228,10 +1230,10 @@ function initializeClient(
 		if (_.isPlainObject(data)) {
 			const result = await client.getMessagesAfter(data);
 
-			socket.emit(
-				"messages:after",
-				result || {chan: data.target, messages: [], hasMore: false}
-			);
+			socket.emit("messages:after", {
+				...(result || {chan: data.target, messages: [], hasMore: false}),
+				request: Number.isSafeInteger(data.request) ? data.request : undefined,
+			});
 		}
 	});
 
@@ -1291,26 +1293,30 @@ function initializeClient(
 			);
 		});
 
-		socket.on("bouncer:add", (data) => {
+		socket.on("bouncer:add", (data, reply) => {
 			if (!_.isPlainObject(data)) {
 				return;
 			}
 
 			const error = client.addBouncer(data);
 
-			if (error) {
+			if (typeof reply === "function") {
+				reply(error);
+			} else if (error) {
 				socket.emit("bouncer:error", {message: error});
 			}
 		});
 
-		socket.on("bouncer:edit", (data) => {
+		socket.on("bouncer:edit", (data, reply) => {
 			if (!_.isPlainObject(data) || typeof data.uuid !== "string") {
 				return;
 			}
 
 			const error = client.editBouncer(data);
 
-			if (error) {
+			if (typeof reply === "function") {
+				reply(error);
+			} else if (error) {
 				socket.emit("bouncer:error", {uuid: data.uuid, message: error});
 			}
 		});

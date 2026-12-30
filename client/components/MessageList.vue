@@ -72,7 +72,13 @@ import eventbus from "../js/eventbus";
 import clipboard from "../js/clipboard";
 import socket from "../js/socket";
 import {requestHistoryPreviews} from "../js/linkPreviewRequest";
-import {cancelPendingJump, leaveHistorySlice, startPendingJump} from "../js/chan";
+import {
+	cancelPendingJump,
+	leaveHistorySlice,
+	startHistoryRequest,
+	startNewerRequest,
+	startPendingJump,
+} from "../js/chan";
 import {startsNewDay, unreadMarkerIndex} from "../js/helpers/messageMarkers";
 import {blendLines} from "../js/helpers/blendLines";
 import {
@@ -410,9 +416,9 @@ export default defineComponent({
 		const requestHistory = (last?: {id: number; time: Date | string | number}) => {
 			const oldest = props.channel.messages[0];
 
-			props.channel.historyLoading = true;
 			socket.emit("more", {
 				target: props.channel.id,
+				request: startHistoryRequest(props.channel),
 				lastId: last ? last.id : -1,
 				lastTime: last ? timeOf(last) : undefined,
 				condensed: store.state.settings.statusMessages !== "shown",
@@ -808,10 +814,11 @@ export default defineComponent({
 				return;
 			}
 
-			slice.loadingNewer = true;
-			// Whatever arrived live up to now is in storage and comes with this page
-			slice.liveDropped = false;
-			socket.emit("messages:after", {target: props.channel.id, afterTime: timeOf(newest)});
+			socket.emit("messages:after", {
+				target: props.channel.id,
+				request: startNewerRequest(slice),
+				afterTime: timeOf(newest),
+			});
 		};
 
 		const isPreviousSource = (currentMessage: ListEntry, previousMessage?: ListEntry) =>

@@ -164,6 +164,7 @@ import RevealPassword from "../RevealPassword.vue";
 import SidebarToggle from "../SidebarToggle.vue";
 import SettingsCrumbs, {type Crumb} from "../SettingsCrumbs.vue";
 import socket from "../../js/socket";
+import {CONNECTION_LOST, useServerRequest} from "../../js/hooks/use-connection-lost";
 import {useStore} from "../../js/store";
 import {switchToChannel} from "../../js/router";
 import type {
@@ -242,8 +243,14 @@ export default defineComponent({
 				: []),
 			{label: network.value?.name ?? "Network"},
 		]);
-		const submitting = ref(false);
 		const errorMessage = ref("");
+		const {
+			inFlight: submitting,
+			start: startSubmit,
+			finish: finishSubmit,
+		} = useServerRequest(() => {
+			errorMessage.value = CONNECTION_LOST;
+		});
 		const activeSection = ref("connection");
 		const windowEl = ref<HTMLElement | null>(null);
 
@@ -294,14 +301,14 @@ export default defineComponent({
 
 		const onChanged = (data: {uuid: string; netId: string}) => {
 			if (isThis(data) && submitting.value) {
-				submitting.value = false;
+				finishSubmit();
 				leave();
 			}
 		};
 
 		const onError = (data: {uuid?: string; netId?: string; message: string}) => {
 			if (isThis(data)) {
-				submitting.value = false;
+				finishSubmit();
 				errorMessage.value = data.message;
 			}
 		};
@@ -355,7 +362,7 @@ export default defineComponent({
 				return;
 			}
 
-			submitting.value = true;
+			startSubmit();
 			socket.emit("bouncer:change-network", changes);
 		};
 

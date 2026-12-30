@@ -247,6 +247,7 @@
 
 <script lang="ts">
 import socket from "../../js/socket";
+import {useConnectionBack} from "../../js/hooks/use-connection-lost";
 import eventbus from "../../js/eventbus";
 
 import SidebarToggle from "../SidebarToggle.vue";
@@ -460,10 +461,14 @@ export default defineComponent({
 			store.commit("messageSearch", null);
 		};
 
+		let lastCursor: SearchCursor | null = null;
+
 		const send = (cursor: SearchCursor | null) => {
 			if (!network.value || !channel.value) {
 				return;
 			}
+
+			lastCursor = cursor;
 
 			const request: SearchRequest = {
 				id: nextSearchId++,
@@ -487,6 +492,14 @@ export default defineComponent({
 			windowAtEnd.value = true;
 			send(null);
 		};
+
+		// A search cut off by a dropped connection starts again. Results shown
+		// already aren't added twice.
+		useConnectionBack(() => {
+			if (searching.value) {
+				send(lastCursor);
+			}
+		});
 
 		const onShowMoreClick = () => {
 			const cursor = store.state.messageSearch?.cursor;

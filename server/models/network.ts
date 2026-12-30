@@ -869,6 +869,14 @@ class Network {
 		);
 	}
 
+	/**
+	 * The host whose site has the network's icon. Behind a bouncer that's the
+	 * server it lists, not the bouncer; undefined when it doesn't say.
+	 */
+	getSiteHost() {
+		return this.bouncerUuid && this.bouncerNetId ? this.bouncerUpstreamHost : this.host;
+	}
+
 	/** Sends getTrackerInfo() again, after something it depends on changed */
 	emitTrackerInfo(client: Client) {
 		client.emit("network:trackers", {network: this.uuid, ...this.getTrackerInfo()});

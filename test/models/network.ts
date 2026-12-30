@@ -661,6 +661,13 @@ describe("Network", function () {
 			expect(after.getTrackerInfo().trackerKey).to.equal(before.getTrackerInfo().trackerKey);
 		});
 
+		it("gets the site icon from the upstream host, never the bouncer's", function () {
+			const network = sojuChild({bouncerUpstreamHost: "irc.seedpool.org"});
+			expect(network.getSiteHost()).to.equal("irc.seedpool.org");
+			expect(sojuChild().getSiteHost()).to.equal(undefined);
+			expect(new Network({host: "irc.example"}).getSiteHost()).to.equal("irc.example");
+		});
+
 		it("ignores the upstream host once the network isn't bouncer-managed", function () {
 			const network = sojuChild({bouncerUpstreamHost: "irc.seedpool.org"});
 			network.bouncerUuid = undefined;

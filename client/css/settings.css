@@ -788,6 +788,12 @@ p.upload-note {
 		display: none;
 	}
 
+	/* The rows have their own lines here */
+	.settings-nav .settings-nav-divider {
+		margin: 20px 0 0;
+		border: 0;
+	}
+
 	.settings-nav button {
 		padding: var(--space-3) 6px;
 		border-radius: 0;

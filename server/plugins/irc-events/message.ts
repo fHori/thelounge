@@ -11,8 +11,7 @@ import {MessageEventArgs} from "irc-framework";
 import {messageEvent} from "../packages/advanced.js";
 import {requestReadMarker, scheduleReadMarker, wasReadElsewhere} from "../readMarker.js";
 import {chathistoryEnabled} from "../chathistory.js";
-import {lazyNamesEnabled} from "../lazyNames.js";
-import {whoChannel} from "../channelWho.js";
+import {noticeSilentJoin, requestChannelInfo} from "../silentJoin.js";
 
 const nickRegExp = /(?:\x03[0-9]{1,2}(?:,[0-9]{1,2})?)?([\p{Letter}\p{Number}_[\]\\`^{|}-]+)/gu;
 
@@ -180,15 +179,18 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 					requestReadMarker(network, chan);
 
 					if (isChannel && !self) {
-						irc.raw("MODE", chan.name);
-
-						// Otherwise asked for once a browser shows it
-						if (!lazyNamesEnabled(network)) {
-							irc.raw("NAMES", chan.name);
-							whoChannel(this, network, chan);
-						}
+						requestChannelInfo(this, network, chan);
 					}
 				}
+			} else if (
+				!self &&
+				!data.from_server &&
+				network.getChannel(data.target) === chan &&
+				!isChathistory(data.batch) &&
+				!irc.network.cap.isEnabled("znc.in/playback") &&
+				noticeSilentJoin(this, chan)
+			) {
+				requestChannelInfo(this, network, chan);
 			}
 
 			from = chan.getUser(data.nick);

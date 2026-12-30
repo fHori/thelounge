@@ -1,6 +1,6 @@
 <template>
 	<template v-if="theme">
-		<template v-if="group === null">
+		<template v-if="about">
 			<div v-if="theme.author || theme.repositoryUrl" class="setting-row theme-credits">
 				<div class="setting-row-text">
 					<div class="setting-row-label">{{ theme.displayName }}</div>
@@ -48,7 +48,15 @@
 				<code>{{ rec.install || `thelounge install ${rec.name}` }}</code>
 			</p>
 		</template>
-		<template v-for="block in blocks" :key="block.key">
+		<div v-if="about && hasPage" class="setting-row" data-setting="themePage">
+			<div class="setting-row-text">
+				<div class="setting-row-label">Customise {{ theme.displayName }}</div>
+			</div>
+			<router-link to="/settings/theme" class="btn btn-small theme-page-link"
+				>Open</router-link
+			>
+		</div>
+		<template v-for="block in about && hasPage ? [] : blocks" :key="block.key">
 			<div v-if="block.colors" class="theme-colors-grid theme-option-colors">
 				<div
 					v-for="[key, option] in block.entries"
@@ -139,7 +147,12 @@
 <script lang="ts">
 import {computed, defineComponent, ref, type PropType} from "vue";
 import {useStore} from "../../js/store";
-import {selectedTheme, setThemeOption, themeOptionValues} from "../../js/themeOptions";
+import {
+	selectedTheme,
+	setThemeOption,
+	themeOptionValues,
+	themeWithPage,
+} from "../../js/themeOptions";
 import {parseMaskedLinks} from "../../../shared/maskedLinks";
 import type {ThemeOption, ThemeOptionValue} from "../../../shared/themeOptions";
 import ColorField from "./ColorField.vue";
@@ -147,14 +160,15 @@ import SettingHelp from "./SettingHelp.vue";
 
 type Entry = [string, ThemeOption];
 
-// The selected theme's options in one group (null: the ungrouped ones, with
-// the theme's name and author above them). Colour options next to each other
+// The selected theme's options in one group (null: the ungrouped ones). Colour options next to each other
 // share a row of swatches.
 export default defineComponent({
 	name: "ThemeOptions",
 	components: {ColorField, SettingHelp},
 	props: {
 		group: {type: String as PropType<string | null>, default: null},
+		// Under Appearance: the theme's name and author, and the way to its page if it has one
+		about: Boolean,
 	},
 	setup(props) {
 		const store = useStore();
@@ -164,6 +178,7 @@ export default defineComponent({
 			void store.state.settings.theme;
 			return selectedTheme(store);
 		});
+		const hasPage = computed(() => !!theme.value && !!themeWithPage(store));
 		const entries = computed(() =>
 			Object.entries(theme.value?.options || {}).filter(
 				([, option]) => (option.group ?? null) === props.group
@@ -215,7 +230,16 @@ export default defineComponent({
 		// Which option's "?" is open, shown under its label
 		const helpOpen = ref<string | null>(null);
 
-		return {theme, blocks, missingRecommendations, values, set, previewColor, helpOpen};
+		return {
+			theme,
+			hasPage,
+			blocks,
+			missingRecommendations,
+			values,
+			set,
+			previewColor,
+			helpOpen,
+		};
 	},
 });
 </script>

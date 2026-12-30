@@ -136,6 +136,17 @@ Unknown groups are ignored. Themes that don't list `styles` get no switches.
 }
 ```
 
+### A page of its own
+
+With `"settingsPage": true` the options move from Appearance to a page of their own, named after the theme. It's listed under Appearance in the settings menu, and Appearance gets a **Customise** row that opens it. Ungrouped options are under General, the rest in sections by `group`.
+
+A theme that has its own colour options there can turn off the Lounge's Accent and Custom colours with `customColors` (see [Supported colours](#supported-colours)):
+
+```json
+"settingsPage": true,
+"customColors": false
+```
+
 Network lobby rows expose `data-theme-network-lobby` with the network UUID. Each row contains `data-theme-lobby-icon` on its icon container and `data-theme-lobby-name` on its label. Use these attributes to target per-network icons and labels.
 
 ## Profile pictures

@@ -832,6 +832,10 @@ p.upload-note {
 	content: "\f53f"; /* palette */
 }
 
+.settings-nav .icon-theme::before {
+	content: "\f1de"; /* sliders */
+}
+
 .settings-nav .icon-messages::before {
 	content: "\f086"; /* comments */
 }

@@ -20,9 +20,15 @@ const appliedAttributes = new Set<string>();
 const appliedVars = new Set<string>();
 
 export function selectedTheme(store: TypedStore): ConfigTheme | undefined {
-	return store.state.serverConfiguration?.themes.find(
+	return store.state.serverConfiguration?.themes?.find(
 		(t) => t.name === store.state.settings.theme
 	);
+}
+
+/** The selected theme, when its options are on a settings page of their own. */
+export function themeWithPage(store: TypedStore): ConfigTheme | undefined {
+	const theme = selectedTheme(store);
+	return theme?.settingsPage && Object.keys(theme.options || {}).length > 0 ? theme : undefined;
 }
 
 export function themeOptionValues(store: TypedStore, theme: ConfigTheme): ThemeOptionValues {

@@ -29,6 +29,7 @@ type ThemeModule = Module & {
 	css: string;
 	files?: string[];
 	options?: unknown;
+	settingsPage?: unknown;
 	features?: unknown;
 	client?: unknown;
 	recommends?: unknown;
@@ -167,6 +168,8 @@ export type ThemeForClient = {
 	name: string;
 	themeColor: string | null;
 	options?: ThemeOptions;
+	// Its options are on a settings page of their own instead of under Appearance
+	settingsPage?: true;
 	// Feature defaults for this theme's users (see shared/features.ts)
 	features?: FeatureValues;
 	// The theme's client module, a file among its public files
@@ -262,6 +265,7 @@ function getAll() {
 				"customColors",
 				"coreSettings",
 				"options",
+				"settingsPage",
 				"features",
 				"client",
 				"recommends",
@@ -321,6 +325,10 @@ function makePackageThemeObject(
 
 	if (Object.keys(options).length > 0) {
 		theme.options = options;
+	}
+
+	if (module.settingsPage === true) {
+		theme.settingsPage = true;
 	}
 
 	const styles = parseStyles(module.styles);

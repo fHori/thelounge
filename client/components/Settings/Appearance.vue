@@ -28,10 +28,10 @@
 				</label>
 			</div>
 			<ThemeColors />
-			<ThemeOptions />
+			<ThemeOptions about />
 		</SettingCard>
 
-		<ThemeOptionGroups />
+		<ThemeOptionGroups v-if="!themeHasPage" />
 
 		<SettingCard title="Layout">
 			<SettingToggle
@@ -166,6 +166,7 @@
 <script lang="ts">
 import {computed, defineComponent, onMounted, ref} from "vue";
 import {useStore} from "../../js/store";
+import {themeWithPage} from "../../js/themeOptions";
 import {BeforeInstallPromptEvent} from "../../js/types";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice from "./SettingChoice.vue";
@@ -260,6 +261,9 @@ export default defineComponent({
 			};
 		};
 
+		// Its options are on a page of their own then
+		const themeHasPage = computed(() => !!themeWithPage(store));
+
 		const save = (name: string, value: boolean | string | number) =>
 			store.dispatch("settings/update", {name, value, sync: true});
 
@@ -306,6 +310,7 @@ export default defineComponent({
 			save,
 			dmSortOptions,
 			palette,
+			themeHasPage,
 			statusDots,
 			setStatusDots,
 			canRegisterProtocol,

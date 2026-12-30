@@ -126,6 +126,7 @@ api.avatars.set([{network: uuid, nick: "sable", url: "packages/my-package/x/img/
 | ----------------- | ----------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | `nick.click`      | A left-click on a name (right-click is the menu)      | `{event, element, nick, network, channel}` | `true` to stop the user menu                                                                          |
 | `nick.open`       | A name was clicked, whoever handles it                | `{nick, network, channel}`                 |                                                                                                       |
+| `profile.refresh` | Refresh was pressed on someone's profile card         | `{nick, network, channel}`                 | A promise, if it takes a while: the button waits for it, ten seconds at most                          |
 | `tracker.profile` | A nick's tracker profile when core has no link for it | `{network, channel, nick, tracker}`        | A function returning a promise of the https address (or `null`); throw an `Error` to show its message |
 
 `network` and `channel` are the open conversation's when the name isn't in one (the member list), or `null`. A hook that throws is logged and skipped.

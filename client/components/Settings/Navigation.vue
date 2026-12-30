@@ -18,6 +18,21 @@
 						{{ page.name }}
 						<span class="chevron" aria-hidden="true">›</span>
 					</button>
+					<ul
+						v-if="sections.length > 1 && isActive(page.path)"
+						class="settings-nav-sections"
+					>
+						<li v-for="(section, index) in sections" :key="index">
+							<button
+								type="button"
+								:class="{active: index === currentSection}"
+								:aria-current="index === currentSection ? 'location' : undefined"
+								@click="$emit('section', index)"
+							>
+								{{ section.title }}
+							</button>
+						</li>
+					</ul>
 				</li>
 			</template>
 			<slot name="items" />
@@ -38,8 +53,11 @@ export default defineComponent({
 		pages: {type: Array as PropType<SettingsPage[]>, required: true},
 		base: {type: String, required: true},
 		label: {type: String, required: true},
+		// The open page's sections, listed under it
+		sections: {type: Array as PropType<{title: string}[]>, default: () => []},
+		currentSection: {type: Number, default: 0},
 	},
-	emits: ["navigate"],
+	emits: ["navigate", "section"],
 	setup(props, {emit}) {
 		const route = useRoute();
 		const router = useRouter();

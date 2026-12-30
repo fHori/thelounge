@@ -18,7 +18,10 @@
 				:pages="pages"
 				base="/help"
 				label="Help pages"
+				:sections="sections"
+				:current-section="currentSection"
 				@navigate="showMenu = false"
+				@section="showSection"
 			/>
 			<div ref="pageEl" class="settings-page">
 				<div class="settings-page-inner">
@@ -36,6 +39,7 @@ import SidebarToggle from "../SidebarToggle.vue";
 import Navigation from "../Settings/Navigation.vue";
 import {helpPages} from "../../js/helpers/helpPages";
 import ThemeSlot from "../ThemeSlot.vue";
+import {usePageSections} from "../../js/hooks/use-page-sections";
 
 export default defineComponent({
 	name: "Help",
@@ -47,6 +51,7 @@ export default defineComponent({
 	setup() {
 		const route = useRoute();
 		const pageEl = ref<HTMLElement | null>(null);
+		const {sections, currentSection, showSection} = usePageSections(pageEl);
 		const pages = computed(() => helpPages());
 
 		// On a phone the menu is a page of its own, as in Settings
@@ -59,7 +64,7 @@ export default defineComponent({
 			}
 		);
 
-		return {pageEl, pages, showMenu};
+		return {pageEl, pages, showMenu, sections, currentSection, showSection};
 	},
 });
 </script>

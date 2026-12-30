@@ -30,7 +30,10 @@
 				:pages="pages"
 				base="/settings"
 				label="Settings pages"
+				:sections="query ? [] : sections"
+				:current-section="currentSection"
 				@navigate="onNavigate"
+				@section="showSection"
 			>
 				<template v-if="canLogOut" v-slot:items>
 					<li>
@@ -83,6 +86,7 @@ import eventbus from "../../js/eventbus";
 import socket from "../../js/socket";
 import {useStore} from "../../js/store";
 import ThemeSlot from "../ThemeSlot.vue";
+import {usePageSections} from "../../js/hooks/use-page-sections";
 import {searchSettings, settingsPages, type SettingsEntry} from "../../js/helpers/settingsPages";
 
 export default defineComponent({
@@ -101,6 +105,7 @@ export default defineComponent({
 		const query = ref("");
 		const searchInput = ref<HTMLInputElement | null>(null);
 		const pageEl = ref<HTMLElement | null>(null);
+		const {sections, currentSection, showSection} = usePageSections(pageEl);
 
 		const currentPath = () => (route.path.split("/settings")[1] ?? "").replace(/^\/|\/$/g, "");
 
@@ -219,6 +224,9 @@ export default defineComponent({
 			searchInput,
 			pageEl,
 			showMenu,
+			sections,
+			currentSection,
+			showSection,
 			pageNameOf,
 			pages,
 			results,

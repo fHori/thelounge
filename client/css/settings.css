@@ -217,6 +217,41 @@
 	font-weight: 600;
 }
 
+/* The open page's sections, along a line under its icon */
+.settings-nav .settings-nav-sections {
+	margin: 2px 0 6px 17px;
+	border-left: 1px solid var(--settings-line);
+}
+
+.settings-nav .settings-nav-sections button {
+	margin-left: -1px;
+	padding: 5px 10px 5px 18px;
+	border-left: 1px solid transparent;
+	border-radius: 0;
+	color: var(--ui-text-muted);
+	font-size: 13px;
+}
+
+.settings-nav .settings-nav-sections button:hover {
+	background: none;
+	color: var(--body-color);
+}
+
+.settings-nav .settings-nav-sections button.active {
+	border-left-color: currentcolor;
+	background: none;
+	color: var(--settings-active-text);
+	font-weight: 500;
+}
+
+.settings-nav .settings-nav-sections button::before {
+	content: none;
+}
+
+.settings-page-inner h2 {
+	scroll-margin-top: var(--space-5);
+}
+
 .settings-nav button::before {
 	font: normal normal 900 13px/1 "Font Awesome 7 Pro";
 	-webkit-font-smoothing: antialiased;
@@ -746,6 +781,10 @@ p.upload-note {
 
 	.settings-shell.show-menu > .settings-page,
 	.settings-shell:not(.show-menu) > .settings-nav {
+		display: none;
+	}
+
+	.settings-nav .settings-nav-sections {
 		display: none;
 	}
 

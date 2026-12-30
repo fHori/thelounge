@@ -8,7 +8,8 @@ import type {UserProfile} from "../../shared/types/profile";
  * for a DM's profile panel and the details page.
  */
 
-type Entry = {loading: boolean; profile: UserProfile | null; at: number};
+// failed: the last request got no answer
+type Entry = {loading: boolean; profile: UserProfile | null; at: number; failed?: boolean};
 
 // The server gives up on the WHOIS sooner than this
 const answerTimeout = 10 * 1000;
@@ -42,7 +43,7 @@ function giveUp(k: string) {
 	const entry = profiles.get(k);
 
 	if (entry) {
-		profiles.set(k, {...entry, loading: false, at: Date.now()});
+		profiles.set(k, {...entry, loading: false, at: Date.now(), failed: true});
 	}
 }
 

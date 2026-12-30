@@ -99,10 +99,11 @@
 				v-if="!firstLoad"
 				type="button"
 				class="btn btn-small profile-action profile-refresh"
-				:disabled="entry.loading || undefined"
+				:disabled="refreshState === 'busy' || undefined"
+				:data-refresh="refreshState"
 				@click="refresh"
 			>
-				{{ entry.loading ? "Refreshing…" : "Refresh" }}
+				{{ refreshLabels[refreshState] }}
 			</button>
 		</div>
 		<slot />
@@ -110,7 +111,7 @@
 </template>
 
 <script lang="ts">
-import {computed, defineComponent, PropType, ref, watch} from "vue";
+import {computed, defineComponent, onBeforeUnmount, PropType, ref, watch} from "vue";
 import {avatarLookupRuns, avatarStyle, avatarUrl, coreAvatarUrl} from "../js/avatars";
 import {avatarColor} from "../js/helpers/avatarColor";
 import {getProfile} from "../js/profiles";
@@ -120,6 +121,18 @@ import socket from "../js/socket";
 import {switchToChannel} from "../js/router";
 import {ChanState, ChanType} from "../../shared/types/chan";
 import type {ClientChan, ClientNetwork} from "../js/types";
+
+const refreshLabels = {
+	idle: "Refresh",
+	busy: "Refreshing…",
+	done: "Updated",
+	failed: "Couldn't refresh",
+};
+
+// The server answers from its cache for a few seconds, so an answer can come at
+// once: the button stays busy this long, then says how it went for a moment
+const minBusyMs = 600;
+const resultMs = 2000;
 
 export default defineComponent({
 	name: "ProfileCard",
@@ -221,7 +234,41 @@ export default defineComponent({
 		);
 
 		const openProfile = () => openTrackerProfile(props.network, props.channel, props.nick);
-		const refresh = () => getProfile(props.channel.id, props.nick, true);
+
+		const refreshStep = ref<"" | "waiting" | "done" | "failed">("");
+		const minBusyOver = ref(false);
+		let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+		const resetRefresh = () => {
+			clearTimeout(refreshTimer);
+			refreshStep.value = "";
+		};
+
+		const refresh = () => {
+			resetRefresh();
+			refreshStep.value = "waiting";
+			minBusyOver.value = false;
+			refreshTimer = setTimeout(() => (minBusyOver.value = true), minBusyMs);
+			getProfile(props.channel.id, props.nick, true);
+		};
+
+		watch([() => entry.value.loading, minBusyOver], ([loading, over]) => {
+			if (refreshStep.value === "waiting" && over && !loading) {
+				refreshStep.value = entry.value.failed ? "failed" : "done";
+				refreshTimer = setTimeout(resetRefresh, resultMs);
+			}
+		});
+
+		watch(() => [props.channel.id, props.nick], resetRefresh);
+		onBeforeUnmount(resetRefresh);
+
+		const refreshState = computed(() => {
+			if (entry.value.loading || refreshStep.value === "waiting") {
+				return "busy";
+			}
+
+			return refreshStep.value || "idle";
+		});
 
 		const openChannel = (name: string) => {
 			const existing = props.network.channels.find(
@@ -274,6 +321,8 @@ export default defineComponent({
 			trackerProfile,
 			openProfile,
 			refresh,
+			refreshState,
+			refreshLabels,
 			openChannel,
 			formatDate,
 			formatIdle,

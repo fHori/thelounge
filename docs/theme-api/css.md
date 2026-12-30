@@ -67,6 +67,7 @@ Some elements carry data for themes to show with `attr()`:
 | Channel list button (`.lt`)                               | `data-mentions`  | Mentions on all networks, when there are any (not muted)                         |
 | Profile cards (`.profile-card`)                           | `data-name`      | The nick                                                                         |
 | Profile cards                                             | `data-status`    | `online`, `away` or `offline`; not set until it's known                          |
+| Profile card's `.profile-refresh`                         | `data-refresh`   | `idle`, `busy`, then `done` or `failed` for two seconds                          |
 | Profile cards                                             | `data-picture`   | `loading` while a picture is looked up or loads; `--profile-color` comes with it |
 
 ```css

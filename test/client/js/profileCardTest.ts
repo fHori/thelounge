@@ -8,7 +8,12 @@ import {clearAvatars, setAvatarLookup, setAvatars} from "../../../client/js/avat
 import type {ClientChan, ClientNetwork} from "../../../client/js/types";
 import type {UserProfile} from "../../../shared/types/profile";
 
-const entry = reactive<{loading: boolean; profile: UserProfile | null; at: number}>({
+const entry = reactive<{
+	loading: boolean;
+	profile: UserProfile | null;
+	at: number;
+	failed?: boolean;
+}>({
 	loading: true,
 	profile: null,
 	at: 0,
@@ -55,6 +60,59 @@ describe("ProfileCard", function () {
 		expect(wrapper.text()).to.include("Not online right now.");
 		expect(wrapper.find(".profile-refresh").text()).to.equal("Refresh");
 		wrapper.unmount();
+	});
+
+	it("shows a refresh for a moment and how it went, even when the answer comes at once", async function () {
+		vi.useFakeTimers();
+
+		try {
+			entry.loading = false;
+			entry.failed = false;
+			entry.profile = {realName: "Alice"} as UserProfile;
+			const wrapper = mount(ProfileCard, {
+				props: {
+					network: {
+						uuid: "net",
+						channels: [],
+						status: {connected: true},
+					} as unknown as ClientNetwork,
+					channel: {id: 1, name: "alice"} as unknown as ClientChan,
+					nick: "alice",
+				},
+			});
+			const button = () => wrapper.find(".profile-refresh");
+			const state = () => [button().attributes("data-refresh"), button().text()];
+
+			expect(state()).to.deep.equal(["idle", "Refresh"]);
+			await button().trigger("click");
+			expect(state()).to.deep.equal(["busy", "Refreshing…"]);
+			expect(button().attributes("disabled")).to.not.equal(undefined);
+			await vi.advanceTimersByTimeAsync(599);
+			expect(state()[0]).to.equal("busy");
+			await vi.advanceTimersByTimeAsync(1);
+			expect(state()).to.deep.equal(["done", "Updated"]);
+			expect(button().attributes("disabled")).to.equal(undefined);
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(state()[0]).to.equal("idle");
+
+			// Still waiting after the shortest time, then no answer
+			await button().trigger("click");
+			entry.loading = true;
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(state()[0]).to.equal("busy");
+			entry.loading = false;
+			entry.failed = true;
+			await vi.advanceTimersByTimeAsync(0);
+			expect(state()).to.deep.equal(["failed", "Couldn't refresh"]);
+
+			// Someone else's card starts fresh
+			await wrapper.setProps({nick: "bob"});
+			expect(state()[0]).to.equal("idle");
+			wrapper.unmount();
+		} finally {
+			vi.useRealTimers();
+			entry.failed = undefined;
+		}
 	});
 
 	it("tells themes the person's status once it's known", async function () {

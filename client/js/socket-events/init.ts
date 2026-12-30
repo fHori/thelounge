@@ -65,6 +65,8 @@ socket.on("init", async function (data) {
 		storage.set("user", data.user);
 	}
 
+	store.commit("username", data.user ?? null);
+
 	if (!store.state.appLoaded) {
 		store.commit("appLoaded");
 

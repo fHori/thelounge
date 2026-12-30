@@ -11,22 +11,26 @@
 /* Page shell */
 
 .settings-shell {
-	display: flex;
+	display: grid;
+	grid-template: "user page" auto "nav page" minmax(0, 1fr) / 220px minmax(0, 1fr);
 	flex: 1 1 auto;
 	min-height: 0;
 }
 
+.settings-shell > .settings-user {
+	grid-area: user;
+}
+
 .settings-shell > .settings-nav {
-	width: 220px;
-	flex: none;
+	grid-area: nav;
 	border-right: 1px solid var(--settings-line);
 	padding: var(--space-4) 10px var(--space-5);
 	overflow-y: auto;
 }
 
 .settings-shell > .settings-page {
+	grid-area: page;
 	position: relative; /* contains absolutely positioned children, so only the page scrolls */
-	flex: 1 1 auto;
 	min-width: 0;
 	overflow-y: auto;
 	padding: 26px 40px 48px;
@@ -149,6 +153,67 @@
 	pointer-events: none;
 }
 
+/* You, over the menu */
+
+.settings-user {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	padding: var(--space-4) 20px 0;
+	border-right: 1px solid var(--settings-line);
+	color: var(--body-color);
+	text-align: left;
+}
+
+.settings-user-picture {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	overflow: hidden;
+	border-radius: 50%;
+	background: var(--settings-active);
+	color: var(--settings-active-text);
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.settings-user-picture img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.settings-user-names {
+	min-width: 0;
+	line-height: 1.35;
+}
+
+.settings-user-name,
+.settings-user-about {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.settings-user-name {
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.settings-user-about {
+	color: var(--ui-text-muted);
+	font-size: 12px;
+}
+
+button.settings-user:hover .settings-user-about {
+	color: var(--body-color);
+}
+
 /* Menu */
 
 .settings-nav ul {
@@ -168,6 +233,51 @@
 
 .settings-nav .settings-nav-group:first-child {
 	padding-top: 2px;
+}
+
+.settings-nav .settings-nav-divider {
+	margin: 12px 10px;
+	border-top: 1px solid var(--settings-line);
+}
+
+/* The version, at the bottom of the menu */
+.settings-nav:has(> .settings-nav-foot) {
+	display: flex;
+	flex-direction: column;
+}
+
+.settings-nav:has(> .settings-nav-foot) > ul {
+	flex: none;
+}
+
+.settings-nav .settings-nav-foot {
+	margin-top: auto;
+	padding: var(--space-5) 10px 0;
+	color: var(--ui-text-muted);
+	font-size: 12px;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+}
+
+.settings-nav .settings-nav-foot button {
+	display: inline;
+	width: auto;
+	padding: 0;
+	border-radius: 2px;
+	background: none;
+	color: inherit;
+	font: inherit;
+}
+
+.settings-nav .settings-nav-foot button:hover {
+	color: var(--body-color);
+}
+
+.settings-nav .settings-nav-links a + a::before {
+	content: "•";
+	display: inline-block;
+	margin: 0 6px;
+	color: var(--ui-text-muted);
 }
 
 .settings-nav button {
@@ -191,6 +301,73 @@
 	background: var(--settings-active);
 	color: var(--settings-active-text);
 	font-weight: 600;
+}
+
+/* The open page's sections, along a line under its icon. They unfold as it opens. */
+.settings-nav .settings-nav-unfold {
+	display: grid;
+	grid-template-rows: 1fr;
+	margin: 2px 0 6px 17px;
+	border-left: 1px solid var(--settings-line);
+}
+
+.settings-nav .settings-nav-sections {
+	min-height: 0;
+	margin-left: -1px; /* the current one's mark covers the line */
+}
+
+.settings-nav .settings-nav-unfold-enter-active,
+.settings-nav .settings-nav-unfold-leave-active {
+	transition:
+		grid-template-rows 0.2s ease,
+		margin 0.2s ease,
+		opacity 0.2s ease;
+}
+
+.settings-nav :is(.settings-nav-unfold-enter-active, .settings-nav-unfold-leave-active) > ul {
+	overflow: hidden;
+}
+
+.settings-nav .settings-nav-unfold-enter-from,
+.settings-nav .settings-nav-unfold-leave-to {
+	grid-template-rows: 0fr;
+	margin-block: 0;
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.settings-nav .settings-nav-unfold-enter-active,
+	.settings-nav .settings-nav-unfold-leave-active {
+		transition: none;
+	}
+}
+
+.settings-nav .settings-nav-sections button {
+	padding: 5px 10px 5px 18px;
+	border-left: 1px solid transparent;
+	border-radius: 0;
+	color: var(--ui-text-muted);
+	font-size: 13px;
+}
+
+.settings-nav .settings-nav-sections button:hover {
+	background: none;
+	color: var(--body-color);
+}
+
+.settings-nav .settings-nav-sections button.active {
+	border-left-color: currentcolor;
+	background: none;
+	color: var(--settings-active-text);
+	font-weight: 500;
+}
+
+.settings-nav .settings-nav-sections button::before {
+	content: none;
+}
+
+.settings-page-inner h2 {
+	scroll-margin-top: var(--space-5);
 }
 
 .settings-nav button::before {
@@ -710,19 +887,45 @@ p.upload-note {
 /* Phone: the menu is its own page, then one page at a time */
 
 @media screen and (width <= 768px) {
+	.settings-shell {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.settings-shell.show-menu > .settings-user {
+		padding: var(--space-4) 20px var(--space-2);
+		border-right: 0;
+	}
+
+	.settings-shell:not(.show-menu) > .settings-user {
+		display: none;
+	}
+
 	.settings-shell > .settings-nav {
-		width: 100%;
+		flex: 1 1 auto;
+		min-height: 0;
 		border-right: 0;
 		padding: var(--space-2) 14px var(--space-5);
 	}
 
 	.settings-shell > .settings-page {
+		flex: 1 1 auto;
 		padding: 18px 14px 40px;
 	}
 
 	.settings-shell.show-menu > .settings-page,
 	.settings-shell:not(.show-menu) > .settings-nav {
 		display: none;
+	}
+
+	.settings-nav .settings-nav-unfold {
+		display: none;
+	}
+
+	/* The rows have their own lines here */
+	.settings-nav .settings-nav-divider {
+		margin: 20px 0 0;
+		border: 0;
 	}
 
 	.settings-nav button {
@@ -878,6 +1081,10 @@ p.upload-note {
 
 .settings-nav .icon-experimental::before {
 	content: "\f0c3"; /* flask */
+}
+
+.settings-nav .icon-log-out::before {
+	content: "\f2f5"; /* sign out */
 }
 
 .settings-nav .icon-about::before {

@@ -53,6 +53,8 @@ export interface ThemeView {
 	/** The open conversation, or the one open before. */
 	readonly last: ThemeConversation | null;
 	readonly connected: boolean;
+	/** The Lounge account's name; null in public mode. */
+	readonly username: string | null;
 	/** Whether the sidebar shows every network's direct messages (the homeDms feature). */
 	readonly homeOpen: boolean;
 	/** Whether a newer version of The Lounge is out. */

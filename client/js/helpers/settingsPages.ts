@@ -7,6 +7,7 @@ export type SettingsPage = {
 	name: string;
 	// Route path under /settings
 	path: string;
+	// Heading over its pages; an empty one is a divider
 	group: string;
 	// Menu icon, a class in settings.css
 	icon: string;
@@ -52,7 +53,7 @@ export function settingsPages(): SettingsPage[] {
 		pages.push({
 			name: "Experimental",
 			path: "experimental",
-			group: "You",
+			group: "",
 			icon: "experimental",
 		});
 	}

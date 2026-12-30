@@ -61,6 +61,11 @@ describe("Settings pages", function () {
 		]);
 	});
 
+	it("puts Experimental under a divider", function () {
+		setConfig({public: false});
+		expect(settingsPages().at(-1)).toMatchObject({name: "Experimental", group: ""});
+	});
+
 	it("finds settings by label or other words, on pages that are shown", function () {
 		setConfig({public: false, fileUpload: false});
 		expect(searchSettings("away").map((e) => e.label)).toEqual([

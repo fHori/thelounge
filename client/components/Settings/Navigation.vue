@@ -2,13 +2,12 @@
 	<nav class="settings-nav" :aria-label="label">
 		<ul>
 			<template v-for="(page, i) in pages" :key="page.path">
-				<li
-					v-if="i === 0 || pages[i - 1].group !== page.group"
-					class="settings-nav-group"
-					aria-hidden="true"
-				>
-					{{ page.group }}
-				</li>
+				<template v-if="i === 0 || pages[i - 1].group !== page.group">
+					<li v-if="page.group" class="settings-nav-group" aria-hidden="true">
+						{{ page.group }}
+					</li>
+					<li v-else class="settings-nav-divider" aria-hidden="true"></li>
+				</template>
 				<li>
 					<button
 						type="button"
@@ -21,7 +20,9 @@
 					</button>
 				</li>
 			</template>
+			<slot name="items" />
 		</ul>
+		<slot />
 	</nav>
 </template>
 

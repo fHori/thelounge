@@ -19,10 +19,7 @@
 			alt=""
 			loading="lazy"
 			decoding="async"
-			@error="failedPicture = picture" /><span
-			v-else-if="avatarRoom"
-			class="user-avatar"
-			aria-hidden="true" /><slot
+			@error="failedPicture = picture" /><slot
 			><template v-if="html"><span class="nick" v-html="html"></span></template
 			><template v-else>{{ displayNick }}</template></slot
 		><span v-if="user.isBot" class="user-bot-indicator" title="Bot"> [bot]</span
@@ -45,7 +42,7 @@ import type {ClientChan, ClientNetwork} from "../js/types";
 import StatusIcon from "./StatusIcon.vue";
 import {useStore} from "../js/store";
 import {runNickClick} from "../js/themeModules";
-import {avatarStyle, coreAvatarUrl, roomForAvatar} from "../js/avatars";
+import {avatarStyle, coreAvatarUrl} from "../js/avatars";
 import {askAwayMessage} from "../js/helpers/awayMessage";
 import {addBridgedUser} from "../js/helpers/bridgedUsers";
 
@@ -76,8 +73,6 @@ export default defineComponent({
 		includeStatusIcon: Boolean,
 		// Show their picture before the name, if there is one
 		avatar: Boolean,
-		// Keep its place when there is none (lists of names)
-		alignAvatar: Boolean,
 		html: String,
 	},
 	setup(props) {
@@ -155,8 +150,6 @@ export default defineComponent({
 			return url === failedPicture.value ? null : url;
 		});
 
-		const avatarRoom = computed(() => props.alignAvatar && roomForAvatar(networkId.value));
-
 		// Add to autocomplete for bridged users (need to switch channel after connect if channel active on connect)
 		if (store.state.settings.beautifyBridgedMessages && props.user.shoutbox) {
 			addBridgedUser(props.channel ?? undefined, props.user.nick!);
@@ -183,7 +176,6 @@ export default defineComponent({
 			avatarVars,
 			picture,
 			failedPicture,
-			avatarRoom,
 			displayNick,
 			mode,
 			nickColor,

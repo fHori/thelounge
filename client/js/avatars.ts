@@ -1,6 +1,6 @@
 import {computed, reactive} from "vue";
 import {store} from "./store";
-import {hasUserAvatars, metadataOn, userAvatar} from "./metadata";
+import {metadataOn, userAvatar} from "./metadata";
 import {selectedTheme} from "./themeOptions";
 
 /**
@@ -19,8 +19,6 @@ const keyOf = (network: string, nick: string) => `${network}\n${nick.toLowerCase
 
 // Pictures by package, then by network and nick
 const sources = reactive(new Map<string, Map<string, string>>());
-// Networks with a picture for someone
-const networksWithPictures = reactive(new Set<string>());
 const sourceNames = computed(() => [...sources.keys()].sort());
 
 /** Whether pictures can come from anywhere, so the setting is worth showing. */
@@ -76,7 +74,6 @@ export function setAvatars(source: string, entries: readonly AvatarEntry[]) {
 			mine.delete(key);
 		} else if (mine.has(key) || mine.size < maxPerSource) {
 			mine.set(key, usable);
-			networksWithPictures.add(network);
 		}
 	}
 }
@@ -152,11 +149,6 @@ const themeDraws = computed(() => selectedTheme(store)?.drawsAvatars === true);
 export function coreAvatarUrl(network: string | undefined, nick: string | undefined) {
 	return themeDraws.value ? null : avatarUrl(network, nick);
 }
-
-/** Whether to keep room for a picture, so names with and without one line up. */
-export const roomForAvatar = (network: string | undefined) =>
-	Boolean(network && store.state.settings.showAvatars && !themeDraws.value) &&
-	(networksWithPictures.has(network!) || hasUserAvatars(network!));
 
 /** "BlueMoon" → "BM", "sable" → "S" */
 export function initialsFor(nick: string): string {

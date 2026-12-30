@@ -8,7 +8,6 @@ import {
 	clearAvatars,
 	coreAvatarUrl,
 	hasAvatarSources,
-	roomForAvatar,
 	setAvatars,
 } from "../../../client/js/avatars";
 
@@ -38,8 +37,6 @@ describe("avatars people set on IRC", function () {
 	it("are drawn by core, by the network's own nick rules", function () {
 		expect(coreAvatarUrl("irc", "Bob[")).toContain(stored);
 		expect(coreAvatarUrl("other", "Bob[")).toBe(null);
-		expect(roomForAvatar("irc")).toBe(true);
-		expect(roomForAvatar("other")).toBe(false);
 		expect(hasAvatarSources.value).toBe(true);
 	});
 

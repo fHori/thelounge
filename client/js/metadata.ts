@@ -1,4 +1,4 @@
-import {computed, reactive, watch} from "vue";
+import {reactive, watch} from "vue";
 import {ChanType} from "../../shared/types/chan";
 import socket from "./socket";
 import {store} from "./store";
@@ -20,15 +20,6 @@ type NetworkMetadata = {
 };
 
 const networks = reactive<Record<string, NetworkMetadata>>({});
-
-const networksWithAvatars = computed(
-	() =>
-		new Set(
-			Object.keys(networks).filter((uuid) =>
-				Object.values(networks[uuid].users).some((user) => user.avatar)
-			)
-		)
-);
 
 // The server only ever sends its own stored copies; anything else is dropped
 const STORED_AVATAR = /^storage\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{20,}\.(png|jpg|gif|webp)$/;
@@ -101,11 +92,6 @@ export function channelMetadata(networkUuid: string | undefined, name: string | 
 
 export function userAvatar(networkUuid: string | undefined, nick: string | undefined) {
 	return userMetadata(networkUuid, nick)?.avatar;
-}
-
-/** Whether someone on the network has an avatar set */
-export function hasUserAvatars(networkUuid: string) {
-	return metadataOn() && networksWithAvatars.value.has(networkUuid);
 }
 
 const askedAt = new Map<string, number>();

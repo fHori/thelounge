@@ -6189,6 +6189,12 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 	#chat .time,
 	#chat .from,
+	#chat .content {
+		border: 0;
+		display: inline;
+		padding: 0;
+	}
+
 	.loading-message {
 		padding: 6px 10px;
 	}
@@ -6200,12 +6206,6 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	.loading-message-nick {
 		width: auto;
 		margin-right: 8px;
-	}
-
-	#chat .content {
-		border: 0;
-		display: inline;
-		padding: 0;
 	}
 
 	/* The quoted line goes above the time and name, which then run on into

@@ -194,6 +194,27 @@
 	overflow-wrap: anywhere;
 }
 
+.settings-nav .settings-nav-foot button {
+	display: inline;
+	width: auto;
+	padding: 0;
+	border-radius: 2px;
+	background: none;
+	color: inherit;
+	font: inherit;
+}
+
+.settings-nav .settings-nav-foot button:hover {
+	color: var(--body-color);
+}
+
+.settings-nav .settings-nav-links a + a::before {
+	content: "•";
+	display: inline-block;
+	margin: 0 6px;
+	color: var(--ui-text-muted);
+}
+
 .settings-nav button {
 	display: flex;
 	align-items: center;

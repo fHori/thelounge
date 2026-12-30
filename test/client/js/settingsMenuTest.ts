@@ -81,10 +81,52 @@ describe("the settings menu", function () {
 		expect(wrapper.find(".settings-nav-sections").exists()).to.equal(false);
 	});
 
-	it("shows the version", function () {
-		const foot = (config: object) => open(config).find(".settings-nav-foot").text();
+	it("shows the version, and copies it", async function () {
+		const version = (config: object) => open(config).find(".settings-nav-version");
 
-		expect(foot({})).to.equal("v1.2.3");
-		expect(foot({gitCommit: "abc1234"})).to.equal("v1.2.3 (abc1234)");
+		expect(version({}).text()).to.equal("v1.2.3");
+
+		const wrapper = open({gitCommit: "abc1234"});
+		const button = wrapper.find(".settings-nav-version");
+		expect(button.text()).to.equal("v1.2.3 (abc1234)");
+
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		vi.stubGlobal("navigator", {clipboard: {writeText}});
+		await button.trigger("click");
+		await flushPromises();
+		vi.unstubAllGlobals();
+
+		expect(writeText).toHaveBeenCalledWith("v1.2.3 (abc1234)");
+		const tip = wrapper.find(".settings-nav-foot .tooltipped");
+		expect(tip.attributes("aria-label")).to.equal("Copied");
+		await tip.trigger("mouseleave");
+		expect(tip.attributes("aria-label")).to.equal("Click to copy version");
+	});
+
+	it("copies without the clipboard API, and says when it can't", async function () {
+		const wrapper = open({});
+		const exec = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+		document.execCommand = exec;
+		vi.stubGlobal("navigator", {});
+		const tip = wrapper.find(".settings-nav-foot .tooltipped");
+
+		for (const label of ["Copied", "Couldn't copy"]) {
+			await wrapper.find(".settings-nav-version").trigger("click");
+			await flushPromises();
+			expect(tip.attributes("aria-label")).to.equal(label);
+		}
+
+		vi.unstubAllGlobals();
+		expect(exec).toHaveBeenCalledWith("copy");
+		expect(document.querySelector("body > textarea")).to.equal(null);
+	});
+
+	it("links to the project and About", function () {
+		const links = open({}).findAll(".settings-nav-links a");
+
+		expect(links.map((a) => a.attributes("href"))).to.deep.equal([
+			"https://github.com/fHori/thelounge",
+			"/help",
+		]);
 	});
 });

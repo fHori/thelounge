@@ -493,6 +493,29 @@ describe("message to a channel we weren't told we joined", function () {
 		expect(raw).to.have.length(2);
 	});
 
+	it("marks one in the list as joined and asks who is there", function () {
+		const {network, client, chan, say, raw, who} = setupRaw();
+		const states: unknown[] = [];
+		Object.assign(client, {
+			emit: (event: string, data: unknown) => event === "channel:state" && states.push(data),
+		});
+		chan.state = ChanState.PARTED;
+
+		say("hello", {nick: "me"});
+		say("earlier", {batch: {id: "1", type: "chathistory"}});
+		expect(chan.state).to.equal(ChanState.PARTED);
+
+		say("hello");
+		say("again");
+		expect(network.getChannel("#test")!.state).to.equal(ChanState.JOINED);
+		expect(states).to.deep.equal([{chan: chan.id, state: ChanState.JOINED}]);
+		expect(raw).to.deep.equal([
+			["MODE", "#test"],
+			["NAMES", "#test"],
+		]);
+		expect(who).to.deep.equal(["#test"]);
+	});
+
 	it("doesn't take our own message for being in there", function () {
 		const {network, say, raw} = setupRaw();
 		say("hello", {nick: "me", target: "#spam"});

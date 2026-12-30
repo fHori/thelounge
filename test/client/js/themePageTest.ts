@@ -74,6 +74,36 @@ describe("Theme settings page", function () {
 		wrapper.unmount();
 	});
 
+	it("shows a select with colours as squares, under Appearance too", async function () {
+		const look = {
+			type: "select",
+			label: "Look",
+			default: "dark",
+			choices: {light: "Light", dark: "Dark"},
+			swatches: {light: "#ffffff", dark: "#000000"},
+			group: "Colours",
+		};
+		store.state.serverConfiguration = {
+			public: false,
+			themes: [
+				{name: "plain", displayName: "Plain", themeColor: null, options: {look}},
+				{...themes[1], options: {...options, look}},
+			],
+		} as never;
+		store.state.settings.theme = "fancy";
+		const wrapper = mount(ThemeOptions, {props: {about: true}, global});
+		const squares = wrapper.findAll<HTMLInputElement>(".theme-swatch input");
+		expect(squares.map((s) => s.attributes("aria-label"))).toEqual(["Light", "Dark"]);
+		expect(squares.map((s) => s.element.checked)).toEqual([false, true]);
+		expect(wrapper.find("select").exists()).toBe(false);
+		expect(wrapper.text()).toContain("Customise Fancy");
+
+		await squares[0].trigger("change");
+		expect(JSON.parse(store.state.settings.themeOptions)).toEqual({fancy: {look: "light"}});
+		wrapper.unmount();
+		store.state.settings.themeOptions = "";
+	});
+
 	it("shows every option by section, and leaves when the theme changes", async function () {
 		store.state.settings.theme = "fancy";
 		const wrapper = mount(ThemePage, {global});

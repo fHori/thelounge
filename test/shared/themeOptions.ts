@@ -49,6 +49,32 @@ describe("theme options", function () {
 			expect(options.radius).to.deep.include({min: 0, max: 20, step: 1, unit: "px"});
 		});
 
+		it("takes a colour for every choice of a select, or leaves the option out", function () {
+			const look = (swatches: unknown) =>
+				parseThemeOptions({
+					look: {
+						type: "select",
+						label: "Look",
+						default: "dark",
+						choices: {light: "Light", dark: "Dark"},
+						swatches,
+					},
+				});
+			const colours = {light: "#ffffff", dark: "#000000"};
+			expect(look(colours).options.look).to.deep.include({swatches: colours});
+
+			for (const bad of [
+				{light: "#ffffff"},
+				{...colours, dark: "black"},
+				{...colours, dim: "#333333"},
+				["#ffffff", "#000000"],
+				null,
+			]) {
+				expect(look(bad).options).to.deep.equal({});
+				expect(look(bad).errors).to.have.length(1);
+			}
+		});
+
 		it("returns nothing when no options are declared", function () {
 			expect(parseThemeOptions(undefined)).to.deep.equal({options: {}, errors: []});
 		});

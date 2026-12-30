@@ -136,9 +136,15 @@ Unknown groups are ignored. Themes that don't list `styles` get no switches.
 }
 ```
 
+A `select` whose choices are colours, such as a light and a dark look, can show them as squares instead of a dropdown. `swatches` gives every choice a `#rrggbb` colour:
+
+```json
+"look": {"type": "select", "label": "Look", "default": "dark", "choices": {"light": "Light", "dark": "Dark"}, "swatches": {"light": "#ffffff", "dark": "#1d1d21"}}
+```
+
 ### A page of its own
 
-With `"settingsPage": true` the options move from Appearance to a page of their own, named after the theme. It's listed under Appearance in the settings menu, and Appearance gets a **Customise** row that opens it. Ungrouped options are under General, the rest in sections by `group`.
+With `"settingsPage": true` the options move from Appearance to a page of their own, named after the theme. It's listed under Appearance in the settings menu, and Appearance gets a **Customise** row that opens it. Options with `swatches` stay on Appearance too. Ungrouped options are under General, the rest in sections by `group`.
 
 A theme that has its own colour options there can turn off the Lounge's Accent and Custom colours with `customColors` (see [Supported colours](#supported-colours)):
 

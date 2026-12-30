@@ -48,15 +48,7 @@
 				<code>{{ rec.install || `thelounge install ${rec.name}` }}</code>
 			</p>
 		</template>
-		<div v-if="about && hasPage" class="setting-row" data-setting="themePage">
-			<div class="setting-row-text">
-				<div class="setting-row-label">Customise {{ theme.displayName }}</div>
-			</div>
-			<router-link to="/settings/theme" class="btn btn-small theme-page-link"
-				>Open</router-link
-			>
-		</div>
-		<template v-for="block in about && hasPage ? [] : blocks" :key="block.key">
+		<template v-for="block in blocks" :key="block.key">
 			<div v-if="block.colors" class="theme-colors-grid theme-option-colors">
 				<div
 					v-for="[key, option] in block.entries"
@@ -107,6 +99,30 @@
 						<div class="toggle-thumb" />
 					</div>
 				</div>
+				<div
+					v-else-if="option.type === 'select' && option.swatches"
+					class="theme-swatches"
+					role="radiogroup"
+					:aria-label="option.label"
+					@change.stop
+				>
+					<label
+						v-for="(label, value) in option.choices"
+						:key="value"
+						class="theme-swatch tooltipped tooltipped-n tooltipped-no-touch"
+						:aria-label="label"
+						:style="{'--swatch': option.swatches[value]}"
+					>
+						<input
+							:id="value === values[key] ? `theme-option-${key}` : undefined"
+							type="radio"
+							:name="`theme-swatch-${key}`"
+							:aria-label="label"
+							:checked="value === values[key]"
+							@change="set(key, value)"
+						/>
+					</label>
+				</div>
 				<select
 					v-else-if="option.type === 'select'"
 					:id="`theme-option-${key}`"
@@ -132,6 +148,14 @@
 				</div>
 			</div>
 		</template>
+		<div v-if="about && hasPage" class="setting-row" data-setting="themePage">
+			<div class="setting-row-text">
+				<div class="setting-row-label">Customise {{ theme.displayName }}</div>
+			</div>
+			<router-link to="/settings/theme" class="btn btn-small theme-page-link"
+				>Open</router-link
+			>
+		</div>
 	</template>
 </template>
 
@@ -187,7 +211,15 @@ export default defineComponent({
 		const blocks = computed(() => {
 			const result: {key: string; colors: boolean; entries: Entry[]}[] = [];
 
-			for (const entry of entries.value) {
+			// A theme with its own page keeps only its squares under Appearance
+			const shown =
+				props.about && hasPage.value
+					? Object.entries(theme.value?.options || {}).filter(
+							([, option]) => option.type === "select" && option.swatches
+						)
+					: entries.value;
+
+			for (const entry of shown) {
 				const colors = entry[1].type === "color";
 				const last = result[result.length - 1];
 

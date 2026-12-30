@@ -18,7 +18,8 @@ import {cssFilePattern} from "./packageFiles.js";
  *
  * An option can name a `group`: grouped options get a section of their own
  * under Appearance, titled with the group's name, in the order groups first
- * appear. Colour options show as swatches, side by side.
+ * appear. Colour options show as swatches, side by side. A select whose choices
+ * are colours can show them as squares: `"swatches": {"light": "#ffffff", …}`.
  *
  * For the selected theme, the client sets `data-theme-<kebab-key>="<value>"` on
  * <html>, sets `cssVar` for color and range options, and loads the stylesheet
@@ -46,7 +47,13 @@ type ThemeOptionBase = {
 export type ThemeOption = ThemeOptionBase &
 	(
 		| {type: "boolean"; default: boolean}
-		| {type: "select"; default: string; choices: Record<string, string>}
+		| {
+				type: "select";
+				default: string;
+				choices: Record<string, string>;
+				// Choice → #rrggbb: shown as squares of these colours, not a dropdown
+				swatches?: Record<string, string>;
+		  }
 		| {type: "color"; default: string; cssVar?: string}
 		| {
 				type: "range";
@@ -188,6 +195,25 @@ export function parseThemeOptions(
 					default: def.default,
 					choices: Object.fromEntries(choices) as Record<string, string>,
 				};
+
+				if (def.swatches !== undefined) {
+					const {swatches} = def;
+
+					if (
+						!isPlainObject(swatches) ||
+						Object.keys(swatches).length !== choices.length ||
+						!choices.every(([value]) => {
+							const color = Object.hasOwn(swatches, value) && swatches[value];
+							return typeof color === "string" && colorRegex.test(color);
+						})
+					) {
+						error("swatches must give every choice a #rrggbb colour");
+						continue;
+					}
+
+					option.swatches = {...swatches} as Record<string, string>;
+				}
+
 				break;
 			}
 

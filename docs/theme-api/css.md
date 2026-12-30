@@ -65,6 +65,7 @@ Some elements carry data for themes to show with `attr()`:
 | Channel badges (`.badge.highlight`)                       | `data-highlight` | Mentions, when the channel has any (not muted)                                   |
 | Network lobbies (`.channel-list-item[data-type="lobby"]`) | `data-mentions`  | Mentions across the network's channels, when there are any (not muted)           |
 | Channel list button (`.lt`)                               | `data-mentions`  | Mentions on all networks, when there are any (not muted)                         |
+| Names (`.user`) in messages and the member list           | `data-mode`      | The person's highest role in the channel (`@`, `+`, …), when they have one       |
 | Profile cards (`.profile-card`)                           | `data-name`      | The nick                                                                         |
 | Profile cards                                             | `data-status`    | `online`, `away` or `offline`; not set until it's known                          |
 | Profile card's `.profile-refresh`                         | `data-refresh`   | `idle`, `busy`, then `done` or `failed` for two seconds                          |

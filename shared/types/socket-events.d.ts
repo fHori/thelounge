@@ -258,7 +258,7 @@ interface ServerToClientEvents {
 		networks: SharedNetwork[];
 		bouncers?: SharedBouncer[];
 		token?: string;
-		// Sent with a new token, for sign-ins that didn't type a name
+		// The account's name; none in public mode
 		user?: string;
 		storageUnavailable?: boolean;
 	}>;

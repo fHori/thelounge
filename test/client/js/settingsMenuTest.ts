@@ -137,11 +137,12 @@ describe("the settings menu", function () {
 
 		afterEach(function () {
 			store.state.networks = [];
-			localStorage.clear();
+			store.state.username = null;
 		});
 
-		it("shows your nick and opens the account page", async function () {
-			store.state.networks = [{uuid: "a", name: "Example", nick: "BlueMoon"}] as never;
+		it("shows your account and opens the account page", async function () {
+			store.state.networks = [{uuid: "a", name: "Example", nick: "other"}] as never;
+			store.state.username = "BlueMoon";
 			const wrapper = open({public: false}, {template: "<b>{{ $route.path }}</b>"});
 			const user = wrapper.find("button.settings-user");
 			expect(user.find(".settings-user-name").text()).to.equal("BlueMoon");
@@ -154,7 +155,7 @@ describe("the settings menu", function () {
 		});
 
 		it("shows the account's name without networks", function () {
-			localStorage.setItem("user", "sable");
+			store.state.username = "sable";
 			expect(open({public: false}).find(".settings-user-name").text()).to.equal("sable");
 		});
 

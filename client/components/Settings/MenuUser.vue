@@ -21,11 +21,10 @@
 import {computed, defineComponent} from "vue";
 import {useRouter} from "vue-router";
 import {avatarUrl, initialsFor} from "../../js/avatars";
-import storage from "../../js/localStorage";
 import {useStore} from "../../js/store";
 
-// Over the settings menu: who you are on the network you were last on, or your account's
-// name without one. Opens the account page; public mode has none.
+// Over the settings menu: your account, which opens the account page. Public mode has none,
+// so it shows who you are on the network you were last on.
 export default defineComponent({
 	name: "SettingsMenuUser",
 	emits: ["navigate"],
@@ -39,7 +38,7 @@ export default defineComponent({
 		);
 		const canEdit = computed(() => !store.state.serverConfiguration?.public);
 		const name = computed(
-			() => network.value?.nick || (canEdit.value ? storage.get("user") : "") || ""
+			() => (canEdit.value ? store.state.username : network.value?.nick) || ""
 		);
 		const picture = computed(() => avatarUrl(network.value?.uuid, network.value?.nick));
 

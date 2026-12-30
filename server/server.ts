@@ -2053,7 +2053,6 @@ function initializeClient(
 	void socket.join(client.id);
 
 	const sendInitEvent = (tokenToSend?: string) => {
-		// Sign-ins that never typed a name (passkeys) learn it here
 		socket.emit("init", {
 			active: openChannel,
 			networks: client.networks.map((network) =>
@@ -2061,7 +2060,7 @@ function initializeClient(
 			),
 			bouncers: client.bouncers.map((bouncer) => bouncer.getFilteredClone(client)),
 			token: tokenToSend,
-			user: tokenToSend ? client.name : undefined,
+			user: Config.values.public ? undefined : client.name,
 			storageUnavailable: client.storageUnavailable,
 		});
 		socket.emit("storage:write-status", client.storageWriteStatus);

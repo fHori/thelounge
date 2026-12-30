@@ -8,6 +8,7 @@ import {
 } from "../../shared/themeOptions";
 import {packageFileUrl} from "../../shared/packageFiles";
 import type {ConfigTheme} from "../../shared/types/config";
+import {loadThemeStartup, saveThemeStartup} from "./themeStartup";
 
 /**
  * Applies the selected theme's options (see shared/themeOptions.ts): data
@@ -16,8 +17,10 @@ import type {ConfigTheme} from "../../shared/types/config";
  * `onStylesheet` runs when a stylesheet added here has loaded.
  */
 
-const appliedAttributes = new Set<string>();
-const appliedVars = new Set<string>();
+// Starts with what loading-error-handlers.js put on the page
+const startup = loadThemeStartup();
+const appliedAttributes = new Set<string>(Object.keys(startup?.attributes ?? {}));
+const appliedVars = new Set<string>(Object.keys(startup?.vars ?? {}));
 
 export function selectedTheme(store: TypedStore): ConfigTheme | undefined {
 	return store.state.serverConfiguration?.themes?.find(
@@ -62,6 +65,16 @@ export function applyThemeOptions(store: TypedStore, onStylesheet: () => void) {
 		if (theme && file) {
 			stylesheets.push(packageFileUrl(theme.name, file));
 		}
+	}
+
+	if (theme) {
+		saveThemeStartup({
+			theme: theme.name,
+			attributes: Object.fromEntries(attributes),
+			vars: Object.fromEntries(vars),
+			stylesheets,
+			module: theme.client ? packageFileUrl(theme.name, theme.client) : null,
+		});
 	}
 
 	for (const name of appliedAttributes) {
@@ -110,10 +123,16 @@ export function applyThemeOptions(store: TypedStore, onStylesheet: () => void) {
 			link.dataset.themeOption = "";
 			link.addEventListener("load", onStylesheet, {once: true});
 			link.setAttribute("href", href);
+		} else if (!link.sheet) {
+			// Put there by loading-error-handlers.js, and still on its way
+			link.addEventListener("load", onStylesheet, {once: true});
 		}
 
 		if (after) {
-			after.after(link);
+			// Moving a stylesheet, even to where it is, loads it again
+			if (after.nextElementSibling !== link) {
+				after.after(link);
+			}
 		} else {
 			document.head.appendChild(link);
 		}

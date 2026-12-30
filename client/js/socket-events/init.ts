@@ -9,6 +9,7 @@ import {oidcLink, oidcLinkCode} from "../oidcFragment";
 import {forgetParents} from "../replyParents";
 import parseIrcUri from "../helpers/parseIrcUri";
 import {networkStyleLoaded} from "../networkStyles";
+import {themeLoaded} from "../themeStartup";
 import {ClientNetwork, ClientChan} from "../types";
 import {SharedNetwork, SharedNetworkChan} from "../../../shared/types/network";
 
@@ -41,6 +42,24 @@ window.addEventListener("storage", (e) => {
 });
 
 socket.on("storage:unavailable", () => store.commit("storageUnavailable", true));
+
+// If we are on an unknown route or still on SignIn component
+// then we can open last known channel on server, or Connect window if none
+async function openLastChannel(active: number) {
+	if (!router.currentRoute?.value?.name || router.currentRoute?.value?.name === "SignIn") {
+		const channel = store.getters.findChannel(active);
+
+		if (channel) {
+			switchToChannel(channel.channel);
+		} else if (store.state.networks.length > 0) {
+			// Server is telling us to open a channel that does not exist
+			// For example, it can be unset if you first open the page after server start
+			switchToChannel(store.state.networks[0].channels[0]);
+		} else {
+			await navigate("Connect");
+		}
+	}
+}
 
 socket.on("init", async function (data) {
 	store.commit("storageUnavailable", !!data.storageUnavailable);
@@ -79,9 +98,20 @@ socket.on("init", async function (data) {
 			// so we can continue on.
 		}
 
-		// Keep the loading screen until the CSS of the network about to open is in
-		const openId = Number(router.currentRoute.value.params.id) || data.active;
-		await networkStyleLoaded(store.getters.findChannel(openId)?.network.uuid, 1000);
+		if (window.g_TheLoungeRemoveLoading) {
+			// Keep the loading screen until the theme, and the CSS of the network
+			// about to open, are in
+			const openId = Number(router.currentRoute.value.params.id) || data.active;
+			await Promise.all([
+				networkStyleLoaded(store.getters.findChannel(openId)?.network.uuid, 1000),
+				// Open the channel behind the loading screen, so its messages are in
+				// place too. A link that opens something else is left for below.
+				window.location.search || oidcLinkCode || oidcLink.result
+					? undefined
+					: openLastChannel(data.active),
+			]);
+			await themeLoaded(2000);
+		}
 
 		if (window.g_TheLoungeRemoveLoading) {
 			window.g_TheLoungeRemoveLoading();
@@ -109,21 +139,7 @@ socket.on("init", async function (data) {
 			return;
 		}
 
-		// If we are on an unknown route or still on SignIn component
-		// then we can open last known channel on server, or Connect window if none
-		if (!router.currentRoute?.value?.name || router.currentRoute?.value?.name === "SignIn") {
-			const channel = store.getters.findChannel(data.active);
-
-			if (channel) {
-				switchToChannel(channel.channel);
-			} else if (store.state.networks.length > 0) {
-				// Server is telling us to open a channel that does not exist
-				// For example, it can be unset if you first open the page after server start
-				switchToChannel(store.state.networks[0].channels[0]);
-			} else {
-				await navigate("Connect");
-			}
-		}
+		await openLastChannel(data.active);
 	}
 });
 

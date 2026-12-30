@@ -1,6 +1,7 @@
 import socket from "./socket";
 import type {TypedStore} from "./store";
 import {applyThemeOptions} from "./themeOptions";
+import {setThemeModuleLoading} from "./themeStartup";
 import {
 	applyThemeColors,
 	applyThemeStyleOff,
@@ -242,7 +243,7 @@ const defaultConfig = {
 			}
 
 			// The theme's client module, if any (see themeModules.ts)
-			void import("./themeModules").then((m) => m.loadThemeModule());
+			setThemeModuleLoading(import("./themeModules").then((m) => m.loadThemeModule()));
 
 			void store.dispatch("settings/ownByTheme");
 

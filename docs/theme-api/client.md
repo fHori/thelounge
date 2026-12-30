@@ -2,6 +2,8 @@
 
 A theme package can ship a browser ES module (`"client": "client.js"` in its `thelounge` field, listed in `files`). Core loads it while the theme is selected; switching to another theme reloads the page. Any other package can ship one too, loaded for everyone.
 
+The loading screen stays up until the module has run, for two seconds at most, so register your slots right away: what is added later moves the page. Core remembers the theme's options and module in the browser and starts loading them before the first paint on the next visit.
+
 ::: tip Safe mode
 Appending `?nomodules` to the Horizon Lounge URL skips all client modules while keeping theme CSS active.
 :::

@@ -1,4 +1,5 @@
-import {onBeforeUnmount, onMounted, ref, type Ref} from "vue";
+import {nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref} from "vue";
+import {useRoute} from "vue-router";
 
 export type PageSection = {title: string; heading: HTMLElement};
 
@@ -66,6 +67,16 @@ export function usePageSections(pageEl: Ref<HTMLElement | null>) {
 				: "smooth",
 		});
 	};
+
+	// Empty in between, so the menu doesn't put the old page's under the new one
+	const route = useRoute();
+	watch(
+		() => route.path,
+		() => {
+			sections.value = [];
+			void nextTick(read);
+		}
+	);
 
 	const observer = new MutationObserver(read);
 	const byUser = ["wheel", "touchmove", "pointerdown", "keydown"];

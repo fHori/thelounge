@@ -18,21 +18,27 @@
 						{{ page.name }}
 						<span class="chevron" aria-hidden="true">›</span>
 					</button>
-					<ul
-						v-if="sections.length > 1 && isActive(page.path)"
-						class="settings-nav-sections"
-					>
-						<li v-for="(section, index) in sections" :key="index">
-							<button
-								type="button"
-								:class="{active: index === currentSection}"
-								:aria-current="index === currentSection ? 'location' : undefined"
-								@click="$emit('section', index)"
-							>
-								{{ section.title }}
-							</button>
-						</li>
-					</ul>
+					<Transition name="settings-nav-unfold">
+						<div
+							v-if="sections.length > 1 && isActive(page.path)"
+							class="settings-nav-unfold"
+						>
+							<ul class="settings-nav-sections">
+								<li v-for="(section, index) in sections" :key="index">
+									<button
+										type="button"
+										:class="{active: index === currentSection}"
+										:aria-current="
+											index === currentSection ? 'location' : undefined
+										"
+										@click="$emit('section', index)"
+									>
+										{{ section.title }}
+									</button>
+								</li>
+							</ul>
+						</div>
+					</Transition>
 				</li>
 			</template>
 			<slot name="items" />

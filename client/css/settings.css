@@ -217,14 +217,46 @@
 	font-weight: 600;
 }
 
-/* The open page's sections, along a line under its icon */
-.settings-nav .settings-nav-sections {
+/* The open page's sections, along a line under its icon. They unfold as it opens. */
+.settings-nav .settings-nav-unfold {
+	display: grid;
+	grid-template-rows: 1fr;
 	margin: 2px 0 6px 17px;
 	border-left: 1px solid var(--settings-line);
 }
 
+.settings-nav .settings-nav-sections {
+	min-height: 0;
+	margin-left: -1px; /* the current one's mark covers the line */
+}
+
+.settings-nav .settings-nav-unfold-enter-active,
+.settings-nav .settings-nav-unfold-leave-active {
+	transition:
+		grid-template-rows 0.2s ease,
+		margin 0.2s ease,
+		opacity 0.2s ease;
+}
+
+.settings-nav :is(.settings-nav-unfold-enter-active, .settings-nav-unfold-leave-active) > ul {
+	overflow: hidden;
+}
+
+.settings-nav .settings-nav-unfold-enter-from,
+.settings-nav .settings-nav-unfold-leave-to {
+	grid-template-rows: 0fr;
+	margin-block: 0;
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.settings-nav .settings-nav-unfold-enter-active,
+	.settings-nav .settings-nav-unfold-leave-active {
+		transition: none;
+	}
+}
+
 .settings-nav .settings-nav-sections button {
-	margin-left: -1px;
 	padding: 5px 10px 5px 18px;
 	border-left: 1px solid transparent;
 	border-radius: 0;
@@ -784,7 +816,7 @@ p.upload-note {
 		display: none;
 	}
 
-	.settings-nav .settings-nav-sections {
+	.settings-nav .settings-nav-unfold {
 		display: none;
 	}
 

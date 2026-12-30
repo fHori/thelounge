@@ -23,9 +23,11 @@
 			v-if="changed"
 			type="button"
 			class="color-field-reset tooltipped tooltipped-n tooltipped-no-touch"
-			:aria-label="'Use the theme\'s ' + label.toLowerCase()"
+			:aria-label="'Reset ' + label.toLowerCase()"
 			@click="$emit('reset')"
-		/>
+		>
+			<span class="color-field-reset-icon" aria-hidden="true"></span>
+		</button>
 	</div>
 </template>
 

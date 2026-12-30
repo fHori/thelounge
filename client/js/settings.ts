@@ -8,7 +8,8 @@ import {
 	parseThemeStyleOff,
 	supportedThemeColors,
 } from "./themeColors";
-import {previewsPerMessage} from "../../shared/settings";
+import {messageSize, previewsPerMessage, saturation} from "../../shared/settings";
+import {applyAccessibility} from "./accessibility";
 import {applyNetworkStyles} from "./networkStyles";
 import {experimentalFeatures, type ExperimentalKey} from "../../shared/experimental";
 
@@ -63,6 +64,33 @@ const defaultConfig = {
 	},
 	advanced: {
 		default: false,
+	},
+	// Settings > Accessibility (see accessibility.ts)
+	messageSize: {
+		default: messageSize.default as number,
+		apply(store: TypedStore) {
+			applyAccessibility(store);
+		},
+	},
+	// "theme", "always" or "hover"
+	linkUnderline: {
+		default: "theme",
+		apply(store: TypedStore) {
+			applyAccessibility(store);
+		},
+	},
+	saturation: {
+		default: saturation.default as number,
+		apply(store: TypedStore) {
+			applyAccessibility(store);
+		},
+	},
+	// "device" follows prefers-reduced-motion, "on" always reduces
+	reduceMotion: {
+		default: "device",
+		apply(store: TypedStore) {
+			applyAccessibility(store);
+		},
 	},
 	autocomplete: {
 		default: true,

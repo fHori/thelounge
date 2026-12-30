@@ -22,6 +22,7 @@ describe("Settings pages", function () {
 		expect(settingsPages().map((p) => p.name)).toEqual([
 			"Appearance",
 			"Messages",
+			"Accessibility",
 			"Stylesheets",
 			"Input and typing",
 			"Notifications",
@@ -45,6 +46,7 @@ describe("Settings pages", function () {
 			"Appearance",
 			"Messages",
 			"Link previews",
+			"Accessibility",
 			"Stylesheets",
 			"Input and typing",
 			"Notifications",

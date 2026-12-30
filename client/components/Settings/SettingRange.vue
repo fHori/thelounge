@@ -18,16 +18,18 @@
 					type="range"
 					:min="min"
 					:max="max"
+					:step="step"
 					:value="current"
+					:aria-valuetext="unit ? current + unit : undefined"
 					:style="{'--range-fill': fill}"
 					@input="onInput"
 					@change.stop="onChange"
 				/>
 				<div class="setting-range-ticks" aria-hidden="true">
-					<i v-for="step in steps" :key="step" :class="{on: step <= current}" />
+					<i v-for="tick in ticks" :key="tick" :class="{on: tick <= current}" />
 				</div>
 			</div>
-			<output :for="'setting-' + name" aria-hidden="true">{{ current }}</output>
+			<output :for="'setting-' + name" aria-hidden="true">{{ current }}{{ unit }}</output>
 		</div>
 	</div>
 </template>
@@ -49,6 +51,9 @@ export default defineComponent({
 		description: {type: String, default: ""},
 		min: {type: Number, required: true},
 		max: {type: Number, required: true},
+		step: {type: Number, default: 1},
+		// Shown after the number, like "%"
+		unit: {type: String, default: ""},
 		modelValue: {type: Number, required: true},
 	},
 	emits: ["select"],
@@ -64,8 +69,11 @@ export default defineComponent({
 			() => `${((current.value - props.min) / (props.max - props.min)) * 100}%`
 		);
 
-		const steps = computed(() =>
-			Array.from({length: props.max - props.min + 1}, (_, i) => props.min + i)
+		const ticks = computed(() =>
+			Array.from(
+				{length: Math.floor((props.max - props.min) / props.step) + 1},
+				(_, i) => props.min + i * props.step
+			)
 		);
 
 		const onInput = (event: Event) => {
@@ -77,7 +85,7 @@ export default defineComponent({
 			emit("select", current.value);
 		};
 
-		return {current, fill, steps, onInput, onChange, helpOpen: ref(false), themeOwnsSetting};
+		return {current, fill, ticks, onInput, onChange, helpOpen: ref(false), themeOwnsSetting};
 	},
 });
 </script>

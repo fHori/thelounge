@@ -1,3 +1,4 @@
+import {reducedMotion} from "./accessibility";
 import {update as updateCursor} from "undate";
 
 import socket from "./socket";
@@ -384,7 +385,7 @@ export class Uploader {
 		const target = Math.max(6, this.progressValue);
 		this.progressTail += (target - this.progressTail) * Math.min(1, dt / 250);
 
-		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const reduceMotion = reducedMotion();
 		// The tail draws out from the start corner on the first lap
 		const tail = reduceMotion ? this.progressTail : Math.min(this.progressTail, travelled);
 		const head = this.progressStart + (reduceMotion ? tail : travelled);

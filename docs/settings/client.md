@@ -92,6 +92,15 @@ Shown when link previews are enabled on the server.
 - **Loading**: **Previews per message** sets how many links per message get a preview (`1–10`, default `5`, applies to new messages). **Load history previews** fetches previews for older links in history that don't have one yet (on by default).
 - **Blocked**: **No previews from sites** and **No previews from users** take comma-separated domains (subdomains included) or nicks (`*` and `?` wildcards). The server admin can set a list for everyone with `prefetchBlocklist`, and each network's **Edit** page has a **Previews** section with its own channels, sites and users.
 
+## Accessibility
+
+These work with every theme.
+
+- **Message size** scales the message list from `80%` to `150%`.
+- **Underline links**: **Theme default**, **Always** or **On hover**.
+- **Saturation** makes every colour less vivid, pictures included. `0%` is grey.
+- **Reduce motion**: **Match device** follows your system's setting. **Always** turns animations and transitions off.
+
 ## Input and typing
 
 ![Input and typing settings page](/screenshots/settings-input.png)

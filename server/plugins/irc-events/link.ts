@@ -1064,8 +1064,13 @@ export function previewFor(client: Client, chan: Chan, link: string): Promise<Li
 
 		const finish = (result: LinkPreview | null) => {
 			clearTimeout(timer);
+			// An image over the size limit is there, only not shown
 			const usable =
-				result && result.type !== "error" && result.type !== "loading" ? result : null;
+				result &&
+				result.type !== "loading" &&
+				(result.type !== "error" || result.error === "image-too-big")
+					? result
+					: null;
 
 			if (cache.size > 500) {
 				cache.delete(cache.keys().next().value!);

@@ -4,8 +4,9 @@
 		<button
 			type="button"
 			class="home-button"
-			:class="{'has-unread': unreadCount > 0}"
-			:aria-pressed="store.state.homeOpen ? 'true' : 'false'"
+			:class="{'has-unread': unreadCount > 0, collapsed: isCollapsed}"
+			:aria-pressed="collapsible ? undefined : store.state.homeOpen ? 'true' : 'false'"
+			:aria-expanded="collapsible ? (isCollapsed ? 'false' : 'true') : undefined"
 			aria-label="Direct messages"
 			title="Direct messages"
 			@click="openHome"
@@ -25,7 +26,7 @@
 				Find or start a conversation
 			</button>
 			<input
-				v-if="rows.length > 5 && !quickSwitcherOn"
+				v-if="rows.length > 5 && !quickSwitcherOn && !isCollapsed"
 				v-model="filterText"
 				type="text"
 				class="home-dms-filter input"
@@ -49,7 +50,7 @@
 					"
 				/>
 			</div>
-			<p v-if="rows.length === 0" class="home-dms-empty">
+			<p v-if="rows.length === 0 && !isCollapsed" class="home-dms-empty">
 				No direct messages yet. They show up here when someone messages you.
 			</p>
 		</div>
@@ -59,9 +60,12 @@
 <script lang="ts">
 import {computed, defineComponent, ref} from "vue";
 import {useStore} from "../js/store";
-import {feature} from "../js/features";
+import storage from "../js/localStorage";
+import {feature, themeLaysOut} from "../js/features";
 import {ChanType} from "../../shared/types/chan";
 import Channel from "./Channel.vue";
+
+const collapsedKey = "thelounge.state.homeDmsCollapsed";
 
 export default defineComponent({
 	name: "HomeDirectMessages",
@@ -97,7 +101,20 @@ export default defineComponent({
 				)
 		);
 
+		// The button opens the list where a theme has a place of its own for it.
+		// In the plain sidebar the list is always there, so it folds instead.
+		const collapsible = computed(() => !themeLaysOut("homeDms"));
+		const collapsed = ref(storage.get(collapsedKey) === "true");
+		const isCollapsed = computed(() => collapsible.value && collapsed.value);
+
 		const shown = computed(() => {
+			// Folded, the open one stays; the button counts the unread ones
+			if (isCollapsed.value) {
+				return rows.value.filter(
+					({channel}) => channel === store.state.activeChannel?.channel
+				);
+			}
+
 			const needle = filterText.value.trim().toLowerCase();
 			return needle
 				? rows.value.filter((r) => r.channel.name.toLowerCase().includes(needle))
@@ -108,10 +125,28 @@ export default defineComponent({
 			() => rows.value.filter((r) => r.channel.unread > 0 && !r.channel.muted).length
 		);
 
-		const openHome = () => store.commit("homeOpen", !store.state.homeOpen);
+		const openHome = () => {
+			if (collapsible.value) {
+				collapsed.value = !collapsed.value;
+				storage.set(collapsedKey, String(collapsed.value));
+			} else {
+				store.commit("homeOpen", !store.state.homeOpen);
+			}
+		};
+
 		const quickSwitcherOn = computed(() => feature("quickSwitcher"));
 
-		return {store, filterText, rows, shown, unreadCount, openHome, quickSwitcherOn};
+		return {
+			store,
+			filterText,
+			rows,
+			shown,
+			unreadCount,
+			openHome,
+			quickSwitcherOn,
+			collapsible,
+			isCollapsed,
+		};
 	},
 });
 </script>

@@ -38,15 +38,6 @@
 						>{{ channel.name }}</span
 					>
 					<ThemeSlot name="chat.header.title" :props="{network, channel}" />
-					<button
-						v-if="channel.type === 'query' && profilePanelOn"
-						type="button"
-						class="profile-toggle"
-						:aria-pressed="profilePanel.open ? 'true' : 'false'"
-						:aria-label="profilePanel.open ? 'Hide profile' : 'Show profile'"
-						:title="profilePanel.open ? 'Hide profile' : 'Show profile'"
-						@click="toggleProfilePanel"
-					/>
 					<div v-if="channel.editTopic === true" class="topic-container">
 						<input
 							ref="topicInput"
@@ -88,6 +79,15 @@
 						class="menu"
 						aria-label="Open the context menu"
 						@click="openContextMenu"
+					/>
+					<button
+						v-if="channel.type === 'query' && profilePanelOn"
+						type="button"
+						class="profile-toggle"
+						:aria-pressed="profilePanel.open ? 'true' : 'false'"
+						:aria-label="profilePanel.open ? 'Hide profile' : 'Show profile'"
+						:title="profilePanel.open ? 'Hide profile' : 'Show profile'"
+						@click="toggleProfilePanel"
 					/>
 					<span
 						v-if="channel.type === 'channel'"

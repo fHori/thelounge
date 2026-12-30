@@ -2748,7 +2748,8 @@ html.webkit #chat .chat {
 	cursor: pointer;
 }
 
-#chat .channel-browser-reload::before {
+#chat .channel-browser-reload::before,
+#chat .profile-card-plain .profile-refresh::before {
 	content: "";
 	display: block;
 	width: 16px;
@@ -6621,6 +6622,63 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	flex-wrap: wrap;
 	gap: 8px;
 	margin-top: 16px;
+}
+
+/* Refresh as an icon in the card's corner, drawn like Discover's */
+.profile-card-plain {
+	position: relative;
+}
+
+.profile-card-plain .profile-avatar + .profile-names {
+	padding-right: 32px;
+}
+
+#chat .profile-card-plain .profile-refresh {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--border-radius);
+	background: none;
+	color: var(--body-color-muted);
+	font-size: 0; /* its text stays for screen readers */
+	cursor: pointer;
+}
+
+#chat .profile-card-plain .profile-refresh:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--body-color) 8%, transparent);
+	color: var(--body-color);
+}
+
+#chat .profile-card-plain .profile-refresh:disabled {
+	cursor: default;
+}
+
+#chat .profile-card-plain .profile-refresh[data-refresh="busy"]::before {
+	animation: channel-browser-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#chat .profile-card-plain .profile-refresh[data-refresh="busy"]::before {
+		opacity: 0.5;
+		animation: none;
+	}
+}
+
+/* A tick or a cross for a moment */
+#chat .profile-card-plain .profile-refresh[data-refresh="done"]::before,
+#chat .profile-card-plain .profile-refresh[data-refresh="failed"]::before {
+	content: "\f00c";
+	background: none;
+	mask: none;
+	font: normal normal 900 16px/1 "Font Awesome 7 Pro";
+}
+
+#chat .profile-card-plain .profile-refresh[data-refresh="failed"]::before {
+	content: "\f00d";
 }
 
 /* Quick switcher */

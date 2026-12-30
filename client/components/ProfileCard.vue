@@ -1,6 +1,7 @@
 <template>
 	<div
 		class="profile-card"
+		:class="{'profile-card-plain': plain}"
 		:data-name="nick"
 		:data-status="status"
 		:data-picture="pictureLoading ? 'loading' : undefined"
@@ -98,7 +99,9 @@
 			<button
 				v-if="!firstLoad"
 				type="button"
-				class="btn btn-small profile-action profile-refresh"
+				class="profile-refresh"
+				:class="{'btn btn-small profile-action': !plain}"
+				:title="plain ? refreshLabels[refreshState] : undefined"
 				:disabled="refreshState === 'busy' || undefined"
 				:data-refresh="refreshState"
 				@click="refresh"
@@ -115,6 +118,7 @@ import {computed, defineComponent, onBeforeUnmount, PropType, ref, watch} from "
 import {avatarLookupRuns, avatarStyle, avatarUrl, coreAvatarUrl} from "../js/avatars";
 import {avatarColor} from "../js/helpers/avatarColor";
 import {getProfile} from "../js/profiles";
+import {themeLaysOut} from "../js/features";
 import {runProfileRefresh} from "../js/profileRefreshHooks";
 import {hasTrackerProfile, openTrackerProfile} from "../js/helpers/openTrackerProfile";
 import colorClass from "../js/helpers/colorClass";
@@ -143,6 +147,8 @@ export default defineComponent({
 		nick: {type: String, required: true},
 	},
 	setup(props) {
+		// Refresh is an icon in the corner, unless the theme has its own card
+		const plain = computed(() => !themeLaysOut("profilePanel"));
 		const entry = computed(() => getProfile(props.channel.id, props.nick));
 		const profile = computed(() => entry.value.profile);
 		const firstLoad = computed(() => entry.value.loading && !profile.value);
@@ -320,6 +326,7 @@ export default defineComponent({
 		};
 
 		return {
+			plain,
 			avatarStyle,
 			corePicture,
 			profileColor,

@@ -5,6 +5,7 @@ import {vi} from "vitest";
 import ProfileCard from "../../../client/components/ProfileCard.vue";
 import {avatarColor} from "../../../client/js/helpers/avatarColor";
 import {clearAvatars, setAvatarLookup, setAvatars} from "../../../client/js/avatars";
+import {store} from "../../../client/js/store";
 import type {ClientChan, ClientNetwork} from "../../../client/js/types";
 import type {UserProfile} from "../../../shared/types/profile";
 
@@ -197,5 +198,40 @@ describe("ProfileCard", function () {
 		expect(await card()).to.deep.equal([undefined, ""]);
 		wrapper.unmount();
 		clearAvatars("pics");
+	});
+
+	it("makes Refresh an icon, except on themes with their own profile card", async function () {
+		entry.loading = false;
+		entry.profile = {realName: "Alice"} as UserProfile;
+		store.state.settings.theme = "own-card";
+		store.state.serverConfiguration = {
+			themes: [{name: "own-card", features: {profilePanel: true}}],
+		} as unknown as typeof store.state.serverConfiguration;
+		const wrapper = mount(ProfileCard, {
+			props: {
+				network: {
+					uuid: "net",
+					channels: [],
+					status: {connected: true},
+				} as unknown as ClientNetwork,
+				channel: {id: 1, name: "alice"} as unknown as ClientChan,
+				nick: "alice",
+			},
+		});
+		const button = () => wrapper.find(".profile-refresh");
+
+		expect(wrapper.classes()).to.not.include("profile-card-plain");
+		expect(button().classes()).to.include("btn");
+		expect(button().attributes("title")).to.equal(undefined);
+
+		store.state.settings.theme = "default";
+		await wrapper.vm.$nextTick();
+		expect(wrapper.classes()).to.include("profile-card-plain");
+		expect(button().classes()).to.deep.equal(["profile-refresh"]);
+		expect(button().attributes("title")).to.equal("Refresh");
+		expect(button().text()).to.equal("Refresh");
+
+		store.state.serverConfiguration = null;
+		wrapper.unmount();
 	});
 });

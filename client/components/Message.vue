@@ -226,6 +226,7 @@ import dayjs from "dayjs";
 import constants from "../js/constants";
 import eventbus from "../js/eventbus";
 import {localeFormat} from "../js/helpers/localetime";
+import {asServerError} from "../js/helpers/serverErrors";
 import Username from "./Username.vue";
 import LinkPreview from "./LinkPreview.vue";
 import {isChannelPreviewBlocked, isPreviewBlocked} from "../js/previewBlocklist";
@@ -311,8 +312,26 @@ export default defineComponent({
 		const messageTime = computed(() => formatted.value.time);
 		const messageTimeLocale = computed(() => formatted.value.locale);
 
+		// IRC Bridge formatter
+		const prettyMessage = computed(() => {
+			if (props.message.type === MessageType.UNHANDLED) {
+				return asServerError(props.message);
+			}
+
+			if (
+				props.channel?.type !== ChanType.CHANNEL ||
+				!store.state.settings.beautifyBridgedMessages ||
+				(props.message.type !== MessageType.MESSAGE &&
+					props.message.type !== MessageType.ACTION)
+			) {
+				return props.message;
+			}
+
+			return shoutboxParser(props.message, props.network, props.channel);
+		});
+
 		const messageComponent = computed(() => {
-			return "message-" + (props.message.type || "invalid"); // TODO: force existence of type in sharedmsg
+			return "message-" + (prettyMessage.value.type || "invalid"); // TODO: force existence of type in sharedmsg
 		});
 
 		// A line of a joined ``` block that names its language, coloured; null
@@ -377,26 +396,12 @@ export default defineComponent({
 		);
 
 		const isAction = () => {
-			if (!props.message.type) {
+			if (!prettyMessage.value.type) {
 				return false;
 			}
 
-			return typeof MessageTypes["message-" + props.message.type] !== "undefined";
+			return typeof MessageTypes["message-" + prettyMessage.value.type] !== "undefined";
 		};
-
-		// IRC Bridge formatter
-		const prettyMessage = computed(() => {
-			if (
-				props.channel?.type !== ChanType.CHANNEL ||
-				!store.state.settings.beautifyBridgedMessages ||
-				(props.message.type !== MessageType.MESSAGE &&
-					props.message.type !== MessageType.ACTION)
-			) {
-				return props.message;
-			}
-
-			return shoutboxParser(props.message, props.network, props.channel);
-		});
 
 		// A channel listed in the network's settings gets no previews
 		const previewsOff = computed(

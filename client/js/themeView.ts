@@ -128,6 +128,9 @@ export const themeView: ThemeView = Object.freeze({
 	get connected() {
 		return store.state.isConnected;
 	},
+	get username() {
+		return store.state.username;
+	},
 	get homeOpen() {
 		return feature("homeDms") && store.state.homeOpen;
 	},

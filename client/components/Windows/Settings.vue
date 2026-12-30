@@ -26,12 +26,23 @@
 		</div>
 		<ThemeSlot name="settings.top" />
 		<div class="settings-shell" :class="{'show-menu': showMenu && !query}">
+			<MenuUser @navigate="onNavigate" />
 			<Navigation
 				:pages="pages"
 				base="/settings"
 				label="Settings pages"
+				:sections="query ? [] : sections"
+				:current-section="currentSection"
 				@navigate="onNavigate"
-			/>
+				@section="showSection"
+			>
+				<template v-if="canLogOut" v-slot:items>
+					<li>
+						<button type="button" class="icon-log-out" @click="logOut">Log out</button>
+					</li>
+				</template>
+				<MenuFoot />
+			</Navigation>
 			<div ref="pageEl" class="settings-page">
 				<div class="settings-page-inner">
 					<div v-if="query">
@@ -70,8 +81,14 @@ import {computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, wa
 import {useRoute, useRouter} from "vue-router";
 import SidebarToggle from "../SidebarToggle.vue";
 import Navigation from "../Settings/Navigation.vue";
+import MenuFoot from "../Settings/MenuFoot.vue";
+import MenuUser from "../Settings/MenuUser.vue";
+import Auth from "../../js/auth";
+import eventbus from "../../js/eventbus";
+import socket from "../../js/socket";
 import {useStore} from "../../js/store";
 import ThemeSlot from "../ThemeSlot.vue";
+import {usePageSections} from "../../js/hooks/use-page-sections";
 import {searchSettings, settingsPages, type SettingsEntry} from "../../js/helpers/settingsPages";
 
 export default defineComponent({
@@ -79,6 +96,8 @@ export default defineComponent({
 	components: {
 		SidebarToggle,
 		Navigation,
+		MenuFoot,
+		MenuUser,
 		ThemeSlot,
 	},
 	setup() {
@@ -89,6 +108,7 @@ export default defineComponent({
 		const query = ref("");
 		const searchInput = ref<HTMLInputElement | null>(null);
 		const pageEl = ref<HTMLElement | null>(null);
+		const {sections, currentSection, showSection} = usePageSections(pageEl);
 
 		const currentPath = () => (route.path.split("/settings")[1] ?? "").replace(/^\/|\/$/g, "");
 
@@ -101,6 +121,26 @@ export default defineComponent({
 
 		const results = computed(() => searchSettings(query.value));
 		const pages = computed(() => settingsPages());
+
+		// Public mode has no accounts
+		const canLogOut = computed(() => !store.state.serverConfiguration?.public);
+
+		const logOut = () => {
+			eventbus.emit(
+				"confirm-dialog",
+				{
+					title: "Log out",
+					text: "Log out of this browser? Your networks stay connected.",
+					button: "Log out",
+				},
+				(confirmed: boolean) => {
+					if (confirmed) {
+						socket.emit("sign-out");
+						Auth.signout();
+					}
+				}
+			);
+		};
 
 		const onNavigate = () => {
 			showMenu.value = false;
@@ -187,9 +227,14 @@ export default defineComponent({
 			searchInput,
 			pageEl,
 			showMenu,
+			sections,
+			currentSection,
+			showSection,
 			pageNameOf,
 			pages,
 			results,
+			canLogOut,
+			logOut,
 			onNavigate,
 			openResult,
 			onChange,

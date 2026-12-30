@@ -7,8 +7,10 @@ import SearchResults from "../components/Windows/SearchResults.vue";
 import ConversationDetails from "../components/Windows/ConversationDetails.vue";
 import Discover from "../components/Windows/Discover.vue";
 import RoutedChat from "../components/RoutedChat.vue";
+import {hasPackages} from "./helpers/installedPackages";
 import {store} from "./store";
 import {feature} from "./features";
+import {themeWithPage} from "./themeOptions";
 
 import {ClientChan} from "./types";
 import {leaveHistorySlice, trimMessages} from "./chan";
@@ -23,6 +25,7 @@ const BouncerNetworkEdit = () => import("../components/Windows/BouncerNetworkEdi
 const BouncerEdit = () => import("../components/Windows/BouncerEdit.vue");
 const UserActionEdit = () => import("../components/Windows/UserActionEdit.vue");
 const AppearanceSettings = () => import("../components/Settings/Appearance.vue");
+const ThemeSettings = () => import("../components/Settings/ThemePage.vue");
 const MessageSettings = () => import("../components/Settings/Messages.vue");
 const StylesheetSettings = () => import("../components/Settings/Stylesheets.vue");
 const InputSettings = () => import("../components/Settings/Input.vue");
@@ -32,6 +35,7 @@ const NotificationSettings = () => import("../components/Settings/Notifications.
 const HighlightSettings = () => import("../components/Settings/Highlights.vue");
 const UserActionSettings = () => import("../components/Settings/UserActions.vue");
 const ExperimentalSettings = () => import("../components/Settings/Experimental.vue");
+const AccessibilitySettings = () => import("../components/Settings/Accessibility.vue");
 const PreviewSettings = () => import("../components/Settings/Previews.vue");
 const TrackerSettings = () => import("../components/Settings/Trackers.vue");
 const BouncerSettings = () => import("../components/Settings/Bouncers.vue");
@@ -48,6 +52,7 @@ const lazyWindows = [
 	Changelog,
 	NetworkEdit,
 	AppearanceSettings,
+	ThemeSettings,
 	MessageSettings,
 	StylesheetSettings,
 	InputSettings,
@@ -106,6 +111,19 @@ const router = createRouter({
 					component: AppearanceSettings,
 				},
 				{
+					name: "Theme",
+					path: "theme",
+					component: ThemeSettings,
+					beforeEnter(to, from, next) {
+						if (!themeWithPage(store)) {
+							next({name: "Appearance"});
+							return;
+						}
+
+						next();
+					},
+				},
+				{
 					name: "Messages",
 					path: "messages",
 					component: MessageSettings,
@@ -122,6 +140,11 @@ const router = createRouter({
 
 						next();
 					},
+				},
+				{
+					name: "Accessibility",
+					path: "accessibility",
+					component: AccessibilitySettings,
 				},
 				{
 					name: "Stylesheets",
@@ -234,7 +257,7 @@ const router = createRouter({
 					path: "plugins",
 					component: HelpPlugins,
 					beforeEnter(to, from, next) {
-						if (!store.state.serverConfiguration?.plugins?.length) {
+						if (!hasPackages()) {
 							next({name: "Help"});
 							return;
 						}

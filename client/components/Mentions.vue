@@ -17,7 +17,17 @@
 				</button>
 			</div>
 			<template v-if="resolvedMessages.length === 0">
-				<p v-if="isLoading">Loading…</p>
+				<div
+					v-if="isLoading"
+					class="mentions-loading"
+					role="status"
+					aria-label="Loading mentions"
+				>
+					<div v-for="i in 3" :key="i">
+						<span class="loading-block" />
+						<span class="loading-block" />
+					</div>
+				</div>
 				<p v-else>You have no recent mentions.</p>
 			</template>
 			<template v-for="message in resolvedMessages" v-else :key="message.msgId">
@@ -70,6 +80,20 @@
 <style>
 #mentions-popup-container {
 	z-index: 8;
+}
+
+.mentions-loading > div {
+	padding: 8px 0;
+}
+
+.mentions-loading .loading-block {
+	width: 80%;
+	height: 0.9em;
+	margin: 6px 0;
+}
+
+.mentions-loading .loading-block:first-child {
+	width: 35%;
 }
 
 .mentions-popup {

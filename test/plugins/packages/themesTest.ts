@@ -52,6 +52,15 @@ describe("themes", function () {
 		});
 	});
 
+	it("passes on that a theme wants a settings page of its own", function () {
+		const manifest = {type: "theme" as const, themeColor: "#000000", css: "theme.css"};
+		themes.addTheme("thelounge-theme-paged", {...manifest, settingsPage: true});
+		themes.addTheme("thelounge-theme-unpaged", {...manifest, settingsPage: "yes"});
+		const page = (name: string) => themes.getAll().find((t) => t.name === name)?.settingsPage;
+		expect(page("thelounge-theme-paged")).toBe(true);
+		expect(page("thelounge-theme-unpaged")).toBeUndefined();
+	});
+
 	it("takes a package theme's tile colours only when all four are #rrggbb", function () {
 		const preview = {side: "#121214", window: "#1A1A1E", line: "#2a2a2f", accent: "#5966f3"};
 		expect(parsePreview(preview)).toEqual(preview);

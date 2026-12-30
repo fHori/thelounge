@@ -23,7 +23,7 @@ Choose from seven built-in themes (**Default**, **Morning**, **Horizon**, **xsee
 - **Theme style**: Toggle individual theme effects: **Theme font**, **Rounded corners**, **Glows**, **Shadows**, and **Layout details**. Only switches used by the active theme are shown; turning them off keeps the theme's colours.
 - **Custom colours**: Fine-tune background, sidebar, menus, borders, text, and mentions, with live contrast warnings and one-click reset.
 
-Installed themes can add options of their own, and set some of the settings below. Those are hidden while the theme is selected, and your own values come back when you switch.
+Installed themes can add options of their own, here or on a page named after the theme, and set some of the settings below. Those are hidden while the theme is selected, and your own values come back when you switch.
 
 ### Layout
 
@@ -91,6 +91,15 @@ Shown when link previews are enabled on the server.
 - **Show**: Toggle **Expand images and videos**, **Expand website previews**, and **Play YouTube videos here** (plays inline via `youtube-nocookie.com`; drag the corner grip to resize or double-click to reset). Multiple images in one message share a row, direct GIF/media links preview the file itself, and broken images show an error state.
 - **Loading**: **Previews per message** sets how many links per message get a preview (`1–10`, default `5`, applies to new messages). **Load history previews** fetches previews for older links in history that don't have one yet (on by default).
 - **Blocked**: **No previews from sites** and **No previews from users** take comma-separated domains (subdomains included) or nicks (`*` and `?` wildcards). The server admin can set a list for everyone with `prefetchBlocklist`, and each network's **Edit** page has a **Previews** section with its own channels, sites and users.
+
+## Accessibility
+
+These work with every theme.
+
+- **Message size** scales the message list from `80%` to `150%`.
+- **Underline links**: **Theme default**, **Always** or **On hover**.
+- **Saturation** makes every colour less vivid, pictures included. `0%` is grey.
+- **Reduce motion**: **Match device** follows your system's setting. **Always** turns animations and transitions off.
 
 ## Input and typing
 

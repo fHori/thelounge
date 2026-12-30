@@ -37,6 +37,7 @@
 				<div
 					v-if="group.header !== null && group.count > 0"
 					:class="['custom-group-header', 'group-header-' + getGroupSlug(group.header)]"
+					:data-count="group.count"
 				>
 					{{ group.header }}
 				</div>

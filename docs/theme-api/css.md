@@ -67,6 +67,7 @@ Some elements carry data for themes to show with `attr()`:
 | Channel list button (`.lt`)                               | `data-mentions`  | Mentions on all networks, when there are any (not muted)                         |
 | Profile cards (`.profile-card`)                           | `data-name`      | The nick                                                                         |
 | Profile cards                                             | `data-status`    | `online`, `away` or `offline`; not set until it's known                          |
+| Profile card's `.profile-refresh`                         | `data-refresh`   | `idle`, `busy`, then `done` or `failed` for two seconds                          |
 | Profile cards                                             | `data-picture`   | `loading` while a picture is looked up or loads; `--profile-color` comes with it |
 
 ```css
@@ -74,6 +75,12 @@ Some elements carry data for themes to show with `attr()`:
   content: "Operators — " attr(data-count);
 }
 ```
+
+## Loading placeholders
+
+Every placeholder drawn while something loads has the class `loading-block`, or is a `span` in `.channel-browser-skeleton`, or a `.profile-skeleton`. Core passes a shine over them; set your own `background` and `animation`, and turn the animation off under `prefers-reduced-motion`.
+
+A channel's first messages load behind `.loading-messages`. Each `.loading-message` in it has an avatar (`.loading-message-avatar`, hidden by core), a time, a nick and one to three lines of text, so a theme that shows avatars can lay them out like its messages.
 
 ## Logo
 
@@ -134,6 +141,25 @@ Unknown groups are ignored. Themes that don't list `styles` get no switches.
   "messageDisplay": {"type": "select", "label": "Message display", "default": "compact", "choices": {"compact": "Compact", "cozy": "Cozy"}, "group": "Messages"},
   "mentionColor": {"type": "color", "label": "Mentions", "default": "#faa200", "cssVar": "--my-mention", "group": "Colours"}
 }
+```
+
+`"display": "radios"` on a `select` lists every choice, with the description in view, instead of a dropdown.
+
+A `select` whose choices are colours, such as a light and a dark look, can show them as squares instead of a dropdown. `swatches` gives every choice a `#rrggbb` colour:
+
+```json
+"look": {"type": "select", "label": "Look", "default": "dark", "choices": {"light": "Light", "dark": "Dark"}, "swatches": {"light": "#ffffff", "dark": "#1d1d21"}}
+```
+
+### A page of its own
+
+With `"settingsPage": true` the options move from Appearance to a page of their own, named after the theme. It's listed under Appearance in the settings menu, and Appearance gets a **Customise** row that opens it. Options with `swatches` stay on Appearance too. Ungrouped options are under General, the rest in sections by `group`.
+
+A theme that has its own colour options there can turn off the Lounge's Accent and Custom colours with `customColors` (see [Supported colours](#supported-colours)):
+
+```json
+"settingsPage": true,
+"customColors": false
 ```
 
 Network lobby rows expose `data-theme-network-lobby` with the network UUID. Each row contains `data-theme-lobby-icon` on its icon container and `data-theme-lobby-name` on its label. Use these attributes to target per-network icons and labels.

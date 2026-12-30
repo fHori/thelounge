@@ -458,6 +458,7 @@ p {
 .header .title,
 .header .topic,
 #chat .messages {
+	zoom: var(--message-zoom, 1); /* Settings > Accessibility */
 	user-select: text;
 	cursor: text;
 }
@@ -2128,6 +2129,54 @@ html.webkit #chat .chat {
 	margin: 0;
 }
 
+/* Placeholder lines while a channel's first messages load. They fade in, so an answer
+   that comes at once shows nothing. */
+.loading-messages {
+	padding-top: 10px;
+	animation: loading-messages-in 0.2s ease-out 0.12s backwards;
+}
+
+@keyframes loading-messages-in {
+	from {
+		opacity: 0;
+	}
+}
+
+.loading-message {
+	display: flex;
+	padding: 6px 24px;
+}
+
+.loading-message .loading-block {
+	height: 0.9em;
+}
+
+.loading-message .loading-message-avatar {
+	display: none;
+}
+
+.loading-message .loading-message-time {
+	flex: none;
+	width: 40px;
+	margin-right: 15px;
+}
+
+.loading-message-nick {
+	display: flex;
+	flex: none;
+	justify-content: flex-end;
+	width: 134px;
+	margin-right: 20px;
+}
+
+.loading-message-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 6px;
+	max-width: 640px;
+}
+
 /* Return to latest button - floating at bottom when scrolled up in history */
 .return-to-latest {
 	position: sticky;
@@ -2740,9 +2789,16 @@ html.webkit #chat .chat {
 #chat .channel-browser-skeleton .channel-browser-name > span,
 #chat .channel-browser-skeleton .channel-browser-meta > span,
 .profile-skeleton {
-	display: block;
 	height: 0.9em;
 	margin: 3px 0;
+}
+
+/* Any placeholder: a block with a shine passing over it */
+#chat .channel-browser-skeleton .channel-browser-name > span,
+#chat .channel-browser-skeleton .channel-browser-meta > span,
+.profile-skeleton,
+.loading-block {
+	display: block;
 	border-radius: var(--border-radius);
 	background-color: color-mix(in srgb, var(--body-color) 7%, transparent);
 	background-image: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
@@ -2767,7 +2823,8 @@ html.webkit #chat .chat {
 @media (prefers-reduced-motion: reduce) {
 	#chat .channel-browser-reload.loading::before,
 	#chat .channel-browser-skeleton span,
-	.profile-skeleton {
+	.profile-skeleton,
+	.loading-block {
 		animation: none;
 	}
 }
@@ -3097,6 +3154,32 @@ html.webkit #chat .chat {
 	text-decoration: underline;
 	text-decoration-color: color-mix(in srgb, currentcolor 45%, transparent);
 	text-underline-offset: 2px;
+}
+
+/* Settings > Accessibility, over what the theme does */
+html[data-links="always"] #chat .msg .content a {
+	text-decoration-line: underline !important;
+}
+
+html[data-links="hover"] #chat .msg .content a:not(:hover, :focus-visible) {
+	text-decoration-line: none !important;
+}
+
+/* On the root, where a filter doesn't move position: fixed elements */
+html[data-saturation] {
+	filter: saturate(var(--saturation));
+}
+
+/* Not "none": scripts wait for these to end */
+html[data-reduce-motion] *,
+html[data-reduce-motion] *::before,
+html[data-reduce-motion] *::after {
+	animation-duration: 1ms !important;
+	animation-delay: 0s !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 1ms !important;
+	transition-delay: 0s !important;
+	scroll-behavior: auto !important;
 }
 
 #chat .msg[data-type="notice"] .time,
@@ -4131,26 +4214,117 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	justify-content: space-between;
 }
 
-#help .help-plugins {
-	padding-left: 0;
+#help .help-packages {
+	margin: 0 0 32px;
+	padding: 0;
 	list-style: none;
 }
 
-#help .help-plugins li {
-	margin-bottom: 8px;
+#help .help-package {
+	display: flex;
+	gap: 16px;
+	padding: 16px 0;
+	border-top: 1px solid var(--border-color);
 }
 
-#help .help-plugin-upstream {
-	margin-left: 8px;
+#help .help-package-icon {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 44px;
+	height: 44px;
+	margin: 0;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius);
+	color: var(--body-color-muted);
+}
+
+#help .help-package-icon.theme-preview {
+	align-items: stretch;
+	justify-content: flex-start;
+	overflow: hidden;
+}
+
+#help .help-package-icon.theme-preview i {
+	padding: 9px 5px;
+	gap: 4px;
+}
+
+#help .help-package-icon.theme-preview u {
+	height: 4px;
+}
+
+#help .help-package-icon:not(.theme-preview)::before {
+	content: "\f12e";
+	font: normal normal 900 18px/1 "Font Awesome 7 Pro";
+
+	/* https://fontawesome.com/icons/puzzle-piece?style=solid */
+}
+
+#help .help-package-icon.is-command:not(.theme-preview)::before {
+	content: "\f120";
+
+	/* https://fontawesome.com/icons/terminal?style=solid */
+}
+
+#help .help-package-body {
+	flex: 1;
+	min-width: 0;
+}
+
+#help .help-package-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+}
+
+#help .help-package-name {
+	font-size: 15px;
+	font-weight: bold;
+	overflow-wrap: anywhere;
+}
+
+#help .help-package-tag {
+	padding: 1px 7px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius);
+	color: var(--body-color-muted);
+	font-size: 12px;
 	white-space: nowrap;
+}
+
+#help .help-package-tag.is-update {
+	border-color: currentcolor;
+	color: var(--link-color);
+}
+
+#help .help-package p {
+	margin: 4px 0 0;
+	font-size: 14px;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+#help .help-package-commands {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+#help .help-package .help-package-note,
+#help .help-package .help-package-meta {
 	color: var(--body-color-muted);
 	font-size: 13px;
 }
 
-#help .help-plugin-note {
-	margin: 4px 0 0;
-	color: var(--body-color-muted);
-	font-size: 13px;
+#help .help-package .help-package-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 16px;
+	margin-top: 8px;
 }
 
 #help .help-item {
@@ -4598,6 +4772,16 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	flex: 1;
 	width: auto;
 	margin: 0;
+}
+
+.picker-loading {
+	pointer-events: none;
+}
+
+.gif-picker-results.picker-loading .loading-block {
+	margin-bottom: 8px;
+	border-radius: calc(var(--border-radius) + 3px);
+	break-inside: avoid;
 }
 
 .expression-picker-empty {
@@ -6003,6 +6187,19 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 	#chat .time,
 	#chat .from,
+	.loading-message {
+		padding: 6px 10px;
+	}
+
+	.loading-message .loading-message-time {
+		margin-right: 8px;
+	}
+
+	.loading-message-nick {
+		width: auto;
+		margin-right: 8px;
+	}
+
 	#chat .content {
 		border: 0;
 		display: inline;
@@ -6670,6 +6867,14 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 
 #chat .details-link-thumb {
 	aspect-ratio: 16 / 10;
+}
+
+#chat .details-media .loading-block {
+	aspect-ratio: 1;
+}
+
+#chat .details-links .loading-block {
+	aspect-ratio: 16 / 13;
 }
 
 #chat .details-media-item img,

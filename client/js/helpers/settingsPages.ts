@@ -1,5 +1,6 @@
 import {store} from "../store";
 import {themeOwnsSetting} from "../store-settings";
+import {selectedTheme, themeWithPage} from "../themeOptions";
 import {featureNames, features} from "../../../shared/features";
 import {experimentalFeatures} from "../../../shared/experimental";
 
@@ -7,6 +8,7 @@ export type SettingsPage = {
 	name: string;
 	// Route path under /settings
 	path: string;
+	// Heading over its pages; an empty one is a divider
 	group: string;
 	// Menu icon, a class in settings.css
 	icon: string;
@@ -17,14 +19,21 @@ const config = () => store.state.serverConfiguration;
 export function settingsPages(): SettingsPage[] {
 	const pages: SettingsPage[] = [
 		{name: "Appearance", path: "", group: "Look", icon: "appearance"},
-		{name: "Messages", path: "messages", group: "Look", icon: "messages"},
 	];
+	const theme = themeWithPage(store);
+
+	if (theme) {
+		pages.push({name: theme.displayName, path: "theme", group: "Look", icon: "theme"});
+	}
+
+	pages.push({name: "Messages", path: "messages", group: "Look", icon: "messages"});
 
 	if (config()?.prefetch) {
 		pages.push({name: "Link previews", path: "previews", group: "Look", icon: "previews"});
 	}
 
 	pages.push(
+		{name: "Accessibility", path: "accessibility", group: "Look", icon: "accessibility"},
 		{name: "Stylesheets", path: "stylesheets", group: "Look", icon: "stylesheets"},
 		{name: "Input and typing", path: "input", group: "Behaviour", icon: "input"},
 		{name: "Notifications", path: "notifications", group: "Behaviour", icon: "notifications"},
@@ -52,7 +61,7 @@ export function settingsPages(): SettingsPage[] {
 		pages.push({
 			name: "Experimental",
 			path: "experimental",
-			group: "You",
+			group: "",
 			icon: "experimental",
 		});
 	}
@@ -144,6 +153,30 @@ export const settingsIndex: SettingsEntry[] = [
 		page: "previews",
 		setting: "previewBlockNicks",
 		words: "link preview block blacklist blocklist nick user people",
+	},
+	{
+		label: "Message size",
+		page: "accessibility",
+		setting: "messageSize",
+		words: "text font zoom bigger smaller scale accessibility",
+	},
+	{
+		label: "Underline links",
+		page: "accessibility",
+		setting: "linkUnderline",
+		words: "accessibility",
+	},
+	{
+		label: "Saturation",
+		page: "accessibility",
+		setting: "saturation",
+		words: "colour color vivid grey accessibility",
+	},
+	{
+		label: "Reduce motion",
+		page: "accessibility",
+		setting: "reduceMotion",
+		words: "animation transitions accessibility",
 	},
 	{
 		label: "Custom stylesheet",
@@ -297,6 +330,17 @@ export const settingsIndex: SettingsEntry[] = [
 	})),
 ];
 
+// The selected theme's own options, on its page or under Appearance
+function themeEntries(): SettingsEntry[] {
+	const page = themeWithPage(store) ? "theme" : "";
+	return Object.entries(selectedTheme(store)?.options || {}).map(([key, option]) => ({
+		label: option.label,
+		page,
+		setting: `themeOption-${key}`,
+		words: `theme ${option.group ?? ""}`,
+	}));
+}
+
 export function searchSettings(query: string): SettingsEntry[] {
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 
@@ -306,7 +350,7 @@ export function searchSettings(query: string): SettingsEntry[] {
 
 	const pages = new Set(settingsPages().map((p) => p.path));
 
-	return settingsIndex.filter((entry) => {
+	return [...settingsIndex, ...themeEntries()].filter((entry) => {
 		// Set by the theme, so its row is hidden
 		if (!pages.has(entry.page) || themeOwnsSetting(entry.setting)) {
 			return false;

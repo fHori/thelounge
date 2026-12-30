@@ -89,6 +89,46 @@
 			themeEl.setAttribute("href", `themes/${userSettings.theme}.css`);
 		}
 
+		// The theme's options and module, as the app last applied them (see
+		// themeStartup.ts). The app takes these over once the server has answered.
+		const startup = JSON.parse(localStorage.getItem("thelounge.theme") || "null");
+		const selected = userSettings.theme || themeEl.dataset.serverTheme;
+
+		if (startup && startup.theme === selected) {
+			const root = document.documentElement;
+			/** @param {unknown} url */
+			const isPackageFile = (url) => typeof url === "string" && url.startsWith("packages/");
+
+			for (const [name, value] of Object.entries(startup.attributes)) {
+				if (name.startsWith("data-theme-")) {
+					root.setAttribute(name, String(value));
+				}
+			}
+
+			for (const [name, value] of Object.entries(startup.vars)) {
+				root.style.setProperty(name, String(value));
+			}
+
+			/** @type {Element} */
+			let after = themeEl;
+
+			for (const href of startup.stylesheets.filter(isPackageFile)) {
+				const link = document.createElement("link");
+				link.rel = "stylesheet";
+				link.dataset.themeOption = "";
+				link.setAttribute("href", href);
+				after.after(link);
+				after = link;
+			}
+
+			if (isPackageFile(startup.module) && !/[?&]nomodules/.test(window.location.search)) {
+				const link = document.createElement("link");
+				link.rel = "modulepreload";
+				link.setAttribute("href", startup.module);
+				document.head.appendChild(link);
+			}
+		}
+
 		// The user's accent for this theme on the loading screen logo; the app
 		// takes over (and removes this) once it starts
 		const theme =

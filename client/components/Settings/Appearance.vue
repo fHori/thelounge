@@ -28,10 +28,10 @@
 				</label>
 			</div>
 			<ThemeColors />
-			<ThemeOptions />
+			<ThemeOptions about />
 		</SettingCard>
 
-		<ThemeOptionGroups />
+		<ThemeOptionGroups v-if="!themeHasPage" />
 
 		<SettingCard title="Layout">
 			<SettingToggle
@@ -166,6 +166,7 @@
 <script lang="ts">
 import {computed, defineComponent, onMounted, ref} from "vue";
 import {useStore} from "../../js/store";
+import {themeWithPage} from "../../js/themeOptions";
 import {BeforeInstallPromptEvent} from "../../js/types";
 import SettingCard from "./SettingCard.vue";
 import SettingChoice from "./SettingChoice.vue";
@@ -178,33 +179,14 @@ import FeatureSettings from "./Features.vue";
 import {feature, setFeature} from "../../js/features";
 import {hasAvatarSources} from "../../js/avatars";
 import {dmSortOptions} from "../../js/helpers/dmSort";
+import {themePalette} from "../../js/helpers/themePalette";
+import type {ThemePreview} from "../../../shared/types/config";
 
 type ThemeInfo = {
 	name: string;
 	themeColor: string | null;
-	preview?: Palette;
+	preview?: ThemePreview;
 	customColors?: string[];
-};
-type Palette = {side: string; window: string; line: string; accent: string};
-
-// Colours for the preview tiles. The built-in ones are spelled out, package
-// themes can give theirs ("preview"), and the rest show their toolbar colour
-// on a light window.
-const builtInPalettes: Record<string, Palette> = {
-	default: {side: "#415364", window: "#ffffff", line: "#dde2e6", accent: "#84ce88"},
-	morning: {side: "#415364", window: "#303e4a", line: "#52616e", accent: "#84ce88"},
-	horizon: {side: "#0a0d11", window: "#0e1217", line: "#283342", accent: "#a78bfa"},
-	xseek: {side: "#080808", window: "#020202", line: "#262626", accent: "#d93b40"},
-	midnight: {side: "#0e0a19", window: "#151024", line: "#2a2040", accent: "#cf9cf7"},
-	graphite: {side: "#232428", window: "#2b2d31", line: "#3a3c42", accent: "#f0a64b"},
-	daylight: {side: "#f3f4f6", window: "#ffffff", line: "#d8dee4", accent: "#2563eb"},
-	// Popular community theme, installed as a package
-	"thelounge-theme-zenburn": {
-		side: "#2b2b2b",
-		window: "#3f3f3f",
-		line: "#5f5f5f",
-		accent: "#8faf9f",
-	},
 };
 
 let installPromptEvent: BeforeInstallPromptEvent | null = null;
@@ -240,14 +222,8 @@ export default defineComponent({
 		});
 
 		// The user's own colours show on their theme's tile
-		const palette = (theme: ThemeInfo): Palette => {
-			const base = builtInPalettes[theme.name] ??
-				theme.preview ?? {
-					side: theme.themeColor || "#415364",
-					window: "#ffffff",
-					line: "#dde2e6",
-					accent: "#84ce88",
-				};
+		const palette = (theme: ThemeInfo): ThemePreview => {
+			const base = themePalette(theme);
 			const custom = supportedThemeColors(
 				parseThemeCustom(store.state.settings.themeCustom)[theme.name],
 				theme.customColors
@@ -259,6 +235,9 @@ export default defineComponent({
 				accent: custom.accent ?? base.accent,
 			};
 		};
+
+		// Its options are on a page of their own then
+		const themeHasPage = computed(() => !!themeWithPage(store));
 
 		const save = (name: string, value: boolean | string | number) =>
 			store.dispatch("settings/update", {name, value, sync: true});
@@ -306,6 +285,7 @@ export default defineComponent({
 			save,
 			dmSortOptions,
 			palette,
+			themeHasPage,
 			statusDots,
 			setStatusDots,
 			canRegisterProtocol,

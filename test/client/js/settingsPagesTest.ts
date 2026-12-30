@@ -22,6 +22,7 @@ describe("Settings pages", function () {
 		expect(settingsPages().map((p) => p.name)).toEqual([
 			"Appearance",
 			"Messages",
+			"Accessibility",
 			"Stylesheets",
 			"Input and typing",
 			"Notifications",
@@ -45,6 +46,7 @@ describe("Settings pages", function () {
 			"Appearance",
 			"Messages",
 			"Link previews",
+			"Accessibility",
 			"Stylesheets",
 			"Input and typing",
 			"Notifications",
@@ -59,6 +61,11 @@ describe("Settings pages", function () {
 			"previewBlockDomains",
 			"previewBlockNicks",
 		]);
+	});
+
+	it("puts Experimental under a divider", function () {
+		setConfig({public: false});
+		expect(settingsPages().at(-1)).toMatchObject({name: "Experimental", group: ""});
 	});
 
 	it("finds settings by label or other words, on pages that are shown", function () {

@@ -58,6 +58,13 @@ describe("read-only views for client modules", function () {
 		expect(() => (net.channels as unknown[]).push(1)).toThrow();
 	});
 
+	it("name the account", function () {
+		expect(themeView.username).toBe(null);
+		store.commit("username", "sable");
+		expect(themeView.username).toBe("sable");
+		store.commit("username", null);
+	});
+
 	it("tell whether direct messages are open and an update is out", function () {
 		const before = store.state.serverConfiguration;
 		const {homeOpen, sidebarOpen} = store.state;

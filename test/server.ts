@@ -270,6 +270,7 @@ describe("Server", function () {
 					expect(data.networks).to.be.an("array");
 					expect(data.networks).to.be.empty;
 					expect(data.token).to.be.undefined;
+					expect(data.user, "public mode has no account").to.be.undefined;
 
 					resolve();
 				});

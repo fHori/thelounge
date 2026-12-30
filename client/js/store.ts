@@ -51,6 +51,8 @@ export type State = {
 	// The channel shown last, kept while on settings, help and other windows
 	lastActiveChannel?: NetChan;
 	currentUserVisibleError: string | null;
+	// The account's name; none in public mode
+	username: string | null;
 	storageUnavailable: boolean;
 	storageWriteStatus: StorageWriteStatus;
 	desktopNotificationState: DesktopNotificationState;
@@ -80,6 +82,7 @@ export type State = {
 					prerelease: boolean;
 					url: string;
 				};
+				packageUpdates?: string[];
 				current?: {
 					version: string;
 					prerelease: boolean;
@@ -111,6 +114,7 @@ const state = (): State => ({
 	activeChannel: undefined,
 	lastActiveChannel: undefined,
 	currentUserVisibleError: null,
+	username: null,
 	storageUnavailable: false,
 	storageWriteStatus: null,
 	desktopNotificationState: detectDesktopNotificationState(),
@@ -234,6 +238,7 @@ type Mutations = {
 	appLoaded(state: State): void;
 	activeChannel(state: State, netChan: State["activeChannel"]): void;
 	currentUserVisibleError(state: State, error: State["currentUserVisibleError"]): void;
+	username(state: State, username: State["username"]): void;
 	storageUnavailable(state: State, unavailable: boolean): void;
 	storageWriteStatus(state: State, status: StorageWriteStatus): void;
 	refreshDesktopNotificationState(state: State): void;
@@ -289,6 +294,9 @@ const mutations: Mutations = {
 	},
 	storageWriteStatus(state, status) {
 		state.storageWriteStatus = status;
+	},
+	username(state, username) {
+		state.username = username;
 	},
 	storageUnavailable(state, unavailable) {
 		state.storageUnavailable = unavailable;

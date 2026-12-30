@@ -5,11 +5,16 @@ export type ConfigTheme = {
 	name: string;
 	themeColor: string | null;
 	options?: ThemeOptions;
+	// Its options are on a settings page of their own instead of under Appearance
+	settingsPage?: true;
 	features?: import("../features").FeatureValues;
 	client?: string;
 	recommends?: {name: string; description?: string; install?: string; installed?: boolean}[];
 	author?: string;
 	repositoryUrl?: string;
+	// Themes from packages, for the Help page
+	version?: string;
+	description?: string;
 	// Style groups the theme changes beyond colour, each of which the user can turn off
 	styles?: ThemeStyleGroup[];
 	// Colours of the theme's tile in Settings
@@ -29,6 +34,11 @@ export type LoadedPlugin = {
 	displayName: string;
 	version: string;
 	upstream: boolean;
+	description?: string;
+	author?: string;
+	repositoryUrl?: string;
+	// Commands it adds, without the slash
+	commands?: string[];
 };
 type SharedConfigurationBase = {
 	public: boolean;

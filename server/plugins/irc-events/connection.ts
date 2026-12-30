@@ -10,6 +10,7 @@ import Config from "../../config.js";
 import {MessageType} from "../../../shared/types/msg.js";
 import {ChanType, ChanState} from "../../../shared/types/chan.js";
 import {requestTargets} from "../chathistory.js";
+import {metadataOffered, METADATA_CAPS} from "../metadata.js";
 import {detectServerSoftware, versionFromMyInfo} from "../serverSoftware.js";
 
 // https://ircv3.net/specs/extensions/monitor — RPL_ISUPPORT MONITOR token.
@@ -67,12 +68,18 @@ export function refreshCapSupport(
 	return changed;
 }
 
-/** Copies the offered capability names to serverOptions; returns whether they changed. */
+/**
+ * Copies the offered capability names to serverOptions; returns whether they
+ * changed. Without metadata a bouncer only offers in its own name.
+ */
 export function refreshAvailableCaps(
 	irc: {network: {cap: {available: Map<string, string>}}},
 	network: {serverOptions: {availableCaps: string[]}}
 ): boolean {
-	const next = [...irc.network.cap.available.keys()].sort();
+	const next = [...irc.network.cap.available]
+		.filter(([cap, value]) => !METADATA_CAPS.includes(cap) || metadataOffered(value))
+		.map(([cap]) => cap)
+		.sort();
 	const current = network.serverOptions.availableCaps;
 
 	if (next.length === current.length && next.every((cap, i) => cap === current[i])) {

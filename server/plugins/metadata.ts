@@ -88,6 +88,13 @@ export function parseMetadataCap(value: string | undefined | null): MetadataCapI
 	return info;
 }
 
+/**
+ * Whether a metadata capability means anything can be set. A bouncer (soju)
+ * offers it on every network, and says max-keys=0 where the server has none.
+ */
+export const metadataOffered = (value: string | undefined | null) =>
+	parseMetadataCap(value).maxKeys !== 0;
+
 /** The keys to SUB, within max-subs. With no limit given, all of them. */
 export function keysToSubscribe(info: MetadataCapInfo) {
 	return info.maxSubs === null ? SUBSCRIBE_KEYS.slice() : SUBSCRIBE_KEYS.slice(0, info.maxSubs);

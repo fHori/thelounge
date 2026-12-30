@@ -2,7 +2,10 @@ import {expect} from "chai";
 import {EventEmitter} from "events";
 import NetworkInfo from "irc-framework/src/networkinfo.js";
 import util from "../util";
-import connection, {refreshCapSupport} from "../../server/plugins/irc-events/connection";
+import connection, {
+	refreshAvailableCaps,
+	refreshCapSupport,
+} from "../../server/plugins/irc-events/connection";
 import tagmsg from "../../server/plugins/irc-events/tagmsg";
 import {ChanType} from "../../shared/types/chan";
 
@@ -123,5 +126,28 @@ describe("Capability support", function () {
 		expect(network.serverOptions.supportsTyping).to.be.false;
 		expect(network.serverOptions.supportsReply).to.be.false;
 		expect(network.typingObserved).to.be.false;
+	});
+
+	it("leaves out metadata a bouncer offers for a server without it", function () {
+		const connected = {serverOptions: {availableCaps: [] as string[]}};
+		const offer = (value: string) =>
+			refreshAvailableCaps(
+				{
+					network: {
+						cap: {
+							available: new Map([
+								["batch", ""],
+								["draft/metadata-2", value],
+							]),
+						},
+					},
+				},
+				connected
+			);
+
+		offer("before-connect,max-keys=0,max-value-bytes=1");
+		expect(connected.serverOptions.availableCaps).to.deep.equal(["batch"]);
+		expect(offer("before-connect,max-keys=20")).to.equal(true);
+		expect(connected.serverOptions.availableCaps).to.include("draft/metadata-2");
 	});
 });

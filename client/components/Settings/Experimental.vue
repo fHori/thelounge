@@ -48,13 +48,31 @@ export default defineComponent({
 		const store = useStore();
 
 		const offeredBy = (caps: string[]) => {
-			const names = store.state.networks
-				.filter((network) =>
-					caps.some((cap) => network.serverOptions.availableCaps?.includes(cap))
-				)
-				.map((network) => network.name);
+			const connected = store.state.networks.filter((network) => network.status.connected);
+			const names = (offers: boolean) =>
+				connected
+					.filter(
+						(network) =>
+							caps.some((cap) =>
+								network.serverOptions.availableCaps?.includes(cap)
+							) === offers
+					)
+					.map((network) => network.name);
+			const offering = names(true);
+			const missing = names(false);
 
-			return names.length ? `Offered by ${names.join(", ")}.` : "No network offers it.";
+			if (!offering.length) {
+				return "No network offers it.";
+			}
+
+			// Whichever list is shorter
+			if (offering.length > 1 && missing.length < offering.length) {
+				return missing.length
+					? `Offered by every network except ${missing.join(", ")}.`
+					: "Offered by every network.";
+			}
+
+			return `Offered by ${offering.join(", ")}.`;
 		};
 
 		const noteFor = (feature: ExperimentalFeature) =>

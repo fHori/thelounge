@@ -115,6 +115,7 @@ import {computed, defineComponent, onBeforeUnmount, PropType, ref, watch} from "
 import {avatarLookupRuns, avatarStyle, avatarUrl, coreAvatarUrl} from "../js/avatars";
 import {avatarColor} from "../js/helpers/avatarColor";
 import {getProfile} from "../js/profiles";
+import {runProfileRefresh} from "../js/profileRefreshHooks";
 import {hasTrackerProfile, openTrackerProfile} from "../js/helpers/openTrackerProfile";
 import colorClass from "../js/helpers/colorClass";
 import socket from "../js/socket";
@@ -237,10 +238,15 @@ export default defineComponent({
 
 		const refreshStep = ref<"" | "waiting" | "done" | "failed">("");
 		const minBusyOver = ref(false);
+		// Packages still at it (a picture being fetched again)
+		const packagesDone = ref(true);
+		let refreshCount = 0;
 		let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
 		const resetRefresh = () => {
 			clearTimeout(refreshTimer);
+			refreshCount++;
+			packagesDone.value = true;
 			refreshStep.value = "";
 		};
 
@@ -250,10 +256,18 @@ export default defineComponent({
 			minBusyOver.value = false;
 			refreshTimer = setTimeout(() => (minBusyOver.value = true), minBusyMs);
 			getProfile(props.channel.id, props.nick, true);
+
+			const count = refreshCount;
+			packagesDone.value = false;
+			void runProfileRefresh(props.network, props.channel, props.nick).then(() => {
+				if (count === refreshCount) {
+					packagesDone.value = true;
+				}
+			});
 		};
 
-		watch([() => entry.value.loading, minBusyOver], ([loading, over]) => {
-			if (refreshStep.value === "waiting" && over && !loading) {
+		watch([() => entry.value.loading, minBusyOver, packagesDone], ([loading, over, done]) => {
+			if (refreshStep.value === "waiting" && over && done && !loading) {
 				refreshStep.value = entry.value.failed ? "failed" : "done";
 				refreshTimer = setTimeout(resetRefresh, resultMs);
 			}

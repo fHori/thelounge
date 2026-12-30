@@ -39,6 +39,7 @@ import {
 	setPackageStorage,
 } from "./packageStorage";
 import type {ClientChan, ClientNetwork} from "./types";
+import {profileRefreshHooks} from "./profileRefreshHooks";
 import {trackerProfileHooks, type ThemeTrackerProfileQuery} from "./trackerProfileHooks";
 
 /**
@@ -84,7 +85,7 @@ type NickClickArgs = Omit<NickClick, "network" | "channel"> & {
 	channel: ThemeChannel | null;
 };
 
-const hookNames = ["nick.click", "nick.open", "tracker.profile"] as const;
+const hookNames = ["nick.click", "nick.open", "profile.refresh", "tracker.profile"] as const;
 type HookName = (typeof hookNames)[number];
 type Hook<T> = {theme: string; id: number; fn: (arg: T) => unknown};
 const nickClickHooks: Hook<NickClickArgs>[] = [];
@@ -402,6 +403,7 @@ export function apiFor(theme: string) {
 				const list: {theme: string; id: number; fn: (arg: never) => unknown}[] = {
 					"nick.click": nickClickHooks,
 					"nick.open": nickOpenHooks,
+					"profile.refresh": profileRefreshHooks,
 					"tracker.profile": trackerProfileHooks,
 				}[name];
 				const hook = {theme, fn, id: nextId++};

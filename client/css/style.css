@@ -6206,6 +6206,21 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 		padding: 0;
 	}
 
+	/* The quoted line goes above the time and name, which then run on into
+	   the reply's text like in any other message */
+	#chat .msg:has(> .content > .reply-context) {
+		padding-top: calc(var(--reply-context-height) + 2px);
+	}
+
+	#chat .msg > .content > .reply-context {
+		position: absolute;
+		top: 2px;
+		left: 10px;
+		max-width: calc(100% - 20px);
+		box-sizing: border-box;
+		padding-left: 0;
+	}
+
 	/* A joined line starts on a line of its own, with no gap above it */
 	#chat .msg.blend-continued > .time,
 	#chat .msg.blend-continued > .from {

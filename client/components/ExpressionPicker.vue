@@ -766,6 +766,20 @@ export default defineComponent({
 			gifView.value = "home";
 		};
 
+		const clearGifSearch = () => {
+			if (gifView.value !== "results") {
+				return;
+			}
+
+			clearTimeout(debounce);
+			activeRequest = ""; // An answer still on its way is dropped
+			gifLoading.value = false;
+			gifError.value = "";
+			gifs.value = [];
+			gifNext.value = null;
+			goHome();
+		};
+
 		// --- Stickers ---
 
 		const stickerQuery = ref("");
@@ -802,6 +816,21 @@ export default defineComponent({
 			clearTimeout(stickerDebounce);
 			stickers.value = [];
 			stickerDebounce = setTimeout(() => void runStickerSearch(), 350);
+		};
+
+		// Back to the trending ones, which load on opening
+		const clearStickerSearch = () => {
+			if (!stickerQuery.value) {
+				return;
+			}
+
+			clearTimeout(stickerDebounce);
+			stickerRequest = "";
+			stickerQuery.value = "";
+			stickerLoading.value = false;
+			stickerError.value = "";
+			stickers.value = [];
+			stickerNext.value = null;
 		};
 
 		const onStickerScroll = () => {
@@ -889,6 +918,8 @@ export default defineComponent({
 		function close(refocus: boolean) {
 			open.value = false;
 			emojiSearch.value = "";
+			clearGifSearch();
+			clearStickerSearch();
 			document.removeEventListener("mousedown", onOutside, true);
 
 			if (refocus) {

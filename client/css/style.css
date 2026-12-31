@@ -4398,6 +4398,10 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	*/
 	overflow: hidden;
 	overflow: clip;
+
+	/* clip, unlike hidden, lets a long line (the reply bar's) stretch the
+	   whole chat past the screen */
+	min-width: 0;
 }
 
 #version-checker {

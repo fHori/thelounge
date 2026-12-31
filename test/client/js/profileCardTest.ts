@@ -5,6 +5,7 @@ import {vi} from "vitest";
 import ProfileCard from "../../../client/components/ProfileCard.vue";
 import {avatarColor} from "../../../client/js/helpers/avatarColor";
 import {clearAvatars, setAvatarLookup, setAvatars} from "../../../client/js/avatars";
+import {applyState} from "../../../client/js/metadata";
 import {store} from "../../../client/js/store";
 import type {ClientChan, ClientNetwork} from "../../../client/js/types";
 import type {UserProfile} from "../../../shared/types/profile";
@@ -26,6 +27,51 @@ vi.mock("../../../client/js/helpers/avatarColor", () => ({
 }));
 
 describe("ProfileCard", function () {
+	it("shows what someone set on IRC, also while the rest loads", function () {
+		store.state.settings.experimentalMetadata = true;
+		entry.loading = true;
+		entry.profile = null;
+		applyState({
+			network: "net",
+			casemapping: "rfc1459",
+			users: {
+				alice: {
+					displayName: "Alice B",
+					pronouns: "she/her",
+					status: "Out for a walk",
+					homepage: "https://example.com/users/alice",
+				},
+			},
+			channels: {},
+		});
+
+		const wrapper = mount(ProfileCard, {
+			props: {
+				network: {
+					uuid: "net",
+					channels: [],
+					status: {connected: true},
+				} as unknown as ClientNetwork,
+				channel: {id: 1, name: "alice"} as unknown as ClientChan,
+				nick: "alice",
+			},
+		});
+
+		try {
+			expect(wrapper.find(".profile-nick").text()).to.equal("alice");
+			expect(wrapper.find(".profile-display-name").text()).to.equal("Alice B");
+			expect(wrapper.find(".profile-pronouns").text()).to.equal("she/her");
+			expect(wrapper.find(".profile-custom-status").text()).to.equal("Out for a walk");
+			const link = wrapper.find(".profile-section a");
+			expect(link.text()).to.equal("example.com/users/alice");
+			expect(link.attributes("href")).to.equal("https://example.com/users/alice");
+			expect(link.attributes("rel")).to.equal("noopener noreferrer");
+		} finally {
+			wrapper.unmount();
+			store.state.settings.experimentalMetadata = false;
+		}
+	});
+
 	it("shows one placeholder on the first lookup, and the button's label on a refresh", async function () {
 		const wrapper = mount(ProfileCard, {
 			props: {

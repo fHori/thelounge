@@ -831,7 +831,7 @@ function fetchError(e: unknown) {
 export function fetch(
 	uri: string,
 	headers: Record<string, string>,
-	options: OutgoingFetchOptions = {}
+	options: OutgoingFetchOptions & {maxImageBytes?: number} = {}
 ) {
 	// Stringify the object otherwise the objects won't compute to the same value
 	const cacheKey = JSON.stringify([uri, headers, options]);
@@ -855,7 +855,8 @@ export function fetch(
 		let received = 0;
 		let contentLength = 0;
 		let contentType: string | undefined;
-		let limit = Config.values.prefetchMaxImageSize * 1024;
+		const {maxImageBytes, ...fetchOptions} = options;
+		let limit = maxImageBytes ?? Config.values.prefetchMaxImageSize * 1024;
 
 		try {
 			const requestOptions: RequestInit = {
@@ -865,7 +866,7 @@ export function fetch(
 			};
 
 			outgoingFetch(uri, requestOptions, {
-				...options,
+				...fetchOptions,
 				publicOnly: !Config.values.prefetchAllowPrivateIPs,
 			})
 				.then(async (response) => {

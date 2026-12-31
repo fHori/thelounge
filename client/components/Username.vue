@@ -38,7 +38,7 @@
 import {computed, defineComponent, PropType, ref} from "vue";
 import {UserInMessage} from "../../shared/types/msg";
 import eventbus from "../js/eventbus";
-import colorClass from "../js/helpers/colorClass";
+import {nickColorClass} from "../js/nickColor";
 import type {ClientChan, ClientNetwork} from "../js/types";
 import StatusIcon from "./StatusIcon.vue";
 import {useStore} from "../js/store";
@@ -87,8 +87,6 @@ export default defineComponent({
 		});
 
 		// TODO: Nick must be ! because our user prop union includes UserInMessage
-		const nickColor = computed(() => colorClass(props.user.nick!));
-
 		const hover = () => {
 			if (props.onHover) {
 				return props.onHover(props.user as UserInMessage);
@@ -142,6 +140,7 @@ export default defineComponent({
 				? undefined
 				: (props.network ?? store.state.activeChannel?.network)?.uuid
 		);
+		const nickColor = computed(() => nickColorClass(networkId.value, props.user.nick!));
 		const avatarVars = computed(() => avatarStyle(networkId.value, props.user.nick));
 
 		// A picture that failed to load isn't tried again until it changes

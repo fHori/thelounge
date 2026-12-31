@@ -1,3 +1,5 @@
+import {ref} from "vue";
+
 // Per-theme colour overrides: an accent, and a few base colours under Custom.
 // Stored in the themeCustom setting as JSON, {themeName: {field: "#rrggbb"}},
 // so each theme keeps its own changes when the user switches between them.
@@ -158,7 +160,7 @@ export function contrast(a: string, b: string): number {
 }
 
 // The smallest step toward `to` that reaches the target contrast against `against`
-function lift(color: string, to: string, against: string, target: number): string {
+export function lift(color: string, to: string, against: string, target: number): string {
 	for (let step = 0; step <= 20; step++) {
 		const candidate = mix(color, to, step / 20);
 
@@ -309,15 +311,16 @@ export function contrastIssue(
 	return ratio < target ? `Low contrast (${ratio.toFixed(1)}:1)` : null;
 }
 
+/** The main window's colour now, which names are drawn on (see nickColor.ts) */
+export const windowColor = ref("#ffffff");
+
 export function applyThemeColors(colors: ThemeColors | undefined) {
 	const element = styleElement();
+	element.textContent =
+		colors && Object.keys(colors).length > 0 ? themeColorsCss(colors, readThemeColors()) : "";
 
-	if (!colors || Object.keys(colors).length === 0) {
-		element.textContent = "";
-		return;
-	}
-
-	element.textContent = themeColorsCss(colors, readThemeColors());
+	const style = getComputedStyle(document.documentElement);
+	windowColor.value = cssColorToHex(style.getPropertyValue("--window-bg-color")) ?? "#ffffff";
 }
 
 // Style groups a theme changes beyond colour; the user can switch each per theme.

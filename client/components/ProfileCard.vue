@@ -16,10 +16,19 @@
 			aria-hidden="true"
 		/>
 		<img v-if="corePicture" class="profile-picture" :src="corePicture" alt="" />
+		<div v-if="about?.status" class="profile-custom-status">
+			<span>{{ about.status }}</span>
+		</div>
 		<div class="profile-names">
 			<div class="profile-nick">{{ nick }}</div>
+			<div v-if="about?.displayName" class="profile-display-name">
+				{{ about.displayName }}
+			</div>
 			<div v-if="profile?.ident && profile?.hostname" class="profile-mask">
 				{{ profile.ident }}@{{ profile.hostname }}
+			</div>
+			<div v-if="about?.pronouns" class="profile-pronouns" title="Pronouns">
+				{{ about.pronouns }}
 			</div>
 		</div>
 		<div v-if="badges.length" class="profile-badges">
@@ -87,6 +96,15 @@
 			</section>
 		</template>
 
+		<section v-if="about?.homepage" class="profile-section">
+			<h3>Homepage</h3>
+			<p>
+				<a :href="about.homepage" target="_blank" rel="noopener noreferrer">{{
+					about.homepage.replace(/^https?:\/\/|\/$/g, "")
+				}}</a>
+			</p>
+		</section>
+
 		<div class="profile-actions">
 			<button
 				v-if="trackerProfile"
@@ -121,7 +139,8 @@ import {getProfile} from "../js/profiles";
 import {themeLaysOut} from "../js/features";
 import {runProfileRefresh} from "../js/profileRefreshHooks";
 import {hasTrackerProfile, openTrackerProfile} from "../js/helpers/openTrackerProfile";
-import colorClass from "../js/helpers/colorClass";
+import {lookupUser, userMetadata} from "../js/metadata";
+import {nickColorClass} from "../js/nickColor";
 import socket from "../js/socket";
 import {switchToChannel} from "../js/router";
 import {ChanState, ChanType} from "../../shared/types/chan";
@@ -153,7 +172,14 @@ export default defineComponent({
 		const profile = computed(() => entry.value.profile);
 		const firstLoad = computed(() => entry.value.loading && !profile.value);
 		const isConnected = computed(() => props.network.status.connected);
-		const nickColor = computed(() => colorClass(props.nick));
+		const nickColor = computed(() => nickColorClass(props.network.uuid, props.nick));
+		// What they set on IRC themselves
+		const about = computed(() => userMetadata(props.network.uuid, props.nick));
+		watch(
+			() => [props.network.uuid, props.nick],
+			() => lookupUser(props.network.uuid, props.nick),
+			{immediate: true}
+		);
 
 		// For themes to draw on the picture. Not set until it's known
 		const status = computed(() => {
@@ -203,7 +229,7 @@ export default defineComponent({
 				list.push("IRC operator");
 			}
 
-			if (p?.bot) {
+			if (p?.bot || about.value?.bot) {
 				list.push("Bot");
 			}
 
@@ -246,6 +272,7 @@ export default defineComponent({
 		const minBusyOver = ref(false);
 		// Packages still at it (a picture being fetched again)
 		const packagesDone = ref(true);
+		let packagesFailed = false;
 		let refreshCount = 0;
 		let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -267,12 +294,12 @@ export default defineComponent({
 			packagesDone.value = false;
 			void runProfileRefresh(props.network, props.channel, props.nick).then((ok) => {
 				if (count === refreshCount) {
+					packagesFailed = !ok;
 					packagesDone.value = true;
 				}
 			});
 		};
 
-		let packagesFailed = false;
 		watch([() => entry.value.loading, minBusyOver, packagesDone], ([loading, over, done]) => {
 			if (refreshStep.value === "waiting" && over && done && !loading) {
 				refreshStep.value = entry.value.failed || packagesFailed ? "failed" : "done";
@@ -294,7 +321,6 @@ export default defineComponent({
 		const openChannel = (name: string) => {
 			const existing = props.network.channels.find(
 				(c) => c.name.toLowerCase() === name.toLowerCase()
-					packagesFailed = !ok;
 			);
 
 			if (existing && existing.state === ChanState.JOINED) {
@@ -338,6 +364,7 @@ export default defineComponent({
 			firstLoad,
 			isConnected,
 			nickColor,
+			about,
 			status,
 			badges,
 			channels,

@@ -158,7 +158,7 @@ Link previews are **on by default** for new installs (`prefetch: true`, `prefetc
 | `prefetch`                | `true`  | Fetch titles, descriptions, and thumbnails for links posted in chat.                                                                  |
 | `prefetchStorage`         | `true`  | Download and serve preview images from your server (`${THELOUNGE_HOME}/storage`) instead of hotlinking.                               |
 | `disableMediaPreview`     | `false` | Stop browsers from loading images/videos directly from third-party hosts (proxied images still work).                                 |
-| `prefetchMaxImageSize`    | `2048`  | Largest image to preview, in KB (`2048` = 2 MB).                                                                                      |
+| `prefetchMaxImageSize`    | `2048`  | Largest image to preview, in KB (`2048` = 2 MB). Avatars set on IRC have their own limit, 3 MB.                                       |
 | `prefetchMaxSearchSize`   | `50`    | Maximum page head size to read for titles and thumbnails, in KB.                                                                      |
 | `prefetchTimeout`         | `5000`  | How long to wait before giving up on a slow link, in milliseconds (5 seconds).                                                        |
 | `prefetchAllowPrivateIPs` | `false` | Also preview links to loopback, private and other non-public addresses. Only for instances where every user is trusted.               |

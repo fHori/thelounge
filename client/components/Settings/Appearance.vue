@@ -110,6 +110,13 @@
 				label="Coloured nicknames"
 				:checked="store.state.settings.coloredNicks"
 			/>
+			<SettingToggle
+				v-if="metadataOn()"
+				name="ownNickColors"
+				label="Colours people set on IRC"
+				:checked="store.state.settings.ownNickColors"
+				:disabled="!store.state.settings.coloredNicks"
+			/>
 			<SettingChoice
 				name="statusDots"
 				label="Online status dots"
@@ -178,6 +185,7 @@ import ThemeOptionGroups from "./ThemeOptionGroups.vue";
 import FeatureSettings from "./Features.vue";
 import {feature, setFeature} from "../../js/features";
 import {hasAvatarSources} from "../../js/avatars";
+import {metadataOn} from "../../js/metadata";
 import {dmSortOptions} from "../../js/helpers/dmSort";
 import {themePalette} from "../../js/helpers/themePalette";
 import type {ThemePreview} from "../../../shared/types/config";
@@ -292,6 +300,7 @@ export default defineComponent({
 			discoverOn,
 			onDiscoverChange,
 			hasAvatarSources,
+			metadataOn,
 			hasInstallPromptEvent,
 			nativeInstallPrompt,
 			registerProtocol,

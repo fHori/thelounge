@@ -1,24 +1,32 @@
 <template>
 	<span v-if="enabledTabs.length > 0" class="expression-picker-wrap">
-		<button
+		<span
 			v-if="gifsEnabled && !oneButton"
-			id="gif"
-			type="button"
-			aria-label="Pick a GIF"
-			title="GIF"
-			:aria-expanded="open && tab === 'gifs' ? 'true' : 'false'"
-			@click="toggle('gifs')"
-		/>
+			class="tooltipped tooltipped-w tooltipped-no-touch"
+			data-tooltip="GIF"
+		>
+			<button
+				id="gif"
+				type="button"
+				aria-label="Pick a GIF"
+				:aria-expanded="open && tab === 'gifs' ? 'true' : 'false'"
+				@click="toggle('gifs')"
+			/>
+		</span>
 		<!-- The face opens emoji (or stickers without emoji), or with one button, any tab -->
-		<button
+		<span
 			v-if="oneButton || faceTab"
-			id="emoji"
-			type="button"
-			:aria-label="oneButton ? 'Pick an emoji, sticker or GIF' : 'Pick an emoji'"
-			title="Emoji"
-			:aria-expanded="open && (oneButton || tab === faceTab) ? 'true' : 'false'"
-			@click="oneButton ? toggleAny() : toggle(faceTab!)"
-		/>
+			class="tooltipped tooltipped-w tooltipped-no-touch"
+			:data-tooltip="!oneButton && faceTab === 'stickers' ? 'Stickers' : 'Emoji'"
+		>
+			<button
+				id="emoji"
+				type="button"
+				:aria-label="oneButton ? 'Pick an emoji, sticker or GIF' : 'Pick an emoji'"
+				:aria-expanded="open && (oneButton || tab === faceTab) ? 'true' : 'false'"
+				@click="oneButton ? toggleAny() : toggle(faceTab!)"
+			/>
+		</span>
 		<div
 			v-if="open"
 			ref="panel"
@@ -899,10 +907,7 @@ export default defineComponent({
 		function onOutside(e: MouseEvent) {
 			const target = e.target as HTMLElement;
 
-			if (
-				!panel.value?.contains(target) &&
-				!target.closest?.(".expression-picker-wrap > button")
-			) {
+			if (!panel.value?.contains(target) && !target.closest?.("#gif, #emoji")) {
 				close(false);
 			}
 		}

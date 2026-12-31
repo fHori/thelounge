@@ -60,6 +60,7 @@ export const slotNames = [
 	"footer.start",
 	"chat.header.title",
 	"settings.top",
+	"settings.trackers",
 	"help.top",
 	"connect.top",
 	"chat.overlay",
@@ -318,8 +319,10 @@ export function apiFor(theme: string) {
 			all: () => packageStore(pkg) as Readonly<Record<string, unknown>>,
 		}),
 		networks: Object.freeze({
-			// The site icon of the network's domain, a data: URL, or null
-			favicon: (network: string) => networkFavicon(network),
+			// The site icon of the network's domain, a data: URL, or null.
+			// refresh: ask the site again instead of using a kept answer
+			favicon: (network: string, options?: {refresh?: boolean}) =>
+				networkFavicon(network, options?.refresh === true),
 		}),
 		privateAssets: Object.freeze({
 			async get(path: string): Promise<Blob | null> {

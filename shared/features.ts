@@ -36,6 +36,12 @@ export const features = {
 		description: "Private conversations of every network in one list.",
 		default: false,
 	},
+	networkDms: {
+		label: "Conversations in their network too",
+		description:
+			"With all conversations in one place, also lists a network's own below its channels.",
+		default: false,
+	},
 } as const;
 
 export type FeatureName = keyof typeof features;

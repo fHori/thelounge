@@ -8,7 +8,7 @@ import Chan from "../../server/models/chan";
 import User from "../../server/models/user";
 import Config from "../../server/config";
 import storage from "../../server/plugins/storage";
-import avatars from "../../server/plugins/metadataAvatars";
+import avatars, {MAX_BYTES} from "../../server/plugins/metadataAvatars";
 import {ensureNames} from "../../server/plugins/lazyNames";
 import metadataEvents from "../../server/plugins/irc-events/metadata";
 import {
@@ -23,7 +23,14 @@ import {
 	SUBSCRIBE_KEYS,
 	trackAvatars,
 } from "../../server/plugins/metadata";
-import {avatarUrl, cleanText, foldName, safeUrl, userTextFields} from "../../shared/metadata";
+import {
+	avatarUrl,
+	cleanText,
+	foldName,
+	hexColor,
+	safeUrl,
+	userTextFields,
+} from "../../shared/metadata";
 import {ChanState, ChanType} from "../../shared/types/chan";
 
 // Exported by irc-framework, missing from its types
@@ -280,6 +287,18 @@ describe("IRCv3 metadata", function () {
 			expect(userTextFields({url: "https://example.com"})).to.deep.equal({
 				homepage: "https://example.com/",
 			});
+		});
+
+		it("reads colours as #rrggbb and nothing else", function () {
+			expect(hexColor("#A3E317")).to.equal("#a3e317");
+			expect(hexColor(" #fa0 ")).to.equal("#ffaa00");
+
+			for (const value of ["red", "a3e317", "#a3e31", "#a3e317;x:url(//x)", undefined]) {
+				expect(hexColor(value)).to.equal(undefined);
+			}
+
+			expect(userTextFields({color: "#A3E317"})).to.deep.equal({color: "#a3e317"});
+			expect(userTextFields({color: "url(//x)"})).to.deep.equal({});
 		});
 
 		it("folds names by casemapping", function () {
@@ -652,6 +671,26 @@ describe("IRCv3 metadata", function () {
 			avatars.fetcher = () =>
 				Promise.resolve({data: svg, type: "image/png", size: svg.length});
 			expect(await loaded("https://example.com/a.svg")).to.equal(undefined);
+		});
+
+		it("stores images up to 3 MB, whatever the limit for previews is", async function () {
+			const sized = (size: number) => () =>
+				Promise.resolve({
+					data: Buffer.concat([png], size),
+					type: "image/gif",
+					size,
+				});
+			const previews = Config.values.prefetchMaxImageSize;
+			Config.values.prefetchMaxImageSize = 100;
+
+			try {
+				avatars.fetcher = sized(MAX_BYTES);
+				expect(await loaded("https://example.com/3mb")).to.match(/^storage/);
+				avatars.fetcher = sized(MAX_BYTES + 1);
+				expect(await loaded("https://example.com/over")).to.equal(undefined);
+			} finally {
+				Config.values.prefetchMaxImageSize = previews;
+			}
 		});
 
 		it("refuses images cut off at the size limit", async function () {

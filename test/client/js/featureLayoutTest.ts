@@ -63,4 +63,33 @@ describe("features on themes without their own layout for them", function () {
 		expect(wrapper.text()).toContain("bob");
 		expect(wrapper.find(".home-button").attributes("aria-expanded")).toBeUndefined();
 	});
+
+	it("stays in the network for its direct messages when it lists them too", function () {
+		const network = store.state.networks[0];
+		const other = {...network, uuid: "m"};
+
+		const open = (net: typeof network, index: number) => {
+			store.commit("activeChannel", {network: net, channel: net.channels[index]});
+			return store.state.homeOpen;
+		};
+
+		const features = {homeDms: true, networkDms: false};
+
+		const configure = (networkDms: boolean) => {
+			store.state.serverConfiguration = {
+				themes: [{name: "t", features: {...features, networkDms}}],
+			} as never;
+		};
+
+		configure(false);
+		open(network, 0);
+		expect(open(network, 1)).toBe(true);
+
+		configure(true);
+		expect(open(network, 0)).toBe(false);
+		expect(open(network, 1)).toBe(false);
+		expect(open(other, 1)).toBe(true);
+		expect(open(network, 1)).toBe(true);
+		store.commit("activeChannel", undefined);
+	});
 });

@@ -8,6 +8,7 @@
 			:index="index"
 			name="item"
 		></slot>
+		<slot name="after"></slot>
 	</div>
 </template>
 

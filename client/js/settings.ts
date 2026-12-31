@@ -103,6 +103,10 @@ const defaultConfig = {
 		themeable: true,
 		default: true,
 	},
+	// Colours people set on IRC, with profile metadata (see nickColor.ts)
+	ownNickColors: {
+		default: true,
+	},
 	// Pictures from packages (see avatars.ts)
 	// Read by the server too, which fetches the avatars people set on IRC
 	showAvatars: {

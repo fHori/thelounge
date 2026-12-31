@@ -22,7 +22,12 @@
 
 		<template v-if="!isCollapsed || hasActiveQuery || hasUnread">
 			<div
-				v-if="queries.length > 2 && store.state.settings.filterDmsEnabled && !isCollapsed"
+				v-if="
+					queries.length > 2 &&
+					store.state.settings.filterDmsEnabled &&
+					!isCollapsed &&
+					!category
+				"
 				class="dm-filter"
 			>
 				<input
@@ -232,6 +237,9 @@ export default defineComponent({
 			type: Array as PropType<ClientChan[]>,
 			required: true,
 		},
+		// Inside the channel list, next to the list of every network's: all of
+		// them, without a filter
+		category: Boolean,
 	},
 	setup(props) {
 		const uuid = props.network.uuid + "-dms";
@@ -249,7 +257,7 @@ export default defineComponent({
 		const filterText = ref("");
 		const showAll = ref(false);
 		const maxVisible = computed(() =>
-			store.state.settings.showAllDMs ? Number.MAX_SAFE_INTEGER : 5
+			props.category || store.state.settings.showAllDMs ? Number.MAX_SAFE_INTEGER : 5
 		);
 
 		const isActiveQuery = (channel: ClientChan) =>

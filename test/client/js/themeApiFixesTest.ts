@@ -108,6 +108,18 @@ describe("theme API", function () {
 		expect(sent("network:favicon")).toHaveLength(2);
 	});
 
+	it("asks for a network icon again at once on a refresh", async function () {
+		const first = networkFavicon("r");
+		receive("network:favicon", {uuid: "r", dataUrl: "data:old"});
+		expect(await first).toBe("data:old");
+		const again = networkFavicon("r", true);
+		expect(networkFavicon("r", true)).toBe(again);
+		expect(sent("network:favicon")).toHaveLength(2);
+		receive("network:favicon", {uuid: "r", dataUrl: "data:new"});
+		expect(await again).toBe("data:new");
+		expect(await networkFavicon("r")).toBe("data:new");
+	});
+
 	it("keeps the quick switcher's choice when a message arrives", async function () {
 		const network = setNetwork(chan(1, "net", "lobby"), chan(2, "#aa"), chan(3, "#bb"));
 		const wrapper = mount(QuickSwitcher, {global});

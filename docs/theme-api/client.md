@@ -99,7 +99,7 @@ api.avatars.set([{network: uuid, nick: "sable", url: "packages/my-package/x/img/
 
 ## Network icons
 
-`api.networks.favicon(uuid)` asks the server for the icon of the network's website: the parent domain first (`irc.libera.chat` → `libera.chat`), then the host. Behind a bouncer it's the server the bouncer lists for the network. The server limits redirects, response size, lookup duration and concurrent requests, and caches successful lookups for a day. Hosts that are IPs or single names give `null`. `null` can also mean the icon is unavailable for now; asking again after five minutes tries again.
+`api.networks.favicon(uuid)` asks the server for the icon of the network's website: the parent domain first (`irc.libera.chat` → `libera.chat`), then the host. Behind a bouncer it's the server the bouncer lists for the network. The server limits redirects, response size, lookup duration and concurrent requests, and caches successful lookups for a day. Hosts that are IPs or single names give `null`. `null` can also mean the icon is unavailable for now; asking again after five minutes tries again. `favicon(uuid, {refresh: true})` asks the site again instead of using a kept answer, for a button.
 
 ## Network pages
 
@@ -115,6 +115,7 @@ api.avatars.set([{network: uuid, nick: "sable", url: "packages/my-package/x/img/
 | `chat.header.title` | After a conversation's title               | `network`, `channel` |
 | `chat.overlay`      | Inside the open conversation, for popovers | `network`, `channel` |
 | `settings.top`      | Top of the settings window                 |                      |
+| `settings.trackers` | Bottom of Settings → Trackers              |                      |
 | `help.top`          | Top of the help window                     |                      |
 | `connect.top`       | Top of the Connect and Edit network window | `network` (editing)  |
 
@@ -122,12 +123,12 @@ api.avatars.set([{network: uuid, nick: "sable", url: "packages/my-package/x/img/
 
 ## Hooks
 
-| Hook              | Called on                                             | Gets                                       | Return                                                                                                |
-| ----------------- | ----------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `nick.click`      | A left-click on a name (right-click is the menu)      | `{event, element, nick, network, channel}` | `true` to stop the user menu                                                                          |
-| `nick.open`       | A name was clicked, whoever handles it                | `{nick, network, channel}`                 |                                                                                                       |
-| `profile.refresh` | Refresh was pressed on someone's profile card         | `{nick, network, channel}`                 | A promise, if it takes a while: the button waits for it, ten seconds at most                          |
-| `tracker.profile` | A nick's tracker profile when core has no link for it | `{network, channel, nick, tracker}`        | A function returning a promise of the https address (or `null`); throw an `Error` to show its message |
+| Hook              | Called on                                             | Gets                                       | Return                                                                                                                                          |
+| ----------------- | ----------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nick.click`      | A left-click on a name (right-click is the menu)      | `{event, element, nick, network, channel}` | `true` to stop the user menu                                                                                                                    |
+| `nick.open`       | A name was clicked, whoever handles it                | `{nick, network, channel}`                 |                                                                                                                                                 |
+| `profile.refresh` | Refresh was pressed on someone's profile card         | `{nick, network, channel}`                 | A promise, if it takes a while: the button waits for it, ten seconds at most. `false` (or a promise of it): it couldn't, and the button says so |
+| `tracker.profile` | A nick's tracker profile when core has no link for it | `{network, channel, nick, tracker}`        | A function returning a promise of the https address (or `null`); throw an `Error` to show its message                                           |
 
 `network` and `channel` are the open conversation's when the name isn't in one (the member list), or `null`. A hook that throws is logged and skipped.
 

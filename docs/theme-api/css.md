@@ -185,4 +185,14 @@ A theme that draws them its own way sets `"drawsAvatars": true`. Core then draws
 }
 ```
 
+With **Profile metadata** on, a name whose owner set a colour on IRC has the class `color-own` instead of `color-1` to `color-32`, and the colour as `--nick-color` (also on private messages in the sidebar and their header). Core makes it readable on `--window-bg-color`. A theme whose own name colours are more specific than `.user.color-1` needs a rule for it:
+
+```css
+#chat .user.color-own {
+  color: var(--nick-color);
+}
+```
+
+Profile cards show what someone set on IRC in `.profile-display-name`, `.profile-pronouns` and `.profile-custom-status`, and their homepage as a `.profile-section`.
+
 People in the user list who are away have the class `away` (`.userlist .user.away`), when the user shows status there.

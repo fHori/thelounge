@@ -113,4 +113,35 @@ describe("network favicons", function () {
 		expect(icons.every((icon) => icon?.startsWith("data:image/png"))).to.equal(true);
 		expect(most).to.be.at.most(8);
 	});
+
+	it("asks the site again on a refresh, but not right after, and keeps an icon it had", async function () {
+		const request = vi.mocked(fetch);
+		const now = Date.now();
+		const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+		const answer = (text: string | null) =>
+			request.mockImplementation(() =>
+				Promise.resolve(
+					text === null
+						? new Response("", {status: 503})
+						: new Response(text, {headers: {"content-type": "image/png"}})
+				)
+			);
+		const icon = (text: string) =>
+			`data:image/png;base64,${Buffer.from(text).toString("base64")}`;
+
+		try {
+			answer("one");
+			expect(await faviconFor("again.test")).to.equal(icon("one"));
+			answer("two");
+			expect(await faviconFor("again.test", true)).to.equal(icon("one"));
+			clock.mockReturnValue(now + 11 * 1000);
+			expect(await faviconFor("again.test")).to.equal(icon("one"));
+			expect(await faviconFor("again.test", true)).to.equal(icon("two"));
+			answer(null);
+			clock.mockReturnValue(now + 30 * 1000);
+			expect(await faviconFor("again.test", true)).to.equal(icon("two"));
+		} finally {
+			clock.mockRestore();
+		}
+	});
 });

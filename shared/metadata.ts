@@ -9,6 +9,8 @@ export type UserMetadata = {
 	status?: string;
 	bot?: string;
 	homepage?: string;
+	/** #rrggbb */
+	color?: string;
 	/** "storage/…" path of the server's copy, never the address the user set */
 	avatar?: string;
 };
@@ -39,6 +41,7 @@ export const VALUE_LIMITS: Record<string, number> = {
 	status: 200,
 	bot: 64,
 	homepage: 512,
+	color: 16,
 	avatar: 1024,
 };
 
@@ -107,6 +110,21 @@ export function safeUrl(
 	return url.href;
 }
 
+/** "#RRGGBB" or "#RGB" as #rrggbb, or undefined for anything else */
+export function hexColor(value: unknown): string | undefined {
+	if (typeof value !== "string") {
+		return undefined;
+	}
+
+	const hex = value.trim().toLowerCase();
+
+	if (/^#[0-9a-f]{3}$/.test(hex)) {
+		return "#" + [...hex.slice(1)].map((c) => c + c).join("");
+	}
+
+	return /^#[0-9a-f]{6}$/.test(hex) ? hex : undefined;
+}
+
 /** The avatar address to fetch: `{size}` filled in, https only */
 export function avatarUrl(value: unknown, size = 160): string | undefined {
 	if (typeof value !== "string") {
@@ -128,6 +146,7 @@ export function userTextFields(values: Record<string, string>): UserMetadata {
 	// Any value marks a bot, even an empty one
 	const bot = "bot" in values ? (cleanText(values.bot, VALUE_LIMITS.bot) ?? "bot") : undefined;
 	const homepage = safeUrl(values.homepage ?? values.url, {max: VALUE_LIMITS.homepage});
+	const color = hexColor(values.color);
 
 	if (displayName) {
 		result.displayName = displayName;
@@ -147,6 +166,10 @@ export function userTextFields(values: Record<string, string>): UserMetadata {
 
 	if (homepage) {
 		result.homepage = homepage;
+	}
+
+	if (color) {
+		result.color = color;
 	}
 
 	return result;

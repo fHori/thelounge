@@ -1867,7 +1867,7 @@ function initializeClient(
 				return;
 			}
 
-			void faviconFor(network.getSiteHost() ?? "").then((dataUrl) =>
+			void faviconFor(network.getSiteHost() ?? "", data.refresh === true).then((dataUrl) =>
 				socket.emit("network:favicon", {uuid: network.uuid, dataUrl})
 			);
 		});

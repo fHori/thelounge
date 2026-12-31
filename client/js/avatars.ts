@@ -1,6 +1,7 @@
 import {computed, reactive} from "vue";
 import {store} from "./store";
 import {metadataOn, userAvatar} from "./metadata";
+import {ownNickColor} from "./nickColor";
 import {selectedTheme} from "./themeOptions";
 
 /**
@@ -163,17 +164,30 @@ export function initialsFor(nick: string): string {
 const cssString = (value: string) =>
 	`"${value.replace(/["\\\n\r]/g, (c) => "\\" + c.charCodeAt(0).toString(16) + " ")}"`;
 
-/** The variables a theme that draws avatars gets on an element about `nick`. */
+/**
+ * The variables on an element about `nick`: the colour they set, if any, and
+ * the picture or initials for a theme that draws avatars.
+ */
 export function avatarStyle(
 	network: string | undefined,
 	nick: string | undefined
 ): Record<string, string> | undefined {
-	if (!nick || !themeDraws.value) {
+	if (!nick) {
 		return undefined;
 	}
 
-	const url = avatarUrl(network, nick);
-	return url
-		? {"--tl-avatar": `url(${cssString(url)})`, "--tl-initials": '""'}
-		: {"--tl-initials": cssString(initialsFor(nick))};
+	const color = ownNickColor(network, nick);
+	const style: Record<string, string> = color ? {"--nick-color": color} : {};
+
+	if (themeDraws.value) {
+		const url = avatarUrl(network, nick);
+
+		if (url) {
+			style["--tl-avatar"] = `url(${cssString(url)})`;
+		}
+
+		style["--tl-initials"] = url ? '""' : cssString(initialsFor(nick));
+	}
+
+	return Object.keys(style).length ? style : undefined;
 }

@@ -153,7 +153,7 @@
 							<span class="details-link-from">
 								<span
 									class="user details-link-avatar"
-									:class="colorOf(item.from)"
+									:class="nickColorClass(network?.uuid, item.from || '')"
 									:data-name="item.from"
 									:style="avatarStyle(network?.uuid, item.from)"
 									aria-hidden="true"
@@ -200,7 +200,7 @@ import {useConnectionBack} from "../../js/hooks/use-connection-lost";
 import {switchToChannel} from "../../js/router";
 import {avatarStyle} from "../../js/avatars";
 import {themeLaysOut} from "../../js/features";
-import colorClass from "../../js/helpers/colorClass";
+import {nickColorClass} from "../../js/nickColor";
 import {ChanType} from "../../../shared/types/chan";
 import type {ConversationLink} from "../../../shared/types/profile";
 import type {LinkPreview} from "../../../shared/types/msg";
@@ -335,8 +335,6 @@ export default defineComponent({
 
 			return `${n.toFixed(u ? 2 : 0)} ${units[u]}`;
 		};
-
-		const colorOf = (nick: string) => colorClass(nick || "");
 
 		const toggleMute = () => {
 			if (channel.value) {
@@ -536,7 +534,7 @@ export default defineComponent({
 			plain,
 			titleOf,
 			sizeOf,
-			colorOf,
+			nickColorClass,
 			emptyText,
 			back,
 		};

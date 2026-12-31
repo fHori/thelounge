@@ -45,7 +45,7 @@
 						class="quick-switcher-icon"
 						:class="
 							item.type === 'query' || item.type === 'start'
-								? ['user', colorOf(item.label)]
+								? ['user', nickColorClass(item.network.uuid, item.label)]
 								: ''
 						"
 						:data-name="
@@ -85,7 +85,7 @@ import socket from "../js/socket";
 import {switchToChannel} from "../js/router";
 import {avatarStyle} from "../js/avatars";
 import {themeLaysOut} from "../js/features";
-import colorClass from "../js/helpers/colorClass";
+import {nickColorClass} from "../js/nickColor";
 import {ChanType} from "../../shared/types/chan";
 import type {ClientChan, ClientNetwork} from "../js/types";
 
@@ -217,8 +217,6 @@ export default defineComponent({
 		// Without the theme's own layout: the sidebar's icons
 		const plain = computed(() => !themeLaysOut("quickSwitcher"));
 
-		const colorOf = (nick: string) => colorClass(nick);
-
 		return {
 			store,
 			query,
@@ -230,7 +228,7 @@ export default defineComponent({
 			move,
 			close,
 			choose,
-			colorOf,
+			nickColorClass,
 			plain,
 			avatarStyle,
 		};

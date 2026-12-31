@@ -392,7 +392,7 @@ interface ClientToServerEvents {
 		data: {pkg: string; key: string; value: unknown},
 		ack?: (reply: PackageStorageReply) => void
 	) => void;
-	"network:favicon": EventHandler<{uuid: string}>;
+	"network:favicon": EventHandler<{uuid: string; refresh?: boolean}>;
 
 	"sessions:get": NoPayloadEventHandler;
 

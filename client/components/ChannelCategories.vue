@@ -111,6 +111,7 @@
 				</div>
 			</template>
 		</Draggable>
+		<slot name="after"></slot>
 	</div>
 </template>
 

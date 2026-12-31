@@ -8,7 +8,9 @@ import {fetch as previewFetch} from "./irc-events/link.js";
 // addresses only, a time and size limit), keeps raster images only, and hands
 // out its stored copy. Without prefetch storage there are no avatars.
 
-const MAX_BYTES = 512 * 1024;
+// Its own limit, not the one for previews (prefetchMaxImageSize): animated
+// avatars are often larger than that
+export const MAX_BYTES = 3 * 1024 * 1024;
 const MAX_ENTRIES = 2000;
 const MAX_ACTIVE = 2;
 const MAX_WAITING = 200;
@@ -66,7 +68,11 @@ class MetadataAvatars {
 
 	// Replaced in tests
 	fetcher = (url: string) =>
-		previewFetch(url, {accept: "image/png,image/jpeg,image/gif,image/webp"});
+		previewFetch(
+			url,
+			{accept: "image/png,image/jpeg,image/gif,image/webp"},
+			{maxImageBytes: MAX_BYTES}
+		);
 
 	enabled() {
 		return Config.values.prefetchStorage === true;
@@ -186,10 +192,9 @@ class MetadataAvatars {
 
 		try {
 			const res = await this.fetcher(url);
-			const limit = Math.min(MAX_BYTES, Config.values.prefetchMaxImageSize * 1024);
 
 			// A short body means it was cut off at the size limit
-			if (res.size <= limit && res.data.length === res.size) {
+			if (res.size <= MAX_BYTES && res.data.length === res.size) {
 				extension = imageExtension(res.data);
 				data = extension ? res.data : null;
 			}

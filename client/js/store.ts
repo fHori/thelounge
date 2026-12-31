@@ -11,6 +11,7 @@ import type {SearchCursor, StorageWriteStatus} from "../../shared/types/storage"
 import mergeSearchResults from "./helpers/mergeSearchResults";
 import {markMsgsRaw} from "./chan";
 import {SharedConfiguration, LockedSharedConfiguration} from "../../shared/types/config";
+import {feature} from "./features";
 import {ChanType} from "../../shared/types/chan";
 import {SharedBouncer} from "../../shared/types/bouncer";
 import type {SignInOptions} from "../../shared/types/passkey";
@@ -285,11 +286,14 @@ const mutations: Mutations = {
 		state.activeChannel = netChan;
 
 		if (netChan) {
+			// A direct message is shown in the home (however it was opened), unless its
+			// network is on screen and lists it too. Anything else is in its network.
+			const listed =
+				!state.homeOpen &&
+				state.lastActiveChannel?.network.uuid === netChan.network.uuid &&
+				feature("networkDms");
+			state.homeOpen = netChan.channel.type === ChanType.QUERY && !listed;
 			state.lastActiveChannel = netChan;
-
-			// A direct message is shown in the home (however it was opened), anything
-			// else in its network
-			state.homeOpen = netChan.channel.type === ChanType.QUERY;
 		}
 	},
 	storageWriteStatus(state, status) {

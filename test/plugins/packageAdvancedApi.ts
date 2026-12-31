@@ -71,6 +71,12 @@ describe("advanced package API", function () {
 		).to.deep.equal({
 			error: "arguments too large",
 		});
+		// Binary data has a limit of its own, not counted as text
+		const size = (bytes: number) =>
+			callMethod(client, "s1", "test-pkg", "size", {id: "a", data: Buffer.alloc(bytes)});
+		api.rpc.register("size", (_ctx, args) => (args as {data: Buffer}).data.length);
+		expect(await size(512 * 1024)).to.deep.equal({result: 512 * 1024});
+		expect(await size(769 * 1024)).to.deep.equal({error: "arguments too large"});
 		expect(await callMethod(client, "s1", "test-pkg", "missing", null)).to.deep.equal({
 			error: "no such method",
 		});

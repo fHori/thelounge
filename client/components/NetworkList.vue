@@ -116,10 +116,19 @@
 						:network="network"
 						@choose="onDraggableChoose"
 						@unchoose="onDraggableUnchoose"
-					/>
+					>
+						<template v-slot:after>
+							<DirectMessageSection
+								v-if="homeDmsOn && networkDmsOn"
+								category
+								:network="network"
+								:queries="network.channels.filter((c) => c.type === 'query')"
+							/>
+						</template>
+					</ChannelCategories>
 					<Draggable
 						v-else
-						draggable=".channel-list-item"
+						draggable=">.channel-list-item"
 						ghost-class="ui-sortable-ghost"
 						drag-class="ui-sortable-dragging"
 						:group="network.uuid"
@@ -144,6 +153,15 @@
 									store.state.activeChannel &&
 									channel === store.state.activeChannel.channel
 								"
+							/>
+						</template>
+						<!-- A category of the channel list, for themes that place that list -->
+						<template v-slot:after>
+							<DirectMessageSection
+								v-if="homeDmsOn && networkDmsOn"
+								category
+								:network="network"
+								:queries="network.channels.filter((c) => c.type === 'query')"
 							/>
 						</template>
 					</Draggable>
@@ -624,9 +642,11 @@ export default defineComponent({
 		});
 
 		const homeDmsOn = computed(() => feature("homeDms"));
+		const networkDmsOn = computed(() => feature("networkDms"));
 
 		return {
 			homeDmsOn,
+			networkDmsOn,
 			store,
 			networklist,
 			searchInput,

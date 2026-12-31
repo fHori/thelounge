@@ -2515,6 +2515,11 @@ html.webkit #chat .chat {
 	flex: none;
 }
 
+/* The colour someone set on IRC, made readable on the window (nickColor.ts) */
+.user.color-own {
+	color: var(--nick-color);
+}
+
 .user.color-1 {
 	color: #107ead;
 }
@@ -6558,11 +6563,24 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	font-weight: bold;
 }
 
+.profile-display-name,
 .profile-mask,
+.profile-pronouns,
 .profile-status,
 .profile-dim {
 	color: var(--body-color-muted);
 	word-break: break-all;
+}
+
+.profile-custom-status {
+	margin-bottom: 8px;
+	overflow-wrap: anywhere;
+}
+
+.profile-display-name,
+.profile-pronouns {
+	word-break: normal;
+	overflow-wrap: anywhere;
 }
 
 .profile-badges {

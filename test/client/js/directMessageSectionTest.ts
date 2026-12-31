@@ -21,7 +21,7 @@ function query(name: string, extra: Partial<ClientChan> = {}) {
 	return {id: nextId++, name, type: "query", unread: 0, highlight: 0, ...extra} as ClientChan;
 }
 
-function setup(queries: ClientChan[], collapsed: boolean) {
+function setup(queries: ClientChan[], collapsed: boolean, category = false) {
 	const network = {uuid: "dm-test-net", isCollapsed: false, channels: queries} as ClientNetwork;
 	storage.set(
 		"thelounge.directMessages.collapsed",
@@ -29,7 +29,7 @@ function setup(queries: ClientChan[], collapsed: boolean) {
 	);
 
 	const wrapper = mount(DirectMessageSection, {
-		props: {network, queries},
+		props: {network, queries, category},
 		global: {plugins: [[store, key]], stubs: {Channel: ChannelStub}},
 	});
 
@@ -95,5 +95,22 @@ describe("DirectMessageSection", function () {
 		await open(quiet);
 		expect(names()).to.include("quiet");
 		wrapper.unmount();
+	});
+
+	it("lists every direct message as a category of the channel list", function () {
+		const names = Array.from({length: 8}, (_, i) => `nick${i}`);
+		expect(
+			setup(
+				names.map((n) => query(n)),
+				false
+			).names()
+		).to.have.length(5);
+		const {wrapper, names: shown} = setup(
+			names.map((n) => query(n)),
+			false,
+			true
+		);
+		expect(shown()).to.have.length(8);
+		expect(wrapper.find(".dm-filter").exists()).to.equal(false);
 	});
 });

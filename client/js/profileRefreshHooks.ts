@@ -18,26 +18,34 @@ export const profileRefreshHooks: Hook[] = [];
 // The button doesn't wait longer than this for a package
 const longestMs = 10 * 1000;
 
-/** Tells the packages; resolves once they're done, or after ten seconds. */
+/**
+ * Tells the packages; resolves once they're done, or after ten seconds, with
+ * false if one of them answered false (it couldn't).
+ */
 export async function runProfileRefresh(network: ClientNetwork, channel: ClientChan, nick: string) {
 	if (profileRefreshHooks.length === 0) {
-		return;
+		return true;
 	}
 
 	const arg = Object.freeze({nick, network: networkView(network), channel: channelView(channel)});
 
 	const work = profileRefreshHooks.map(async (hook) => {
 		try {
-			await hook.fn(arg);
+			return (await hook.fn(arg)) !== false;
 		} catch (e) {
 			// eslint-disable-next-line no-console
 			console.error(`Package ${hook.theme}: profile.refresh hook failed`, e);
+			return false;
 		}
 	});
 	const done = Promise.all(work);
 	setAvatarLookup(network.uuid, nick, done);
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	await Promise.race([done, new Promise((resolve) => (timer = setTimeout(resolve, longestMs)))]);
+	const answers = await Promise.race([
+		done,
+		new Promise<boolean[]>((resolve) => (timer = setTimeout(() => resolve([]), longestMs))),
+	]);
 	clearTimeout(timer);
+	return !answers.includes(false);
 }

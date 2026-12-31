@@ -25,7 +25,7 @@ export function onServerStart({Advanced, Logger}) {
 
 A client is `{name, networks}`. A network has `uuid`, `name`, `host`, `nick`, `connected`, `channels` (`{id, name, type}`) and `trackers`. They are live and read-only, and hold no passwords or messages.
 
-Method arguments are limited to 64 KiB, and calls are limited per browser. Any signed-in user's browser can call a method, so check what the caller may do.
+Method arguments are limited to 64 KiB, plus 768 KiB of binary data (`ArrayBuffer`, typed arrays), and calls are limited per browser. Any signed-in user's browser can call a method, so check what the caller may do.
 
 ## Private images
 

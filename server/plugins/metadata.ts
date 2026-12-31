@@ -27,7 +27,15 @@ export const METADATA_EXPERIMENT = "experimentalMetadata";
 export const METADATA_AVATARS_SETTING = "showAvatars";
 
 // Most wanted first: max-subs may cut the list short
-export const SUBSCRIBE_KEYS = ["avatar", "display-name", "pronouns", "status", "bot", "homepage"];
+export const SUBSCRIBE_KEYS = [
+	"avatar",
+	"display-name",
+	"pronouns",
+	"status",
+	"bot",
+	"homepage",
+	"color",
+];
 
 const VALID_KEY = /^[a-z0-9_./-]+$/;
 const NICK_LIKE = /^[^\s,*?!@#&:][^\s,*?!@]{0,63}$/;

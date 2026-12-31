@@ -4701,7 +4701,8 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 }
 
 /* GIF and emoji picker: buttons in the message box, the picker opens above them */
-#form .expression-picker-wrap {
+#form .expression-picker-wrap,
+#form .expression-picker-wrap > .tooltipped {
 	display: flex;
 }
 

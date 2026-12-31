@@ -6,6 +6,7 @@ import Network from "../../server/models/network.js";
 import join from "../../server/plugins/irc-events/join.js";
 import kick from "../../server/plugins/irc-events/kick.js";
 import names from "../../server/plugins/irc-events/names.js";
+import Msg from "../../server/models/msg.js";
 import {ensureNames} from "../../server/plugins/lazyNames.js";
 import {ChanState} from "../../shared/types/chan.js";
 
@@ -28,7 +29,10 @@ function setup(caps = ["no-implicit-names"]) {
 		attachedClients: {} as Record<string, {openChannel: number}>,
 		messageStorage: [],
 		mentions: [],
-		emit() {},
+		emitted: [] as [string, unknown][],
+		emit(...args: [string, unknown]) {
+			this.emitted.push(args);
+		},
 		save() {},
 		usersChanged() {},
 		createChannel: (attr: Partial<Chan>) => new Chan(attr),
@@ -111,5 +115,33 @@ describe("no-implicit-names", function () {
 
 		expect(namesSent()).to.deep.equal([]);
 		expect(who).to.deep.equal(["#big"]);
+	});
+
+	it("finds the nicks in messages that came before the user list", function () {
+		const {irc, network, client, joinSelf} = setup();
+
+		joinSelf("#big");
+		const chan = network.getChannel("#big")!;
+		const time = new Date(1000);
+		const named = new Msg({id: 50, time, text: "me and Alice", users: ["me"]});
+		const plain = new Msg({id: 51, time, text: "nobody here", users: []});
+		chan.messages.push(named, plain);
+
+		irc.emit("userlist", {
+			channel: "#big",
+			users: [
+				{nick: "me", modes: []},
+				{nick: "alice", modes: []},
+			],
+		});
+
+		expect(named.users).to.deep.equal(["me", "Alice"]);
+		expect(plain.users).to.deep.equal([]);
+		expect(client.emitted.filter(([name]) => name === "msg:users")).to.deep.equal([
+			[
+				"msg:users",
+				{chan: chan.id, messages: [{id: 50, time: 1000, users: ["me", "Alice"]}]},
+			],
+		]);
 	});
 });

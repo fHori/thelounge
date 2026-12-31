@@ -12,8 +12,7 @@ import {messageEvent} from "../packages/advanced.js";
 import {requestReadMarker, scheduleReadMarker, wasReadElsewhere} from "../readMarker.js";
 import {chathistoryEnabled} from "../chathistory.js";
 import {noticeSilentJoin, requestChannelInfo} from "../silentJoin.js";
-
-const nickRegExp = /(?:\x03[0-9]{1,2}(?:,[0-9]{1,2})?)?([\p{Letter}\p{Number}_[\]\\`^{|}-]+)/gu;
+import {mentionedUsers} from "../mentionedUsers.js";
 
 type HandleInput = {
 	nick: string;
@@ -322,13 +321,7 @@ export default <IrcEventHandler>function (this: Client, irc, network) {
 			msg.statusmsgGroup = data.group;
 		}
 
-		let match: RegExpExecArray | null;
-
-		while ((match = nickRegExp.exec(data.message))) {
-			if (chan.findUser(match[1])) {
-				msg.users.push(match[1]);
-			}
-		}
+		msg.users = mentionedUsers(chan, data.message);
 
 		// No prefetch URLs unless are simple MESSAGE or ACTION types
 		if ([MessageType.MESSAGE, MessageType.ACTION].includes(data.type)) {

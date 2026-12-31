@@ -2,6 +2,7 @@ import {IrcEventHandler} from "../../client.js";
 import {forgetNames} from "../lazyNames.js";
 import {whoChannel} from "../channelWho.js";
 import {noticeSilentJoin} from "../silentJoin.js";
+import {userListLoaded} from "../mentionedUsers.js";
 
 export default <IrcEventHandler>function (irc, network) {
 	irc.on("userlist", (data) => {
@@ -27,6 +28,7 @@ export default <IrcEventHandler>function (irc, network) {
 		});
 
 		chan.users = newUsers;
+		userListLoaded(this, chan);
 
 		if (newUsers.has(irc.user.nick.toLowerCase()) && noticeSilentJoin(this, chan)) {
 			irc.raw("MODE", chan.name);

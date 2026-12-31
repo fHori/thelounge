@@ -121,6 +121,7 @@
 				</button>
 			</div>
 		</SettingCard>
+		<ThemeSlot name="settings.trackers" />
 	</div>
 </template>
 
@@ -170,6 +171,7 @@
 import {computed, defineComponent, ref} from "vue";
 import {useStore} from "../../js/store";
 import SettingCard from "./SettingCard.vue";
+import ThemeSlot from "../ThemeSlot.vue";
 import TrackerForm, {type TrackerForm as Form} from "./TrackerForm.vue";
 import type {ClientNetwork} from "../../js/types";
 import type {TrackerInfo} from "../../../shared/types/network";
@@ -199,6 +201,7 @@ export default defineComponent({
 	name: "TrackerSettings",
 	components: {
 		SettingCard,
+		ThemeSlot,
 		TrackerForm,
 	},
 	setup() {

@@ -60,6 +60,7 @@ export const slotNames = [
 	"footer.start",
 	"chat.header.title",
 	"settings.top",
+	"settings.trackers",
 	"help.top",
 	"connect.top",
 	"chat.overlay",

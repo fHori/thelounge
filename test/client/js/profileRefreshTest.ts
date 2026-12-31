@@ -33,4 +33,11 @@ describe("the profile.refresh hook", function () {
 		await vi.advanceTimersByTimeAsync(10000);
 		expect(over).toBe(true);
 	});
+
+	it("tells when a package couldn't", async function () {
+		profileRefreshHooks.push({theme: "a", id: 1, fn: () => undefined});
+		expect(await runProfileRefresh(net, channel, "bob")).toBe(true);
+		profileRefreshHooks.push({theme: "b", id: 2, fn: () => Promise.resolve(false)});
+		expect(await runProfileRefresh(net, channel, "bob")).toBe(false);
+	});
 });

@@ -173,6 +173,25 @@ export function socketEvent(
 	emitEvent(name, {client: clientView(client), socketId});
 }
 
+/** At most 64 KB as JSON, plus 768 KB of binary data (a socket message is 1 MB at most). */
+function argumentsFit(args: unknown) {
+	let binary = 0;
+
+	const json = JSON.stringify({args}, function (this: Record<string, unknown>, key, value) {
+		// Before its toJSON, which writes every byte as a number
+		const original = this[key];
+
+		if (original instanceof ArrayBuffer || ArrayBuffer.isView(original)) {
+			binary += original.byteLength;
+			return null;
+		}
+
+		return value as unknown;
+	});
+
+	return Buffer.byteLength(json) <= 64 * 1024 && binary <= 768 * 1024;
+}
+
 /** A method call from a package's client module. Answers with {result} or {error}. */
 export async function callMethod(
 	client: Client,
@@ -188,7 +207,7 @@ export async function callMethod(
 	}
 
 	try {
-		if (args !== undefined && Buffer.byteLength(JSON.stringify(args)) > 64 * 1024) {
+		if (!argumentsFit(args)) {
 			return {error: "arguments too large"};
 		}
 

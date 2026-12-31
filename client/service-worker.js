@@ -59,8 +59,9 @@ self.addEventListener("fetch", function (event) {
 
 	const path = url.substring(scope.length);
 
-	// Skip ignored paths
-	if (excludedPathsFromCache.test(path)) {
+	// Skip ignored paths. Userscript managers don't see page loads answered here,
+	// so they wouldn't offer to install a package's userscript
+	if (excludedPathsFromCache.test(path) || /\.user\.js(?:\?|$)/.test(path)) {
 		return;
 	}
 

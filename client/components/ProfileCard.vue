@@ -265,16 +265,17 @@ export default defineComponent({
 
 			const count = refreshCount;
 			packagesDone.value = false;
-			void runProfileRefresh(props.network, props.channel, props.nick).then(() => {
+			void runProfileRefresh(props.network, props.channel, props.nick).then((ok) => {
 				if (count === refreshCount) {
 					packagesDone.value = true;
 				}
 			});
 		};
 
+		let packagesFailed = false;
 		watch([() => entry.value.loading, minBusyOver, packagesDone], ([loading, over, done]) => {
 			if (refreshStep.value === "waiting" && over && done && !loading) {
-				refreshStep.value = entry.value.failed ? "failed" : "done";
+				refreshStep.value = entry.value.failed || packagesFailed ? "failed" : "done";
 				refreshTimer = setTimeout(resetRefresh, resultMs);
 			}
 		});
@@ -293,6 +294,7 @@ export default defineComponent({
 		const openChannel = (name: string) => {
 			const existing = props.network.channels.find(
 				(c) => c.name.toLowerCase() === name.toLowerCase()
+					packagesFailed = !ok;
 			);
 
 			if (existing && existing.state === ChanState.JOINED) {

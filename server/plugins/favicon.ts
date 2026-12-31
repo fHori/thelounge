@@ -19,6 +19,7 @@ const limits = {
 	waiting: 200,
 	cacheMs: 24 * 60 * 60 * 1000,
 	negativeCacheMs: 5 * 60 * 1000,
+	refreshMs: 10 * 1000,
 } as const;
 
 /** Domains to try for a network host: its parent domain first, then itself. */
@@ -211,10 +212,14 @@ async function takeTurn<T>(run: () => Promise<T>): Promise<T> {
 	}
 }
 
-const cache = new Map<string, {expires: number; result: Promise<string | null>}>();
+type CacheEntry = {asked: number; expires: number; result: Promise<string | null>};
+const cache = new Map<string, CacheEntry>();
 
-/** The site icon for a network host as a data: URL, or null. Successful lookups are cached for a day. */
-export function faviconFor(host: string): Promise<string | null> {
+/**
+ * The site icon for a network host as a data: URL, or null. Successful lookups
+ * are cached for a day. `refresh` asks the site again, unless that was just done.
+ */
+export function faviconFor(host: string, refresh = false): Promise<string | null> {
 	const domains = faviconDomains(host);
 	const key = domains.join(" ");
 
@@ -224,7 +229,11 @@ export function faviconFor(host: string): Promise<string | null> {
 
 	const cached = cache.get(key);
 
-	if (cached && Date.now() < cached.expires) {
+	const now = Date.now();
+	const fresh =
+		cached && (refresh ? now < cached.asked + limits.refreshMs : now < cached.expires);
+
+	if (fresh) {
 		return cached.result;
 	}
 
@@ -243,10 +252,11 @@ export function faviconFor(host: string): Promise<string | null> {
 			}
 		}
 
-		return null;
+		// The site may be down for now: keep the icon it had
+		return refresh && cached ? cached.result : null;
 	});
 
-	const entry = {expires: Date.now() + limits.cacheMs, result};
+	const entry = {asked: now, expires: now + limits.cacheMs, result};
 	cache.set(key, entry);
 	void result.then((icon) => {
 		if (!icon) {

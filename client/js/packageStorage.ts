@@ -116,13 +116,18 @@ socket.on("network:favicon", ({uuid, dataUrl}) => {
 	waiting.delete(uuid);
 });
 
-export function networkFavicon(uuid: string): Promise<string | null> {
+export function networkFavicon(uuid: string, refresh = false): Promise<string | null> {
 	let result = favicons.get(uuid);
+
+	// One still waiting for its answer will do
+	if (refresh && !waiting.has(uuid)) {
+		result = undefined;
+	}
 
 	if (!result) {
 		result = new Promise((resolve) => {
 			waiting.set(uuid, resolve);
-			socket.emit("network:favicon", {uuid});
+			socket.emit("network:favicon", refresh ? {uuid, refresh} : {uuid});
 			// No answer (offline, or the fetch hangs): give up, ask again later
 			setTimeout(() => {
 				if (waiting.get(uuid) === resolve) {

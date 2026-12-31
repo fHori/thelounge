@@ -99,7 +99,7 @@ api.avatars.set([{network: uuid, nick: "sable", url: "packages/my-package/x/img/
 
 ## Network icons
 
-`api.networks.favicon(uuid)` asks the server for the icon of the network's website: the parent domain first (`irc.libera.chat` → `libera.chat`), then the host. Behind a bouncer it's the server the bouncer lists for the network. The server limits redirects, response size, lookup duration and concurrent requests, and caches successful lookups for a day. Hosts that are IPs or single names give `null`. `null` can also mean the icon is unavailable for now; asking again after five minutes tries again.
+`api.networks.favicon(uuid)` asks the server for the icon of the network's website: the parent domain first (`irc.libera.chat` → `libera.chat`), then the host. Behind a bouncer it's the server the bouncer lists for the network. The server limits redirects, response size, lookup duration and concurrent requests, and caches successful lookups for a day. Hosts that are IPs or single names give `null`. `null` can also mean the icon is unavailable for now; asking again after five minutes tries again. `favicon(uuid, {refresh: true})` asks the site again instead of using a kept answer, for a button.
 
 ## Network pages
 

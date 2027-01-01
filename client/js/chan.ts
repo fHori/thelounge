@@ -222,6 +222,28 @@ export function receiveLiveMessage(channel: ClientChan, message: SharedMsg): boo
 }
 
 /**
+ * Puts in the nicks the server found in messages once it had the user list.
+ * Messages aren't reactive, so each is replaced for it to be drawn again.
+ */
+export function setMentionedUsers(
+	channel: ClientChan,
+	found: {id: number; time: number; users: string[]}[]
+): void {
+	const byId = new Map(found.map((entry) => [entry.id, entry]));
+
+	for (const messages of [channel.messages, channel.historySlice?.live ?? []]) {
+		messages.forEach((message, i) => {
+			const entry = byId.get(message.id);
+
+			// Ids repeat across history, the time says which message it is
+			if (entry && new Date(message.time).getTime() === entry.time) {
+				messages[i] = markMsgRaw({...message, users: entry.users});
+			}
+		});
+	}
+}
+
+/**
  * Brings a channel up to date with what the server sent on reconnect.
  *
  * A "delta" is what was missed while disconnected. Those messages are taken

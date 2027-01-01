@@ -15,6 +15,7 @@ import {messageKey} from "../../shared/messageKey.js";
 import {insertByTime} from "../../shared/insertByTime.js";
 import {sendReadMarkerIfBeingRead} from "../plugins/readMarker.js";
 import {chathistoryEnabled, requestHistory} from "../plugins/chathistory.js";
+import {fillMentionedUsers} from "../plugins/mentionedUsers.js";
 
 // Playback requestPlayback() holds until the channel is joined, by its start
 const deferredPlayback = new WeakMap<Chan, number>();
@@ -554,6 +555,9 @@ class Chan {
 				// So are the messages a mass event summary in memory stands for
 				const covered = client.massEventAggregator.coveredByMassEvent(this);
 				const messages = fromBefore.filter((m) => !covered(m));
+
+				// Stored before the user list was there
+				fillMentionedUsers(this, messages);
 
 				Helper.unshiftMany(this.messages, messages);
 				this.rememberMsgids(messages);

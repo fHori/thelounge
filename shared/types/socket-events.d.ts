@@ -258,6 +258,11 @@ interface ServerToClientEvents {
 	}>;
 
 	"msg:preview": EventHandler<{id: number; chan: number; time?: number; preview: LinkPreview}>;
+	// Nicks found in messages that came before the channel's user list
+	"msg:users": EventHandler<{
+		chan: number;
+		messages: {id: number; time: number; users: string[]}[];
+	}>;
 	"msg:special": EventHandler<{chan: number; data?: unknown}>;
 	msg: EventHandler<{msg: SharedMsg; chan: number; highlight?: number; unread?: number}>;
 

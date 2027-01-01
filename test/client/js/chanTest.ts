@@ -1,5 +1,9 @@
 import {expect} from "chai";
-import {cancelAllHistoryRequests, startPendingJump} from "../../../client/js/chan.js";
+import {
+	cancelAllHistoryRequests,
+	setMentionedUsers,
+	startPendingJump,
+} from "../../../client/js/chan.js";
 import type {ClientChan, ClientNetwork} from "../../../client/js/types.js";
 
 const chan = (id: number) => ({id, historyLoading: false}) as ClientChan;
@@ -36,5 +40,20 @@ describe("cancelAllHistoryRequests", function () {
 
 		expect(jumping.historyLoading).to.equal(false);
 		expect(cancelled).to.equal(true);
+	});
+});
+
+describe("setMentionedUsers", function () {
+	it("replaces only the message with that id and time", function () {
+		const time = new Date(1000);
+		const older = {id: 1, time: new Date(5), text: "bob", users: [], previews: []};
+		const named = {id: 1, time, text: "bob, hi", users: [], previews: []};
+		const channel = {id: 9, messages: [older, named]} as unknown as ClientChan;
+
+		setMentionedUsers(channel, [{id: 1, time: 1000, users: ["bob"]}]);
+
+		expect(channel.messages[0]).to.equal(older);
+		expect(channel.messages[1]).to.not.equal(named);
+		expect(channel.messages[1].users).to.deep.equal(["bob"]);
 	});
 });

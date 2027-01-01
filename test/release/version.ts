@@ -43,7 +43,7 @@ describe("release version scheme", function () {
 		expect(next({bump: "feature"})).to.equal("2026.12.0");
 		expect(next({bump: "patch", features: true})).to.equal("2026.11.2");
 		// Past 12: the middle number is a count, not a month
-		expect(V.nextVersion({tags: ["v2026.12.0"], features: true}).version).to.equal("2026.13.0");
+		expect(next({tags: ["v2026.12.0"], features: true})).to.equal("2026.13.0");
 		expect(() => V.nextVersion({tags, bump: "major"})).to.throw();
 	});
 

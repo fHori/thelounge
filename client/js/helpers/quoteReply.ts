@@ -1,129 +1,12 @@
 import {cleanIrcMessage} from "../../../shared/irc";
+import {parseQuoteReply, withoutQuote, type QuoteReply} from "../../../shared/quoteReply";
 
-// Replies made with the quote button on networks without IRCv3 replies:
-//   formatted: \x02nick\x02: \x0314,99"\x1Dquoted\x1D"\x03 reply
-//   plain:     nick: (re: "quoted") reply
-// Other clients see the quote as text; here it becomes a reply preview.
-const formattedStart = /^\x02([^\x02\s]+)\x02: \x0314,99"\x1D/;
-const open = '\x0314,99"\x1D';
-const close = '\x1D"\x03';
-const plainStart = /^([^\s:"]+): \(re: "/;
-const plainClose = '")';
+export {parseQuoteReply, withoutQuote};
 
 // Longest quote sent, in UTF-8 bytes: a line is split at about 350 bytes,
 // and a quote cut in two by that split can't be read on either side
 export const QUOTE_MAX = 120;
 const ELLIPSIS = "\u2026";
-
-export type QuoteReply = {nick: string; quote: string; rest: string};
-
-// Where the quote that starts at `from` ends, counting the quotes inside
-// it: quoting a quote reply puts one quote inside another
-function closingIndex(text: string, from: number): number {
-	let depth = 1;
-	let i = from;
-
-	while (i < text.length) {
-		const nextOpen = text.indexOf(open, i);
-		const nextClose = text.indexOf(close, i);
-
-		if (nextClose === -1) {
-			return -1;
-		}
-
-		if (nextOpen !== -1 && nextOpen < nextClose) {
-			depth++;
-			i = nextOpen + open.length;
-		} else {
-			depth--;
-
-			if (depth === 0) {
-				return nextClose;
-			}
-
-			i = nextClose + close.length;
-		}
-	}
-
-	return -1;
-}
-
-export function parseQuoteReply(text: string | undefined): QuoteReply | null {
-	if (!text) {
-		return null;
-	}
-
-	const start = formattedStart.exec(text);
-
-	if (start) {
-		const end = closingIndex(text, start[0].length);
-
-		if (end > start[0].length) {
-			const after = end + close.length;
-			let restStart = text[after] === "\x0f" ? after + 1 : after;
-
-			if (text[restStart] === " ") {
-				restStart++;
-			}
-
-			return {
-				nick: start[1],
-				quote: text.slice(start[0].length, end),
-				rest: text.slice(restStart),
-			};
-		}
-
-		return null;
-	}
-
-	return parsePlain(text);
-}
-
-// nick: (re: "quoted") reply. The quoted text may hold `")` itself, so the
-// quote ends at the first `")` that leaves its double quotes paired, or the
-// first `")` if none does
-function parsePlain(text: string): QuoteReply | null {
-	const start = plainStart.exec(text);
-
-	if (!start) {
-		return null;
-	}
-
-	const from = start[0].length;
-	let first = -1;
-	let end = -1;
-
-	for (let i = text.indexOf(plainClose, from); i !== -1; i = text.indexOf(plainClose, i + 1)) {
-		if (i === from) {
-			continue;
-		}
-
-		if (first === -1) {
-			first = i;
-		}
-
-		if ((text.slice(from, i).match(/"/g)?.length ?? 0) % 2 === 0) {
-			end = i;
-			break;
-		}
-	}
-
-	if (end === -1) {
-		end = first;
-	}
-
-	if (end === -1) {
-		return null;
-	}
-
-	const after = end + plainClose.length;
-
-	return {
-		nick: start[1],
-		quote: text.slice(from, end),
-		rest: text.slice(text[after] === " " ? after + 1 : after),
-	};
-}
 
 /**
  * What the quote button puts in front of a reply. A long message is quoted
@@ -164,11 +47,6 @@ export function quoteSearchWords(quote: string): string {
 		.split(/\s+/)
 		.slice(0, 8)
 		.join(" ");
-}
-
-/** A message's own words, without a quote it starts with */
-export function withoutQuote(text: string): string {
-	return parseQuoteReply(text)?.rest ?? text;
 }
 
 type Quotable = {id: number; time: Date | string | number; text?: string; from?: {nick?: string}};

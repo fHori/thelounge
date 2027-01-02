@@ -38,6 +38,14 @@ describe("history link previews", function () {
 
 	const asked = () => emit.getCalls().map((call) => (call.args[1] as {link: string}).link);
 
+	it("leaves out links in a quote the message starts with", function () {
+		const chan = channelOf(['carol: (re: "https://a.example a cat") like https://b.example']);
+
+		requestHistoryPreviews(chan, 5);
+
+		expect(asked()).to.deep.equal(["https://b.example"]);
+	});
+
 	it("asks quietly for every link without a preview, newest first", function () {
 		const chan = channelOf([
 			"https://a.example",

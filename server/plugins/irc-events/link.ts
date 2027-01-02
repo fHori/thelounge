@@ -4,6 +4,7 @@ import mime from "mime";
 import log from "../../log.js";
 import Config from "../../config.js";
 import {findLinksWithSchema} from "../../../shared/linkify.js";
+import {linksToPreview} from "../../../shared/quoteReply.js";
 import {cleanIrcMessage} from "../../../shared/irc.js";
 import {clampPreviewsPerMessage} from "../../../shared/settings.js";
 import {
@@ -47,9 +48,11 @@ export default function (client: Client, chan: Chan, msg: Msg, cleanText: string
 		return;
 	}
 
-	const links = findLinksWithSchema(cleanText);
+	// Most messages have no links: skip the rest for them
+	const links = findLinksWithSchema(cleanText).length
+		? linksToPreview(msg, findNetwork(client, chan)?.getTrackerInfo(), chan)
+		: [];
 
-	// Most messages have no links: skip the blocklists for them
 	if (!links.length) {
 		msg.previews = [];
 		return;

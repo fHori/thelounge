@@ -244,6 +244,7 @@ import {
 } from "../js/helpers/quoteReply";
 import {serializeSearch} from "../js/helpers/searchQuery";
 import {highlight} from "../js/helpers/codeHighlight";
+import {findLinksWithSchema} from "../../shared/linkify";
 import {cleanIrcMessage, hasIrcFormatting} from "../../shared/irc";
 import MessageTypes from "./MessageTypes";
 import StatusmsgMarker from "./StatusmsgMarker.vue";
@@ -409,17 +410,6 @@ export default defineComponent({
 			() => !!props.channel && isChannelPreviewBlocked(props.network, props.channel.name)
 		);
 
-		// Previews of blocked links, senders and channels stay hidden, even
-		// ones saved before they were blocked
-		const shownPreviews = computed(() =>
-			previewsOff.value
-				? []
-				: (prettyMessage.value.previews || []).filter(
-						(preview) =>
-							!isPreviewBlocked(prettyMessage.value, preview.link, props.network)
-					)
-		);
-
 		// A reply made with the quote button: shown with a reply preview like
 		// a threaded reply, and the text without the quote
 		const quoteReply = computed(() => {
@@ -431,6 +421,26 @@ export default defineComponent({
 
 			return parseQuoteReply(prettyMessage.value.text);
 		});
+
+		// Links in the reply itself: the quoted ones have their previews on the
+		// quoted message, though older messages may have them saved here too
+		const ownLinks = computed(() =>
+			quoteReply.value
+				? findLinksWithSchema(cleanIrcMessage(quoteReply.value.rest)).map((l) => l.link)
+				: null
+		);
+
+		// Previews of blocked links, senders and channels stay hidden, even
+		// ones saved before they were blocked
+		const shownPreviews = computed(() =>
+			previewsOff.value
+				? []
+				: (prettyMessage.value.previews || []).filter(
+						(preview) =>
+							(!ownLinks.value || ownLinks.value.includes(preview.link)) &&
+							!isPreviewBlocked(prettyMessage.value, preview.link, props.network)
+					)
+		);
 
 		const quoteParent = computed(() =>
 			quoteReply.value

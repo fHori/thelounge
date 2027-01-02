@@ -13,6 +13,7 @@ import link, {
 } from "../../server/plugins/irc-events/link.js";
 import Chan from "../../server/models/chan.js";
 import Msg from "../../server/models/msg.js";
+import {cleanIrcMessage} from "../../shared/irc.js";
 import {exemptAddresses} from "../../server/plugins/publicAddress.js";
 import {LinkPreview, MessageType} from "../../shared/types/msg.js";
 
@@ -96,6 +97,28 @@ Vivamus bibendum vulputate tincidunt. Sed vitae ligula felis.`;
 		return new Promise<void>((resolve) => {
 			connection.close(() => resolve());
 		});
+	});
+
+	it("previews only the reply's own links, not those it quotes", function () {
+		const quoted = _makeUrl("quoted.jpeg");
+		const own = _makeUrl("own");
+
+		const previewed = (text: string, extra = {}) => {
+			const message = irc.createMessage({type: MessageType.MESSAGE, text, ...extra});
+			link(irc, network.channels[0], message, cleanIrcMessage(text));
+			return (message.previews as LinkPreview[]).map((p) => p.link);
+		};
+
+		const formatted = `\x02carol\x02: \x0314,99"\x1D${quoted} a cat\x1D"\x03\x0f so cute`;
+		const plain = `carol: (re: "${quoted} a cat") so cute`;
+
+		expect(previewed(formatted)).toEqual([]);
+		expect(previewed(plain)).toEqual([]);
+		expect(previewed(`${formatted} ${own}`)).toEqual([own]);
+		expect(previewed(`${plain} ${quoted}`)).toEqual([quoted]);
+		expect(previewed(`carol: ${quoted} so cute`)).toEqual([quoted]);
+		// Shown whole, with the quote as text
+		expect(previewed(plain, {replyTo: "abc"})).toEqual([quoted]);
 	});
 
 	it("cancels media bodies after reading the headers", async function () {

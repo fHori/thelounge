@@ -2,9 +2,8 @@ import {toRaw} from "vue";
 import socket from "./socket";
 import {ClientChan, ClientMessage, ClientNetwork} from "./types";
 import {MessageType} from "../../shared/types/msg";
-import {findLinksWithSchema} from "../../shared/linkify";
+import {linksToPreview} from "../../shared/quoteReply";
 import {clampPreviewsPerMessage} from "../../shared/settings";
-import {cleanIrcMessage} from "../../shared/irc";
 import {isChannelPreviewBlocked, isPreviewBlocked} from "./previewBlocklist";
 
 /**
@@ -72,7 +71,7 @@ export function requestHistoryPreviews(
 		}
 
 		// The links the server previews for a new message
-		const links = findLinksWithSchema(cleanIrcMessage(message.text || "")).slice(0, perMessage);
+		const links = linksToPreview(message, network, chan).slice(0, perMessage);
 
 		for (const {link} of links) {
 			if (

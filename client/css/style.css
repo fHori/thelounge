@@ -5025,8 +5025,15 @@ part/quit messages where we don't load previews (adds a blank line otherwise) */
 	background-color: var(--button-color);
 }
 
-.gif-picker-tile.favorites::before {
+.gif-picker-tile.favorites:not(.has-picture)::before {
 	background: none;
+}
+
+/* Cropped like the others, also where a theme sets its own background */
+.gif-picker-tile.favorites.has-picture {
+	background-position: center;
+	background-size: cover;
+	background-repeat: no-repeat;
 }
 
 .gif-picker-tile span {

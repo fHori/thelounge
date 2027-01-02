@@ -86,6 +86,25 @@ describe("Reopening the GIF, sticker and emoji picker", function () {
 		expect(wrapper.html()).not.to.contain("cat.gif");
 	});
 
+	it("shows the newest favorite on the Favorites tile", async function () {
+		const tile = () => wrapper.find<HTMLElement>(".gif-picker-tile.favorites");
+		await toggle("gifs");
+		expect(tile().classes()).not.to.contain("has-picture");
+
+		await search().setValue("cats");
+		vi.advanceTimersByTime(400);
+		await answer(searches("gifs").find(({q}) => q === "cats")!.id, "cat");
+		await wrapper.find(".gif-picker-star").trigger("click");
+		await wrapper.find(".gif-picker-back").trigger("click");
+		expect(tile().classes()).to.contain("has-picture");
+		expect(tile().element.style.backgroundImage).to.contain("cat.gif");
+
+		await tile().trigger("click");
+		await wrapper.find(".gif-picker-star").trigger("click");
+		await wrapper.find(".gif-picker-back").trigger("click");
+		expect(tile().classes()).not.to.contain("has-picture");
+	});
+
 	it("shows trending stickers again, without the last search", async function () {
 		await toggle("stickers");
 		await answer(searches("stickers")[0].id, "trending");

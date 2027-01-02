@@ -249,6 +249,14 @@
 						<button
 							type="button"
 							class="gif-picker-tile favorites"
+							:class="{'has-picture': favorites.length > 0}"
+							:style="
+								favorites.length > 0
+									? {
+											backgroundImage: `url(${JSON.stringify(favorites[0].preview.url)})`,
+										}
+									: {}
+							"
 							@click="showFavorites"
 						>
 							<span>Favorites</span>

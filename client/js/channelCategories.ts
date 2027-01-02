@@ -210,6 +210,14 @@ export function groupChannels(network: ClientNetwork, categories: ChannelCategor
 	return {uncategorized, groups};
 }
 
+// A channel dropped into a collapsed category would vanish from the sidebar, so
+// the category opens. Moving one within its category leaves it collapsed.
+export function openAfterDrop(from: string, to: string) {
+	if (to !== from && collapsedCategories.has(to)) {
+		setCategoryCollapsed(to, false);
+	}
+}
+
 // After a drag: each list's channel ids in their new order, keyed by category
 // id ("" for no category). Saves which category each channel is in and the
 // network's channel order, so the order survives with categories off too.

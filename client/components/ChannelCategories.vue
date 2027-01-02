@@ -196,6 +196,7 @@ import {
 	editingCategory,
 	groupChannels,
 	networkCategories,
+	openAfterDrop,
 	renameCategory,
 	setCategoryCollapsed,
 	sortCategories,
@@ -360,6 +361,10 @@ export default defineComponent({
 			}
 
 			applyDrop(props.network, lists);
+			openAfterDrop(
+				e.from.getAttribute("data-category") ?? "",
+				e.to.getAttribute("data-category") ?? ""
+			);
 			renderKey.value++;
 		};
 

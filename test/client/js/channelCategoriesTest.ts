@@ -23,6 +23,8 @@ import {
 	groupChannels,
 	moveChannelToCategory,
 	networkCategories,
+	openAfterDrop,
+	collapsedCategories,
 	setCategoryCollapsed,
 	sidebarChannels,
 	sortCategories,
@@ -183,6 +185,18 @@ describe("channel categories", function () {
 		setCategoryCollapsed(second.id, true);
 		expect(names(sidebarChannels(network))).toEqual(["Libera", "#gamma", "#Beta", "bob"]);
 		setCategoryCollapsed(second.id, false);
+	});
+
+	it("opens a collapsed category a channel is dropped into", function () {
+		setCategoryCollapsed("k1", true);
+
+		// Moved within it, or out of it
+		openAfterDrop("k1", "k1");
+		openAfterDrop("k1", "");
+		expect(collapsedCategories.has("k1")).toBe(true);
+
+		openAfterDrop("", "k1");
+		expect(collapsedCategories.has("k1")).toBe(false);
 	});
 
 	it("keeps a renamed channel in its category when settings aren't synced", async function () {

@@ -249,6 +249,7 @@ import {computed, watch, defineComponent, nextTick, onBeforeUnmount, onMounted, 
 import Mousetrap from "mousetrap";
 import Draggable from "./Draggable.vue";
 import {filterByName} from "../js/helpers/nameFilter";
+import {sortShown} from "../js/helpers/sortShown";
 import NetworkLobby from "./NetworkLobby.vue";
 import Channel from "./Channel.vue";
 import JoinChannel from "./JoinChannel.vue";
@@ -370,30 +371,24 @@ export default defineComponent({
 		};
 
 		const onChannelSort = (e: Sortable.SortableEvent) => {
-			let {oldIndex, newIndex} = e;
-
-			if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) {
+			if (e.oldIndex === e.newIndex) {
 				return;
 			}
 
-			// Indexes are offset by one due to the lobby
-			oldIndex += 1;
-			newIndex += 1;
-
-			const unparsedId = e.item.getAttribute("data-item");
-
-			if (!unparsedId) {
-				return;
-			}
-
-			const id = parseInt(unparsedId);
-			const netChan = store.getters.findChannel(id);
+			const netChan = store.getters.findChannel(Number(e.item.getAttribute("data-item")));
 
 			if (!netChan) {
 				return;
 			}
 
-			moveItemInArray(netChan.network.channels, oldIndex, newIndex);
+			// Read from the page: the network's list also has direct messages and
+			// hidden channels, so Sortable's indexes don't match it. Its hidden
+			// clone of the dragged item is left out.
+			const ids = [...e.from.children]
+				.filter((el) => (el as HTMLElement).style.display !== "none")
+				.map((el) => Number(el.getAttribute("data-item")));
+
+			sortShown(netChan.network.channels, ids);
 
 			socket.emit("sort:channels", {
 				network: netChan.network.uuid,
